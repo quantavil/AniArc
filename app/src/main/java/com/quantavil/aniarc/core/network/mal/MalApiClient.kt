@@ -1,0 +1,250 @@
+package com.quantavil.aniarc.core.network.mal
+
+import com.quantavil.aniarc.core.di.BaseHttpClient
+import com.quantavil.aniarc.core.domain.model.MediaDetail
+import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.UserEntry
+import com.quantavil.aniarc.core.security.TokenStore
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.plugins.auth.Auth
+import io.ktor.client.plugins.auth.providers.BearerTokens
+import io.ktor.client.plugins.auth.providers.bearer
+import io.ktor.client.request.delete
+import io.ktor.client.request.forms.FormDataContent
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.request.patch
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.Parameters
+import io.ktor.http.isSuccess
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class MalApiClient internal constructor(
+    private val client: HttpClient,
+) {
+    @Inject
+    constructor(
+        @BaseHttpClient baseHttpClient: HttpClient,
+        tokenStore: TokenStore,
+        authManager: MalAuthManager,
+    ) : this(
+        client = baseHttpClient.config {
+            install(Auth) {
+                bearer {
+                    cacheTokens = false
+                    loadTokens {
+                        tokenStore.readTokens()?.let { tokens ->
+                            BearerTokens(
+                                accessToken = tokens.accessToken,
+                                refreshToken = tokens.refreshToken,
+                            )
+                        }
+                    }
+                    refreshTokens {
+                        val staleRefresh = oldTokens?.refreshToken
+                        val refreshed = authManager.refreshToken(staleRefresh).getOrNull()
+                        refreshed?.let { tokens ->
+                            BearerTokens(
+                                accessToken = tokens.accessToken,
+                                refreshToken = tokens.refreshToken,
+                            )
+                        }
+                    }
+                    sendWithoutRequest { request ->
+                        request.url.host == MAL_API_HOST
+                    }
+                }
+            }
+        },
+    )
+
+    suspend fun fetchCurrentUser(): MalUserProfileDto {
+        val response = client.get("$BASE_URL/users/@me") {
+            parameter("fields", "id,name,picture")
+        }
+        ensureSuccess(response)
+        return response.body()
+    }
+
+    suspend fun fetchFullUserList(
+        type: MediaType,
+        onPageLoaded: ((Int) -> Unit)? = null,
+    ): List<Pair<MediaItem, UserEntry>> {
+        val listPath = if (type == MediaType.ANIME) "animelist" else "mangalist"
+        val fields = if (type == MediaType.ANIME) ANIME_LIST_FIELDS else MANGA_LIST_FIELDS
+
+        val results = mutableListOf<Pair<MediaItem, UserEntry>>()
+        val visitedUrls = mutableSetOf<String>()
+        var nextUrl: String? = null
+        var isFirstPage = true
+
+        while (isFirstPage || (nextUrl != null && visitedUrls.add(nextUrl))) {
+            val response = if (isFirstPage) {
+                isFirstPage = false
+                val firstPageResponse = client.get("$BASE_URL/users/@me/$listPath") {
+                    parameter("limit", 1000)
+                    parameter("nsfw", true)
+                    parameter("fields", fields)
+                }
+                visitedUrls += firstPageResponse.call.request.url.toString()
+                firstPageResponse
+            } else {
+                val cursorUrl = nextUrl ?: break
+                client.get(cursorUrl)
+            }
+            ensureSuccess(response)
+            val page: MalPagedResponse<MalListEdgeDto> = response.body()
+            for (edge in page.data) {
+                MalMappers.mapListEdgeToPair(edge, type)?.let { results.add(it) }
+            }
+            onPageLoaded?.invoke(results.size)
+            nextUrl = page.paging?.next?.takeIf { it.isNotBlank() }
+        }
+        return results
+    }
+
+    suspend fun patchEntry(entry: UserEntry): UserEntry {
+        val mediaPath = mediaPathSegment(entry.mediaType)
+        val params = MalMappers.buildPatchFormParams(entry)
+        val response = client.patch("$BASE_URL/$mediaPath/${entry.malId}/my_list_status") {
+            setBody(
+                FormDataContent(
+                    Parameters.build {
+                        for ((key, value) in params) {
+                            append(key, value)
+                        }
+                    },
+                ),
+            )
+        }
+        ensureSuccess(response)
+        val dto: MalListStatusDto = response.body()
+        return MalMappers.mapListStatusToUserEntry(entry.malId, entry.mediaType, dto)
+    }
+
+    suspend fun deleteEntry(malId: Int, type: MediaType) {
+        val mediaPath = mediaPathSegment(type)
+        val response = client.delete("$BASE_URL/$mediaPath/$malId/my_list_status")
+        if (response.status == HttpStatusCode.OK ||
+            response.status == HttpStatusCode.NotFound ||
+            response.status == HttpStatusCode.NoContent
+        ) {
+            return
+        }
+        val body = runCatching { response.bodyAsText() }.getOrDefault("")
+        throw MalApiException(response.status.value, body.ifBlank { response.status.description })
+    }
+
+    suspend fun searchMedia(
+        query: String,
+        type: MediaType,
+        limit: Int = 25,
+        offset: Int = 0,
+    ): List<MediaItem> {
+        val mediaPath = mediaPathSegment(type)
+        val fields = if (type == MediaType.ANIME) ANIME_SUMMARY_FIELDS else MANGA_SUMMARY_FIELDS
+        val response = client.get("$BASE_URL/$mediaPath") {
+            parameter("q", query)
+            parameter("limit", limit.coerceIn(1, 100))
+            parameter("offset", offset.coerceAtLeast(0))
+            parameter("nsfw", true)
+            parameter("fields", fields)
+        }
+        ensureSuccess(response)
+        val page: MalPagedResponse<MalListEdgeDto> = response.body()
+        return page.data.map { MalMappers.mapNodeToMediaItem(it.node, type) }
+    }
+
+    suspend fun fetchSeasonalAnime(
+        year: Int,
+        season: String,
+        limit: Int = 50,
+    ): List<MediaItem> {
+        val response = client.get("$BASE_URL/anime/season/$year/${season.lowercase()}") {
+            parameter("sort", "anime_num_list_users")
+            parameter("limit", limit.coerceIn(1, 500))
+            parameter("nsfw", true)
+            parameter("fields", ANIME_SUMMARY_FIELDS)
+        }
+        ensureSuccess(response)
+        val page: MalPagedResponse<MalListEdgeDto> = response.body()
+        return page.data.map { MalMappers.mapNodeToMediaItem(it.node, MediaType.ANIME) }
+    }
+
+    suspend fun fetchRankings(
+        type: MediaType,
+        rankingType: String,
+        limit: Int = 30,
+    ): List<MediaItem> {
+        val mediaPath = mediaPathSegment(type)
+        val fields = if (type == MediaType.ANIME) ANIME_SUMMARY_FIELDS else MANGA_SUMMARY_FIELDS
+        val response = client.get("$BASE_URL/$mediaPath/ranking") {
+            parameter("ranking_type", rankingType)
+            parameter("limit", limit.coerceIn(1, 500))
+            parameter("nsfw", true)
+            parameter("fields", fields)
+        }
+        ensureSuccess(response)
+        val page: MalPagedResponse<MalRankingEdgeDto> = response.body()
+        return page.data.map { MalMappers.mapNodeToMediaItem(it.node, type, fallbackRank = it.ranking?.rank) }
+    }
+
+    suspend fun fetchMediaDetail(malId: Int, type: MediaType): MediaDetail {
+        val mediaPath = mediaPathSegment(type)
+        val fields = if (type == MediaType.ANIME) ANIME_DETAIL_FIELDS else MANGA_DETAIL_FIELDS
+        val response = client.get("$BASE_URL/$mediaPath/$malId") {
+            parameter("fields", fields)
+        }
+        ensureSuccess(response)
+        val node: MalMediaNodeDto = response.body()
+        return MalMappers.mapDetailDtoToMediaDetail(node, type)
+    }
+
+    private suspend fun ensureSuccess(response: HttpResponse) {
+        if (!response.status.isSuccess()) {
+            val body = runCatching { response.bodyAsText() }.getOrDefault("")
+            throw MalApiException(response.status.value, body.ifBlank { response.status.description })
+        }
+    }
+
+    private fun mediaPathSegment(type: MediaType): String =
+        if (type == MediaType.ANIME) "anime" else "manga"
+
+    companion object {
+        const val MAL_API_HOST = "api.myanimelist.net"
+        const val BASE_URL = "https://$MAL_API_HOST/v2"
+
+        const val ANIME_LIST_FIELDS =
+            "list_status{status,score,num_episodes_watched,is_rewatching,num_times_rewatched,start_date,finish_date,comments,updated_at}," +
+                "num_episodes,average_episode_duration,mean,rank,popularity,genres,media_type,status,start_season,alternative_titles,studios"
+
+        const val MANGA_LIST_FIELDS =
+            "list_status{status,score,num_chapters_read,num_volumes_read,is_rereading,num_times_reread,start_date,finish_date,comments,updated_at}," +
+                "num_chapters,num_volumes,mean,rank,popularity,genres,media_type,status,start_date,alternative_titles,authors{first_name,last_name}"
+
+        private const val ANIME_SUMMARY_FIELDS =
+            "num_episodes,average_episode_duration,mean,rank,popularity,genres,media_type,status,start_season,alternative_titles,studios,synopsis"
+
+        private const val MANGA_SUMMARY_FIELDS =
+            "num_chapters,num_volumes,mean,rank,popularity,genres,media_type,status,start_date,alternative_titles,authors{first_name,last_name},synopsis"
+
+        private const val ANIME_DETAIL_FIELDS =
+            "alternative_titles,synopsis,mean,rank,popularity,genres,media_type,status,num_episodes,average_episode_duration," +
+                "start_season,studios,broadcast,source,my_list_status{status,score,num_episodes_watched,num_times_rewatched,start_date,finish_date,comments,updated_at}," +
+                "related_anime{main_picture},related_manga{main_picture},recommendations{main_picture,mean,media_type,num_episodes}"
+
+        private const val MANGA_DETAIL_FIELDS =
+            "alternative_titles,synopsis,mean,rank,popularity,genres,media_type,status,num_chapters,num_volumes," +
+                "start_date,authors{first_name,last_name},serialization,my_list_status{status,score,num_chapters_read,num_volumes_read,num_times_reread,start_date,finish_date,comments,updated_at}," +
+                "related_anime{main_picture},related_manga{main_picture},recommendations{main_picture,mean,media_type,num_chapters}"
+
+        internal fun createForTesting(httpClient: HttpClient): MalApiClient = MalApiClient(httpClient)
+    }
+}

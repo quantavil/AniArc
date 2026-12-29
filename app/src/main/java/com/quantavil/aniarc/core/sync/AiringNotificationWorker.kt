@@ -1,0 +1,186 @@
+package com.quantavil.aniarc.core.sync
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.hilt.work.HiltWorker
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.domain.model.LibraryItem
+import com.quantavil.aniarc.core.domain.model.ListStatus
+import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.repository.MediaRepository
+import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+
+@HiltWorker
+class AiringNotificationWorker @AssistedInject constructor(
+    @Assisted appContext: Context,
+    @Assisted workerParams: WorkerParameters,
+    private val mediaRepository: MediaRepository,
+    private val preferencesRepository: PreferencesRepository,
+) : CoroutineWorker(appContext, workerParams) {
+
+    override suspend fun doWork(): Result {
+        return try {
+            val prefs = preferencesRepository.preferences.first()
+            if (!prefs.airingNotifications) {
+                return Result.success()
+            }
+            if (!canPostNotifications()) {
+                return Result.success()
+            }
+
+            val nowSec = System.currentTimeMillis() / 1_000L
+            val horizonSec = nowSec + SIX_HOURS_SECONDS
+
+            val upcoming = mediaRepository.observeAiringThisWeek(limit = MAX_CANDIDATES)
+                .first()
+                .filter { item ->
+                    val airingAt = item.enrichment?.nextAiringAtEpochSec ?: return@filter false
+                    item.entry.status == ListStatus.CURRENT &&
+                        item.media.airingStatus == STATUS_CURRENTLY_AIRING &&
+                        airingAt in (nowSec + 1L)..horizonSec
+                }
+                .sortedBy { it.enrichment?.nextAiringAtEpochSec ?: Long.MAX_VALUE }
+
+            if (upcoming.isEmpty()) {
+                return Result.success()
+            }
+
+            ensureChannelExists()
+            postGroupedNotifications(upcoming, prefs.titleLanguage, nowSec)
+            Result.success()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+
+    private fun canPostNotifications(): Boolean {
+        val hasRuntimePermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                applicationContext,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+        return hasRuntimePermission &&
+            NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()
+    }
+
+    private fun ensureChannelExists() {
+        val manager = applicationContext.getSystemService(NotificationManager::class.java) ?: return
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = CHANNEL_DESCRIPTION
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    private fun postGroupedNotifications(
+        items: List<LibraryItem>,
+        titleLanguage: TitleLanguage,
+        nowSec: Long,
+    ) {
+        val notificationManager = NotificationManagerCompat.from(applicationContext)
+        val launchIntent = applicationContext.packageManager
+            .getLaunchIntentForPackage(applicationContext.packageName)
+        val contentIntent = launchIntent?.let { intent ->
+            PendingIntent.getActivity(
+                applicationContext,
+                0,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+
+        try {
+            val lines = mutableListOf<String>()
+            for (item in items) {
+                val title = item.media.displayTitle(titleLanguage)
+                val episode = item.enrichment?.nextEpisodeNumber
+                val airingAt = item.enrichment?.nextAiringAtEpochSec ?: continue
+                val minutesUntil = ((airingAt - nowSec) / 60L).coerceAtLeast(1L)
+                val timeLabel = formatCountdown(minutesUntil)
+                val body = if (episode != null) {
+                    "Episode $episode airs in $timeLabel"
+                } else {
+                    "New episode airs in $timeLabel"
+                }
+                lines.add("$title — $body")
+
+                val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setGroup(GROUP_KEY)
+                    .setAutoCancel(true)
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .apply { contentIntent?.let(::setContentIntent) }
+                    .build()
+
+                notificationManager.notify(item.media.malId, notification)
+            }
+
+            if (items.size > 1) {
+                val inboxStyle = NotificationCompat.InboxStyle()
+                    .setBigContentTitle("${items.size} episodes airing soon")
+                for (line in lines.take(MAX_SUMMARY_LINES)) {
+                    inboxStyle.addLine(line)
+                }
+
+                val summary = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setContentTitle("Upcoming episodes")
+                    .setContentText("${items.size} anime airing in the next 6 hours")
+                    .setStyle(inboxStyle)
+                    .setGroup(GROUP_KEY)
+                    .setGroupSummary(true)
+                    .setAutoCancel(true)
+                    .apply { contentIntent?.let(::setContentIntent) }
+                    .build()
+
+                notificationManager.notify(SUMMARY_NOTIFICATION_ID, summary)
+            }
+        } catch (_: SecurityException) {
+            // Permission may have been revoked between check and notify call.
+        }
+    }
+
+    private fun formatCountdown(minutesUntil: Long): String = if (minutesUntil < 60L) {
+        "${minutesUntil}m"
+    } else {
+        val hours = minutesUntil / 60L
+        val minutes = minutesUntil % 60L
+        if (minutes == 0L) "${hours}h" else "${hours}h ${minutes}m"
+    }
+
+    companion object {
+        const val CHANNEL_ID = "aniarc_airing"
+        private const val CHANNEL_NAME = "Upcoming Episodes"
+        private const val CHANNEL_DESCRIPTION = "Alerts when currently watching anime air soon"
+        private const val GROUP_KEY = "com.quantavil.aniarc.AIRING"
+        private const val SUMMARY_NOTIFICATION_ID = 900_001
+        private const val SIX_HOURS_SECONDS = 6L * 60L * 60L
+        private const val MAX_CANDIDATES = 50
+        private const val MAX_SUMMARY_LINES = 5
+        private const val STATUS_CURRENTLY_AIRING = "currently_airing"
+    }
+}
