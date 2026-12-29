@@ -10,12 +10,16 @@
     <string name="stats_section_top_titles">Top rated titles</string>
     <string name="stats_recap_top_rated">Top rated • ★ %1$d</string>
     <string name="stats_recap_most_progressed">Most progressed</string>
-    <string name="stats_score_readout">Score %1$d • %2$d titles (%3$s)</string>
-    <string name="stats_score_readout_singular">Score %1$d • 1 title (%2$s)</string>
+    <plurals name="stats_score_readout">
+        <item quantity="one">Score %1$d • %2$d title (%3$s)</item>
+        <item quantity="other">Score %1$d • %2$d titles (%3$s)</item>
+    </plurals>
     <string name="stats_score_empty">No rated titles yet. Scores of 0 are excluded from averages.</string>
     <string name="stats_score_tap_hint">Tap a bar (1–10) for details</string>
     <string name="stats_status_empty">Add anime or manga to see your breakdown.</string>
-    <string name="stats_genre_count">%1$d titles</string>
-    <string name="stats_genre_count_singular">1 title</string>
+    <plurals name="stats_genre_count">
+        <item quantity="one">%1$d title</item>
+        <item quantity="other">%1$d titles</item>
+    </plurals>
     <string name="stats_histogram_cd">Score distribution histogram from 1 to 10</string>
 </resources>

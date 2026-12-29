@@ -3,6 +3,10 @@ package com.quantavil.aniarc.feature.library
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.quantavil.aniarc.core.domain.fake.FakeDetailExtras
+import com.quantavil.aniarc.core.domain.model.DubConfidence
+import com.quantavil.aniarc.core.domain.model.DubIndex
+import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.FilterState
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
@@ -12,6 +16,7 @@ import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
+import com.quantavil.aniarc.core.network.dub.DubInfoClient
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -20,6 +25,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -35,13 +41,15 @@ data class LibraryUiState(
     val mediaType: MediaType = MediaType.ANIME,
     val gridMode: Boolean = true,
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
-    val filter: FilterState = FilterState(),
+    val showDubBadge: Boolean = true,
+    val dubIndex: DubIndex = DubIndex(),
+    val filter: FilterState = FilterState(status = ListStatus.CURRENT),
     val filteredItems: List<LibraryItem> = emptyList(),
     val statusCounts: Map<ListStatus?, Int> = emptyMap(),
     val availableGenres: List<String> = emptyList(),
     val availableFormats: List<String> = emptyList(),
     val isFilterSheetOpen: Boolean = false,
-    val draftFilter: FilterState = FilterState(),
+    val draftFilter: FilterState = FilterState(status = ListStatus.CURRENT),
     val draftMatchCount: Int = 0,
 )
 
@@ -61,10 +69,11 @@ sealed interface LibraryUiEvent {
 class LibraryViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
     private val preferencesRepository: PreferencesRepository,
+    private val dubInfoClient: DubInfoClient,
 ) : ViewModel() {
 
-    private val _filter = MutableStateFlow(FilterState())
-    private val _draftFilter = MutableStateFlow(FilterState())
+    private val _filter = MutableStateFlow(FilterState(status = ListStatus.CURRENT))
+    private val _draftFilter = MutableStateFlow(FilterState(status = ListStatus.CURRENT))
     private val _isFilterSheetOpen = MutableStateFlow(false)
     private val _events = MutableSharedFlow<LibraryUiEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<LibraryUiEvent> = _events.asSharedFlow()
@@ -75,9 +84,26 @@ class LibraryViewModel @Inject constructor(
                 mediaType = prefs.lastLibraryMediaType,
                 gridMode = prefs.libraryGridMode,
                 titleLanguage = prefs.titleLanguage,
+                showDubBadge = prefs.showDubBadge,
+                dubLanguage = prefs.dubLanguage,
+                dubConfidence = prefs.dubConfidence,
+                useDemoMode = prefs.useDemoMode,
             )
         }
         .distinctUntilChanged()
+
+    init {
+        viewModelScope.launch {
+            libraryPrefsFlow
+                .map { Triple(it.showDubBadge && !it.useDemoMode, it.dubLanguage, it.dubConfidence) }
+                .distinctUntilChanged()
+                .collectLatest { (shouldFetch, language, confidence) ->
+                    if (shouldFetch) {
+                        dubInfoClient.ensureLoaded(language, confidence)
+                    }
+                }
+        }
+    }
 
     private val entriesForActiveType = libraryPrefsFlow
         .map { it.mediaType }
@@ -86,13 +112,20 @@ class LibraryViewModel @Inject constructor(
             mediaRepository.observeLibrary(type)
         }
 
-    val uiState: StateFlow<LibraryUiState> = combine(
+    private val effectiveDubIndexFlow = combine(
         libraryPrefsFlow,
+        dubInfoClient.dubIndex,
+    ) { prefs, liveIndex ->
+        if (prefs.useDemoMode) FakeDetailExtras.demoDubIndex() else liveIndex
+    }
+
+    val uiState: StateFlow<LibraryUiState> = combine(
+        combine(libraryPrefsFlow, effectiveDubIndexFlow, ::Pair),
         entriesForActiveType,
         _filter,
         _draftFilter,
         _isFilterSheetOpen,
-    ) { prefs, entries, filter, draftFilter, isSheetOpen ->
+    ) { (prefs, dubIndex), entries, filter, draftFilter, isSheetOpen ->
         val filtered = filterLibraryEntries(entries, filter, prefs.titleLanguage)
         val statusCounts = computeStatusCounts(entries)
         val availableGenres = collectAvailableGenres(entries)
@@ -112,6 +145,8 @@ class LibraryViewModel @Inject constructor(
             mediaType = prefs.mediaType,
             gridMode = prefs.gridMode,
             titleLanguage = prefs.titleLanguage,
+            showDubBadge = prefs.showDubBadge,
+            dubIndex = dubIndex,
             filter = filter,
             filteredItems = filtered,
             statusCounts = statusCounts,
@@ -311,6 +346,10 @@ class LibraryViewModel @Inject constructor(
         val mediaType: MediaType,
         val gridMode: Boolean,
         val titleLanguage: TitleLanguage,
+        val showDubBadge: Boolean,
+        val dubLanguage: DubLanguage,
+        val dubConfidence: DubConfidence,
+        val useDemoMode: Boolean,
     )
 
     companion object {

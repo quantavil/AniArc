@@ -95,9 +95,10 @@ class MediaRepositoryImpl @Inject constructor(
 
     override fun observeAiringThisWeek(limit: Int): Flow<List<LibraryItem>> =
         observeLibrary(MediaType.ANIME).map { items ->
+            val nowSec = System.currentTimeMillis() / 1_000L
             items.filter { item ->
                 item.media.airingStatus == "currently_airing" ||
-                    item.enrichment?.nextAiringAtEpochSec != null
+                    (item.enrichment?.nextAiringAtEpochSec ?: 0L) > nowSec
             }.sortedWith(
                 compareBy<LibraryItem> {
                     when (it.entry.status) {
@@ -105,7 +106,13 @@ class MediaRepositoryImpl @Inject constructor(
                         ListStatus.PLANNING -> 1
                         else -> 2
                     }
-                }.thenBy { it.enrichment?.nextAiringAtEpochSec ?: Long.MAX_VALUE },
+                }.thenBy {
+                    val airingAt = it.enrichment?.nextAiringAtEpochSec
+                    if (airingAt != null && airingAt > nowSec) 0 else 1
+                }.thenBy {
+                    val airingAt = it.enrichment?.nextAiringAtEpochSec
+                    if (airingAt != null && airingAt > nowSec) airingAt else Long.MAX_VALUE
+                },
             ).take(limit)
         }
 
@@ -246,9 +253,9 @@ class MediaRepositoryImpl @Inject constructor(
             )
         } ?: return Result.failure(NoSuchElementException("Entry ($type, $malId) not found"))
 
-        syncScheduler.enqueuePendingSync()
+        val syncedEntry = pushEntryImmediate(result.updatedEntry)
         widgetRefresher.refreshContinueWidget()
-        return Result.success(result)
+        return Result.success(result.copy(updatedEntry = syncedEntry))
     }
 
     override suspend fun restoreEntry(entry: UserEntry): Result<Unit> {
@@ -257,7 +264,7 @@ class MediaRepositoryImpl @Inject constructor(
             syncState = SyncState.PENDING_UPDATE,
         )
         userEntryDao.upsert(UserEntryEntity.fromDomain(restored))
-        syncScheduler.enqueuePendingSync()
+        pushEntryImmediate(restored)
         widgetRefresher.refreshContinueWidget()
         return Result.success(Unit)
     }
@@ -268,9 +275,9 @@ class MediaRepositoryImpl @Inject constructor(
             syncState = SyncState.PENDING_UPDATE,
         )
         userEntryDao.upsert(UserEntryEntity.fromDomain(pending))
-        syncScheduler.enqueuePendingSync()
+        val syncedEntry = pushEntryImmediate(pending)
         widgetRefresher.refreshContinueWidget()
-        return Result.success(pending)
+        return Result.success(syncedEntry)
     }
 
     override suspend fun addToLibrary(media: MediaItem, status: ListStatus): Result<UserEntry> {
@@ -301,18 +308,73 @@ class MediaRepositoryImpl @Inject constructor(
             userEntryDao.upsert(UserEntryEntity.fromDomain(entry))
             entry
         }
-        if (insertedNew) {
-            syncScheduler.enqueuePendingSync()
+        val finalEntry = if (insertedNew) {
+            val synced = pushEntryImmediate(resultingEntry)
             widgetRefresher.refreshContinueWidget()
+            synced
+        } else {
+            resultingEntry
         }
-        return Result.success(resultingEntry)
+        return Result.success(finalEntry)
     }
 
     override suspend fun markForDeletion(malId: Int, type: MediaType): Result<Unit> {
-        userEntryDao.markPendingDelete(malId, type, System.currentTimeMillis())
-        syncScheduler.enqueuePendingSync()
+        val deletedAtMs = System.currentTimeMillis()
+        userEntryDao.markPendingDelete(malId, type, deletedAtMs)
+        deleteEntryImmediate(malId, type, deletedAtMs)
         widgetRefresher.refreshContinueWidget()
         return Result.success(Unit)
+    }
+
+    private suspend fun pushEntryImmediate(pending: UserEntry): UserEntry {
+        val push = try {
+            trackerRepository.pushEntryUpdate(pending)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+        return if (push.isSuccess) {
+            val remoteEntry = push.getOrThrow().copy(syncState = SyncState.SYNCED)
+            database.withTransaction {
+                val current = userEntryDao.getByIdIncludingPending(pending.malId, pending.mediaType)
+                if (current != null &&
+                    current.syncState == SyncState.PENDING_UPDATE &&
+                    current.updatedAtEpochMs == pending.updatedAtEpochMs
+                ) {
+                    userEntryDao.upsert(UserEntryEntity.fromDomain(remoteEntry))
+                    remoteEntry
+                } else {
+                    pending
+                }
+            }
+        } else {
+            syncScheduler.enqueuePendingSync()
+            pending
+        }
+    }
+
+    private suspend fun deleteEntryImmediate(malId: Int, type: MediaType, deletedAtMs: Long) {
+        val del = try {
+            trackerRepository.deleteEntry(malId, type)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+        if (del.isSuccess) {
+            database.withTransaction {
+                val current = userEntryDao.getByIdIncludingPending(malId, type)
+                if (current != null &&
+                    current.syncState == SyncState.PENDING_DELETE &&
+                    current.updatedAtEpochMs == deletedAtMs
+                ) {
+                    userEntryDao.hardDelete(malId, type)
+                }
+            }
+        } else {
+            syncScheduler.enqueuePendingSync()
+        }
     }
 
     override suspend fun upsertMediaItems(items: List<MediaItem>) {

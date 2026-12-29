@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +28,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Bookmark
@@ -60,8 +60,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -251,9 +254,8 @@ private fun AuthWelcomeHero() {
             modifier = Modifier.size(300.dp),
         ) {
             Surface(
-                shape = MaterialShapes.Cookie9Sided.toShape(),
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(32.dp),
+                shadowElevation = 12.dp,
                 modifier = Modifier
                     .size(116.dp)
                     .graphicsLayer {
@@ -263,10 +265,22 @@ private fun AuthWelcomeHero() {
                     },
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_background),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_foreground),
                         contentDescription = stringResource(R.string.auth_emblem_content_desc),
-                        modifier = Modifier.size(52.dp),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = 1.38f
+                                scaleY = 1.38f
+                            },
                     )
                 }
             }
@@ -361,11 +375,11 @@ private fun AuthSyncingContent(uiState: AuthUiState) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SyncCountPill(
-                    label = stringResource(R.string.auth_sync_anime_count, uiState.animeCount),
+                    label = pluralStringResource(R.plurals.auth_sync_anime_count, uiState.animeCount, uiState.animeCount),
                     done = uiState.syncStage == MediaType.MANGA,
                 )
                 SyncCountPill(
-                    label = stringResource(R.string.auth_sync_manga_count, uiState.mangaCount),
+                    label = pluralStringResource(R.plurals.auth_sync_manga_count, uiState.mangaCount, uiState.mangaCount),
                     done = false,
                 )
             }

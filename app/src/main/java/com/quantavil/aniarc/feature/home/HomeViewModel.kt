@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quantavil.aniarc.core.designsystem.components.HeroBannerItem
+import com.quantavil.aniarc.core.domain.model.AiringEnrichment
+import com.quantavil.aniarc.core.domain.model.AnimeSeason
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
@@ -27,7 +29,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import java.util.Locale
 import javax.inject.Inject
 
@@ -46,7 +47,7 @@ data class HomeUiState(
     val popularMangaItems: List<MediaItem> = emptyList(),
     val entriesByAnimeId: Map<Int, UserEntry> = emptyMap(),
     val entriesByMangaId: Map<Int, UserEntry> = emptyMap(),
-    val enrichmentsByKey: Map<Pair<Int, MediaType>, com.quantavil.aniarc.core.domain.model.AiringEnrichment> = emptyMap(),
+    val enrichmentsByKey: Map<Pair<Int, MediaType>, AiringEnrichment> = emptyMap(),
     val username: String? = null,
     val avatarUrl: String? = null,
 )
@@ -78,6 +79,7 @@ private data class HomeLibrarySnapshot(
     val airingItems: List<LibraryItem>,
     val animeEntries: Map<Int, UserEntry>,
     val mangaEntries: Map<Int, UserEntry>,
+    val allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -98,19 +100,27 @@ class HomeViewModel @Inject constructor(
         mediaRepository.observeContinueTracking(type = filter, limit = RAIL_LIMIT)
     }
 
+    private val entriesSnapshotFlow = combine(
+        mediaRepository.observeAllEntriesMap(MediaType.ANIME),
+        mediaRepository.observeAllEntriesMap(MediaType.MANGA),
+        mediaRepository.observeAllEnrichmentsMap(),
+    ) { animeEntries, mangaEntries, allEnrichments ->
+        Triple(animeEntries, mangaEntries, allEnrichments)
+    }
+
     private val librarySnapshotFlow = combine(
         mediaRepository.observeLibrary(type = null),
         continueItemsFlow,
         mediaRepository.observeAiringThisWeek(limit = RAIL_LIMIT),
-        mediaRepository.observeAllEntriesMap(MediaType.ANIME),
-        mediaRepository.observeAllEntriesMap(MediaType.MANGA),
-    ) { library, continueItems, airingItems, animeEntries, mangaEntries ->
+        entriesSnapshotFlow,
+    ) { library, continueItems, airingItems, (animeEntries, mangaEntries, allEnrichments) ->
         HomeLibrarySnapshot(
             libraryItems = library,
             continueItems = continueItems,
             airingItems = airingItems,
             animeEntries = animeEntries,
             mangaEntries = mangaEntries,
+            allEnrichments = allEnrichments,
         )
     }
 
@@ -153,6 +163,7 @@ class HomeViewModel @Inject constructor(
             seasonalAnime = topSeasonal,
             libraryItems = snapshot.libraryItems,
             libraryByKey = libraryByKey,
+            allEnrichments = snapshot.allEnrichments,
             titleLanguage = titleLang,
         )
 
@@ -174,9 +185,7 @@ class HomeViewModel @Inject constructor(
             popularMangaItems = popularManga,
             entriesByAnimeId = snapshot.animeEntries,
             entriesByMangaId = snapshot.mangaEntries,
-            enrichmentsByKey = snapshot.libraryItems
-                .mapNotNull { item -> item.enrichment?.let { (item.media.malId to item.media.mediaType) to it } }
-                .toMap(),
+            enrichmentsByKey = snapshot.allEnrichments,
             username = prefs.username,
             avatarUrl = prefs.avatarUrl,
         )
@@ -300,9 +309,9 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun fetchHomeCatalogs(markOfflineOnFailure: Boolean) {
-        val (year, season) = currentAnimeSeason()
+        val currentSeason = AnimeSeason.current()
         val seasonalResult = try {
-            mediaRepository.fetchSeasonalAnime(year, season)
+            mediaRepository.fetchSeasonalAnime(currentSeason.year, currentSeason.season)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -320,22 +329,60 @@ class HomeViewModel @Inject constructor(
         val current = remoteState.value
         val anySuccess = seasonalResult.isSuccess || mangaResult.isSuccess
         val allFailed = seasonalResult.isFailure && mangaResult.isFailure
+        val fetchedAnime = seasonalResult.getOrNull()?.takeIf { it.isNotEmpty() }
+        val fetchedManga = mangaResult.getOrNull()?.takeIf { it.isNotEmpty() }
 
         remoteState.value = current.copy(
-            seasonalAnime = seasonalResult.getOrNull()?.takeIf { it.isNotEmpty() } ?: current.seasonalAnime,
-            popularManga = mangaResult.getOrNull()?.takeIf { it.isNotEmpty() } ?: current.popularManga,
+            seasonalAnime = fetchedAnime ?: current.seasonalAnime,
+            popularManga = fetchedManga ?: current.popularManga,
             isOffline = when {
                 anySuccess -> false
                 markOfflineOnFailure && allFailed -> true
                 else -> current.isOffline
             },
         )
+
+        // Best-effort enrichment for non-library catalog cards on Home.
+        val knownEnrichments = uiState.value.enrichmentsByKey
+        fetchedAnime?.map { it.malId }
+            ?.filter { (it to MediaType.ANIME) !in knownEnrichments }
+            ?.distinct()
+            ?.take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { missing ->
+                viewModelScope.launch {
+                    try {
+                        syncCoordinator.enrichMediaIds(missing, MediaType.ANIME)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Best-effort enrichment.
+                    }
+                }
+            }
+        fetchedManga?.map { it.malId }
+            ?.filter { (it to MediaType.MANGA) !in knownEnrichments }
+            ?.distinct()
+            ?.take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { missing ->
+                viewModelScope.launch {
+                    try {
+                        syncCoordinator.enrichMediaIds(missing, MediaType.MANGA)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Best-effort enrichment.
+                    }
+                }
+            }
     }
 
     private fun buildHeroItems(
         seasonalAnime: List<MediaItem>,
         libraryItems: List<LibraryItem>,
         libraryByKey: Map<Pair<Int, MediaType>, LibraryItem>,
+        allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
         titleLanguage: TitleLanguage,
     ): List<HeroBannerItem> {
         val candidates = mutableListOf<MediaItem>()
@@ -366,7 +413,7 @@ class HomeViewModel @Inject constructor(
 
         return candidates.take(MAX_HERO_ITEMS).map { media ->
             val libraryMatch = libraryByKey[media.malId to media.mediaType]
-            val enrichment = libraryMatch?.enrichment
+            val enrichment = libraryMatch?.enrichment ?: allEnrichments[media.malId to media.mediaType]
             val entry = libraryMatch?.entry
             HeroBannerItem(
                 malId = media.malId,
@@ -413,17 +460,6 @@ class HomeViewModel @Inject constructor(
         private const val MAX_HERO_ITEMS = 6
         private const val RAIL_LIMIT = 18
         private const val POPULAR_RANKING = "bypopularity"
-
-        private fun currentAnimeSeason(): Pair<Int, String> {
-            val today = LocalDate.now()
-            val season = when (today.monthValue) {
-                1, 2, 3 -> "winter"
-                4, 5, 6 -> "spring"
-                7, 8, 9 -> "summer"
-                else -> "fall"
-            }
-            return today.year to season
-        }
 
         private fun formatSeasonLabel(season: String?, year: Int?): String? {
             val cleanSeason = season?.trim()?.takeIf { it.isNotEmpty() }

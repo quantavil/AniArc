@@ -4,19 +4,29 @@
     <string name="detail_share">Share</string>
     <string name="detail_open_in_mal">Open in MyAnimeList</string>
     <string name="detail_more_options">More options</string>
-    <string name="detail_title_language_hint">Tap title to switch language</string>
-    <string name="detail_title_lang_romaji">Romaji</string>
-    <string name="detail_title_lang_english">English</string>
-    <string name="detail_title_lang_native">Native</string>
 
-    <!-- Quick stat labels -->
-    <string name="detail_stat_score">MAL Score</string>
-    <string name="detail_stat_rank">Rank</string>
-    <string name="detail_stat_format">Format</string>
-    <string name="detail_stat_episodes">Episodes</string>
-    <string name="detail_stat_chapters">Chapters</string>
-    <string name="detail_stat_unranked">N/A</string>
-    <string name="detail_stat_ongoing">?</string>
+    <!-- Tabs -->
+    <string name="detail_tab_overview">Overview</string>
+    <string name="detail_tab_reviews">Reviews</string>
+    <string name="detail_tab_characters">Characters</string>
+    <string name="detail_tab_stats_media">Stats &amp; Media</string>
+
+    <!-- Dub/Sub badge -->
+    <string name="detail_dub_sub_and_dub">SUB + DUB</string>
+    <string name="detail_dub_partial">PARTIAL DUB</string>
+    <string name="detail_dub_sub_only">SUB</string>
+
+    <!-- Title language switcher -->
+    <string name="detail_lang_picker_title">Title Language</string>
+    <string name="detail_lang_english">English</string>
+    <string name="detail_lang_romaji">Romaji</string>
+    <string name="detail_lang_native">Native</string>
+    <string name="detail_lang_short_en">EN</string>
+    <string name="detail_lang_short_romaji">Romaji</string>
+    <string name="detail_lang_short_jp">JP</string>
+    <string name="detail_lang_set_default">Set as app default</string>
+    <string name="detail_lang_this_title_only">This title only</string>
+    <string name="detail_lang_switch_cd">Switch title language</string>
 
     <!-- Synopsis & Metadata -->
     <string name="detail_synopsis">Synopsis</string>
@@ -32,19 +42,52 @@
     <string name="detail_meta_duration_value">%1$d min</string>
     <string name="detail_meta_volumes">Volumes</string>
     <string name="detail_meta_status">Status</string>
+    <string name="detail_meta_score">MAL Score</string>
+    <string name="detail_meta_rank">Rank</string>
+    <string name="detail_meta_popularity">Popularity</string>
 
     <!-- Relations & Recommendations -->
     <string name="detail_relations">Relations</string>
     <string name="detail_recommendations">Recommendations</string>
 
-    <!-- Floating bottom bar -->
-    <string name="detail_add_to_library">Add to Library</string>
-    <string name="detail_plan_to_watch">Plan to Watch</string>
-    <string name="detail_plan_to_read">Plan to Read</string>
-    <string name="detail_increment_progress">Increment progress</string>
-    <string name="detail_decrement_progress">Decrement progress</string>
-    <string name="detail_edit_entry">Edit entry</string>
-    <string name="detail_unrated_short">—</string>
+    <!-- Reviews tab -->
+    <string name="detail_reviews_empty_title">No reviews yet</string>
+    <string name="detail_reviews_empty_body">Community reviews from MyAnimeList will appear here once available.</string>
+    <string name="detail_reviews_error_title">Could not load reviews</string>
+    <string name="detail_reviews_spoiler_banner">Contains spoilers — Tap to reveal</string>
+    <string name="detail_reviews_helpful">%1$s helpful</string>
+    <string name="detail_reviews_score">%1$d/10</string>
+    <string name="detail_reviews_ep_watched">Ep %1$d</string>
+    <string name="detail_reviews_view_on_mal">View on MAL</string>
+    <string name="detail_reviews_tag_preliminary">Preliminary</string>
+    <string name="detail_reviews_tag_spoiler">Spoiler</string>
+
+    <!-- Characters tab -->
+    <string name="detail_characters_empty_title">No characters found</string>
+    <string name="detail_characters_empty_body">Character and voice cast credits will appear here when available.</string>
+    <string name="detail_characters_error_title">Could not load characters</string>
+    <string name="detail_va_lang_jp">JP</string>
+    <string name="detail_va_lang_en">EN</string>
+
+    <!-- Stats & Media tab -->
+    <string name="detail_stats_empty_title">No stats or media yet</string>
+    <string name="detail_stats_empty_body">Score distributions, trailers, theme songs, and links will show up here.</string>
+    <string name="detail_stats_error_title">Could not load stats &amp; media</string>
+    <string name="detail_stats_score_dist">Score Distribution</string>
+    <string name="detail_stats_total_votes">%1$s votes</string>
+    <string name="detail_stats_selected_score">Score %1$d: %2$s votes (%3$.1f%%)</string>
+    <string name="detail_stats_watching">Watching</string>
+    <string name="detail_stats_reading">Reading</string>
+    <string name="detail_stats_completed">Completed</string>
+    <string name="detail_stats_on_hold">On Hold</string>
+    <string name="detail_stats_dropped">Dropped</string>
+    <string name="detail_stats_plan_watch">Plan to Watch</string>
+    <string name="detail_stats_plan_read">Plan to Read</string>
+    <string name="detail_media_videos">Trailers &amp; Videos</string>
+    <string name="detail_media_themes">Theme Songs</string>
+    <string name="detail_media_openings">Openings</string>
+    <string name="detail_media_endings">Endings</string>
+    <string name="detail_media_links">External &amp; Streaming Links</string>
 
     <!-- Errors & loading -->
     <string name="detail_error_title">Unable to load details</string>

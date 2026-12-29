@@ -52,6 +52,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -120,7 +121,11 @@ fun SeasonalChartScreen(
     val subtitleText = if (uiState.isLoadingSeasonal && uiState.seasonalItems.isEmpty()) {
         stringResource(R.string.seasonal_chart_subtitle_loading)
     } else {
-        stringResource(R.string.seasonal_chart_subtitle_count, uiState.seasonalItems.size)
+        pluralStringResource(
+            R.plurals.seasonal_chart_subtitle_count,
+            uiState.seasonalItems.size,
+            uiState.seasonalItems.size,
+        )
     }
 
     Scaffold(

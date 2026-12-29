@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -774,11 +775,11 @@ private fun GenreBarsCard(genres: List<GenreStat>) {
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        val countLabel = if (stat.count == 1) {
-                            stringResource(R.string.stats_genre_count_singular)
-                        } else {
-                            stringResource(R.string.stats_genre_count, stat.count)
-                        }
+                        val countLabel = pluralStringResource(
+                            R.plurals.stats_genre_count,
+                            stat.count,
+                            stat.count,
+                        )
                         val avgLabel = if (stat.meanScore > 0f) {
                             " • Avg ${formatScore(stat.meanScore)}"
                         } else {

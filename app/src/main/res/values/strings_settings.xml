@@ -11,7 +11,10 @@
     <string name="settings_account_guest">Not signed in</string>
     <string name="settings_account_last_synced">Last synced %1$s</string>
     <string name="settings_account_never_synced">Not synced yet</string>
-    <string name="settings_account_pending_sync">%1$d pending</string>
+    <plurals name="settings_account_pending_sync">
+        <item quantity="one">%1$d pending</item>
+        <item quantity="other">%1$d pending</item>
+    </plurals>
     <string name="settings_sync_now">Sync Now</string>
     <string name="settings_syncing">Syncing…</string>
     <string name="settings_sign_out">Sign Out</string>
@@ -33,6 +36,17 @@
     <string name="settings_lang_english">English</string>
     <string name="settings_lang_romaji">Romaji</string>
     <string name="settings_lang_native">Native</string>
+    <string name="settings_lang_preview_english">Displays e.g. Attack on Titan</string>
+    <string name="settings_lang_preview_romaji">Displays e.g. Shingeki no Kyojin</string>
+    <string name="settings_lang_preview_native">Displays e.g. 進撃の巨人</string>
+
+    <string name="settings_section_dub">Dub / Sub Badges</string>
+    <string name="settings_show_dub_badge">Show Dub Badges</string>
+    <string name="settings_show_dub_badge_subtitle">Display dub status pills on anime cards and detail pages</string>
+    <string name="settings_dub_language">Dub Language</string>
+    <string name="settings_dub_language_subtitle">Audio language used to identify dubbed anime</string>
+    <string name="settings_dub_confidence">Source Confidence</string>
+    <string name="settings_dub_confidence_subtitle">Minimum MyDubList sources required to mark a dub</string>
 
     <string name="settings_auto_start_date">Auto Start Date</string>
     <string name="settings_auto_start_date_subtitle">Set start date when moving from Planning to Active</string>
@@ -62,12 +76,24 @@
 
     <string name="settings_msg_synced">Sync complete</string>
     <string name="settings_msg_sync_failed">Sync failed: %1$s</string>
-    <string name="settings_msg_enrichment_done">Refreshed %1$d titles</string>
+    <plurals name="settings_msg_enrichment_done">
+        <item quantity="one">Refreshed %1$d title</item>
+        <item quantity="other">Refreshed %1$d titles</item>
+    </plurals>
     <string name="settings_msg_enrichment_failed">Enrichment failed: %1$s</string>
     <string name="settings_msg_cache_cleared">Image cache cleared</string>
-    <string name="settings_msg_backup_exported">Exported %1$d entries</string>
-    <string name="settings_msg_backup_imported">Restored %1$d entries</string>
-    <string name="settings_msg_backup_imported_partial">Restored %1$d entries (%2$d skipped)</string>
+    <plurals name="settings_msg_backup_exported">
+        <item quantity="one">Exported %1$d entry</item>
+        <item quantity="other">Exported %1$d entries</item>
+    </plurals>
+    <plurals name="settings_msg_backup_imported">
+        <item quantity="one">Restored %1$d entry</item>
+        <item quantity="other">Restored %1$d entries</item>
+    </plurals>
+    <plurals name="settings_msg_backup_imported_partial">
+        <item quantity="one">Restored %1$d entry (%2$d skipped)</item>
+        <item quantity="other">Restored %1$d entries (%2$d skipped)</item>
+    </plurals>
     <string name="settings_msg_backup_failed">Backup operation failed: %1$s</string>
     <string name="settings_msg_update_failed">Update check failed: %1$s</string>
 

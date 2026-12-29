@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,7 +29,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.SportsScore
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,12 +42,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -95,9 +98,7 @@ fun ContinueTrackingDeck(
                     onCardClick = { onCardClick(item) },
                     onPlusOneClick = { onPlusOneClick(item) },
                     modifier = Modifier.width(340.dp).animateItem(),
-                    plusOneModifier = Modifier.semantics {
-                        contentDescription = plusOneTestTag(item)
-                    },
+                    plusOneModifier = Modifier.testTag(plusOneTestTag(item)),
                 )
             }
         }
@@ -123,9 +124,7 @@ fun ContinueTrackingDeck(
                 titleLanguage = titleLanguage,
                 onCardClick = { onCardClick(item) },
                 onPlusOneClick = { onPlusOneClick(item) },
-                plusOneModifier = Modifier.semantics {
-                    contentDescription = plusOneTestTag(item)
-                },
+                plusOneModifier = Modifier.testTag(plusOneTestTag(item)),
                 modifier = Modifier
                     .zIndex(-page.toFloat())
                     .graphicsLayer {
@@ -148,7 +147,7 @@ fun ContinueTrackingDeck(
 /**
  * Large 36.dp rounded tracking card wrapped in [ArtworkTheme] with a 16:9 artwork header,
  * expressive MaterialShapes.Cookie9Sided +1 button, optional finishing badge, and
- * M3 Expressive LinearWavyProgressIndicator.
+ * a crisp flat rounded LinearProgressIndicator.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -273,6 +272,8 @@ fun ContinueTrackingCard(
                     }
 
                     if (canIncrement) {
+                        val unitWord = if (mediaType == MediaType.ANIME) "episode" else "chapter"
+                        val plusOneA11yLabel = "Add 1 $unitWord to $title"
                         Surface(
                             shape = MaterialShapes.Cookie9Sided.toShape(),
                             color = MaterialTheme.colorScheme.primary,
@@ -281,10 +282,13 @@ fun ContinueTrackingCard(
                                 .align(Alignment.Center)
                                 .size(68.dp)
                                 .pressScale(plusInteraction, targetScale = 0.90f)
+                                .semantics {
+                                    contentDescription = plusOneA11yLabel
+                                }
                                 .clickable(
                                     interactionSource = plusInteraction,
                                     indication = null,
-                                    onClickLabel = "Increment $title",
+                                    onClickLabel = plusOneA11yLabel,
                                 ) {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onPlusOneClick()
@@ -340,12 +344,17 @@ fun ContinueTrackingCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (progressFraction > 0f) {
-                        LinearWavyProgressIndicator(
+                        LinearProgressIndicator(
                             progress = { progressFraction },
+                            color = MaterialTheme.colorScheme.primary,
                             trackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.18f),
+                            strokeCap = StrokeCap.Round,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 10.dp),
+                                .padding(top = 10.dp)
+                                .height(4.dp),
                         )
                     }
                 }

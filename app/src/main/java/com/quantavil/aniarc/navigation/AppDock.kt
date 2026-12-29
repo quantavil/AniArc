@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -160,10 +161,18 @@ internal fun AppFloatingDock(
 
     val latestSelected by rememberUpdatedState(selectedRoute)
     val latestOnSelect by rememberUpdatedState(onSelect)
+    val latestTabs by rememberUpdatedState(tabs)
+    val latestOpenWeight by rememberUpdatedState(openWeight)
+    val latestRtl by rememberUpdatedState(rtl)
     var scrubRoute by remember { mutableStateOf<AppRoute?>(null) }
+    LaunchedEffect(selectedRoute) {
+        scrubRoute = null
+    }
     val shownRoute = scrubRoute ?: selectedRoute
+    val latestShownRoute by rememberUpdatedState(shownRoute)
     val index = tabs.indexOfFirst { it.route == shownRoute }
     val totalWeight = (tabs.size - 1) + openWeight
+    val latestTotalWeight by rememberUpdatedState(totalWeight)
 
     var previousIndex by remember { mutableIntStateOf(index.coerceAtLeast(0)) }
     val forward = index >= previousIndex
@@ -221,37 +230,46 @@ internal fun AppFloatingDock(
                         cornerRadius = CornerRadius(size.height / 2f),
                     )
                 }
-                .pointerInput(tabs, openWeight, totalWeight, shownRoute, rtl) {
+                .pointerInput(Unit) {
                     fun routeAt(x: Float): AppRoute {
-                        val pos = (if (rtl) size.width - x else x).coerceIn(0f, size.width.toFloat())
+                        val currentTabs = latestTabs
+                        val currentOpenWeight = latestOpenWeight
+                        val currentTotalWeight = latestTotalWeight
+                        val currentShownRoute = latestShownRoute
+                        val currentRtl = latestRtl
+                        val pos = (if (currentRtl) size.width - x else x).coerceIn(0f, size.width.toFloat())
                         var cursor = 0f
-                        val activeIdx = tabs.indexOfFirst { it.route == shownRoute }
-                        for (i in tabs.indices) {
-                            val w = (if (i == activeIdx) openWeight else 1f) / totalWeight * size.width
+                        val activeIdx = currentTabs.indexOfFirst { it.route == currentShownRoute }
+                        for (i in currentTabs.indices) {
+                            val w = (if (i == activeIdx) currentOpenWeight else 1f) / currentTotalWeight * size.width
                             cursor += w
-                            if (pos <= cursor || i == tabs.lastIndex) {
-                                return tabs[i].route
+                            if (pos <= cursor || i == currentTabs.lastIndex) {
+                                return currentTabs[i].route
                             }
                         }
-                        return tabs.last().route
+                        return currentTabs.last().route
                     }
-                    detectHorizontalDragGestures(
-                        onDragStart = { scrubRoute = latestSelected },
-                        onDragEnd = {
-                            val target = scrubRoute
-                            scrubRoute = null
-                            if (target != null && target != latestSelected) {
-                                latestOnSelect(target)
+                    try {
+                        detectHorizontalDragGestures(
+                            onDragStart = { scrubRoute = latestSelected },
+                            onDragEnd = {
+                                val target = scrubRoute
+                                scrubRoute = null
+                                if (target != null && target != latestSelected) {
+                                    latestOnSelect(target)
+                                }
+                            },
+                            onDragCancel = { scrubRoute = null },
+                        ) { change, _ ->
+                            change.consume()
+                            val target = routeAt(change.position.x)
+                            if (target != scrubRoute) {
+                                scrubRoute = target
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
-                        },
-                        onDragCancel = { scrubRoute = null },
-                    ) { change, _ ->
-                        change.consume()
-                        val target = routeAt(change.position.x)
-                        if (target != scrubRoute) {
-                            scrubRoute = target
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
+                    } finally {
+                        scrubRoute = null
                     }
                 },
         ) {
@@ -270,7 +288,8 @@ internal fun AppFloatingDock(
                             indication = null,
                             role = Role.Tab,
                             onClick = {
-                                if (!isSelected) {
+                                scrubRoute = null
+                                if (tab.route != selectedRoute) {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelect(tab.route)
                                 }

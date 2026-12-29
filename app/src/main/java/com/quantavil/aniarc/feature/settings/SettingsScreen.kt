@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,11 +45,14 @@ import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -68,6 +73,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -83,6 +89,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -99,6 +106,8 @@ import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.groupedPageBackground
 import com.quantavil.aniarc.core.designsystem.theme.tabular
+import com.quantavil.aniarc.core.domain.model.DubConfidence
+import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 
@@ -156,7 +165,12 @@ fun SettingsScreen(
         stringResource(R.string.settings_account_never_synced)
     }
     val syncSubtitle = if (uiState.pendingSyncCount > 0) {
-        "$syncedLabel • ${stringResource(R.string.settings_account_pending_sync, uiState.pendingSyncCount)}"
+        val pendingText = pluralStringResource(
+            R.plurals.settings_account_pending_sync,
+            uiState.pendingSyncCount,
+            uiState.pendingSyncCount,
+        )
+        "$syncedLabel • $pendingText"
     } else {
         syncedLabel
     }
@@ -386,6 +400,11 @@ fun SettingsScreen(
                         count = 5,
                         icon = Icons.Rounded.Translate,
                         title = stringResource(R.string.settings_section_language),
+                        supporting = when (prefs.titleLanguage) {
+                            TitleLanguage.ENGLISH -> stringResource(R.string.settings_lang_preview_english)
+                            TitleLanguage.ROMAJI -> stringResource(R.string.settings_lang_preview_romaji)
+                            TitleLanguage.NATIVE -> stringResource(R.string.settings_lang_preview_native)
+                        },
                         options = listOf(TitleLanguage.ENGLISH, TitleLanguage.ROMAJI, TitleLanguage.NATIVE),
                         selected = prefs.titleLanguage,
                         label = { lang ->
@@ -396,6 +415,45 @@ fun SettingsScreen(
                             }
                         },
                         onSelect = viewModel::setTitleLanguage,
+                    )
+                }
+            }
+
+            // Dub / Sub Badges group
+            item(key = "group_dub") {
+                ExpressiveSettingsGroup(title = stringResource(R.string.settings_section_dub)) {
+                    SettingsSwitchRow(
+                        index = 0,
+                        count = 3,
+                        icon = Icons.Rounded.Subtitles,
+                        title = stringResource(R.string.settings_show_dub_badge),
+                        supporting = stringResource(R.string.settings_show_dub_badge_subtitle),
+                        checked = prefs.showDubBadge,
+                        onCheckedChange = viewModel::setShowDubBadge,
+                    )
+                    SettingsFlowChoiceRow(
+                        index = 1,
+                        count = 3,
+                        icon = Icons.Rounded.RecordVoiceOver,
+                        title = stringResource(R.string.settings_dub_language),
+                        supporting = stringResource(R.string.settings_dub_language_subtitle),
+                        options = DubLanguage.entries,
+                        selected = prefs.dubLanguage,
+                        enabled = prefs.showDubBadge,
+                        label = { it.label },
+                        onSelect = viewModel::setDubLanguage,
+                    )
+                    SettingsFlowChoiceRow(
+                        index = 2,
+                        count = 3,
+                        icon = Icons.Rounded.VerifiedUser,
+                        title = stringResource(R.string.settings_dub_confidence),
+                        supporting = stringResource(R.string.settings_dub_confidence_subtitle),
+                        options = DubConfidence.entries,
+                        selected = prefs.dubConfidence,
+                        enabled = prefs.showDubBadge,
+                        label = { it.label },
+                        onSelect = viewModel::setDubConfidence,
                     )
                 }
             }
@@ -720,6 +778,7 @@ private fun <T> SettingsChoiceRow(
     selected: T,
     label: @Composable (T) -> String,
     onSelect: (T) -> Unit,
+    supporting: String? = null,
 ) {
     Surface(
         shape = ListItemDefaults.segmentedShapes(index = index, count = count).shape,
@@ -736,11 +795,20 @@ private fun <T> SettingsChoiceRow(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 MorphingRowIcon(icon)
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (!supporting.isNullOrBlank()) {
+                        Text(
+                            text = supporting,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
             ConnectedChoiceGroup(
                 options = options,
@@ -754,6 +822,81 @@ private fun <T> SettingsChoiceRow(
                     checkedContentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@Composable
+private fun <T> SettingsFlowChoiceRow(
+    index: Int,
+    count: Int,
+    icon: ImageVector,
+    title: String,
+    options: List<T>,
+    selected: T,
+    label: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+    supporting: String? = null,
+    enabled: Boolean = true,
+) {
+    Surface(
+        shape = ListItemDefaults.segmentedShapes(index = index, count = count).shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.55f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                MorphingRowIcon(icon, active = enabled)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (!supporting.isNullOrBlank()) {
+                        Text(
+                            text = supporting,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = if (enabled) 1f else 0.6f,
+                            ),
+                        )
+                    }
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                options.forEach { option ->
+                    val isSelected = option == selected
+                    ToggleButton(
+                        checked = isSelected,
+                        enabled = enabled,
+                        onCheckedChange = { onSelect(option) },
+                        colors = ToggleButtonDefaults.colors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            checkedContainerColor = MaterialTheme.colorScheme.primary,
+                            checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    ) {
+                        Text(
+                            text = label(option),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        )
+                    }
+                }
+            }
         }
     }
 }

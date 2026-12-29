@@ -2,9 +2,10 @@ package com.quantavil.aniarc.feature.detail
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
-import androidx.core.net.toUri
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,19 +13,27 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,46 +41,58 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RateReview
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -84,17 +105,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -103,24 +126,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.components.AiringCountdownPill
-import com.quantavil.aniarc.core.designsystem.components.FormatChipPill
+import com.quantavil.aniarc.core.designsystem.components.ExpressiveChoicePills
+import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
 import com.quantavil.aniarc.core.designsystem.components.MediaRailSkeleton
 import com.quantavil.aniarc.core.designsystem.components.MeltingArtwork
 import com.quantavil.aniarc.core.designsystem.components.SectionHeader
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
-import com.quantavil.aniarc.core.designsystem.components.StatusBadge
 import com.quantavil.aniarc.core.designsystem.components.formatScore
 import com.quantavil.aniarc.core.designsystem.components.onArtwork
 import com.quantavil.aniarc.core.designsystem.components.pressScale
 import com.quantavil.aniarc.core.designsystem.components.rememberArtworkScheme
-import com.quantavil.aniarc.core.designsystem.components.statusColor
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
@@ -128,22 +152,29 @@ import com.quantavil.aniarc.core.designsystem.theme.HeroScrimMid
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimStart
 import com.quantavil.aniarc.core.designsystem.theme.LocalOverArtworkStatusBar
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
-import com.quantavil.aniarc.core.designsystem.theme.StatusPausedColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
-import com.quantavil.aniarc.core.designsystem.theme.withDetailAccent
+import com.quantavil.aniarc.core.domain.model.DubStatus
+import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
 import com.quantavil.aniarc.core.domain.model.ListStatus
+import com.quantavil.aniarc.core.domain.model.MediaCharacter
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaRelation
+import com.quantavil.aniarc.core.domain.model.MediaReview
+import com.quantavil.aniarc.core.domain.model.MediaScoreStats
+import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.MediaVideo
+import com.quantavil.aniarc.core.domain.model.ScoreDistributionBucket
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
+import com.quantavil.aniarc.core.domain.model.VoiceActorCredit
 import java.util.Locale
 
 private val HERO_HEIGHT = 280.dp
 private val POSTER_WIDTH = 110.dp
 private val POSTER_HEIGHT = 165.dp
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun DetailScreen(
     malId: Int,
@@ -306,7 +337,7 @@ fun DetailScreen(
                                 contentPadding = PaddingValues(bottom = 48.dp),
                                 modifier = Modifier.fillMaxSize().navigationBarsPadding(),
                             ) {
-                                // OpenStream-style tall MeltingArtwork hero with centered title & facts
+                                // Tall MeltingArtwork hero with centered title, language pill, facts, dub pill & airing pill
                                 item(key = "hero_and_header") {
                                     val heroImage = if (wide) {
                                         state.enrichment?.bannerUrl ?: state.enrichment?.hdCoverUrl ?: media.posterUrl
@@ -346,12 +377,7 @@ fun DetailScreen(
                                             horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally,
                                             modifier = Modifier
                                                 .align(if (wide) Alignment.BottomStart else Alignment.BottomCenter)
-                                                .padding(start = 24.dp, end = 24.dp, bottom = 16.dp)
-                                                .clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = null,
-                                                    onClick = viewModel::cycleTitleLanguage,
-                                                ),
+                                                .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
                                         ) {
                                             Text(
                                                 text = displayTitle,
@@ -361,7 +387,13 @@ fun DetailScreen(
                                                 textAlign = if (wide) TextAlign.Start else TextAlign.Center,
                                                 maxLines = 3,
                                                 overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                    onClick = viewModel::cycleTitleLanguage,
+                                                ),
                                             )
+
                                             val factsLine = remember(media) {
                                                 buildList {
                                                     media.meanScore?.takeIf { it > 0f }?.let { add("★ ${formatScore(it)}") }
@@ -383,8 +415,32 @@ fun DetailScreen(
                                                     modifier = Modifier.padding(top = 10.dp),
                                                 )
                                             }
-                                            if (state.enrichment?.nextEpisodeNumber != null && state.enrichment?.nextAiringAtEpochSec != null) {
-                                                Box(modifier = Modifier.padding(top = 10.dp)) {
+
+                                            // Badges row: Dub/Sub pill + Title Language Switcher pill + Airing Countdown
+                                            val showDub = state.showDubBadge &&
+                                                media.mediaType == MediaType.ANIME &&
+                                                state.dubStatus != DubStatus.UNKNOWN
+                                            val showAiring = state.enrichment?.nextEpisodeNumber != null &&
+                                                state.enrichment?.nextAiringAtEpochSec != null
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(
+                                                    space = 8.dp,
+                                                    alignment = if (wide) Alignment.Start else Alignment.CenterHorizontally,
+                                                ),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.padding(top = 10.dp),
+                                            ) {
+                                                if (showDub) {
+                                                    DubStatusPill(
+                                                        dubStatus = state.dubStatus,
+                                                        onScrim = true,
+                                                    )
+                                                }
+                                                TitleLanguagePill(
+                                                    language = state.effectiveTitleLanguage,
+                                                    onClick = viewModel::openTitleLanguagePicker,
+                                                )
+                                                if (showAiring) {
                                                     AiringCountdownPill(
                                                         nextEpisodeNumber = state.enrichment?.nextEpisodeNumber,
                                                         nextAiringAtEpochSec = state.enrichment?.nextAiringAtEpochSec,
@@ -396,7 +452,7 @@ fun DetailScreen(
                                     }
                                 }
 
-                                // Primary full-width pill button + 4 circular tonal action buttons (OpenStream layout)
+                                // Primary full-width pill button + circular tonal action buttons
                                 item(key = "primary_actions") {
                                     DetailActionStack(
                                         media = media,
@@ -406,160 +462,364 @@ fun DetailScreen(
                                         onIncrement = viewModel::incrementProgress,
                                         onDecrement = viewModel::decrementProgress,
                                         onEditClick = viewModel::openEditor,
-                                        onShare = {
-                                            val shareText = if (displayTitle.isNotBlank()) "$displayTitle\n$malUrl" else malUrl
-                                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, shareText)
-                                            }
-                                            try {
-                                                context.startActivity(Intent.createChooser(intent, displayTitle.ifBlank { malUrl }))
-                                            } catch (_: ActivityNotFoundException) { }
-                                        },
-                                        onOpenInMal = {
-                                            val intent = Intent(Intent.ACTION_VIEW, malUrl.toUri())
-                                            try {
-                                                context.startActivity(intent)
-                                            } catch (_: ActivityNotFoundException) { }
-                                        },
+                                        onShare = { shareMedia(context, displayTitle, malUrl) },
+                                        onOpenInMal = { openUrlSafely(context, malUrl) },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 20.dp, vertical = 14.dp),
                                     )
                                 }
 
-                                // Expandable Synopsis
-                                if (!media.synopsis.isNullOrBlank()) {
-                                    item(key = "synopsis") {
-                                        DetailSynopsisSection(
-                                            synopsis = media.synopsis.orEmpty(),
-                                            expanded = state.isSynopsisExpanded,
-                                            onToggle = viewModel::toggleSynopsis,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 20.dp)
-                                                .padding(top = 6.dp, bottom = 18.dp),
-                                        )
-                                    }
-                                }
-
-                                // Outlined genre & studio chips (matching OpenStream)
-                                if (media.genres.isNotEmpty() || media.studiosOrAuthors.isNotEmpty()) {
-                                    item(key = "genres") {
-                                        @OptIn(ExperimentalLayoutApi::class)
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 20.dp)
-                                                .padding(bottom = 24.dp),
-                                        ) {
-                                            media.genres.forEach { genre ->
-                                                Surface(
-                                                    shape = AniArcShapeTokens.Pill,
-                                                    color = Color.Transparent,
-                                                    border = BorderStroke(
-                                                        1.dp,
-                                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.48f),
-                                                    ),
-                                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                                ) {
-                                                    Text(
-                                                        text = genre,
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        maxLines = 1,
-                                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                                    )
-                                                }
+                                // DailyAL-inspired scrollable tab pills
+                                item(key = "detail_tabs") {
+                                    val overviewLabel = stringResource(R.string.detail_tab_overview)
+                                    val reviewsLabel = stringResource(R.string.detail_tab_reviews)
+                                    val charactersLabel = stringResource(R.string.detail_tab_characters)
+                                    val statsMediaLabel = stringResource(R.string.detail_tab_stats_media)
+                                    ExpressiveChoicePills(
+                                        options = DetailTab.entries,
+                                        selected = state.selectedTab,
+                                        label = { tab ->
+                                            when (tab) {
+                                                DetailTab.OVERVIEW -> overviewLabel
+                                                DetailTab.REVIEWS -> reviewsLabel
+                                                DetailTab.CHARACTERS -> charactersLabel
+                                                DetailTab.MEDIA_STATS -> statsMediaLabel
                                             }
-                                            media.studiosOrAuthors.take(2).forEach { creator ->
-                                                Surface(
-                                                    shape = AniArcShapeTokens.Pill,
-                                                    color = Color.Transparent,
-                                                    border = BorderStroke(
-                                                        1.dp,
-                                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.48f),
-                                                    ),
-                                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                ) {
-                                                    Text(
-                                                        text = "By $creator",
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        maxLines = 1,
-                                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Metadata details card
-                                item(key = "metadata") {
-                                    DetailMetadataSection(
-                                        media = media,
-                                        sourceMaterial = state.sourceMaterial,
-                                        broadcastInfo = state.broadcastInfo,
-                                        serialization = state.serialization,
+                                        },
+                                        onSelect = viewModel::selectTab,
+                                        keyFor = { it.name },
+                                        contentPadding = PaddingValues(horizontal = 20.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 20.dp)
-                                            .padding(bottom = AniArcSpacing.SectionVertical),
+                                            .padding(top = 4.dp, bottom = 18.dp),
                                     )
                                 }
 
-                                // Relations rail (Anime <-> Manga bridge)
-                                if (state.relations.isNotEmpty()) {
-                                    item(key = "relations") {
-                                        Column(
-                                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                                            modifier = Modifier.padding(bottom = AniArcSpacing.SectionVertical),
-                                        ) {
-                                            SectionHeader(title = stringResource(R.string.detail_relations))
-                                            LazyRow(
-                                                contentPadding = PaddingValues(horizontal = 20.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
-                                            ) {
+                                when (state.selectedTab) {
+                                    DetailTab.OVERVIEW -> {
+                                        // Expandable Synopsis
+                                        if (!media.synopsis.isNullOrBlank()) {
+                                            item(key = "synopsis") {
+                                                DetailSynopsisSection(
+                                                    synopsis = media.synopsis.orEmpty(),
+                                                    expanded = state.isSynopsisExpanded,
+                                                    onToggle = viewModel::toggleSynopsis,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 20.dp)
+                                                        .padding(bottom = 18.dp),
+                                                )
+                                            }
+                                        }
+
+                                        // Outlined genre & studio chips
+                                        if (media.genres.isNotEmpty() || media.studiosOrAuthors.isNotEmpty()) {
+                                            item(key = "genres") {
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 20.dp)
+                                                        .padding(bottom = 24.dp),
+                                                ) {
+                                                    media.genres.forEach { genre ->
+                                                        Surface(
+                                                            shape = AniArcShapeTokens.Pill,
+                                                            color = Color.Transparent,
+                                                            border = BorderStroke(
+                                                                1.dp,
+                                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.48f),
+                                                            ),
+                                                            contentColor = MaterialTheme.colorScheme.onSurface,
+                                                        ) {
+                                                            Text(
+                                                                text = genre,
+                                                                style = MaterialTheme.typography.labelLarge,
+                                                                maxLines = 1,
+                                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                            )
+                                                        }
+                                                    }
+                                                    media.studiosOrAuthors.take(2).forEach { creator ->
+                                                        Surface(
+                                                            shape = AniArcShapeTokens.Pill,
+                                                            color = Color.Transparent,
+                                                            border = BorderStroke(
+                                                                1.dp,
+                                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.48f),
+                                                            ),
+                                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        ) {
+                                                            Text(
+                                                                text = "By $creator",
+                                                                style = MaterialTheme.typography.labelLarge,
+                                                                maxLines = 1,
+                                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Metadata details card
+                                        item(key = "metadata") {
+                                            DetailMetadataSection(
+                                                media = media,
+                                                sourceMaterial = state.sourceMaterial,
+                                                broadcastInfo = state.broadcastInfo,
+                                                serialization = state.serialization,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 20.dp)
+                                                    .padding(bottom = AniArcSpacing.SectionVertical),
+                                            )
+                                        }
+
+                                        // Relations rail (Anime <-> Manga bridge)
+                                        if (state.relations.isNotEmpty()) {
+                                            item(key = "relations") {
+                                                Column(
+                                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                                    modifier = Modifier.padding(bottom = AniArcSpacing.SectionVertical),
+                                                ) {
+                                                    SectionHeader(title = stringResource(R.string.detail_relations))
+                                                    LazyRow(
+                                                        contentPadding = PaddingValues(horizontal = 20.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
+                                                    ) {
+                                                        items(
+                                                            items = state.relations,
+                                                            key = { "${it.targetType}_${it.targetMalId}_${it.relationType}" },
+                                                        ) { relation ->
+                                                            val relEnrich = state.enrichmentsMap[relation.targetMalId to relation.targetType]
+                                                            RelationCard(
+                                                                relation = relation,
+                                                                posterUrlOverride = relEnrich?.hdCoverUrl ?: relation.targetPosterUrl,
+                                                                coverAccentHex = relEnrich?.coverAccentHex,
+                                                                onClick = { onOpenDetail(relation.targetMalId, relation.targetType) },
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Recommendations rail
+                                        if (state.recommendations.isNotEmpty()) {
+                                            item(key = "recommendations") {
+                                                Column(
+                                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                                    modifier = Modifier.padding(bottom = AniArcSpacing.SectionVertical),
+                                                ) {
+                                                    SectionHeader(title = stringResource(R.string.detail_recommendations))
+                                                    LazyRow(
+                                                        contentPadding = PaddingValues(horizontal = 20.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
+                                                    ) {
+                                                        items(
+                                                            items = state.recommendations,
+                                                            key = { "${it.mediaType}_${it.malId}" },
+                                                        ) { rec ->
+                                                            val recEnrich = state.enrichmentsMap[rec.malId to rec.mediaType]
+                                                            MediaPosterCard(
+                                                                malId = rec.malId,
+                                                                title = rec.displayTitle(state.effectiveTitleLanguage),
+                                                                posterUrl = recEnrich?.hdCoverUrl ?: rec.posterUrl,
+                                                                coverAccentHex = recEnrich?.coverAccentHex,
+                                                                mediaType = rec.mediaType,
+                                                                showTrackingOverlay = false,
+                                                                onClick = { onOpenDetail(rec.malId, rec.mediaType) },
+                                                                modifier = Modifier.width(128.dp),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    DetailTab.REVIEWS -> {
+                                        when {
+                                            state.isReviewsLoading -> {
+                                                item(key = "reviews_loading") {
+                                                    TabLoadingIndicator()
+                                                }
+                                            }
+
+                                            state.reviewsError != null && state.reviews.isEmpty() -> {
+                                                item(key = "reviews_error") {
+                                                    TabErrorState(
+                                                        title = stringResource(R.string.detail_reviews_error_title),
+                                                        message = state.reviewsError.orEmpty(),
+                                                        onRetry = viewModel::retryReviews,
+                                                    )
+                                                }
+                                            }
+
+                                            state.reviews.isEmpty() -> {
+                                                item(key = "reviews_empty") {
+                                                    ExpressiveEmptyState(
+                                                        icon = Icons.Rounded.RateReview,
+                                                        title = stringResource(R.string.detail_reviews_empty_title),
+                                                        body = stringResource(R.string.detail_reviews_empty_body),
+                                                    )
+                                                }
+                                            }
+
+                                            else -> {
                                                 items(
-                                                    items = state.relations,
-                                                    key = { "${it.targetType}_${it.targetMalId}_${it.relationType}" },
-                                                ) { relation ->
-                                                    RelationCard(
-                                                        relation = relation,
-                                                        onClick = { onOpenDetail(relation.targetMalId, relation.targetType) },
+                                                    items = state.reviews,
+                                                    key = { "review_${it.malId}" },
+                                                ) { review ->
+                                                    ReviewCard(
+                                                        review = review,
+                                                        onOpenUrl = { url -> openUrlSafely(context, url) },
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 20.dp)
+                                                            .padding(bottom = 14.dp),
                                                     )
                                                 }
                                             }
                                         }
                                     }
-                                }
 
-                                // Recommendations rail
-                                if (state.recommendations.isNotEmpty()) {
-                                    item(key = "recommendations") {
-                                        Column(
-                                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                                            modifier = Modifier.padding(bottom = AniArcSpacing.SectionVertical),
-                                        ) {
-                                            SectionHeader(title = stringResource(R.string.detail_recommendations))
-                                            LazyRow(
-                                                contentPadding = PaddingValues(horizontal = 20.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
-                                            ) {
-                                                items(
-                                                    items = state.recommendations,
-                                                    key = { "${it.mediaType}_${it.malId}" },
-                                                ) { rec ->
-                                                    MediaPosterCard(
-                                                        malId = rec.malId,
-                                                        title = rec.displayTitle(state.effectiveTitleLanguage),
-                                                        posterUrl = rec.posterUrl,
-                                                        mediaType = rec.mediaType,
-                                                        showTrackingOverlay = false,
-                                                        onClick = { onOpenDetail(rec.malId, rec.mediaType) },
-                                                        modifier = Modifier.width(128.dp),
+                                    DetailTab.CHARACTERS -> {
+                                        when {
+                                            state.isCharactersLoading -> {
+                                                item(key = "characters_loading") {
+                                                    TabLoadingIndicator()
+                                                }
+                                            }
+
+                                            state.charactersError != null && state.characters.isEmpty() -> {
+                                                item(key = "characters_error") {
+                                                    TabErrorState(
+                                                        title = stringResource(R.string.detail_characters_error_title),
+                                                        message = state.charactersError.orEmpty(),
+                                                        onRetry = viewModel::retryCharacters,
                                                     )
+                                                }
+                                            }
+
+                                            state.characters.isEmpty() -> {
+                                                item(key = "characters_empty") {
+                                                    ExpressiveEmptyState(
+                                                        icon = Icons.Rounded.People,
+                                                        title = stringResource(R.string.detail_characters_empty_title),
+                                                        body = stringResource(R.string.detail_characters_empty_body),
+                                                    )
+                                                }
+                                            }
+
+                                            else -> {
+                                                items(
+                                                    items = state.characters,
+                                                    key = { "char_${it.malId}" },
+                                                ) { character ->
+                                                    CharacterVaCard(
+                                                        character = character,
+                                                        showVoiceActors = media.mediaType == MediaType.ANIME,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 20.dp)
+                                                            .padding(bottom = 12.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    DetailTab.MEDIA_STATS -> {
+                                        val hasStats = state.scoreStats != null &&
+                                            (state.scoreStats?.total ?: 0) > 0
+                                        val hasVideos = media.mediaType == MediaType.ANIME && state.videos.isNotEmpty()
+                                        val hasThemes = media.mediaType == MediaType.ANIME &&
+                                            (state.themes?.openings?.isNotEmpty() == true || state.themes?.endings?.isNotEmpty() == true)
+                                        val hasLinks = state.externalLinks.isNotEmpty()
+                                        val isAllEmpty = !hasStats && !hasVideos && !hasThemes && !hasLinks
+
+                                        when {
+                                            state.isMediaStatsLoading -> {
+                                                item(key = "media_stats_loading") {
+                                                    TabLoadingIndicator()
+                                                }
+                                            }
+
+                                            state.mediaStatsError != null && isAllEmpty -> {
+                                                item(key = "media_stats_error") {
+                                                    TabErrorState(
+                                                        title = stringResource(R.string.detail_stats_error_title),
+                                                        message = state.mediaStatsError.orEmpty(),
+                                                        onRetry = viewModel::retryMediaStats,
+                                                    )
+                                                }
+                                            }
+
+                                            isAllEmpty -> {
+                                                item(key = "media_stats_empty") {
+                                                    ExpressiveEmptyState(
+                                                        icon = Icons.Rounded.BarChart,
+                                                        title = stringResource(R.string.detail_stats_empty_title),
+                                                        body = stringResource(R.string.detail_stats_empty_body),
+                                                    )
+                                                }
+                                            }
+
+                                            else -> {
+                                                val stats = state.scoreStats
+                                                if (stats != null && stats.total > 0) {
+                                                    item(key = "score_stats") {
+                                                        ScoreDistributionSection(
+                                                            stats = stats,
+                                                            mediaType = media.mediaType,
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(horizontal = 20.dp)
+                                                                .padding(bottom = AniArcSpacing.SectionVertical),
+                                                        )
+                                                    }
+                                                }
+
+                                                if (hasVideos) {
+                                                    item(key = "videos") {
+                                                        VideosSection(
+                                                            videos = state.videos,
+                                                            onOpenVideo = { url -> openUrlSafely(context, url) },
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(bottom = AniArcSpacing.SectionVertical),
+                                                        )
+                                                    }
+                                                }
+
+                                                val themes = state.themes
+                                                if (hasThemes && themes != null) {
+                                                    item(key = "themes") {
+                                                        ThemeSongsSection(
+                                                            themes = themes,
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(horizontal = 20.dp)
+                                                                .padding(bottom = AniArcSpacing.SectionVertical),
+                                                        )
+                                                    }
+                                                }
+
+                                                if (hasLinks) {
+                                                    item(key = "external_links") {
+                                                        ExternalLinksSection(
+                                                            links = state.externalLinks,
+                                                            onOpenLink = { url -> openUrlSafely(context, url) },
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(horizontal = 20.dp)
+                                                                .padding(bottom = AniArcSpacing.SectionVertical),
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -574,30 +834,8 @@ fun DetailScreen(
                         title = displayTitle,
                         showBackground = showCollapsedBar,
                         onBack = onBack,
-                        onShare = {
-                            val shareText = if (displayTitle.isNotBlank()) {
-                                "$displayTitle\n$malUrl"
-                            } else {
-                                malUrl
-                            }
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, shareText)
-                            }
-                            try {
-                                context.startActivity(Intent.createChooser(intent, displayTitle.ifBlank { malUrl }))
-                            } catch (_: ActivityNotFoundException) {
-                                // No share target installed on device.
-                            }
-                        },
-                        onOpenInMal = {
-                            val intent = Intent(Intent.ACTION_VIEW, malUrl.toUri())
-                            try {
-                                context.startActivity(intent)
-                            } catch (_: ActivityNotFoundException) {
-                                // No browser installed on device.
-                            }
-                        },
+                        onShare = { shareMedia(context, displayTitle, malUrl) },
+                        onOpenInMal = { openUrlSafely(context, malUrl) },
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
 
@@ -610,6 +848,19 @@ fun DetailScreen(
                             .padding(horizontal = 20.dp, vertical = 16.dp),
                     )
                 }
+            }
+
+            // Title language picker bottom sheet (DailyAL-style)
+            if (state.isTitleLangSheetOpen && media != null) {
+                TitleLanguagePickerSheet(
+                    media = media,
+                    activeLanguage = state.effectiveTitleLanguage,
+                    defaultLanguage = state.titleLanguage,
+                    onSelect = { lang, persistAsDefault ->
+                        viewModel.selectTitleLanguage(lang, persistAsDefault)
+                    },
+                    onDismiss = viewModel::dismissTitleLanguagePicker,
+                )
             }
 
             // Full Entry Editor modal bottom sheet
@@ -665,6 +916,256 @@ fun DetailScreen(
 }
 
 @Composable
+private fun DubStatusPill(
+    dubStatus: DubStatus,
+    onScrim: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val (labelRes, icon) = when (dubStatus) {
+        DubStatus.DUBBED -> R.string.detail_dub_sub_and_dub to Icons.Rounded.RecordVoiceOver
+        DubStatus.PARTIAL_DUB -> R.string.detail_dub_partial to Icons.Rounded.Headphones
+        DubStatus.SUB_ONLY -> R.string.detail_dub_sub_only to Icons.Rounded.Subtitles
+        DubStatus.UNKNOWN -> return
+    }
+    val container = if (onScrim) {
+        when (dubStatus) {
+            DubStatus.DUBBED -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+            DubStatus.PARTIAL_DUB -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
+            else -> HeroScrimEnd.copy(alpha = 0.56f)
+        }
+    } else {
+        MaterialTheme.colorScheme.secondaryContainer
+    }
+    val content = if (onScrim) {
+        when (dubStatus) {
+            DubStatus.DUBBED -> MaterialTheme.colorScheme.onPrimaryContainer
+            DubStatus.PARTIAL_DUB -> MaterialTheme.colorScheme.onSecondaryContainer
+            else -> OnScrimColor
+        }
+    } else {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    }
+
+    Surface(
+        shape = AniArcShapeTokens.Pill,
+        color = container,
+        contentColor = content,
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = stringResource(labelRes),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TitleLanguagePill(
+    language: TitleLanguage,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(
+        when (language) {
+            TitleLanguage.ENGLISH -> R.string.detail_lang_short_en
+            TitleLanguage.ROMAJI -> R.string.detail_lang_short_romaji
+            TitleLanguage.NATIVE -> R.string.detail_lang_short_jp
+        },
+    )
+    val cd = stringResource(R.string.detail_lang_switch_cd)
+    Surface(
+        shape = AniArcShapeTokens.Pill,
+        color = HeroScrimEnd.copy(alpha = 0.56f),
+        contentColor = OnScrimColor,
+        border = BorderStroke(1.dp, OnScrimColor.copy(alpha = 0.24f)),
+        modifier = modifier
+            .clip(AniArcShapeTokens.Pill)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = cd },
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Translate,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TitleLanguagePickerSheet(
+    media: MediaItem,
+    activeLanguage: TitleLanguage,
+    defaultLanguage: TitleLanguage,
+    onSelect: (TitleLanguage, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    var persistAsDefault by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.detail_lang_picker_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+
+            val options = listOf(
+                TitleLanguage.ENGLISH to R.string.detail_lang_english,
+                TitleLanguage.ROMAJI to R.string.detail_lang_romaji,
+                TitleLanguage.NATIVE to R.string.detail_lang_native,
+            )
+            options.forEach { (lang, labelRes) ->
+                val isSelected = lang == activeLanguage
+                val previewTitle = media.displayTitle(lang)
+                Surface(
+                    shape = AniArcShapeTokens.PosterCard,
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    border = if (isSelected) {
+                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(AniArcShapeTokens.PosterCard)
+                        .clickable { onSelect(lang, persistAsDefault) },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                            Text(
+                                text = previewTitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.84f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (isSelected) {
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        } else if (lang == defaultLanguage) {
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(R.string.detail_lang_set_default),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(AniArcShapeTokens.Chip)
+                    .clickable { persistAsDefault = !persistAsDefault }
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.detail_lang_set_default),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (persistAsDefault) {
+                                R.string.detail_lang_set_default
+                            } else {
+                                R.string.detail_lang_this_title_only
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = persistAsDefault,
+                    onCheckedChange = { persistAsDefault = it },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun DetailTopOverlayBar(
     title: String,
     showBackground: Boolean,
@@ -688,8 +1189,11 @@ private fun DetailTopOverlayBar(
         modifier = modifier
             .fillMaxWidth()
             .background(barBg)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .windowInsetsPadding(
+                WindowInsets.statusBars
+                    .union(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)),
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         IconButton(
             onClick = onBack,
@@ -760,218 +1264,6 @@ private fun DetailTopOverlayBar(
             }
         }
     }
-}
-
-@Composable
-private fun DetailHeaderBlock(
-    media: MediaItem,
-    displayTitle: String,
-    activeLanguage: TitleLanguage,
-    coverUrl: String?,
-    coverAccentHex: Int?,
-    nextEpisodeNumber: Int?,
-    nextAiringAtEpochSec: Long?,
-    onCycleTitle: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.Bottom,
-        modifier = modifier,
-    ) {
-        Surface(
-            shape = AniArcShapeTokens.PosterCard,
-            shadowElevation = 10.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-            modifier = Modifier
-                .width(POSTER_WIDTH)
-                .height(POSTER_HEIGHT),
-        ) {
-            MediaArtwork(
-                malId = media.malId,
-                imageUrl = coverUrl,
-                contentDescription = displayTitle,
-                coverAccentHex = coverAccentHex,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-                .weight(1f)
-                .padding(bottom = 4.dp),
-        ) {
-            val titleHint = stringResource(R.string.detail_title_language_hint)
-            Text(
-                text = displayTitle,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .clip(AniArcShapeTokens.Chip)
-                    .clickable(onClick = onCycleTitle)
-                    .semantics { contentDescription = "$displayTitle. $titleHint" },
-            )
-
-            // Studio / author subtitle
-            val creators = remember(media.studiosOrAuthors) {
-                media.studiosOrAuthors.take(2).joinToString(" • ")
-            }
-            if (creators.isNotBlank()) {
-                Text(
-                    text = creators,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            // Title language hint chip + airing status
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 2.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .clip(AniArcShapeTokens.Pill)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable(onClick = onCycleTitle)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Translate,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = stringResource(
-                            when (activeLanguage) {
-                                TitleLanguage.ROMAJI -> R.string.detail_title_lang_romaji
-                                TitleLanguage.ENGLISH -> R.string.detail_title_lang_english
-                                TitleLanguage.NATIVE -> R.string.detail_title_lang_native
-                            },
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-
-                if (media.format.isNotBlank()) {
-                    FormatChipPill(label = media.format)
-                }
-            }
-
-            // Airing countdown pill when releasing
-            AiringCountdownPill(
-                nextEpisodeNumber = nextEpisodeNumber,
-                nextAiringAtEpochSec = nextAiringAtEpochSec,
-            )
-        }
-    }
-}
-
-@Composable
-private fun DetailStatStrip(
-    media: MediaItem,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        shape = AniArcShapeTokens.PosterCard,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-        modifier = modifier,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 14.dp, horizontal = 8.dp),
-        ) {
-            StatColumn(
-                label = stringResource(R.string.detail_stat_score),
-                value = media.meanScore?.takeIf { it > 0f }?.let(::formatScore)
-                    ?: stringResource(R.string.detail_stat_unranked),
-                modifier = Modifier.weight(1f),
-            )
-            StatDivider()
-            StatColumn(
-                label = stringResource(R.string.detail_stat_rank),
-                value = media.rank?.takeIf { it > 0 }?.let { "#$it" }
-                    ?: stringResource(R.string.detail_stat_unranked),
-                modifier = Modifier.weight(1f),
-            )
-            StatDivider()
-            StatColumn(
-                label = stringResource(R.string.detail_stat_format),
-                value = media.format.ifBlank { stringResource(R.string.detail_stat_unranked) }
-                    .uppercase(Locale.US),
-                modifier = Modifier.weight(1f),
-            )
-            StatDivider()
-            StatColumn(
-                label = stringResource(
-                    if (media.mediaType == MediaType.ANIME) {
-                        R.string.detail_stat_episodes
-                    } else {
-                        R.string.detail_stat_chapters
-                    },
-                ),
-                value = media.totalUnits?.takeIf { it > 0 }?.toString()
-                    ?: stringResource(R.string.detail_stat_ongoing),
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun StatColumn(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = modifier.padding(horizontal = 4.dp),
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium.tabular(),
-            fontWeight = FontWeight.ExtraBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-private fun StatDivider() {
-    Box(
-        modifier = Modifier
-            .width(1.dp)
-            .height(28.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -1072,6 +1364,15 @@ private fun DetailMetadataSection(
         serialization?.takeIf { it.isNotBlank() }?.let {
             add(stringResource(R.string.detail_meta_serialization) to it)
         }
+        media.meanScore?.takeIf { it > 0f }?.let {
+            add(stringResource(R.string.detail_meta_score) to formatScore(it))
+        }
+        media.rank?.takeIf { it > 0 }?.let {
+            add(stringResource(R.string.detail_meta_rank) to "#$it")
+        }
+        media.popularity?.takeIf { it > 0 }?.let {
+            add(stringResource(R.string.detail_meta_popularity) to "#$it")
+        }
     }
 
     if (rows.isEmpty()) return
@@ -1129,9 +1430,935 @@ private fun DetailMetadataSection(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@Composable
+private fun ReviewCard(
+    review: MediaReview,
+    onOpenUrl: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var spoilerRevealed by remember(review.malId) { mutableStateOf(!review.isSpoiler) }
+    var expanded by remember(review.malId) { mutableStateOf(false) }
+
+    Surface(
+        shape = AniArcShapeTokens.PosterCard,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+        modifier = modifier.animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(16.dp),
+        ) {
+            // Header: Avatar + Username + Date + Score Pill
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                ) {
+                    val initials = remember(review.username) {
+                        review.username.take(2).uppercase(Locale.US)
+                    }
+                    Text(
+                        text = initials,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    if (!review.avatarUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = review.avatarUrl,
+                            contentDescription = review.username,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = review.username,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val datePart = review.date?.take(10)?.takeIf { it.isNotBlank() }
+                    val epPart = review.episodesWatched?.takeIf { it > 0 }?.let {
+                        stringResource(R.string.detail_reviews_ep_watched, it)
+                    }
+                    val subtitle = listOfNotNull(datePart, epPart).joinToString(" · ")
+                    if (subtitle.isNotEmpty()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                if (review.score > 0) {
+                    Surface(
+                        shape = AniArcShapeTokens.Pill,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.detail_reviews_score, review.score),
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Tags row
+            val displayTags = remember(review.tags, review.isPreliminary, review.isSpoiler) {
+                review.tags.distinct()
+            }
+            if (displayTags.isNotEmpty() || review.isPreliminary || review.isSpoiler) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    displayTags.forEach { tag ->
+                        val lower = tag.lowercase(Locale.US)
+                        val isPositive = "recommended" in lower && "not" !in lower
+                        val isNegative = "not recommended" in lower
+                        val chipBg = when {
+                            isPositive -> MaterialTheme.colorScheme.tertiaryContainer
+                            isNegative -> MaterialTheme.colorScheme.errorContainer
+                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        }
+                        val chipFg = when {
+                            isPositive -> MaterialTheme.colorScheme.onTertiaryContainer
+                            isNegative -> MaterialTheme.colorScheme.onErrorContainer
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Surface(
+                            shape = AniArcShapeTokens.Chip,
+                            color = chipBg,
+                            contentColor = chipFg,
+                        ) {
+                            Text(
+                                text = tag,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                    if (review.isPreliminary) {
+                        Surface(
+                            shape = AniArcShapeTokens.Chip,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.detail_reviews_tag_preliminary),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                    if (review.isSpoiler && displayTags.none { it.equals("Spoiler", ignoreCase = true) }) {
+                        Surface(
+                            shape = AniArcShapeTokens.Chip,
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.detail_reviews_tag_spoiler),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Spoiler banner or body
+            if (!spoilerRevealed) {
+                Surface(
+                    shape = AniArcShapeTokens.Chip,
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(AniArcShapeTokens.Chip)
+                        .clickable { spoilerRevealed = true },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Visibility,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.detail_reviews_spoiler_banner),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = review.reviewText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (expanded) Int.MAX_VALUE else 6,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(AniArcShapeTokens.Chip)
+                        .clickable { expanded = !expanded },
+                )
+                if (review.reviewText.length > 260) {
+                    TextButton(
+                        onClick = { expanded = !expanded },
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                        modifier = Modifier.heightIn(min = 32.dp),
+                    ) {
+                        Text(
+                            text = stringResource(if (expanded) R.string.detail_show_less else R.string.detail_read_more),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+
+            // Footer: helpful count + View on MAL
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ThumbUp,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.detail_reviews_helpful,
+                            formatCompactCount(review.helpfulCount),
+                        ),
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                val url = review.url
+                if (!url.isNullOrBlank()) {
+                    TextButton(
+                        onClick = { onOpenUrl(url) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.heightIn(min = 32.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.detail_reviews_view_on_mal),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CharacterVaCard(
+    character: MediaCharacter,
+    showVoiceActors: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val jpVa = remember(character.voiceActors) {
+        character.voiceActors.firstOrNull { it.language.equals("Japanese", ignoreCase = true) }
+    }
+    val enVa = remember(character.voiceActors) {
+        character.voiceActors.firstOrNull { it.language.equals("English", ignoreCase = true) }
+    }
+
+    Surface(
+        shape = AniArcShapeTokens.PosterCard,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+        ) {
+            // Character thumbnail
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(74.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            ) {
+                Text(
+                    text = character.name.take(2).uppercase(Locale.US),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!character.imageUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = character.imageUrl,
+                        contentDescription = character.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+
+            // Character name, role pill, favorites
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = character.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (character.role.isNotBlank()) {
+                        val isMain = character.role.equals("Main", ignoreCase = true)
+                        Surface(
+                            shape = AniArcShapeTokens.Chip,
+                            color = if (isMain) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                            contentColor = if (isMain) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        ) {
+                            Text(
+                                text = character.role,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    if (character.favorites > 0) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Favorite,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = formatCompactCount(character.favorites),
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Paired right-aligned JP & EN voice actors
+            if (showVoiceActors && (jpVa != null || enVa != null)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (jpVa != null) {
+                        VoiceActorRow(
+                            actor = jpVa,
+                            langBadge = stringResource(R.string.detail_va_lang_jp),
+                        )
+                    }
+                    if (enVa != null) {
+                        VoiceActorRow(
+                            actor = enVa,
+                            langBadge = stringResource(R.string.detail_va_lang_en),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceActorRow(
+    actor: VoiceActorCredit,
+    langBadge: String,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.End,
+            modifier = Modifier.weight(1f, fill = false),
+        ) {
+            Text(
+                text = actor.name,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+            )
+            Text(
+                text = langBadge,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        ) {
+            Text(
+                text = actor.name.take(1).uppercase(Locale.US),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!actor.imageUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = actor.imageUrl,
+                    contentDescription = actor.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScoreDistributionSection(
+    stats: MediaScoreStats,
+    mediaType: MediaType,
+    modifier: Modifier = Modifier,
+) {
+    val bucketsByScore = remember(stats.scores) {
+        val map = stats.scores.associateBy { it.score }
+        (1..10).map { s -> map[s] ?: ScoreDistributionBucket(score = s, votes = 0, percentage = 0f) }
+    }
+    val maxVotes = remember(bucketsByScore) {
+        bucketsByScore.maxOfOrNull { it.votes }?.coerceAtLeast(1) ?: 1
+    }
+    var selectedScore by remember { mutableStateOf(bucketsByScore.maxByOrNull { it.votes }?.score ?: 10) }
+    val selectedBucket = remember(selectedScore, bucketsByScore) {
+        bucketsByScore.firstOrNull { it.score == selectedScore }
+    }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = stringResource(R.string.detail_stats_score_dist),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = stringResource(R.string.detail_stats_total_votes, formatCompactCount(stats.total)),
+                style = MaterialTheme.typography.labelMedium.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Surface(
+            shape = AniArcShapeTokens.PosterCard,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(16.dp),
+            ) {
+                if (selectedBucket != null) {
+                    Text(
+                        text = stringResource(
+                            R.string.detail_stats_selected_score,
+                            selectedBucket.score,
+                            formatCompactCount(selectedBucket.votes),
+                            selectedBucket.percentage,
+                        ),
+                        style = MaterialTheme.typography.labelLarge.tabular(),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp),
+                ) {
+                    bucketsByScore.forEach { bucket ->
+                        val isSelected = bucket.score == selectedScore
+                        val targetFraction = (bucket.votes.toFloat() / maxVotes.toFloat()).coerceIn(0.04f, 1f)
+                        val animatedFraction by animateFloatAsState(
+                            targetValue = targetFraction,
+                            label = "scoreBar_${bucket.score}",
+                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { selectedScore = bucket.score },
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.BottomCenter,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.76f)
+                                        .fillMaxHeight(animatedFraction)
+                                        .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
+                                        .background(
+                                            if (isSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+                                            },
+                                        ),
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = bucket.score.toString(),
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Status breakdown chips
+        val isAnime = mediaType == MediaType.ANIME
+        val breakdown = listOf(
+            stringResource(if (isAnime) R.string.detail_stats_watching else R.string.detail_stats_reading) to stats.watching,
+            stringResource(R.string.detail_stats_completed) to stats.completed,
+            stringResource(R.string.detail_stats_on_hold) to stats.onHold,
+            stringResource(R.string.detail_stats_dropped) to stats.dropped,
+            stringResource(if (isAnime) R.string.detail_stats_plan_watch else R.string.detail_stats_plan_read) to stats.planToWatch,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            breakdown.forEach { (label, count) ->
+                Surface(
+                    shape = AniArcShapeTokens.Pill,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = formatCompactCount(count),
+                            style = MaterialTheme.typography.labelMedium.tabular(),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideosSection(
+    videos: List<MediaVideo>,
+    onOpenVideo: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier,
+    ) {
+        SectionHeader(title = stringResource(R.string.detail_media_videos))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
+        ) {
+            items(
+                items = videos,
+                key = { "${it.kind}_${it.title}_${it.watchUrl.orEmpty()}" },
+            ) { video ->
+                val watchUrl = video.watchUrl
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .width(240.dp)
+                        .clickable(enabled = !watchUrl.isNullOrBlank()) {
+                            if (!watchUrl.isNullOrBlank()) {
+                                onOpenVideo(watchUrl)
+                            }
+                        },
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .clip(AniArcShapeTokens.PosterCard)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    ) {
+                        if (!video.thumbnailUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = video.thumbnailUrl,
+                                contentDescription = video.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(HeroScrimEnd.copy(alpha = 0.34f)),
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = HeroScrimEnd.copy(alpha = 0.72f),
+                            contentColor = OnScrimColor,
+                            modifier = Modifier.size(46.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = video.title,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = AniArcShapeTokens.Chip,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(8.dp),
+                        ) {
+                            Text(
+                                text = video.kind,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = video.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeSongsSection(
+    themes: MediaThemeSongs,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier,
+    ) {
+        Text(
+            text = stringResource(R.string.detail_media_themes),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Surface(
+            shape = AniArcShapeTokens.PosterCard,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(16.dp),
+            ) {
+                if (themes.openings.isNotEmpty()) {
+                    ThemeSongGroup(
+                        header = stringResource(R.string.detail_media_openings),
+                        songs = themes.openings,
+                    )
+                }
+                if (themes.openings.isNotEmpty() && themes.endings.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                }
+                if (themes.endings.isNotEmpty()) {
+                    ThemeSongGroup(
+                        header = stringResource(R.string.detail_media_endings),
+                        songs = themes.endings,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeSongGroup(
+    header: String,
+    songs: List<String>,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MusicNote,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = header,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        songs.forEachIndexed { index, song ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "${index + 1}.",
+                    style = MaterialTheme.typography.bodyMedium.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = song,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExternalLinksSection(
+    links: List<ExternalMediaLink>,
+    onOpenLink: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier,
+    ) {
+        Text(
+            text = stringResource(R.string.detail_media_links),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            links.forEach { link ->
+                Surface(
+                    shape = AniArcShapeTokens.Pill,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier
+                        .clip(AniArcShapeTokens.Pill)
+                        .clickable { onOpenLink(link.url) },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Link,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = link.name,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabLoadingIndicator() {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 56.dp),
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(36.dp))
+    }
+}
+
+@Composable
+private fun TabErrorState(
+    title: String,
+    message: String,
+    onRetry: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp, vertical = 40.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+        )
+        if (message.isNotBlank()) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        FilledTonalButton(
+            onClick = onRetry,
+            shape = AniArcShapeTokens.Pill,
+            modifier = Modifier.heightIn(min = 44.dp),
+        ) {
+            Text(stringResource(R.string.action_retry))
+        }
+    }
+}
+
 @Composable
 private fun RelationCard(
     relation: MediaRelation,
+    posterUrlOverride: String?,
+    coverAccentHex: Int?,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -1153,8 +2380,9 @@ private fun RelationCard(
     ) {
         MediaArtwork(
             malId = relation.targetMalId,
-            imageUrl = relation.targetPosterUrl,
+            imageUrl = posterUrlOverride,
             contentDescription = relation.targetTitle,
+            coverAccentHex = coverAccentHex,
             modifier = Modifier.fillMaxSize(),
         )
         Box(
@@ -1210,243 +2438,6 @@ private fun RelationCard(
             )
         }
     }
-}
-
-@Composable
-private fun DetailFloatingActionBar(
-    media: MediaItem,
-    entry: UserEntry?,
-    onAddCurrent: () -> Unit,
-    onAddPlanning: () -> Unit,
-    onIncrement: () -> Unit,
-    onDecrement: () -> Unit,
-    onEditClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptics = LocalHapticFeedback.current
-
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        shadowElevation = 12.dp,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        if (entry == null) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            ) {
-                Button(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onAddCurrent()
-                    },
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.detail_add_to_library),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-
-                FilledTonalButton(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onAddPlanning()
-                    },
-                    shape = CircleShape,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.BookmarkAdd,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(
-                            if (media.mediaType == MediaType.ANIME) {
-                                R.string.detail_plan_to_watch
-                            } else {
-                                R.string.detail_plan_to_read
-                            },
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        } else {
-            val canDecrement = entry.progress > 0
-            val maxUnits = media.totalUnits?.takeIf { it > 0 }
-            val canIncrement = maxUnits == null || entry.progress < maxUnits
-            val totalText = maxUnits?.toString() ?: "?"
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-            ) {
-                // Status Pill (opens editor)
-                Box(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .clip(CircleShape)
-                        .clickable(onClick = onEditClick),
-                ) {
-                    StatusBadge(
-                        status = entry.status,
-                        mediaType = media.mediaType,
-                        compact = true,
-                        modifier = Modifier.padding(vertical = 2.dp),
-                    )
-                }
-
-                BarVerticalDivider()
-
-                // [-] 8 / 12 [+] stepper
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    val minusInteraction = remember { MutableInteractionSource() }
-                    val plusInteraction = remember { MutableInteractionSource() }
-
-                    IconButton(
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDecrement()
-                        },
-                        enabled = canDecrement,
-                        interactionSource = minusInteraction,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .pressScale(minusInteraction, targetScale = 0.88f),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Remove,
-                            contentDescription = stringResource(R.string.detail_decrement_progress),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-
-                    Text(
-                        text = "${entry.progress} / $totalText",
-                        style = MaterialTheme.typography.labelLarge.tabular(),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 2.dp),
-                    )
-
-                    FilledTonalIconButton(
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onIncrement()
-                        },
-                        enabled = canIncrement,
-                        interactionSource = plusInteraction,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                        modifier = Modifier
-                            .size(38.dp)
-                            .pressScale(plusInteraction, targetScale = 0.88f)
-                            .testTag("detail_fab_plus_one"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.detail_increment_progress),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-
-                BarVerticalDivider()
-
-                // User score pill
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onEditClick)
-                        .padding(horizontal = 5.dp, vertical = 6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Star,
-                        contentDescription = null,
-                        tint = if (entry.score > 0) StatusPausedColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = if (entry.score > 0) {
-                            entry.score.toString()
-                        } else {
-                            stringResource(R.string.detail_unrated_short)
-                        },
-                        style = MaterialTheme.typography.labelMedium.tabular(),
-                        fontWeight = FontWeight.Bold,
-                        color = if (entry.score > 0) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 1,
-                    )
-                }
-
-                // Edit button
-                IconButton(
-                    onClick = onEditClick,
-                    colors = IconButtonDefaults.iconButtonColors(
-                        containerColor = statusColor(entry.status).copy(alpha = 0.14f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .testTag("detail_fab_edit"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = stringResource(R.string.detail_edit_entry),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BarVerticalDivider() {
-    Box(
-        modifier = Modifier
-            .width(1.dp)
-            .height(22.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-    )
 }
 
 @Composable
@@ -1552,9 +2543,9 @@ private fun DetailErrorState(
 }
 
 /**
- * OpenStream-matched Detail primary action stack:
+ * Detail primary action stack:
  * one generous 58.dp full-width pill CTA (+1 Episode / Add to Library) followed by
- * 4 crisp circular tonal action buttons with short labels underneath.
+ * crisp circular tonal action buttons with short labels underneath.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -1571,7 +2562,6 @@ private fun DetailActionStack(
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
-    val unitLabel = if (media.mediaType == MediaType.ANIME) "Episode" else "Chapter"
     val buttonHeight = 58.dp
     val canIncrement = entry != null && (media.totalUnits == null || entry.progress < media.totalUnits)
 
@@ -1679,6 +2669,7 @@ private fun DetailActionStack(
                     icon = Icons.Rounded.Edit,
                     label = "Edit",
                     onClick = onEditClick,
+                    modifier = Modifier.testTag("detail_fab_edit"),
                 )
                 DetailCircleAction(
                     icon = Icons.Rounded.Share,
@@ -1692,16 +2683,17 @@ private fun DetailActionStack(
 
 @Composable
 private fun DetailCircleAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
     val interaction = remember { MutableInteractionSource() }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
+        modifier = modifier
             .pressScale(interaction, targetScale = 0.92f)
             .clickable(
                 enabled = enabled,
@@ -1738,4 +2730,32 @@ private fun DetailCircleAction(
             maxLines = 1,
         )
     }
+}
+
+private fun shareMedia(context: Context, title: String, url: String) {
+    val shareText = if (title.isNotBlank()) "$title\n$url" else url
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, shareText)
+    }
+    try {
+        context.startActivity(Intent.createChooser(intent, title.ifBlank { url }))
+    } catch (_: ActivityNotFoundException) {
+        // No share target installed on device.
+    }
+}
+
+private fun openUrlSafely(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // No browser installed on device.
+    }
+}
+
+private fun formatCompactCount(value: Int): String = when {
+    value >= 1_000_000 -> String.format(Locale.US, "%.1fM", value / 1_000_000f)
+    value >= 1_000 -> String.format(Locale.US, "%.1fk", value / 1_000f)
+    else -> value.toString()
 }

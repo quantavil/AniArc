@@ -1,0 +1,185 @@
+package com.quantavil.aniarc.core.network.dub
+
+import android.content.Context
+import com.quantavil.aniarc.core.di.BaseHttpClient
+import com.quantavil.aniarc.core.domain.model.DubConfidence
+import com.quantavil.aniarc.core.domain.model.DubIndex
+import com.quantavil.aniarc.core.domain.model.DubLanguage
+import com.quantavil.aniarc.core.domain.model.DubStatus
+import com.quantavil.aniarc.core.domain.model.MediaType
+import dagger.hilt.android.qualifiers.ApplicationContext
+import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Serializable
+internal data class DubListPayloadDto(
+    val dubbed: List<Int> = emptyList(),
+    val partial: List<Int> = emptyList(),
+)
+
+/**
+ * Fetches and caches MyDubList confidence JSON files (matching DailyAL's `dubinfomanager.dart`
+ * URL schema) and exposes O(1) dub status lookups via [DubIndex].
+ */
+@Singleton
+class DubInfoClient internal constructor(
+    private val httpClient: HttpClient,
+    private val json: Json,
+    private val baseRoot: String,
+    private val cacheDir: File?,
+    private val clockMs: () -> Long,
+) {
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        @BaseHttpClient httpClient: HttpClient,
+        json: Json,
+    ) : this(
+        httpClient = httpClient,
+        json = json,
+        baseRoot = DEFAULT_BASE_ROOT,
+        cacheDir = context.cacheDir.resolve(CACHE_DIR_NAME),
+        clockMs = { System.currentTimeMillis() },
+    )
+
+    constructor(
+        httpClient: HttpClient,
+        json: Json,
+        baseRoot: String = DEFAULT_BASE_ROOT,
+        cacheDir: File? = null,
+    ) : this(
+        httpClient = httpClient,
+        json = json,
+        baseRoot = baseRoot,
+        cacheDir = cacheDir,
+        clockMs = { System.currentTimeMillis() },
+    )
+
+    private val mutex = Mutex()
+    private val _dubIndex = MutableStateFlow(DubIndex())
+    val dubIndex: StateFlow<DubIndex> = _dubIndex.asStateFlow()
+
+    fun statusFor(malId: Int, mediaType: MediaType): DubStatus =
+        _dubIndex.value.statusFor(malId, mediaType)
+
+    suspend fun ensureLoaded(
+        language: DubLanguage = DubLanguage.ENGLISH,
+        confidence: DubConfidence = DubConfidence.NORMAL,
+        force: Boolean = false,
+    ) {
+        mutex.withLock {
+            val current = _dubIndex.value
+            if (!force && current.loaded && current.language == language && current.confidence == confidence) {
+                return
+            }
+
+            if (!force) {
+                val cached = readFromDiskCache(language, confidence)
+                if (cached != null) {
+                    _dubIndex.value = cached
+                    return
+                }
+            }
+
+            try {
+                val url = "${baseRoot.trimEnd('/')}/${confidence.slug}/dubbed_${language.code}.json"
+                val response = httpClient.get(url)
+                if (!response.status.isSuccess()) {
+                    return
+                }
+                val raw = response.bodyAsText()
+                val parsed = parsePayload(raw, language, confidence)
+                _dubIndex.value = parsed
+                writeToDiskCache(language, confidence, raw)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Keep existing in-memory state if network or parsing fails.
+            }
+        }
+    }
+
+    internal fun parsePayload(
+        rawJson: String,
+        language: DubLanguage,
+        confidence: DubConfidence,
+    ): DubIndex {
+        val dto = json.decodeFromString<DubListPayloadDto>(rawJson)
+        return DubIndex(
+            language = language,
+            confidence = confidence,
+            dubbedIds = dto.dubbed.toSet(),
+            partialIds = dto.partial.toSet(),
+            loaded = true,
+        )
+    }
+
+    private suspend fun readFromDiskCache(
+        language: DubLanguage,
+        confidence: DubConfidence,
+    ): DubIndex? {
+        val dir = cacheDir ?: return null
+        return withContext(Dispatchers.IO) {
+            try {
+                val file = cacheFile(dir, language, confidence)
+                if (!file.exists()) return@withContext null
+                val ageMs = clockMs() - file.lastModified()
+                if (ageMs < 0L || ageMs > CACHE_TTL_MS) return@withContext null
+                val raw = file.readText()
+                parsePayload(raw, language, confidence)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            }
+        }
+    }
+
+    private suspend fun writeToDiskCache(
+        language: DubLanguage,
+        confidence: DubConfidence,
+        raw: String,
+    ) {
+        val dir = cacheDir ?: return
+        withContext(Dispatchers.IO) {
+            try {
+                if (!dir.exists()) {
+                    dir.mkdirs()
+                }
+                cacheFile(dir, language, confidence).writeText(raw)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Disk cache write is best-effort.
+            }
+        }
+    }
+
+    private fun cacheFile(
+        dir: File,
+        language: DubLanguage,
+        confidence: DubConfidence,
+    ): File = File(dir, "${confidence.slug}_dubbed_${language.code}.json")
+
+    companion object {
+        const val DEFAULT_BASE_ROOT =
+            "https://raw.githubusercontent.com/Joelis57/MyDubList/main/dubs/confidence"
+        const val CACHE_DIR_NAME = "dub_info"
+        const val CACHE_TTL_MS = 6L * 60L * 60L * 1_000L
+    }
+}

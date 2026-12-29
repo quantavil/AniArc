@@ -238,12 +238,14 @@ class MalApiClient internal constructor(
         private const val ANIME_DETAIL_FIELDS =
             "alternative_titles,synopsis,mean,rank,popularity,genres,media_type,status,num_episodes,average_episode_duration," +
                 "start_season,studios,broadcast,source,my_list_status{status,score,num_episodes_watched,num_times_rewatched,start_date,finish_date,comments,updated_at}," +
-                "related_anime{main_picture},related_manga{main_picture},recommendations{main_picture,mean,media_type,num_episodes}"
+                "related_anime{main_picture,mean,media_type},related_manga{main_picture,mean,media_type}," +
+                "recommendations{alternative_titles,main_picture,mean,media_type,num_episodes}"
 
         private const val MANGA_DETAIL_FIELDS =
             "alternative_titles,synopsis,mean,rank,popularity,genres,media_type,status,num_chapters,num_volumes," +
                 "start_date,authors{first_name,last_name},serialization,my_list_status{status,score,num_chapters_read,num_volumes_read,num_times_reread,start_date,finish_date,comments,updated_at}," +
-                "related_anime{main_picture},related_manga{main_picture},recommendations{main_picture,mean,media_type,num_chapters}"
+                "related_anime{main_picture,mean,media_type},related_manga{main_picture,mean,media_type}," +
+                "recommendations{alternative_titles,main_picture,mean,media_type,num_chapters}"
 
         internal fun createForTesting(httpClient: HttpClient): MalApiClient = MalApiClient(httpClient)
     }

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,7 +61,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -86,6 +88,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -99,6 +103,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.designsystem.components.AiringCountdownPill
 import com.quantavil.aniarc.core.designsystem.components.ConnectedChoiceGroup
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveChoicePills
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
@@ -111,12 +116,15 @@ import com.quantavil.aniarc.core.designsystem.components.PendingSyncDot
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.components.expressiveSquish
 import com.quantavil.aniarc.core.designsystem.components.formatProgressText
+import com.quantavil.aniarc.core.designsystem.components.formatScore
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
 import com.quantavil.aniarc.core.designsystem.components.groupedPageBackground
 import com.quantavil.aniarc.core.designsystem.components.statusColor
-import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
+import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
+import com.quantavil.aniarc.core.designsystem.theme.HeroScrimStart
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
+import com.quantavil.aniarc.core.domain.model.DubStatus
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -124,12 +132,12 @@ import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 
 private val STATUS_TAB_ORDER: List<ListStatus?> = listOf(
-    null,
     ListStatus.CURRENT,
     ListStatus.PLANNING,
     ListStatus.COMPLETED,
     ListStatus.PAUSED,
     ListStatus.DROPPED,
+    null,
 )
 
 private val DOCK_BOTTOM_CLEARANCE = 112.dp
@@ -223,14 +231,14 @@ fun LibraryScreen(
             ) { isGrid ->
                 if (isGrid) {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 110.dp),
+                        columns = GridCells.Adaptive(minSize = 114.dp),
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
                             bottom = navBottomInset + DOCK_BOTTOM_CLEARANCE,
                         ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
@@ -255,20 +263,12 @@ fun LibraryScreen(
                         when {
                             uiState.isLoading -> {
                                 items(9, key = { "skel_$it" }) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        SkeletonBox(
-                                            shape = AniArcShapeTokens.PosterCard,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .aspectRatio(0.68f),
-                                        )
-                                        SkeletonBox(
-                                            shape = CircleShape,
-                                            modifier = Modifier
-                                                .fillMaxWidth(0.75f)
-                                                .height(12.dp),
-                                        )
-                                    }
+                                    SkeletonBox(
+                                        shape = RoundedCornerShape(20.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(0.54f),
+                                    )
                                 }
                             }
 
@@ -292,8 +292,14 @@ fun LibraryScreen(
                                     LibraryPosterGridCard(
                                         item = item,
                                         titleLanguage = uiState.titleLanguage,
+                                        showDubBadge = uiState.showDubBadge,
+                                        dubStatus = uiState.dubIndex.statusFor(item.media.malId, item.media.mediaType),
                                         onClick = { onOpenDetail(item.media.malId, item.media.mediaType) },
                                         onLongClick = { quickActionItem = item },
+                                        onPlusOne = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.incrementProgress(item)
+                                        },
                                         modifier = Modifier
                                             .animateItem()
                                             .testTag("library_card_${item.media.mediaType}_${item.media.malId}"),
@@ -363,6 +369,8 @@ fun LibraryScreen(
                                         index = index,
                                         count = uiState.filteredItems.size,
                                         titleLanguage = uiState.titleLanguage,
+                                        showDubBadge = uiState.showDubBadge,
+                                        dubStatus = uiState.dubIndex.statusFor(item.media.malId, item.media.mediaType),
                                         onClick = { onOpenDetail(item.media.malId, item.media.mediaType) },
                                         onLongClick = { quickActionItem = item },
                                         onPlusOne = {
@@ -601,13 +609,16 @@ private fun LibraryTopSection(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LibraryPosterGridCard(
     item: LibraryItem,
     titleLanguage: TitleLanguage,
+    showDubBadge: Boolean,
+    dubStatus: DubStatus,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onPlusOne: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val displayTitle = item.media.displayTitle(titleLanguage)
@@ -617,15 +628,29 @@ private fun LibraryPosterGridCard(
         totalUnits = item.media.totalUnits,
         mediaType = item.media.mediaType,
     )
+    val statusTone = statusColor(item.entry.status)
+    val isCompleted = item.entry.status == ListStatus.COMPLETED
     val animatedProgress by animateFloatAsState(
         targetValue = item.progressFraction,
         animationSpec = ExpressiveMotion.spatialSpec(),
         label = "libGridProgress",
     )
     val interactionSource = remember { MutableInteractionSource() }
+    val plusInteraction = remember { MutableInteractionSource() }
     val haptics = LocalHapticFeedback.current
+    val plusOneContentDescription = when {
+        isCompleted -> stringResource(R.string.library_completed_cd, displayTitle)
+        item.media.mediaType == MediaType.ANIME -> stringResource(R.string.library_increment_episode_cd, displayTitle)
+        else -> stringResource(R.string.library_increment_chapter_cd, displayTitle)
+    }
 
-    Column(
+    val cardShape = RoundedCornerShape(20.dp)
+    val posterShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+
+    Surface(
+        shape = cardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
         modifier = modifier
             .fillMaxWidth()
             .expressiveSquish(interactionSource, 0.96f)
@@ -639,114 +664,189 @@ private fun LibraryPosterGridCard(
                 },
             ),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.68f)
-                .clip(AniArcShapeTokens.PosterCard),
-        ) {
-            MediaArtwork(
-                malId = item.media.malId,
-                imageUrl = posterUrl,
-                contentDescription = displayTitle,
-                coverAccentHex = item.enrichment?.coverAccentHex,
-                modifier = Modifier.fillMaxSize(),
-            )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.68f)
+                    .clip(posterShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            ) {
+                MediaArtwork(
+                    malId = item.media.malId,
+                    imageUrl = posterUrl,
+                    contentDescription = displayTitle,
+                    coverAccentHex = item.enrichment?.coverAccentHex,
+                    modifier = Modifier.fillMaxSize(),
+                )
 
-            // User score badge (compact pill, top-right)
-            if (item.entry.score > 0) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.72f),
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                // Subtle bottom gradient scrim so the flat progress bar pops cleanly
+                Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp),
-                ) {
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.28f)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(HeroScrimStart, HeroScrimEnd.copy(alpha = 0.68f)),
+                            ),
+                        ),
+                )
+
+                // User score badge (compact dark translucent pill, top-right)
+                if (item.entry.score > 0) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.72f),
+                        contentColor = OnScrimColor,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(10.dp),
+                            )
+                            Text(
+                                text = item.entry.score.toString(),
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                fontWeight = FontWeight.Bold,
+                                color = OnScrimColor,
+                            )
+                        }
+                    }
+                }
+
+                // Pending sync dot & dub status pill (top-left)
+                val hasPendingSync = item.entry.syncState == SyncState.PENDING_UPDATE
+                val showDubPill = showDubBadge &&
+                    item.media.mediaType == MediaType.ANIME &&
+                    (dubStatus == DubStatus.DUBBED || dubStatus == DubStatus.PARTIAL_DUB)
+                if (hasPendingSync || showDubPill) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Star,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(11.dp),
-                        )
-                        Text(
-                            text = item.entry.score.toString(),
-                            style = MaterialTheme.typography.labelSmall.tabular(),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = OnScrimColor,
-                        )
+                        if (hasPendingSync) {
+                            PendingSyncDot(
+                                size = 8.dp,
+                                borderColor = MaterialTheme.colorScheme.scrim,
+                            )
+                        }
+                        if (showDubPill) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.72f),
+                                contentColor = OnScrimColor,
+                            ) {
+                                Text(
+                                    text = if (dubStatus == DubStatus.DUBBED) "DUB" else "DUB~",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = OnScrimColor,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Crisp flat status-colored progress bar flush along bottom edge
+                if (animatedProgress > 0f) {
+                    LinearProgressIndicator(
+                        progress = { animatedProgress },
+                        color = statusTone,
+                        trackColor = OnScrimColor.copy(alpha = 0.24f),
+                        strokeCap = StrokeCap.Butt,
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .align(Alignment.BottomCenter),
+                    )
+                }
+            }
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = displayTitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    minLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = progressText,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        fontWeight = FontWeight.SemiBold,
+                        color = statusTone,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+
+                    Surface(
+                        onClick = onPlusOne,
+                        interactionSource = plusInteraction,
+                        shape = CircleShape,
+                        color = if (isCompleted) {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        } else {
+                            statusTone.copy(alpha = 0.14f)
+                        },
+                        contentColor = statusTone,
+                        modifier = Modifier
+                            .size(30.dp)
+                            .expressiveSquish(plusInteraction, 0.88f)
+                            .testTag("library_grid_plus_one_${item.media.malId}"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
+                                contentDescription = plusOneContentDescription,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
             }
-
-            // Pending sync indicator dot (top-left)
-            if (item.entry.syncState == SyncState.PENDING_UPDATE) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(9.dp),
-                ) {
-                    PendingSyncDot(
-                        size = 8.dp,
-                        borderColor = MaterialTheme.colorScheme.scrim,
-                    )
-                }
-            }
-
-            // OpenStream WatchLater-style floating wavy progress bar pill
-            if (item.entry.status == ListStatus.CURRENT && animatedProgress > 0f) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(8.dp),
-                ) {
-                    LinearWavyProgressIndicator(
-                        progress = { animatedProgress },
-                        color = statusColor(item.entry.status),
-                        trackColor = statusColor(item.entry.status).copy(alpha = 0.2f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-            }
         }
-
-        Spacer(Modifier.height(7.dp))
-        Text(
-            text = displayTitle,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 2.dp),
-        )
-        Text(
-            text = progressText,
-            style = MaterialTheme.typography.labelSmall.tabular(),
-            color = statusColor(item.entry.status),
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 2.dp, vertical = 1.dp),
-        )
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LibrarySegmentedListRow(
     item: LibraryItem,
     index: Int,
     count: Int,
     titleLanguage: TitleLanguage,
+    showDubBadge: Boolean,
+    dubStatus: DubStatus,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onPlusOne: () -> Unit,
@@ -770,6 +870,7 @@ private fun LibrarySegmentedListRow(
         buildList {
             if (item.media.format.isNotBlank()) add(formatMediaFormatLabel(item.media.format))
             item.media.releaseYear?.let { add(it.toString()) }
+            item.media.meanScore?.takeIf { it > 0f }?.let { add("MAL ${formatScore(it)}") }
             if (item.entry.score > 0) add("★ ${item.entry.score}")
         }.joinToString(" • ")
     }
@@ -846,9 +947,10 @@ private fun LibrarySegmentedListRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = formatStatusLabel(item.entry.status, item.media.mediaType),
@@ -861,14 +963,42 @@ private fun LibrarySegmentedListRow(
                         style = MaterialTheme.typography.labelSmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (showDubBadge &&
+                        item.media.mediaType == MediaType.ANIME &&
+                        (dubStatus == DubStatus.DUBBED || dubStatus == DubStatus.PARTIAL_DUB)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ) {
+                            Text(
+                                text = if (dubStatus == DubStatus.DUBBED) "DUB" else "PARTIAL DUB",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    if (item.entry.status == ListStatus.CURRENT && item.media.mediaType == MediaType.ANIME) {
+                        AiringCountdownPill(
+                            nextEpisodeNumber = item.enrichment?.nextEpisodeNumber,
+                            nextAiringAtEpochSec = item.enrichment?.nextAiringAtEpochSec,
+                            compact = true,
+                        )
+                    }
                 }
-                LinearWavyProgressIndicator(
+                LinearProgressIndicator(
                     progress = { animatedProgress },
                     color = statusTone,
                     trackColor = statusTone.copy(alpha = 0.18f),
+                    strokeCap = StrokeCap.Round,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 2.dp),
+                        .padding(top = 2.dp)
+                        .height(4.dp),
                 )
             }
 

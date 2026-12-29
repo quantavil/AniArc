@@ -1,0 +1,192 @@
+package com.quantavil.aniarc.core.network.jikan
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class JikanImageSetDto(
+    @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("small_image_url") val smallImageUrl: String? = null,
+    @SerialName("large_image_url") val largeImageUrl: String? = null,
+    @SerialName("medium_image_url") val mediumImageUrl: String? = null,
+    @SerialName("maximum_image_url") val maximumImageUrl: String? = null,
+)
+
+@Serializable
+data class JikanImagesDto(
+    val jpg: JikanImageSetDto? = null,
+    val webp: JikanImageSetDto? = null,
+) {
+    fun bestUrl(): String? =
+        webp?.largeImageUrl?.takeIf { it.isNotBlank() }
+            ?: jpg?.largeImageUrl?.takeIf { it.isNotBlank() }
+            ?: webp?.imageUrl?.takeIf { it.isNotBlank() }
+            ?: jpg?.imageUrl?.takeIf { it.isNotBlank() }
+            ?: webp?.maximumImageUrl?.takeIf { it.isNotBlank() }
+            ?: jpg?.maximumImageUrl?.takeIf { it.isNotBlank() }
+            ?: webp?.mediumImageUrl?.takeIf { it.isNotBlank() }
+            ?: jpg?.mediumImageUrl?.takeIf { it.isNotBlank() }
+            ?: webp?.smallImageUrl?.takeIf { it.isNotBlank() }
+            ?: jpg?.smallImageUrl?.takeIf { it.isNotBlank() }
+}
+
+// --- Reviews ---
+
+@Serializable
+data class JikanReviewsResponseDto(
+    val data: List<JikanReviewDto> = emptyList(),
+)
+
+@Serializable
+data class JikanReviewDto(
+    @SerialName("mal_id") val malId: Int = 0,
+    val url: String? = null,
+    val date: String? = null,
+    val review: String? = null,
+    val score: Int? = null,
+    val tags: List<String> = emptyList(),
+    @SerialName("is_spoiler") val isSpoiler: Boolean = false,
+    @SerialName("is_preliminary") val isPreliminary: Boolean = false,
+    @SerialName("episodes_watched") val episodesWatched: Int? = null,
+    val reactions: JikanReviewReactionsDto? = null,
+    val user: JikanReviewUserDto? = null,
+)
+
+@Serializable
+data class JikanReviewReactionsDto(
+    val overall: Int? = null,
+)
+
+@Serializable
+data class JikanReviewUserDto(
+    val username: String? = null,
+    val images: JikanImagesDto? = null,
+)
+
+// --- Characters ---
+
+@Serializable
+data class JikanCharactersResponseDto(
+    val data: List<JikanCharacterEdgeDto> = emptyList(),
+)
+
+@Serializable
+data class JikanCharacterEdgeDto(
+    val character: JikanCharacterDto? = null,
+    val role: String? = null,
+    val favorites: Int? = null,
+    @SerialName("voice_actors") val voiceActors: List<JikanVoiceActorEdgeDto> = emptyList(),
+)
+
+@Serializable
+data class JikanCharacterDto(
+    @SerialName("mal_id") val malId: Int = 0,
+    val name: String? = null,
+    val images: JikanImagesDto? = null,
+)
+
+@Serializable
+data class JikanVoiceActorEdgeDto(
+    val person: JikanPersonDto? = null,
+    val language: String? = null,
+)
+
+@Serializable
+data class JikanPersonDto(
+    @SerialName("mal_id") val malId: Int = 0,
+    val name: String? = null,
+    val images: JikanImagesDto? = null,
+)
+
+// --- Statistics ---
+
+@Serializable
+data class JikanStatisticsResponseDto(
+    val data: JikanStatisticsDto? = null,
+)
+
+@Serializable
+data class JikanStatisticsDto(
+    val watching: Int? = null,
+    val reading: Int? = null,
+    val completed: Int? = null,
+    @SerialName("on_hold") val onHold: Int? = null,
+    val dropped: Int? = null,
+    @SerialName("plan_to_watch") val planToWatch: Int? = null,
+    @SerialName("plan_to_read") val planToRead: Int? = null,
+    val total: Int? = null,
+    val scores: List<JikanScoreBucketDto> = emptyList(),
+)
+
+@Serializable
+data class JikanScoreBucketDto(
+    val score: Int? = null,
+    val votes: Int? = null,
+    val percentage: Float? = null,
+)
+
+// --- Videos ---
+
+@Serializable
+data class JikanVideosResponseDto(
+    val data: JikanVideosDataDto? = null,
+)
+
+@Serializable
+data class JikanVideosDataDto(
+    val promo: List<JikanPromoDto> = emptyList(),
+    @SerialName("music_videos") val musicVideos: List<JikanMusicVideoDto> = emptyList(),
+    val episodes: List<JikanEpisodeVideoDto> = emptyList(),
+)
+
+@Serializable
+data class JikanPromoDto(
+    val title: String? = null,
+    val trailer: JikanTrailerDto? = null,
+)
+
+@Serializable
+data class JikanTrailerDto(
+    val url: String? = null,
+    @SerialName("embed_url") val embedUrl: String? = null,
+    val images: JikanImageSetDto? = null,
+)
+
+@Serializable
+data class JikanMusicVideoDto(
+    val title: String? = null,
+    val video: JikanTrailerDto? = null,
+)
+
+@Serializable
+data class JikanEpisodeVideoDto(
+    val title: String? = null,
+    val url: String? = null,
+    val images: JikanImagesDto? = null,
+)
+
+// --- Themes ---
+
+@Serializable
+data class JikanThemesResponseDto(
+    val data: JikanThemesDto? = null,
+)
+
+@Serializable
+data class JikanThemesDto(
+    val openings: List<String> = emptyList(),
+    val endings: List<String> = emptyList(),
+)
+
+// --- External links ---
+
+@Serializable
+data class JikanExternalResponseDto(
+    val data: List<JikanExternalLinkDto> = emptyList(),
+)
+
+@Serializable
+data class JikanExternalLinkDto(
+    val name: String? = null,
+    val url: String? = null,
+)

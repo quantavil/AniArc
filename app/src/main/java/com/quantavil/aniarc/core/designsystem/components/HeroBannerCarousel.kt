@@ -1,5 +1,6 @@
 package com.quantavil.aniarc.core.designsystem.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -52,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -104,7 +108,6 @@ fun HeroBannerCarousel(
     modifier: Modifier = Modifier,
     pagerState: PagerState = rememberPagerState(pageCount = { items.size }),
     scrolled: () -> Float = { 0f },
-    aspectRatio: Float = 16f / 10f,
     contentPadding: PaddingValues = PaddingValues(horizontal = 0.dp),
     pageSpacing: Dp = 0.dp,
 ) {
@@ -146,9 +149,13 @@ fun HeroBannerCarousel(
                 }.joinToString("  ·  ")
             }
             val isTracking = item.status != null
+            val isCompleted = item.status == ListStatus.COMPLETED ||
+                (item.totalUnits != null && item.totalUnits > 0 && item.progress >= item.totalUnits)
+            val canIncrement = isTracking && !isCompleted
             val primaryLabel = when {
-                isTracking && item.mediaType == MediaType.ANIME -> "Ep ${item.progress + 1}"
-                isTracking && item.mediaType == MediaType.MANGA -> "Ch ${item.progress + 1}"
+                canIncrement && item.mediaType == MediaType.ANIME -> "Ep ${item.progress + 1}"
+                canIncrement && item.mediaType == MediaType.MANGA -> "Ch ${item.progress + 1}"
+                isCompleted -> "Details"
                 else -> "Add"
             }
 
@@ -184,11 +191,25 @@ fun HeroBannerCarousel(
                         )
                     }
 
+                    if (wide) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0f to HeroScrimEnd.copy(alpha = 0.68f),
+                                        0.52f to HeroScrimEnd.copy(alpha = 0.28f),
+                                        1f to Color.Transparent,
+                                    ),
+                                ),
+                        )
+                    }
+
                     Column(
                         horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally,
                         modifier = Modifier
                             .align(if (wide) Alignment.BottomStart else Alignment.BottomCenter)
-                            .padding(start = 24.dp, end = 24.dp, bottom = 36.dp)
+                            .padding(start = if (wide) 32.dp else 24.dp, end = 24.dp, bottom = 36.dp)
                             .widthIn(max = if (wide) 480.dp else 420.dp)
                             .graphicsLayer {
                                 alpha = (1f - abs(drift()) * 2.2f).coerceIn(0f, 1f)
@@ -225,23 +246,29 @@ fun HeroBannerCarousel(
                             Button(
                                 onClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onQuickActionClick(item)
+                                    if (isCompleted) {
+                                        onDetailsClick(item)
+                                    } else {
+                                        onQuickActionClick(item)
+                                    }
                                 },
                                 shapes = ButtonDefaults.shapesFor(buttonHeight),
                                 contentPadding = ButtonDefaults.contentPaddingFor(
                                     buttonHeight,
-                                    hasStartIcon = true,
+                                    hasStartIcon = !isCompleted,
                                 ),
                                 modifier = Modifier
                                     .heightIn(min = buttonHeight)
                                     .widthIn(min = 148.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
+                                if (!isCompleted) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                }
                                 Text(
                                     text = primaryLabel,
                                     style = MaterialTheme.typography.titleMedium.tabular(),

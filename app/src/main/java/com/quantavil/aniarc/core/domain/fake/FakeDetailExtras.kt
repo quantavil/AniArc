@@ -1,0 +1,347 @@
+package com.quantavil.aniarc.core.domain.fake
+
+import com.quantavil.aniarc.core.domain.model.DubConfidence
+import com.quantavil.aniarc.core.domain.model.DubIndex
+import com.quantavil.aniarc.core.domain.model.DubLanguage
+import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
+import com.quantavil.aniarc.core.domain.model.MediaCharacter
+import com.quantavil.aniarc.core.domain.model.MediaReview
+import com.quantavil.aniarc.core.domain.model.MediaScoreStats
+import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
+import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.MediaVideo
+import com.quantavil.aniarc.core.domain.model.ScoreDistributionBucket
+import com.quantavil.aniarc.core.domain.model.VoiceActorCredit
+
+/**
+ * Deterministic supplemental detail data for Demo Mode so Reviews, Characters, Stats,
+ * Videos, Themes, External Links, and Dub badges feel complete without network access.
+ */
+object FakeDetailExtras {
+    private val dubbedAnimeIds = setOf(
+        52991, // Frieren
+        5114,  // FMA:B
+        9253,  // Steins;Gate
+        57334, // Dandadan
+        54492, // Apothecary Diaries
+        38000, // Demon Slayer
+        55701, // Demon Slayer: Hashira Training
+        40748, // Jujutsu Kaisen
+        37521, // Vinland Saga
+        44511, // Chainsaw Man
+        32281, // Your Name.
+        1535,  // Death Note
+        199,   // Spirited Away
+        11061, // Hunter x Hunter (2011)
+        16498, // Attack on Titan
+        52034, // Oshi no Ko
+        50265, // Spy x Family
+        20,    // Naruto
+        31964, // My Hero Academia
+        22319, // Tokyo Ghoul
+        30276, // One Punch Man
+        33,    // Berserk
+        52299, // Solo Leveling
+    )
+
+    private val partialDubAnimeIds = setOf(
+        21,    // One Piece
+        41467, // Bleach: TYBW
+    )
+
+    fun demoDubIndex(): DubIndex = DubIndex(
+        language = DubLanguage.ENGLISH,
+        confidence = DubConfidence.NORMAL,
+        dubbedIds = dubbedAnimeIds,
+        partialIds = partialDubAnimeIds,
+        loaded = true,
+    )
+
+    fun reviewsFor(malId: Int, mediaType: MediaType): List<MediaReview> = when (malId) {
+        52991 -> listOf(
+            MediaReview(
+                malId = 900101,
+                username = "AureliaReads",
+                avatarUrl = null,
+                date = "2024-03-29T18:10:00+00:00",
+                reviewText = "A remarkably patient fantasy story that treats memory and grief with quiet warmth. Every episode feels hand-crafted, and Evan Call's score carries the stillness between battles just as well as the action.",
+                score = 10,
+                tags = listOf("Recommended", "Well-Written"),
+                isSpoiler = false,
+                isPreliminary = false,
+                helpfulCount = 1482,
+                episodesWatched = 28,
+                url = "https://myanimelist.net/reviews.php?id=900101",
+            ),
+            MediaReview(
+                malId = 900102,
+                username = "FrameByFrame",
+                avatarUrl = null,
+                date = "2024-04-04T09:30:00+00:00",
+                reviewText = "Madhouse sets a new benchmark for mood and character acting. The pacing slows down during the northern journey, which gives the quiet character beats room to breathe—especially in the exam arc.",
+                score = 9,
+                tags = listOf("Recommended"),
+                isSpoiler = true,
+                isPreliminary = false,
+                helpfulCount = 614,
+                episodesWatched = 28,
+                url = "https://myanimelist.net/reviews.php?id=900102",
+            ),
+            MediaReview(
+                malId = 900103,
+                username = "SlowBurnCritic",
+                avatarUrl = null,
+                date = "2024-02-12T14:22:00+00:00",
+                reviewText = "Beautiful production values, though viewers expecting constant high-stakes shonen escalation should know this is primarily a reflective road story.",
+                score = 8,
+                tags = listOf("Mixed Feelings"),
+                isSpoiler = false,
+                isPreliminary = false,
+                helpfulCount = 219,
+                episodesWatched = 22,
+                url = "https://myanimelist.net/reviews.php?id=900103",
+            ),
+        )
+
+        else -> listOf(
+            MediaReview(
+                malId = malId * 10 + 1,
+                username = "ArcObserver",
+                avatarUrl = null,
+                date = "2025-11-15T12:00:00+00:00",
+                reviewText = if (mediaType == MediaType.ANIME) {
+                    "Consistent direction, memorable framing, and a soundtrack that elevates every turning point. Well worth keeping on your rotation."
+                } else {
+                    "Sharp panel composition and confident pacing make this one of the easiest series to binge in a single weekend."
+                },
+                score = 9,
+                tags = listOf("Recommended"),
+                isSpoiler = false,
+                isPreliminary = false,
+                helpfulCount = 342,
+                episodesWatched = if (mediaType == MediaType.ANIME) 12 else null,
+                url = "https://myanimelist.net/${if (mediaType == MediaType.ANIME) "anime" else "manga"}/$malId/reviews",
+            ),
+            MediaReview(
+                malId = malId * 10 + 2,
+                username = "WeekendCatalog",
+                avatarUrl = null,
+                date = "2025-10-02T20:15:00+00:00",
+                reviewText = "The midpoint twist reframes the earlier arcs nicely, even if a couple of side threads wrap up faster than expected.",
+                score = 8,
+                tags = listOf("Mixed Feelings", "Spoiler"),
+                isSpoiler = true,
+                isPreliminary = false,
+                helpfulCount = 128,
+                episodesWatched = if (mediaType == MediaType.ANIME) 10 else null,
+                url = "https://myanimelist.net/${if (mediaType == MediaType.ANIME) "anime" else "manga"}/$malId/reviews",
+            ),
+        )
+    }
+
+    fun charactersFor(malId: Int, mediaType: MediaType): List<MediaCharacter> = when (malId) {
+        52991 -> listOf(
+            MediaCharacter(
+                malId = 184947,
+                name = "Frieren",
+                imageUrl = null,
+                role = "Main",
+                favorites = 19842,
+                voiceActors = listOf(
+                    VoiceActorCredit(17215, "Tanezaki, Atsumi", null, "Japanese"),
+                    VoiceActorCredit(15763, "Ray, Mallorie", null, "English"),
+                ),
+            ),
+            MediaCharacter(
+                malId = 185239,
+                name = "Fern",
+                imageUrl = null,
+                role = "Main",
+                favorites = 11204,
+                voiceActors = listOf(
+                    VoiceActorCredit(34194, "Ichinose, Kana", null, "Japanese"),
+                    VoiceActorCredit(43433, "Whittle, Jill Harris", null, "English"),
+                ),
+            ),
+            MediaCharacter(
+                malId = 185240,
+                name = "Stark",
+                imageUrl = null,
+                role = "Main",
+                favorites = 7890,
+                voiceActors = listOf(
+                    VoiceActorCredit(21299, "Kobayashi, Chiaki", null, "Japanese"),
+                    VoiceActorCredit(39812, "Gafford, Jordan Dash Cruz", null, "English"),
+                ),
+            ),
+            MediaCharacter(
+                malId = 185241,
+                name = "Himmel",
+                imageUrl = null,
+                role = "Supporting",
+                favorites = 9415,
+                voiceActors = listOf(
+                    VoiceActorCredit(270, "Okamoto, Nobuhiko", null, "Japanese"),
+                    VoiceActorCredit(18456, "Wheeler, Clifford Chapin", null, "English"),
+                ),
+            ),
+        )
+
+        57334 -> listOf(
+            MediaCharacter(
+                malId = 199501,
+                name = "Ayase, Momo",
+                imageUrl = null,
+                role = "Main",
+                favorites = 8420,
+                voiceActors = listOf(
+                    VoiceActorCredit(46848, "Wakayama, Shion", null, "Japanese"),
+                    VoiceActorCredit(47112, "Latham, Abby Trott", null, "English"),
+                ),
+            ),
+            MediaCharacter(
+                malId = 199502,
+                name = "Takakura, Ken",
+                imageUrl = null,
+                role = "Main",
+                favorites = 6310,
+                voiceActors = listOf(
+                    VoiceActorCredit(16635, "Hanae, Natsuki", null, "Japanese"),
+                    VoiceActorCredit(39011, "Beck, AJ", null, "English"),
+                ),
+            ),
+        )
+
+        else -> {
+            val includeVa = mediaType == MediaType.ANIME
+            listOf(
+                MediaCharacter(
+                    malId = malId * 100 + 1,
+                    name = "Protagonist",
+                    imageUrl = null,
+                    role = "Main",
+                    favorites = 4200,
+                    voiceActors = if (includeVa) {
+                        listOf(
+                            VoiceActorCredit(1, "Sato, Takumi", null, "Japanese"),
+                            VoiceActorCredit(2, "Mercer, Alex", null, "English"),
+                        )
+                    } else {
+                        emptyList()
+                    },
+                ),
+                MediaCharacter(
+                    malId = malId * 100 + 2,
+                    name = "Rival / Partner",
+                    imageUrl = null,
+                    role = "Supporting",
+                    favorites = 2150,
+                    voiceActors = if (includeVa) {
+                        listOf(VoiceActorCredit(3, "Takahashi, Hana", null, "Japanese"))
+                    } else {
+                        emptyList()
+                    },
+                ),
+            )
+        }
+    }
+
+    fun scoreStatsFor(malId: Int, mediaType: MediaType): MediaScoreStats {
+        val base = when (malId) {
+            52991 -> 900_000
+            5114 -> 2_100_000
+            9253 -> 1_650_000
+            else -> if (mediaType == MediaType.ANIME) 420_000 else 185_000
+        }
+        val weights = listOf(
+            10 to 0.34f,
+            9 to 0.28f,
+            8 to 0.20f,
+            7 to 0.09f,
+            6 to 0.04f,
+            5 to 0.02f,
+            4 to 0.01f,
+            3 to 0.008f,
+            2 to 0.006f,
+            1 to 0.006f,
+        )
+        val buckets = weights.map { (score, fraction) ->
+            ScoreDistributionBucket(
+                score = score,
+                votes = (base * fraction).toInt(),
+                percentage = fraction * 100f,
+            )
+        }
+        return MediaScoreStats(
+            watching = (base * 0.14f).toInt(),
+            completed = (base * 0.56f).toInt(),
+            onHold = (base * 0.06f).toInt(),
+            dropped = (base * 0.04f).toInt(),
+            planToWatch = (base * 0.20f).toInt(),
+            total = base,
+            scores = buckets.sortedBy { it.score },
+        )
+    }
+
+    fun videosFor(malId: Int, mediaType: MediaType): List<MediaVideo> {
+        if (mediaType != MediaType.ANIME) return emptyList()
+        return listOf(
+            MediaVideo(
+                title = "Main Trailer",
+                thumbnailUrl = null,
+                watchUrl = "https://myanimelist.net/anime/$malId/video",
+                kind = "Trailer",
+            ),
+            MediaVideo(
+                title = "PV 2 — Official Preview",
+                thumbnailUrl = null,
+                watchUrl = "https://myanimelist.net/anime/$malId/video",
+                kind = "Trailer",
+            ),
+            MediaVideo(
+                title = "Opening Theme Music Video",
+                thumbnailUrl = null,
+                watchUrl = "https://myanimelist.net/anime/$malId/video",
+                kind = "Music Video",
+            ),
+        )
+    }
+
+    fun themesFor(malId: Int, mediaType: MediaType): MediaThemeSongs {
+        if (mediaType != MediaType.ANIME) return MediaThemeSongs()
+        return when (malId) {
+            52991 -> MediaThemeSongs(
+                openings = listOf(
+                    "\"Yuusha (勇者)\" by YOASOBI (eps 1-16)",
+                    "\"Haru (晴る)\" by Yorushika (eps 17-28)",
+                ),
+                endings = listOf(
+                    "\"Anytime Anywhere\" by milet (eps 1-28)",
+                    "\"bliss\" by milet (ep 1)",
+                ),
+            )
+
+            57334 -> MediaThemeSongs(
+                openings = listOf("\"Otonoke (オトノケ)\" by Creepy Nuts"),
+                endings = listOf("\"TAIDADA\" by ZUTOMAYO"),
+            )
+
+            else -> MediaThemeSongs(
+                openings = listOf("\"Opening Theme\" (Demo Track)"),
+                endings = listOf("\"Ending Theme\" (Demo Track)"),
+            )
+        }
+    }
+
+    fun externalLinksFor(malId: Int, mediaType: MediaType): List<ExternalMediaLink> {
+        val segment = if (mediaType == MediaType.ANIME) "anime" else "manga"
+        return buildList {
+            add(ExternalMediaLink("MyAnimeList", "https://myanimelist.net/$segment/$malId"))
+            add(ExternalMediaLink("Official Site", "https://myanimelist.net/$segment/$malId"))
+            if (mediaType == MediaType.ANIME) {
+                add(ExternalMediaLink("Crunchyroll", "https://www.crunchyroll.com/"))
+            }
+            add(ExternalMediaLink("Wikipedia", "https://en.wikipedia.org/"))
+        }
+    }
+}

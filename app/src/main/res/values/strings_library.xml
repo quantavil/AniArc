@@ -8,9 +8,12 @@
 
     <string name="library_status_count_format">%1$s (%2$d)</string>
     <string name="library_plus_one">+1</string>
+    <string name="library_increment_episode_cd">Add 1 episode to %1$s</string>
+    <string name="library_increment_chapter_cd">Add 1 chapter to %1$s</string>
+    <string name="library_completed_cd">%1$s completed</string>
 
     <string name="library_empty_status_title">No items in this status</string>
-    <string name="library_empty_status_body">Titles you add to this list will appear here offline and ready to update.</string>
+    <string name="library_empty_status_body">Titles you add to this list will appear here and sync with MyAnimeList.</string>
     <string name="library_empty_filter_title">No matches for current filters</string>
     <string name="library_empty_filter_body">Try clearing your search query or adjusting the active filter ranges.</string>
     <string name="library_clear_filters">Clear Filters</string>
@@ -26,8 +29,10 @@
     <string name="library_filter_formats">Formats</string>
     <string name="library_filter_genres">Genres</string>
     <string name="library_filter_reset_all">Reset All</string>
-    <string name="library_filter_apply_format">Apply (%1$d matches)</string>
-    <string name="library_filter_apply_single">Apply (1 match)</string>
+    <plurals name="library_filter_apply_format">
+        <item quantity="one">Apply (%1$d match)</item>
+        <item quantity="other">Apply (%1$d matches)</item>
+    </plurals>
     <string name="library_filter_range_format">%1$d – %2$d</string>
     <string name="library_filter_any">Any</string>
 

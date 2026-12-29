@@ -94,6 +94,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -331,11 +332,11 @@ fun ExploreScreen(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             ) {
                                 Text(
-                                    text = if (uiState.searchResults.size == 1) {
-                                        stringResource(R.string.explore_results_count_one, 1)
-                                    } else {
-                                        stringResource(R.string.explore_results_count_many, uiState.searchResults.size)
-                                    },
+                                    text = pluralStringResource(
+                                        R.plurals.explore_results_count,
+                                        uiState.searchResults.size,
+                                        uiState.searchResults.size,
+                                    ),
                                     style = MaterialTheme.typography.labelLarge.tabular(),
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,

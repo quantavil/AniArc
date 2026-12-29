@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -72,8 +73,23 @@ class AiringNotificationWorker @AssistedInject constructor(
                 return Result.success()
             }
 
+            // Deduplicate alerts per (malId, episode, airingAt) like DailyAL's alert planner.
+            val alertPrefs = applicationContext.getSharedPreferences(ALERT_PREFS_NAME, Context.MODE_PRIVATE)
+            val notifiedKeys = alertPrefs.getStringSet(KEY_NOTIFIED_ALERTS, emptySet()).orEmpty()
+            val freshUpcoming = upcoming.filter { item ->
+                alertKey(item) !in notifiedKeys
+            }
+            if (freshUpcoming.isEmpty()) {
+                return Result.success()
+            }
+
             ensureChannelExists()
-            postGroupedNotifications(upcoming, prefs.titleLanguage, nowSec)
+            postGroupedNotifications(freshUpcoming, prefs.titleLanguage, nowSec)
+            val activeKeys = upcoming.mapTo(mutableSetOf()) { alertKey(it) }
+            val updatedKeys = (notifiedKeys.filter { it in activeKeys } + freshUpcoming.map(::alertKey))
+                .takeLast(MAX_TRACKED_KEYS)
+                .toSet()
+            alertPrefs.edit { putStringSet(KEY_NOTIFIED_ALERTS, updatedKeys) }
             Result.success()
         } catch (e: CancellationException) {
             throw e
@@ -177,6 +193,12 @@ class AiringNotificationWorker @AssistedInject constructor(
         }
     }
 
+    private fun alertKey(item: LibraryItem): String {
+        val ep = item.enrichment?.nextEpisodeNumber ?: 0
+        val airingAt = item.enrichment?.nextAiringAtEpochSec ?: 0L
+        return "${item.media.malId}:$ep:$airingAt"
+    }
+
     private fun formatCountdown(minutesUntil: Long): String = if (minutesUntil < 60L) {
         "${minutesUntil}m"
     } else {
@@ -195,5 +217,8 @@ class AiringNotificationWorker @AssistedInject constructor(
         private const val MAX_CANDIDATES = 50
         private const val MAX_SUMMARY_LINES = 5
         private const val STATUS_CURRENTLY_AIRING = "currently_airing"
+        private const val ALERT_PREFS_NAME = "aniarc_airing_alerts"
+        private const val KEY_NOTIFIED_ALERTS = "notified_keys"
+        private const val MAX_TRACKED_KEYS = 100
     }
 }

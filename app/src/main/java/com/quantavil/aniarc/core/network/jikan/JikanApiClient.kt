@@ -1,0 +1,351 @@
+package com.quantavil.aniarc.core.network.jikan
+
+import com.quantavil.aniarc.core.di.BaseHttpClient
+import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
+import com.quantavil.aniarc.core.domain.model.MediaCharacter
+import com.quantavil.aniarc.core.domain.model.MediaReview
+import com.quantavil.aniarc.core.domain.model.MediaScoreStats
+import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
+import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.MediaVideo
+import com.quantavil.aniarc.core.domain.model.ScoreDistributionBucket
+import com.quantavil.aniarc.core.domain.model.VoiceActorCredit
+import com.quantavil.aniarc.core.network.anilist.TokenBucketRateLimiter
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.statement.HttpResponse
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.Locale
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Lightweight client for Jikan v4 supplemental detail endpoints (reviews, characters,
+ * score statistics, videos, themes, external links).
+ *
+ * Applies a token-bucket rate limiter staying comfortably under Jikan's 3 req/s and 60 req/min
+ * caps, retries once on HTTP 429, and caches responses in memory for 15 minutes per
+ * `(endpoint, type, malId)` key so tab switches on the Detail screen are instantaneous.
+ */
+@Singleton
+class JikanApiClient internal constructor(
+    private val httpClient: HttpClient,
+    private val rateLimiter: TokenBucketRateLimiter,
+    private val baseUrl: String,
+    private val clockMs: () -> Long,
+    private val delayFn: suspend (Long) -> Unit,
+) {
+    @Inject
+    constructor(
+        @BaseHttpClient httpClient: HttpClient,
+    ) : this(
+        httpClient = httpClient,
+        rateLimiter = TokenBucketRateLimiter(
+            capacity = DEFAULT_RATE_CAPACITY,
+            refillWindowMs = DEFAULT_RATE_WINDOW_MS,
+            clockMs = { System.currentTimeMillis() },
+            delayFn = { ms -> delay(ms) },
+        ),
+        baseUrl = DEFAULT_BASE_URL,
+        clockMs = { System.currentTimeMillis() },
+        delayFn = { ms -> delay(ms) },
+    )
+
+    constructor(
+        httpClient: HttpClient,
+        rateLimiter: TokenBucketRateLimiter,
+        baseUrl: String = DEFAULT_BASE_URL,
+    ) : this(
+        httpClient = httpClient,
+        rateLimiter = rateLimiter,
+        baseUrl = baseUrl,
+        clockMs = { System.currentTimeMillis() },
+        delayFn = { ms -> delay(ms) },
+    )
+
+    private data class CacheKey(
+        val endpoint: String,
+        val mediaType: MediaType,
+        val malId: Int,
+    )
+
+    private data class CacheEntry(
+        val value: Any,
+        val expiresAtMs: Long,
+    )
+
+    private val cacheMutex = Mutex()
+    private val cache = HashMap<CacheKey, CacheEntry>()
+
+    suspend fun fetchReviews(malId: Int, type: MediaType): Result<List<MediaReview>> =
+        cachedCall(CacheKey("reviews", type, malId)) {
+            val dto = getWithRetry<JikanReviewsResponseDto>(
+                path = "${typeSegment(type)}/$malId/reviews",
+                queryParams = mapOf("spoiler" to "true"),
+            )
+            dto.data.map { review ->
+                MediaReview(
+                    malId = review.malId,
+                    username = review.user?.username?.takeIf { it.isNotBlank() } ?: "Anonymous",
+                    avatarUrl = review.user?.images?.bestUrl(),
+                    date = review.date?.takeIf { it.isNotBlank() },
+                    reviewText = review.review.orEmpty().trim(),
+                    score = (review.score ?: 0).coerceIn(0, 10),
+                    tags = review.tags.filter { it.isNotBlank() },
+                    isSpoiler = review.isSpoiler,
+                    isPreliminary = review.isPreliminary,
+                    helpfulCount = (review.reactions?.overall ?: 0).coerceAtLeast(0),
+                    episodesWatched = review.episodesWatched?.takeIf { it >= 0 },
+                    url = review.url?.takeIf { it.isNotBlank() },
+                )
+            }
+        }
+
+    suspend fun fetchCharacters(malId: Int, type: MediaType): Result<List<MediaCharacter>> =
+        cachedCall(CacheKey("characters", type, malId)) {
+            val dto = getWithRetry<JikanCharactersResponseDto>(
+                path = "${typeSegment(type)}/$malId/characters",
+            )
+            dto.data
+                .mapNotNull { edge ->
+                    val character = edge.character ?: return@mapNotNull null
+                    val name = character.name?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: return@mapNotNull null
+                    val voiceActors = edge.voiceActors
+                        .filter { va ->
+                            val lang = va.language?.trim()?.lowercase(Locale.ROOT)
+                            lang == "japanese" || lang == "english"
+                        }
+                        .mapNotNull { va ->
+                            val person = va.person ?: return@mapNotNull null
+                            val personName = person.name?.trim()?.takeIf { it.isNotEmpty() }
+                                ?: return@mapNotNull null
+                            VoiceActorCredit(
+                                malId = person.malId,
+                                name = personName,
+                                imageUrl = person.images?.bestUrl(),
+                                language = va.language?.trim().orEmpty(),
+                            )
+                        }
+                    MediaCharacter(
+                        malId = character.malId,
+                        name = name,
+                        imageUrl = character.images?.bestUrl(),
+                        role = edge.role?.trim().orEmpty(),
+                        favorites = (edge.favorites ?: 0).coerceAtLeast(0),
+                        voiceActors = voiceActors,
+                    )
+                }
+                .sortedWith(
+                    compareByDescending<MediaCharacter> {
+                        it.role.equals("Main", ignoreCase = true)
+                    }.thenByDescending { it.favorites },
+                )
+                .take(MAX_CHARACTERS)
+        }
+
+    suspend fun fetchScoreStats(malId: Int, type: MediaType): Result<MediaScoreStats> =
+        cachedCall(CacheKey("statistics", type, malId)) {
+            val dto = getWithRetry<JikanStatisticsResponseDto>(
+                path = "${typeSegment(type)}/$malId/statistics",
+            )
+            val stats = dto.data
+            if (stats == null) {
+                MediaScoreStats()
+            } else {
+                val watching = (stats.watching ?: stats.reading ?: 0).coerceAtLeast(0)
+                val completed = (stats.completed ?: 0).coerceAtLeast(0)
+                val onHold = (stats.onHold ?: 0).coerceAtLeast(0)
+                val dropped = (stats.dropped ?: 0).coerceAtLeast(0)
+                val planToWatch = (stats.planToWatch ?: stats.planToRead ?: 0).coerceAtLeast(0)
+                val total = (stats.total ?: (watching + completed + onHold + dropped + planToWatch))
+                    .coerceAtLeast(0)
+                val scores = stats.scores
+                    .mapNotNull { bucket ->
+                        val score = bucket.score?.takeIf { it in 1..10 } ?: return@mapNotNull null
+                        ScoreDistributionBucket(
+                            score = score,
+                            votes = (bucket.votes ?: 0).coerceAtLeast(0),
+                            percentage = (bucket.percentage ?: 0f).coerceIn(0f, 100f),
+                        )
+                    }
+                    .sortedBy { it.score }
+
+                MediaScoreStats(
+                    watching = watching,
+                    completed = completed,
+                    onHold = onHold,
+                    dropped = dropped,
+                    planToWatch = planToWatch,
+                    total = total,
+                    scores = scores,
+                )
+            }
+        }
+
+    suspend fun fetchVideos(malId: Int): Result<List<MediaVideo>> =
+        cachedCall(CacheKey("videos", MediaType.ANIME, malId)) {
+            val dto = getWithRetry<JikanVideosResponseDto>(
+                path = "anime/$malId/videos",
+            )
+            val data = dto.data ?: return@cachedCall emptyList()
+            val promos = data.promo.mapNotNull { promo ->
+                val title = promo.title?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val thumbnail = promo.trailer?.images?.let { images ->
+                    images.maximumImageUrl?.takeIf { it.isNotBlank() }
+                        ?: images.largeImageUrl?.takeIf { it.isNotBlank() }
+                        ?: images.mediumImageUrl?.takeIf { it.isNotBlank() }
+                        ?: images.imageUrl?.takeIf { it.isNotBlank() }
+                        ?: images.smallImageUrl?.takeIf { it.isNotBlank() }
+                }
+                val watchUrl = promo.trailer?.url?.takeIf { it.isNotBlank() }
+                    ?: promo.trailer?.embedUrl?.takeIf { it.isNotBlank() }
+                MediaVideo(
+                    title = title,
+                    thumbnailUrl = thumbnail,
+                    watchUrl = watchUrl,
+                    kind = "Trailer",
+                )
+            }
+            val musicVideos = data.musicVideos.mapNotNull { mv ->
+                val title = mv.title?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val thumbnail = mv.video?.images?.let { images ->
+                    images.maximumImageUrl?.takeIf { it.isNotBlank() }
+                        ?: images.largeImageUrl?.takeIf { it.isNotBlank() }
+                        ?: images.mediumImageUrl?.takeIf { it.isNotBlank() }
+                        ?: images.imageUrl?.takeIf { it.isNotBlank() }
+                        ?: images.smallImageUrl?.takeIf { it.isNotBlank() }
+                }
+                val watchUrl = mv.video?.url?.takeIf { it.isNotBlank() }
+                    ?: mv.video?.embedUrl?.takeIf { it.isNotBlank() }
+                MediaVideo(
+                    title = title,
+                    thumbnailUrl = thumbnail,
+                    watchUrl = watchUrl,
+                    kind = "Music Video",
+                )
+            }
+            promos + musicVideos
+        }
+
+    suspend fun fetchThemes(malId: Int): Result<MediaThemeSongs> =
+        cachedCall(CacheKey("themes", MediaType.ANIME, malId)) {
+            val dto = getWithRetry<JikanThemesResponseDto>(
+                path = "anime/$malId/themes",
+            )
+            MediaThemeSongs(
+                openings = dto.data?.openings?.map(String::trim)?.filter(String::isNotEmpty).orEmpty(),
+                endings = dto.data?.endings?.map(String::trim)?.filter(String::isNotEmpty).orEmpty(),
+            )
+        }
+
+    suspend fun fetchExternalLinks(malId: Int, type: MediaType): Result<List<ExternalMediaLink>> =
+        cachedCall(CacheKey("external", type, malId)) {
+            val dto = getWithRetry<JikanExternalResponseDto>(
+                path = "${typeSegment(type)}/$malId/external",
+            )
+            dto.data.mapNotNull { link ->
+                val name = link.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val url = link.url?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                ExternalMediaLink(name = name, url = url)
+            }
+        }
+
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <T : Any> cachedCall(
+        key: CacheKey,
+        block: suspend () -> T,
+    ): Result<T> {
+        val now = clockMs()
+        cacheMutex.withLock {
+            val cached = cache[key]
+            if (cached != null && now < cached.expiresAtMs) {
+                return Result.success(cached.value as T)
+            }
+        }
+
+        return try {
+            val result = block()
+            cacheMutex.withLock {
+                cache[key] = CacheEntry(
+                    value = result,
+                    expiresAtMs = clockMs() + CACHE_TTL_MS,
+                )
+            }
+            Result.success(result)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
+    private suspend inline fun <reified T> getWithRetry(
+        path: String,
+        queryParams: Map<String, String> = emptyMap(),
+    ): T {
+        val url = "${baseUrl.trimEnd('/')}/${path.trimStart('/')}"
+        rateLimiter.acquire()
+        var response = executeGet(url, queryParams)
+
+        if (response.status == HttpStatusCode.TooManyRequests) {
+            val retryAfterMs = parseRetryAfterMs(response) ?: DEFAULT_RETRY_AFTER_MS
+            rateLimiter.recordRetryAfter(retryAfterMs)
+            delayFn(retryAfterMs)
+            rateLimiter.acquire()
+            response = executeGet(url, queryParams)
+        }
+
+        if (!response.status.isSuccess()) {
+            throw JikanApiException(
+                statusCode = response.status.value,
+                message = "Jikan request failed (${response.status.value}) for $path",
+            )
+        }
+
+        return response.body()
+    }
+
+    private suspend fun executeGet(
+        url: String,
+        queryParams: Map<String, String>,
+    ): HttpResponse = httpClient.get(url) {
+        queryParams.forEach { (key, value) ->
+            parameter(key, value)
+        }
+    }
+
+    private fun parseRetryAfterMs(response: HttpResponse): Long? {
+        val raw = response.headers[HttpHeaders.RetryAfter]?.trim() ?: return null
+        val seconds = raw.toLongOrNull() ?: return null
+        return (seconds * 1_000L).coerceIn(250L, MAX_RETRY_AFTER_MS)
+    }
+
+    private fun typeSegment(type: MediaType): String = when (type) {
+        MediaType.ANIME -> "anime"
+        MediaType.MANGA -> "manga"
+    }
+
+    companion object {
+        const val DEFAULT_BASE_URL = "https://api.jikan.moe/v4"
+        const val DEFAULT_RATE_CAPACITY = 2
+        const val DEFAULT_RATE_WINDOW_MS = 1_100L
+        const val CACHE_TTL_MS = 15L * 60L * 1_000L
+        const val DEFAULT_RETRY_AFTER_MS = 1_200L
+        const val MAX_RETRY_AFTER_MS = 10_000L
+        const val MAX_CHARACTERS = 24
+    }
+}
+
+class JikanApiException(
+    val statusCode: Int,
+    override val message: String,
+) : Exception(message)

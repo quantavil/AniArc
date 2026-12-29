@@ -145,7 +145,7 @@ object SeedFixtures {
             season = season,
             studiosOrAuthors = creators,
             genres = genres,
-            synopsis = "A critically acclaimed $format entry in the AniArc demo catalog showcasing offline-first caching, expressive typography, and instant list tracking for ${english ?: romaji}.",
+            synopsis = "A critically acclaimed $format entry in the AniArc demo catalog showcasing live MyAnimeList sync, expressive typography, and instant list tracking for ${english ?: romaji}.",
             updatedAtEpochMs = BASE_NOW_MS - index * 3_600_000L,
         )
 

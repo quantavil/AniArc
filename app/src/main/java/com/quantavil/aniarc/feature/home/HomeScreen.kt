@@ -11,15 +11,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -550,10 +555,19 @@ private fun HomeOverlayTopBar(
         targetValue = if (isScrolled) {
             MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
         } else {
-            HeroScrimStart
+            HeroScrimEnd.copy(alpha = 0.62f)
         },
         animationSpec = ExpressiveMotion.fastEffectsSpec(),
         label = "homeTopBarTop",
+    )
+    val midColor by animateColorAsState(
+        targetValue = if (isScrolled) {
+            MaterialTheme.colorScheme.background.copy(alpha = 0.85f)
+        } else {
+            HeroScrimEnd.copy(alpha = 0.28f)
+        },
+        animationSpec = ExpressiveMotion.fastEffectsSpec(),
+        label = "homeTopBarMid",
     )
     val contentColor by animateColorAsState(
         targetValue = if (isScrolled) MaterialTheme.colorScheme.onBackground else OnScrimColor,
@@ -570,11 +584,18 @@ private fun HomeOverlayTopBar(
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(topColor, HeroScrimStart),
+                    0f to topColor,
+                    0.55f to midColor,
+                    1f to HeroScrimStart,
                 ),
             )
             .statusBarsPadding()
-            .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
+            .windowInsetsPadding(
+                WindowInsets.navigationBars
+                    .union(WindowInsets.displayCutout)
+                    .only(WindowInsetsSides.Horizontal),
+            )
+            .padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

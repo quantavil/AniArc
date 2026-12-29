@@ -3,6 +3,8 @@ package com.quantavil.aniarc.core.domain.repository
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.BackupRestoreSummary
+import com.quantavil.aniarc.core.domain.model.DubConfidence
+import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaDetail
@@ -78,6 +80,9 @@ interface PreferencesRepository {
     suspend fun setOledBlack(enabled: Boolean)
     suspend fun setPerTitleAccent(enabled: Boolean)
     suspend fun setTitleLanguage(language: TitleLanguage)
+    suspend fun setShowDubBadge(enabled: Boolean)
+    suspend fun setDubLanguage(language: DubLanguage)
+    suspend fun setDubConfidence(confidence: DubConfidence)
     suspend fun setAutoStartDate(enabled: Boolean)
     suspend fun setAutoComplete(enabled: Boolean)
     suspend fun setAiringNotifications(enabled: Boolean)

@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.DubConfidence
+import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
@@ -37,6 +39,9 @@ class PreferencesRepositoryImpl @Inject constructor(
         val OLED_BLACK = booleanPreferencesKey("oled_black")
         val PER_TITLE_ACCENT = booleanPreferencesKey("per_title_accent")
         val TITLE_LANGUAGE = stringPreferencesKey("title_language")
+        val SHOW_DUB_BADGE = booleanPreferencesKey("show_dub_badge")
+        val DUB_LANGUAGE = stringPreferencesKey("dub_language")
+        val DUB_CONFIDENCE = stringPreferencesKey("dub_confidence")
         val AUTO_START_DATE = booleanPreferencesKey("auto_start_date")
         val AUTO_COMPLETE = booleanPreferencesKey("auto_complete")
         val AIRING_NOTIFICATIONS = booleanPreferencesKey("airing_notifications")
@@ -57,6 +62,9 @@ class PreferencesRepositoryImpl @Inject constructor(
             oledBlack = prefs[Keys.OLED_BLACK] ?: false,
             perTitleAccent = prefs[Keys.PER_TITLE_ACCENT] ?: true,
             titleLanguage = prefs[Keys.TITLE_LANGUAGE]?.let { runCatching { TitleLanguage.valueOf(it) }.getOrNull() } ?: TitleLanguage.ENGLISH,
+            showDubBadge = prefs[Keys.SHOW_DUB_BADGE] ?: true,
+            dubLanguage = prefs[Keys.DUB_LANGUAGE]?.let { runCatching { DubLanguage.valueOf(it) }.getOrNull() } ?: DubLanguage.ENGLISH,
+            dubConfidence = prefs[Keys.DUB_CONFIDENCE]?.let { runCatching { DubConfidence.valueOf(it) }.getOrNull() } ?: DubConfidence.NORMAL,
             autoStartDate = prefs[Keys.AUTO_START_DATE] ?: true,
             autoComplete = prefs[Keys.AUTO_COMPLETE] ?: true,
             airingNotifications = prefs[Keys.AIRING_NOTIFICATIONS] ?: true,
@@ -91,6 +99,18 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setTitleLanguage(language: TitleLanguage) {
         context.aniArcPrefsDataStore.edit { it[Keys.TITLE_LANGUAGE] = language.name }
+    }
+
+    override suspend fun setShowDubBadge(enabled: Boolean) {
+        context.aniArcPrefsDataStore.edit { it[Keys.SHOW_DUB_BADGE] = enabled }
+    }
+
+    override suspend fun setDubLanguage(language: DubLanguage) {
+        context.aniArcPrefsDataStore.edit { it[Keys.DUB_LANGUAGE] = language.name }
+    }
+
+    override suspend fun setDubConfidence(confidence: DubConfidence) {
+        context.aniArcPrefsDataStore.edit { it[Keys.DUB_CONFIDENCE] = confidence.name }
     }
 
     override suspend fun setAutoStartDate(enabled: Boolean) {
@@ -158,6 +178,9 @@ class PreferencesRepositoryImpl @Inject constructor(
             prefs[Keys.OLED_BLACK] = imported.oledBlack
             prefs[Keys.PER_TITLE_ACCENT] = imported.perTitleAccent
             prefs[Keys.TITLE_LANGUAGE] = imported.titleLanguage.name
+            prefs[Keys.SHOW_DUB_BADGE] = imported.showDubBadge
+            prefs[Keys.DUB_LANGUAGE] = imported.dubLanguage.name
+            prefs[Keys.DUB_CONFIDENCE] = imported.dubConfidence.name
             prefs[Keys.AUTO_START_DATE] = imported.autoStartDate
             prefs[Keys.AUTO_COMPLETE] = imported.autoComplete
             prefs[Keys.AIRING_NOTIFICATIONS] = imported.airingNotifications

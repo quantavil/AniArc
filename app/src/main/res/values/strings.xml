@@ -11,7 +11,7 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_close">Close</string>
     <string name="action_back">Back</string>
-    <string name="offline_banner">Offline • Showing cached library</string>
+    <string name="offline_banner">No connection • Showing last synced data</string>
     <string name="media_anime">Anime</string>
     <string name="media_manga">Manga</string>
     <string name="status_all">All</string>

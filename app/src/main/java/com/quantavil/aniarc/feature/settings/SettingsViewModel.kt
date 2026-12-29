@@ -9,6 +9,8 @@ import coil3.ImageLoader
 import com.quantavil.aniarc.BuildConfig
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.DubConfidence
+import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
@@ -150,8 +152,9 @@ class SettingsViewModel @Inject constructor(
                     .onSuccess { count ->
                         transientState.update {
                             it.copy(
-                                statusMessage = context.getString(
-                                    R.string.settings_msg_enrichment_done,
+                                statusMessage = context.resources.getQuantityString(
+                                    R.plurals.settings_msg_enrichment_done,
+                                    count,
                                     count,
                                 ),
                             )
@@ -239,6 +242,18 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { preferencesRepository.setTitleLanguage(language) }
     }
 
+    fun setShowDubBadge(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setShowDubBadge(enabled) }
+    }
+
+    fun setDubLanguage(language: DubLanguage) {
+        viewModelScope.launch { preferencesRepository.setDubLanguage(language) }
+    }
+
+    fun setDubConfidence(confidence: DubConfidence) {
+        viewModelScope.launch { preferencesRepository.setDubConfidence(confidence) }
+    }
+
     fun setAutoStartDate(enabled: Boolean) {
         viewModelScope.launch { preferencesRepository.setAutoStartDate(enabled) }
     }
@@ -301,8 +316,9 @@ class SettingsViewModel @Inject constructor(
                 .onSuccess { count ->
                     transientState.update {
                         it.copy(
-                            statusMessage = context.getString(
-                                R.string.settings_msg_backup_exported,
+                            statusMessage = context.resources.getQuantityString(
+                                R.plurals.settings_msg_backup_exported,
+                                count,
                                 count,
                             ),
                         )
@@ -340,14 +356,16 @@ class SettingsViewModel @Inject constructor(
                     restoreResult
                         .onSuccess { summary ->
                             val message = if (summary.skippedCount > 0) {
-                                context.getString(
-                                    R.string.settings_msg_backup_imported_partial,
+                                context.resources.getQuantityString(
+                                    R.plurals.settings_msg_backup_imported_partial,
+                                    summary.restoredCount,
                                     summary.restoredCount,
                                     summary.skippedCount,
                                 )
                             } else {
-                                context.getString(
-                                    R.string.settings_msg_backup_imported,
+                                context.resources.getQuantityString(
+                                    R.plurals.settings_msg_backup_imported,
+                                    summary.restoredCount,
                                     summary.restoredCount,
                                 )
                             }

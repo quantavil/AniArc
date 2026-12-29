@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="auth_tagline">Track every arc. Offline first.</string>
+    <string name="auth_tagline">Track every arc. Synced live.</string>
     <string name="auth_connect_mal">Connect MyAnimeList</string>
     <string name="auth_explore_demo">Explore Demo Library</string>
     <string name="auth_footer_security">OAuth2 PKCE • Direct on-device sync</string>
@@ -8,8 +8,14 @@
     <string name="auth_syncing_anime">Syncing Anime List…</string>
     <string name="auth_syncing_manga">Syncing Manga List…</string>
     <string name="auth_syncing_demo">Preparing Demo Library…</string>
-    <string name="auth_sync_anime_count">%1$d anime</string>
-    <string name="auth_sync_manga_count">%1$d manga</string>
+    <plurals name="auth_sync_anime_count">
+        <item quantity="one">%1$d anime</item>
+        <item quantity="other">%1$d anime</item>
+    </plurals>
+    <plurals name="auth_sync_manga_count">
+        <item quantity="one">%1$d manga</item>
+        <item quantity="other">%1$d manga</item>
+    </plurals>
     <string name="auth_error_title">Could not complete sign-in</string>
     <string name="auth_error_missing_client_id">MyAnimeList Client ID is not configured in this build. You can explore the full app with the seeded demo library.</string>
     <string name="auth_error_state_mismatch">Sign-in verification failed. Please try connecting again.</string>

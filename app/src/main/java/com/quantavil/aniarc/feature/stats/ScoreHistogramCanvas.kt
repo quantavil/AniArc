@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -89,11 +90,7 @@ fun ScoreHistogramCanvas(
                 activeScore != null -> {
                     val count = scoreDistribution[activeScore] ?: 0
                     val pct = String.format(Locale.US, "%.1f%%", count * 100f / totalRated)
-                    if (count == 1) {
-                        stringResource(R.string.stats_score_readout_singular, activeScore, pct)
-                    } else {
-                        stringResource(R.string.stats_score_readout, activeScore, count, pct)
-                    }
+                    pluralStringResource(R.plurals.stats_score_readout, count, activeScore, count, pct)
                 }
                 else -> stringResource(R.string.stats_score_tap_hint)
             }

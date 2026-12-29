@@ -8,17 +8,26 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
+import java.time.format.TextStyle
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 object MalMappers {
     private val STRICT_ISO_DATE: DateTimeFormatter =
         DateTimeFormatter.ofPattern("uuuu-MM-dd", Locale.US)
             .withResolverStyle(ResolverStyle.STRICT)
+
+    private val JST_ZONE: ZoneId = ZoneId.of("Asia/Tokyo")
+    private val LOCAL_TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
     private val YEAR_PREFIX_REGEX = Regex("^(\\d{4})")
 
@@ -199,18 +208,10 @@ object MalMappers {
         val recommendations = node.recommendations.map { rec ->
             mapNodeToMediaItem(rec.node, type)
         }
-        val broadcastInfo = node.broadcast?.let { bc ->
-            val day = bc.dayOfTheWeek?.trim()?.replaceFirstChar {
-                if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString()
-            }
-            val time = bc.startTime?.trim()?.takeIf { it.isNotEmpty() }
-            when {
-                !day.isNullOrEmpty() && !time.isNullOrEmpty() -> "$day at $time JST"
-                !day.isNullOrEmpty() -> day
-                !time.isNullOrEmpty() -> "$time JST"
-                else -> null
-            }
-        }
+        val broadcastInfo = formatBroadcastLocal(
+            dayOfTheWeek = node.broadcast?.dayOfTheWeek,
+            startTime = node.broadcast?.startTime,
+        )
         val serialization = node.serialization
             .mapNotNull { it.node.name.trim().takeIf(String::isNotEmpty) }
             .joinToString(", ")
@@ -224,6 +225,53 @@ object MalMappers {
             sourceMaterial = node.source?.takeIf { it.isNotBlank() }?.replace('_', ' '),
             serialization = serialization,
         )
+    }
+
+    /**
+     * Converts MAL's JST broadcast day/time into [targetZone] (defaulting to the device's zone),
+     * matching DailyAL's timezone-adjusted airing schedule display.
+     */
+    fun formatBroadcastLocal(
+        dayOfTheWeek: String?,
+        startTime: String?,
+        targetZone: ZoneId = ZoneId.systemDefault(),
+        referenceInstant: Instant = Instant.now(),
+    ): String? {
+        val rawDay = dayOfTheWeek?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() && it != "other" }
+        val rawTime = startTime?.trim()?.takeIf { it.isNotEmpty() }
+        val parsedDay = when (rawDay) {
+            "monday" -> DayOfWeek.MONDAY
+            "tuesday" -> DayOfWeek.TUESDAY
+            "wednesday" -> DayOfWeek.WEDNESDAY
+            "thursday" -> DayOfWeek.THURSDAY
+            "friday" -> DayOfWeek.FRIDAY
+            "saturday" -> DayOfWeek.SATURDAY
+            "sunday" -> DayOfWeek.SUNDAY
+            else -> null
+        }
+        val parsedTime = rawTime?.let {
+            runCatching { LocalTime.parse(it, LOCAL_TIME_FORMAT) }.getOrNull()
+        }
+        if (parsedDay != null && parsedTime != null) {
+            val baseJstDate = referenceInstant.atZone(JST_ZONE)
+                .toLocalDate()
+                .with(TemporalAdjusters.nextOrSame(parsedDay))
+            val jstZoned = ZonedDateTime.of(baseJstDate, parsedTime, JST_ZONE)
+            val localZoned = jstZoned.withZoneSameInstant(targetZone)
+            val dayLabel = localZoned.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
+            val timeLabel = localZoned.format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
+            val zoneLabel = localZoned.zone.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+            return "$dayLabel at $timeLabel $zoneLabel"
+        }
+        val fallbackDay = rawDay?.replaceFirstChar {
+            if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString()
+        }
+        return when {
+            !fallbackDay.isNullOrEmpty() && !rawTime.isNullOrEmpty() -> "$fallbackDay at $rawTime JST"
+            !fallbackDay.isNullOrEmpty() -> fallbackDay
+            !rawTime.isNullOrEmpty() -> "$rawTime JST"
+            else -> null
+        }
     }
 
     /**

@@ -7,6 +7,7 @@ import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
 import com.quantavil.aniarc.core.domain.repository.TrackerRepository
+import com.quantavil.aniarc.core.network.mal.MalMappers
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -116,7 +117,11 @@ class FakeTrackerRepository @Inject constructor() : TrackerRepository {
                 enrichment = enrichmentsByKey[malId to type],
                 relations = relations.filter { it.sourceMalId == malId && it.sourceType == type },
                 recommendations = recs,
-                broadcastInfo = if (type == MediaType.ANIME && media.airingStatus == "currently_airing") "Fridays 23:00 JST" else null,
+                broadcastInfo = if (type == MediaType.ANIME && media.airingStatus == "currently_airing") {
+                    MalMappers.formatBroadcastLocal("friday", "23:00")
+                } else {
+                    null
+                },
                 sourceMaterial = if (type == MediaType.ANIME) "Manga" else null,
                 serialization = if (type == MediaType.MANGA) "Weekly Shonen Jump" else null,
             ),

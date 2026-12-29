@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -64,8 +65,9 @@ import com.quantavil.aniarc.core.domain.model.TitleLanguage
 
 /**
  * Clean, unobstructed poster card matching OpenStream's visual restraint:
- * crisp 22.dp corners that soften to 32.dp with a spring squish on press,
- * artwork completely free of heavy scrims and badge clutter, and the title cleanly beneath.
+ * crisp 18.dp corners that soften to 26.dp with a spring squish on press,
+ * a subtle hairline border, artwork completely free of heavy scrims and badge clutter,
+ * and the title cleanly beneath.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -95,7 +97,7 @@ fun MediaPosterCard(
     val pressed by interactionSource.collectIsPressedAsState()
     val haptics = LocalHapticFeedback.current
     val corner by animateDpAsState(
-        targetValue = if (pressed) 32.dp else 22.dp,
+        targetValue = if (pressed) 26.dp else 18.dp,
         animationSpec = ExpressiveMotion.spatialSpec(),
         label = "posterCorner",
     )
@@ -136,7 +138,12 @@ fun MediaPosterCard(
                 .fillMaxWidth()
                 .aspectRatio(0.68f)
                 .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
+                    shape = shape,
+                ),
         ) {
             MediaArtwork(
                 malId = malId,

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
+import com.quantavil.aniarc.core.domain.model.AnimeSeason
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -44,8 +45,8 @@ data class ExploreUiState(
     val selectedRanking: String = ExploreViewModel.RANKING_AIRING,
     val rankingItems: List<MediaItem> = emptyList(),
     val rankingError: String? = null,
-    val seasonalYear: Int = ExploreViewModel.DEFAULT_SEASONAL_YEAR,
-    val seasonalSeason: String = ExploreViewModel.DEFAULT_SEASONAL_SEASON,
+    val seasonalYear: Int = AnimeSeason.current().year,
+    val seasonalSeason: String = AnimeSeason.current().season,
     val seasonalItems: List<MediaItem> = emptyList(),
     val seasonalError: String? = null,
     val isLoadingSeasonal: Boolean = false,
@@ -148,8 +149,9 @@ class ExploreViewModel @Inject constructor(
                 }
         }
 
+        val initialSeason = AnimeSeason.current()
         loadRankings(MediaType.ANIME, RANKING_AIRING)
-        loadSeasonalChart(DEFAULT_SEASONAL_YEAR, DEFAULT_SEASONAL_SEASON)
+        loadSeasonalChart(initialSeason.year, initialSeason.season)
     }
 
     fun onQueryChange(newQuery: String) {
@@ -500,20 +502,17 @@ class ExploreViewModel @Inject constructor(
         fun rankingIdsFor(type: MediaType): List<String> =
             if (type == MediaType.ANIME) ANIME_RANKING_IDS else MANGA_RANKING_IDS
 
-        const val SEASON_WINTER = "winter"
-        const val SEASON_SPRING = "spring"
-        const val SEASON_SUMMER = "summer"
-        const val SEASON_FALL = "fall"
+        const val SEASON_WINTER = AnimeSeason.WINTER
+        const val SEASON_SPRING = AnimeSeason.SPRING
+        const val SEASON_SUMMER = AnimeSeason.SUMMER
+        const val SEASON_FALL = AnimeSeason.FALL
 
-        val SEASON_IDS: List<String> = listOf(
-            SEASON_WINTER,
-            SEASON_SPRING,
-            SEASON_SUMMER,
-            SEASON_FALL,
-        )
+        val SEASON_IDS: List<String> = AnimeSeason.ALL
 
-        const val DEFAULT_SEASONAL_YEAR = 2027
-        const val DEFAULT_SEASONAL_SEASON = SEASON_WINTER
+        val DEFAULT_SEASONAL_YEAR: Int
+            get() = AnimeSeason.current().year
+        val DEFAULT_SEASONAL_SEASON: String
+            get() = AnimeSeason.current().season
         const val MIN_SEASON_YEAR = 1970
         const val MAX_SEASON_YEAR = 2030
     }
