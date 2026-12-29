@@ -1,0 +1,295 @@
+package com.quantavil.aniarc.navigation
+
+import android.content.Context
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
+
+internal data class DockTabItem(
+    val route: AppRoute,
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+)
+
+@Stable
+internal class DockState(
+    private val foldAfterPx: Float,
+    private val unfoldAfterPx: Float,
+    private val canFold: Boolean,
+) {
+    var folded by mutableStateOf(false)
+        private set
+
+    private var travel by mutableFloatStateOf(0f)
+
+    fun unfold() {
+        folded = false
+        travel = 0f
+    }
+
+    val connection = object : NestedScrollConnection {
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource,
+        ): Offset {
+            if (!canFold || consumed.y == 0f) {
+                if (available.y > 0f) unfold()
+                return Offset.Zero
+            }
+            if ((consumed.y > 0f) != (travel > 0f)) travel = 0f
+            travel += consumed.y
+            if (travel < -foldAfterPx) folded = true
+            if (travel > unfoldAfterPx) folded = false
+            return Offset.Zero
+        }
+    }
+}
+
+@Composable
+internal fun rememberDockState(): DockState {
+    val density = LocalDensity.current
+    val context = LocalContext.current
+    return remember(density) {
+        val reader = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        with(density) {
+            DockState(
+                foldAfterPx = 56.dp.toPx(),
+                unfoldAfterPx = 28.dp.toPx(),
+                canFold = reader?.isTouchExplorationEnabled != true,
+            )
+        }
+    }
+}
+
+private val DOCK_PADDING = 6.dp
+private val CLOSED_TAB = 54.dp
+private val FOLDED_TAB = 50.dp
+
+@Composable
+internal fun AppFloatingDock(
+    tabs: List<DockTabItem>,
+    selectedRoute: AppRoute?,
+    state: DockState,
+    onSelect: (AppRoute) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = LocalHapticFeedback.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val compact = state.folded
+    val openTab = if (compact) FOLDED_TAB else measureOpenTabWidth(tabs)
+    val closedTab = if (compact) FOLDED_TAB else CLOSED_TAB
+    val openWeight = openTab / closedTab
+
+    val latestSelected by rememberUpdatedState(selectedRoute)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    var scrubRoute by remember { mutableStateOf<AppRoute?>(null) }
+    val shownRoute = scrubRoute ?: selectedRoute
+    val index = tabs.indexOfFirst { it.route == shownRoute }
+    val totalWeight = (tabs.size - 1) + openWeight
+
+    var previousIndex by remember { mutableStateOf(index.coerceAtLeast(0)) }
+    val forward = index >= previousIndex
+    if (index >= 0 && index != previousIndex) previousIndex = index
+
+    val still = ExpressiveMotion.reducedMotion()
+    val quick = if (still) snap() else spring<Float>(dampingRatio = 0.75f, stiffness = 700f)
+    val slow = if (still) snap() else spring<Float>(dampingRatio = 0.75f, stiffness = 260f)
+    val left by animateFloatAsState(
+        targetValue = index.coerceAtLeast(0) / totalWeight,
+        animationSpec = if (forward) slow else quick,
+        label = "dockHighlightLeft",
+    )
+    val right by animateFloatAsState(
+        targetValue = (index.coerceAtLeast(0) + openWeight) / totalWeight,
+        animationSpec = if (forward) quick else slow,
+        label = "dockHighlightRight",
+    )
+
+    val tabsWidth by animateDpAsState(
+        targetValue = closedTab * (tabs.size - 1) + openTab,
+        animationSpec = ExpressiveMotion.spatialSpec(),
+        label = "dockTabsWidth",
+    )
+    val barHeight by animateDpAsState(
+        targetValue = if (compact) 46.dp else 54.dp,
+        animationSpec = ExpressiveMotion.spatialSpec(),
+        label = "dockBarHeight",
+    )
+    val highlight = MaterialTheme.colorScheme.primary
+    val activeContent = MaterialTheme.colorScheme.onPrimary
+    val inactiveContent = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Surface(
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
+        shadowElevation = 10.dp,
+        modifier = modifier,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .padding(DOCK_PADDING)
+                .width(tabsWidth.coerceAtLeast(0.dp))
+                .height(barHeight.coerceAtLeast(42.dp))
+                .drawBehind {
+                    if (index < 0) return@drawBehind
+                    val from = minOf(left, right) * size.width
+                    val to = maxOf(left, right) * size.width
+                    drawRoundRect(
+                        color = highlight,
+                        topLeft = Offset(if (rtl) size.width - to else from, 0f),
+                        size = Size((to - from).coerceAtLeast(0f), size.height),
+                        cornerRadius = CornerRadius(size.height / 2f),
+                    )
+                }
+                .pointerInput(tabs) {
+                    fun routeAt(x: Float): AppRoute {
+                        val share = (if (rtl) size.width - x else x) / size.width
+                        return tabs[(share * tabs.size).toInt().coerceIn(0, tabs.lastIndex)].route
+                    }
+                    detectHorizontalDragGestures(
+                        onDragStart = { scrubRoute = latestSelected },
+                        onDragEnd = {
+                            val target = scrubRoute
+                            scrubRoute = null
+                            if (target != null && target != latestSelected) {
+                                latestOnSelect(target)
+                            }
+                        },
+                        onDragCancel = { scrubRoute = null },
+                    ) { change, _ ->
+                        change.consume()
+                        val target = routeAt(change.position.x)
+                        if (target != scrubRoute) {
+                            scrubRoute = target
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    }
+                },
+        ) {
+            tabs.forEach { tab ->
+                val isSelected = tab.route == shownRoute
+                val label = stringResource(tab.labelRes)
+                val interaction = remember { MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(if (isSelected) openWeight else 1f)
+                        .fillMaxHeight()
+                        .selectable(
+                            selected = isSelected,
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.Tab,
+                            onClick = {
+                                if (!isSelected) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(tab.route)
+                                }
+                            },
+                        ),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
+                            contentDescription = if (isSelected && !compact) null else label,
+                            tint = if (isSelected) activeContent else inactiveContent,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        AnimatedVisibility(
+                            visible = isSelected && !compact,
+                            enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
+                            exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut(),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = activeContent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun measureOpenTabWidth(tabs: List<DockTabItem>): Dp {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+    val names = tabs.map { stringResource(it.labelRes) }
+    val density = LocalDensity.current
+    val longest = remember(names, style, density) {
+        with(density) {
+            names.maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }.toDp()
+        }
+    }
+    return (longest + 22.dp + 6.dp + 30.dp).coerceIn(104.dp, 168.dp)
+}

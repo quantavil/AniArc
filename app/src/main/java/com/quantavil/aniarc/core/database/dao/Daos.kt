@@ -110,7 +110,12 @@ interface EnrichmentDao {
         SELECT m.malId FROM media_items m
         LEFT JOIN airing_enrichment e ON m.malId = e.malId AND m.mediaType = e.mediaType
         WHERE m.mediaType = :mediaType
-          AND (e.fetchedAtEpochMs IS NULL OR e.fetchedAtEpochMs < :staleBeforeMs)
+          AND (
+            e.fetchedAtEpochMs IS NULL
+            OR e.fetchedAtEpochMs < :staleBeforeMs
+            OR e.hdCoverUrl IS NULL
+            OR e.hdCoverUrl = ''
+          )
         LIMIT :limit
         """,
     )

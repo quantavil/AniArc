@@ -176,7 +176,7 @@ object SeedFixtures {
                 coverAccentHex = accentHex,
                 nextEpisodeNumber = nextAiring?.first,
                 nextAiringAtEpochSec = nextAiring?.second,
-                fetchedAtEpochMs = BASE_NOW_MS,
+                fetchedAtEpochMs = 0L, // Trigger live AniList enrichment for crisp artwork in demo mode.
             )
         }
     }

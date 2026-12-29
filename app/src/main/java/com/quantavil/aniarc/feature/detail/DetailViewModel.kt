@@ -153,7 +153,10 @@ class DetailViewModel @Inject constructor(
                         isLoading = false,
                         error = null,
                         media = detail.media,
-                        enrichment = detail.enrichment ?: state.enrichment,
+                        enrichment = listOfNotNull(state.enrichment, detail.enrichment).maxByOrNull { e ->
+                            val hasArt = !e.hdCoverUrl.isNullOrBlank() || !e.bannerUrl.isNullOrBlank()
+                            if (hasArt) e.fetchedAtEpochMs.coerceAtLeast(1L) else 0L
+                        },
                         relations = if (detail.relations.isNotEmpty()) detail.relations else state.relations,
                         recommendations = detail.recommendations,
                         broadcastInfo = detail.broadcastInfo,

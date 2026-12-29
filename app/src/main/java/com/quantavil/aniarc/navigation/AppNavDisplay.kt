@@ -13,7 +13,10 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
@@ -25,20 +28,19 @@ import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
-import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -55,33 +57,26 @@ import com.quantavil.aniarc.feature.library.LibraryScreen
 import com.quantavil.aniarc.feature.settings.SettingsScreen
 import com.quantavil.aniarc.feature.stats.StatsScreen
 
-private data class TopLevelTab(
-    val route: AppRoute,
-    val labelRes: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-)
-
 private val TopLevelTabs = listOf(
-    TopLevelTab(
+    DockTabItem(
         route = AppRoute.Home,
         labelRes = R.string.nav_home,
         selectedIcon = Icons.Rounded.Home,
         unselectedIcon = Icons.Outlined.Home,
     ),
-    TopLevelTab(
+    DockTabItem(
         route = AppRoute.Library,
         labelRes = R.string.nav_library,
         selectedIcon = Icons.Rounded.CollectionsBookmark,
         unselectedIcon = Icons.Outlined.CollectionsBookmark,
     ),
-    TopLevelTab(
+    DockTabItem(
         route = AppRoute.Explore,
         labelRes = R.string.nav_explore,
         selectedIcon = Icons.Rounded.Explore,
         unselectedIcon = Icons.Outlined.Explore,
     ),
-    TopLevelTab(
+    DockTabItem(
         route = AppRoute.Stats,
         labelRes = R.string.nav_stats,
         selectedIcon = Icons.Rounded.BarChart,
@@ -96,26 +91,22 @@ fun AppNavDisplay(
 ) {
     val startRoute: AppRoute = if (startSignedIn) AppRoute.Home else AppRoute.Auth
     val backStack = rememberNavBackStack(startRoute)
-    val currentRoute = backStack.lastOrNull()
-    val showNavChrome = currentRoute in TopLevelTabs.map { it.route }
+    val currentRoute = backStack.lastOrNull() as? AppRoute
+    val showNavChrome = currentRoute != null && TopLevelTabs.any { it.route == currentRoute }
+    val dockState = rememberDockState()
+
+    LaunchedEffect(currentRoute) { dockState.unfold() }
 
     val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
     val useRail = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
 
     fun switchTab(target: AppRoute) {
         if (backStack.lastOrNull() == target) return
-        val existingIndex = backStack.indexOf(target)
-        if (existingIndex >= 0 && backStack.size > 1 && target == AppRoute.Home) {
-            while (backStack.size > 1) {
-                backStack.removeAt(backStack.lastIndex)
-            }
-        } else {
-            while (backStack.size > 1) {
-                backStack.removeAt(backStack.lastIndex)
-            }
-            if (backStack.lastOrNull() != target) {
-                backStack.add(target)
-            }
+        while (backStack.size > 1) {
+            backStack.removeAt(backStack.lastIndex)
+        }
+        if (backStack.lastOrNull() != target) {
+            backStack.add(target)
         }
     }
 
@@ -253,40 +244,28 @@ fun AppNavDisplay(
             }
         }
     } else {
-        Scaffold(
-            modifier = modifier.fillMaxSize(),
-            bottomBar = {
-                AnimatedVisibility(
-                    visible = showNavChrome,
-                    enter = slideInVertically { it } + fadeIn(),
-                    exit = slideOutVertically { it } + fadeOut(),
-                ) {
-                    NavigationBar {
-                        TopLevelTabs.forEach { tab ->
-                            val selected = currentRoute == tab.route
-                            val label = stringResource(tab.labelRes)
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { switchTab(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = label,
-                                    )
-                                },
-                                label = { Text(label) },
-                            )
-                        }
-                    }
-                }
-            },
-        ) { innerPadding ->
-            val contentModifier = if (showNavChrome) {
-                Modifier.fillMaxSize().padding(bottom = innerPadding.calculateBottomPadding())
-            } else {
-                Modifier.fillMaxSize()
+        val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .nestedScroll(dockState.connection),
+        ) {
+            navContent(Modifier.fillMaxSize())
+            AnimatedVisibility(
+                visible = showNavChrome,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = navBottomInset + 14.dp),
+            ) {
+                AppFloatingDock(
+                    tabs = TopLevelTabs,
+                    selectedRoute = currentRoute,
+                    state = dockState,
+                    onSelect = ::switchTab,
+                )
             }
-            navContent(contentModifier)
         }
     }
 }

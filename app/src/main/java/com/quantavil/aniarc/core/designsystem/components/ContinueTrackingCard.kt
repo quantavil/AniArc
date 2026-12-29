@@ -1,41 +1,61 @@
 package com.quantavil.aniarc.core.designsystem.components
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.SportsScore
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
+import androidx.compose.ui.zIndex
+import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
+import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
+import com.quantavil.aniarc.core.designsystem.theme.HeroScrimStart
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
@@ -44,10 +64,90 @@ import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 
 /**
- * 260.dp wide landscape card for Home's "Continue Watching / Reading" rail with a left 2:3
- * thumbnail, tabular progress readout, animated linear progress bar, and tactile +1 pill button.
+ * OpenStream-inspired Continue Watching / Reading deck:
+ * on phones, displays the latest item as a big 36.dp card with subsequent cards stacked behind
+ * like tickets to swipe off; on tablets, renders a spacious horizontal row.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ContinueTrackingDeck(
+    items: List<LibraryItem>,
+    titleLanguage: TitleLanguage,
+    onCardClick: (LibraryItem) -> Unit,
+    onPlusOneClick: (LibraryItem) -> Unit,
+    plusOneTestTag: (LibraryItem) -> String,
+    modifier: Modifier = Modifier,
+) {
+    if (items.isEmpty()) return
+    val isCompact = LocalConfiguration.current.screenWidthDp < 600
+    if (!isCompact) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = modifier,
+        ) {
+            items(items, key = { "${it.media.mediaType}_${it.media.malId}" }) { item ->
+                ContinueTrackingCard(
+                    item = item,
+                    titleLanguage = titleLanguage,
+                    onCardClick = { onCardClick(item) },
+                    onPlusOneClick = { onPlusOneClick(item) },
+                    modifier = Modifier.width(340.dp).animateItem(),
+                    plusOneModifier = Modifier.semantics {
+                        contentDescription = plusOneTestTag(item)
+                    },
+                )
+            }
+        }
+        return
+    }
+
+    val pager = rememberPagerState(pageCount = { items.size })
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val peek = if (items.size > 1) 28.dp else 0.dp
+        val cardWidth = (maxWidth - 32.dp - peek).coerceAtLeast(240.dp)
+        HorizontalPager(
+            state = pager,
+            key = { items.getOrNull(it)?.let { item -> "${item.media.mediaType}_${item.media.malId}" } ?: it },
+            pageSize = PageSize.Fixed(cardWidth),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp + peek),
+            beyondViewportPageCount = 2,
+            modifier = Modifier.fillMaxWidth(),
+        ) { page ->
+            val item = items.getOrNull(page) ?: return@HorizontalPager
+            ContinueTrackingCard(
+                item = item,
+                titleLanguage = titleLanguage,
+                onCardClick = { onCardClick(item) },
+                onPlusOneClick = { onPlusOneClick(item) },
+                plusOneModifier = Modifier.semantics {
+                    contentDescription = plusOneTestTag(item)
+                },
+                modifier = Modifier
+                    .zIndex(-page.toFloat())
+                    .graphicsLayer {
+                        val depth = page - pager.currentPage - pager.currentPageOffsetFraction
+                        if (depth > 0f) {
+                            val scale = 1f - 0.07f * depth.coerceAtMost(3f)
+                            scaleX = scale
+                            scaleY = scale
+                            val shrink = size.width * (1f - scale) / 2f
+                            val shift = -depth * size.width + shrink + 14.dp.toPx() * depth.coerceAtMost(2f)
+                            translationX = if (rtl) -shift else shift
+                            alpha = (3f - depth).coerceIn(0f, 1f)
+                        }
+                    },
+            )
+        }
+    }
+}
+
+/**
+ * Large 36.dp rounded tracking card wrapped in [ArtworkTheme] with a 16:9 artwork header,
+ * expressive MaterialShapes.Cookie9Sided +1 button, optional finishing badge, and
+ * M3 Expressive LinearWavyProgressIndicator.
+ */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ContinueTrackingCard(
     malId: Int,
@@ -60,6 +160,7 @@ fun ContinueTrackingCard(
     modifier: Modifier = Modifier,
     plusOneModifier: Modifier = Modifier,
     posterUrl: String? = null,
+    bannerUrl: String? = null,
     coverAccentHex: Int? = null,
     status: ListStatus = ListStatus.CURRENT,
     syncState: SyncState = SyncState.SYNCED,
@@ -73,155 +174,175 @@ fun ContinueTrackingCard(
     val progressFraction = remember(progress, totalUnits) {
         when {
             totalUnits != null && totalUnits > 0 -> (progress.toFloat() / totalUnits.toFloat()).coerceIn(0f, 1f)
-            progress > 0 -> 0.15f
+            progress > 0 -> 0.25f
             else -> 0f
         }
     }
-    val animatedProgress by animateFloatAsState(
-        targetValue = progressFraction,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "continueCardProgress",
-    )
-    val canIncrement = totalUnits == null || progress < totalUnits
-    val countdownText = remember(nextEpisodeNumber, nextAiringAtEpochSec) {
-        formatAiringCountdown(nextEpisodeNumber, nextAiringAtEpochSec)
+    val remaining = remember(progress, totalUnits) {
+        totalUnits?.let { (it - progress).coerceAtLeast(0) }
     }
+    val canIncrement = totalUnits == null || progress < totalUnits
+    val unitPrefix = if (mediaType == MediaType.ANIME) "Episode" else "Chapter"
+    val subtitleText = remember(progress, totalUnits, remaining, unitPrefix, nextEpisodeNumber, nextAiringAtEpochSec) {
+        val base = if (totalUnits != null && totalUnits > 0) {
+            "$unitPrefix $progress of $totalUnits"
+        } else {
+            "$unitPrefix $progress"
+        }
+        val countdown = formatAiringCountdown(nextEpisodeNumber, nextAiringAtEpochSec)
+        when {
+            countdown != null -> "$base  ·  $countdown"
+            remaining != null && remaining in 1..3 -> "$base  ·  $remaining left"
+            else -> base
+        }
+    }
+    val cardShape = RoundedCornerShape(36.dp)
+    val image = bannerUrl ?: posterUrl
 
-    Surface(
-        shape = AniArcShapeTokens.PosterCard,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier
-            .width(260.dp)
-            .pressScale(cardInteraction, targetScale = 0.98f)
-            .clip(AniArcShapeTokens.PosterCard)
-            .clickable(
-                interactionSource = cardInteraction,
-                indication = null,
-                onClick = onCardClick,
-            ),
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
+    ArtworkTheme(accentHex = coverAccentHex) {
+        Surface(
+            shape = cardShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .pressScale(cardInteraction, targetScale = 0.975f)
+                .clickable(
+                    interactionSource = cardInteraction,
+                    indication = null,
+                    onClick = onCardClick,
+                ),
         ) {
-            MediaArtwork(
-                malId = malId,
-                imageUrl = posterUrl,
-                contentDescription = title,
-                coverAccentHex = coverAccentHex,
-                crossfadeMs = 0,
-                modifier = Modifier
-                    .width(74.dp)
-                    .aspectRatio(2f / 3f)
-                    .clip(AniArcShapeTokens.Chip),
-            )
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 111.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+            Column {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(cardShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                ) {
+                    MediaArtwork(
+                        malId = malId,
+                        imageUrl = image,
+                        contentDescription = title,
+                        coverAccentHex = coverAccentHex,
+                        isHero = true,
+                        crossfadeMs = 180,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.48f to HeroScrimStart,
+                                    1f to HeroScrimEnd.copy(alpha = 0.45f),
+                                ),
+                            ),
                     )
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = formatProgressText(
-                                progress = progress,
-                                totalUnits = totalUnits,
-                                mediaType = mediaType,
-                                includePrefix = true,
-                                spacedSlash = true,
-                            ),
-                            style = MaterialTheme.typography.labelMedium.tabular(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                        if (syncState == SyncState.PENDING_UPDATE) {
-                            PendingSyncDot(
-                                size = 7.dp,
-                                borderColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            )
+                    if (remaining != null && remaining in 1..3) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(14.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SportsScore,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = if (remaining == 1) "Last one" else "$remaining left",
+                                    style = MaterialTheme.typography.labelLarge.tabular(),
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(start = 6.dp),
+                                )
+                            }
                         }
                     }
 
-                    // Expressive rounded linear progress bar.
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp)
-                            .height(5.dp)
-                            .clip(AniArcShapeTokens.Pill)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(animatedProgress.coerceIn(0f, 1f))
-                                .fillMaxHeight()
-                                .clip(AniArcShapeTokens.Pill)
-                                .background(statusColor(status)),
-                        )
+                    if (canIncrement) {
+                        Surface(
+                            shape = MaterialShapes.Cookie9Sided.toShape(),
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            modifier = plusOneModifier
+                                .align(Alignment.Center)
+                                .size(68.dp)
+                                .pressScale(plusInteraction, targetScale = 0.90f)
+                                .clickable(
+                                    interactionSource = plusInteraction,
+                                    indication = null,
+                                    onClickLabel = "Increment $title",
+                                ) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onPlusOneClick()
+                                },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Text(
+                                        text = "1",
+                                        style = MaterialTheme.typography.titleLarge.tabular(),
+                                        fontWeight = FontWeight.Black,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth(),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 18.dp),
                 ) {
-                    if (countdownText != null) {
-                        Text(
-                            text = countdownText,
-                            style = MaterialTheme.typography.labelSmall.tabular(),
-                            color = MaterialTheme.colorScheme.tertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 6.dp),
-                        )
-                    } else {
-                        Box(modifier = Modifier.weight(1f))
-                    }
-
-                    FilledTonalButton(
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onPlusOneClick()
-                        },
-                        enabled = canIncrement,
-                        interactionSource = plusInteraction,
-                        shape = AniArcShapeTokens.Pill,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                        modifier = plusOneModifier
-                            .minimumInteractiveComponentSize()
-                            .heightIn(min = 48.dp)
-                            .widthIn(min = 56.dp)
-                            .pressScale(plusInteraction, targetScale = 0.92f),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = "+1",
-                            style = MaterialTheme.typography.labelLarge.tabular(),
-                            fontWeight = FontWeight.Bold,
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (syncState == SyncState.PENDING_UPDATE) {
+                            PendingSyncDot(
+                                size = 8.dp,
+                                borderColor = Color.Transparent,
+                            )
+                        }
+                    }
+                    Text(
+                        text = subtitleText,
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (progressFraction > 0f) {
+                        LinearWavyProgressIndicator(
+                            progress = { progressFraction },
+                            trackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.18f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp),
                         )
                     }
                 }
@@ -230,9 +351,6 @@ fun ContinueTrackingCard(
     }
 }
 
-/**
- * Convenience overload consuming a [LibraryItem] directly.
- */
 @Composable
 fun ContinueTrackingCard(
     item: LibraryItem,
@@ -249,6 +367,7 @@ fun ContinueTrackingCard(
         progress = item.entry.progress,
         totalUnits = item.media.totalUnits,
         posterUrl = item.enrichment?.hdCoverUrl ?: item.media.posterUrl,
+        bannerUrl = item.enrichment?.bannerUrl,
         coverAccentHex = item.enrichment?.coverAccentHex,
         status = item.entry.status,
         syncState = item.entry.syncState,

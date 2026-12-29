@@ -1,6 +1,5 @@
 package com.quantavil.aniarc.feature.explore
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,35 +7,33 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -45,38 +42,34 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.designsystem.components.ExpressiveChoicePills
+import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
+import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
-import com.quantavil.aniarc.core.designsystem.components.MediaPosterCardSkeleton
-import com.quantavil.aniarc.core.designsystem.components.StatusBadge
+import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
+import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
+import com.quantavil.aniarc.core.designsystem.components.statusColor
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
-import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.MediaType
-import com.quantavil.aniarc.core.domain.model.SyncState
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SeasonalChartScreen(
     year: Int,
@@ -119,7 +112,8 @@ fun SeasonalChartScreen(
         }
     }
 
-    val seasonLabel = seasonDisplayLabel(uiState.seasonalSeason)
+    val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val seasonLabel = seasonShortLabel(uiState.seasonalSeason)
     val subtitleText = if (uiState.isLoadingSeasonal && uiState.seasonalItems.isEmpty()) {
         stringResource(R.string.seasonal_chart_subtitle_loading)
     } else {
@@ -129,200 +123,191 @@ fun SeasonalChartScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
-                ),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.seasonal_back_cd),
-                        )
-                    }
-                },
-                title = {
-                    Column {
-                        Text(
-                            text = stringResource(
-                                R.string.seasonal_chart_title,
-                                seasonLabel,
-                                uiState.seasonalYear,
-                            ),
-                            style = MaterialTheme.typography.titleLarge.tabular(),
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = subtitleText,
-                            style = MaterialTheme.typography.bodySmall.tabular(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = navBottomInset + 16.dp),
             )
         },
     ) { innerPadding ->
-        Column(
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 110.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                bottom = navBottomInset + 32.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            SeasonalControlsRow(
-                selectedYear = uiState.seasonalYear,
-                selectedSeason = uiState.seasonalSeason,
-                onYearChange = { newYear ->
-                    viewModel.loadSeasonalChart(newYear, uiState.seasonalSeason)
-                },
-                onSeasonChange = { newSeason ->
-                    viewModel.loadSeasonalChart(uiState.seasonalYear, newSeason)
-                },
-                modifier = Modifier.padding(bottom = 12.dp),
-            )
+            item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+                Column(modifier = Modifier.padding(bottom = 4.dp)) {
+                    ExpressivePageHeader(
+                        title = stringResource(R.string.seasonal_chart_title, seasonLabel, uiState.seasonalYear),
+                        subtitle = subtitleText,
+                        onBackClick = onBack,
+                        backContentDescription = stringResource(R.string.seasonal_back_cd),
+                        trailing = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        viewModel.loadSeasonalChart(uiState.seasonalYear - 1, uiState.seasonalSeason)
+                                    },
+                                    shapes = IconButtonDefaults.shapes(),
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.ChevronLeft,
+                                        contentDescription = stringResource(R.string.seasonal_prev_year_cd),
+                                    )
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ) {
+                                    Text(
+                                        text = uiState.seasonalYear.toString(),
+                                        style = MaterialTheme.typography.labelLarge.tabular(),
+                                        fontWeight = FontWeight.Black,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    )
+                                }
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        viewModel.loadSeasonalChart(uiState.seasonalYear + 1, uiState.seasonalSeason)
+                                    },
+                                    shapes = IconButtonDefaults.shapes(),
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.ChevronRight,
+                                        contentDescription = stringResource(R.string.seasonal_next_year_cd),
+                                    )
+                                }
+                            }
+                        },
+                        modifier = Modifier.padding(horizontal = 0.dp),
+                    )
+
+                    ExpressiveChoicePills(
+                        options = ExploreViewModel.SEASON_IDS,
+                        selected = uiState.seasonalSeason,
+                        label = { seasonShortLabel(it) },
+                        onSelect = { s -> viewModel.loadSeasonalChart(uiState.seasonalYear, s) },
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                    )
+                }
+            }
 
             when {
                 uiState.isLoadingSeasonal && uiState.seasonalItems.isEmpty() -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 112.dp),
-                        contentPadding = PaddingValues(
-                            start = AniArcSpacing.ScreenHorizontal,
-                            end = AniArcSpacing.ScreenHorizontal,
-                            top = 4.dp,
-                            bottom = 24.dp,
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        userScrollEnabled = false,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .navigationBarsPadding(),
-                    ) {
-                        items(12) {
-                            MediaPosterCardSkeleton()
+                    items(9, key = { "skel_$it" }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SkeletonBox(
+                                shape = AniArcShapeTokens.PosterCard,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(0.68f),
+                            )
+                            SkeletonBox(
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .fillMaxWidth(0.7f)
+                                    .height(12.dp),
+                            )
                         }
                     }
                 }
 
                 uiState.seasonalError != null && uiState.seasonalItems.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = AniArcSpacing.ScreenHorizontal),
-                    ) {
-                        SeasonalStateCard(
+                    item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
+                        ExpressiveEmptyState(
                             icon = Icons.Rounded.ErrorOutline,
                             title = stringResource(R.string.seasonal_error_title),
                             body = uiState.seasonalError.orEmpty(),
-                            actionLabel = stringResource(R.string.explore_retry),
-                            onAction = viewModel::retrySeasonalChart,
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 20.dp),
+                            action = {
+                                Button(
+                                    onClick = viewModel::retrySeasonalChart,
+                                    shapes = ButtonDefaults.shapes(),
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.explore_retry), fontWeight = FontWeight.Bold)
+                                }
+                            },
                         )
                     }
                 }
 
                 uiState.seasonalItems.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = AniArcSpacing.ScreenHorizontal),
-                    ) {
-                        SeasonalStateCard(
+                    item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                        ExpressiveEmptyState(
                             icon = Icons.Rounded.CalendarMonth,
                             title = stringResource(R.string.seasonal_empty_title),
                             body = stringResource(R.string.seasonal_empty_body),
-                            actionLabel = stringResource(R.string.explore_retry),
-                            onAction = viewModel::retrySeasonalChart,
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 20.dp),
                         )
                     }
                 }
 
                 else -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 112.dp),
-                        contentPadding = PaddingValues(
-                            start = AniArcSpacing.ScreenHorizontal,
-                            end = AniArcSpacing.ScreenHorizontal,
-                            top = 4.dp,
-                            bottom = 32.dp,
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .navigationBarsPadding(),
-                    ) {
-                        items(
-                            items = uiState.seasonalItems,
-                            key = { "${it.mediaType}-${it.malId}" },
-                        ) { item ->
-                            val entry = uiState.libraryEntriesMap[item.malId]
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(
+                        items = uiState.seasonalItems,
+                        key = { "season_${it.malId}" },
+                    ) { item ->
+                        val enrichment = uiState.enrichmentsMap[item.malId]
+                        val entry = uiState.libraryEntriesMap[item.malId]
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(modifier = Modifier.fillMaxWidth()) {
                                 MediaPosterCard(
                                     malId = item.malId,
                                     title = item.displayTitle(uiState.titleLanguage),
-                                    posterUrl = item.posterUrl,
-                                    mediaType = item.mediaType,
-                                    meanScore = item.meanScore,
-                                    userScore = entry?.score?.takeIf { it > 0 },
-                                    progress = entry?.progress,
-                                    totalUnits = item.totalUnits,
-                                    status = entry?.status,
-                                    syncState = entry?.syncState ?: SyncState.SYNCED,
-                                    format = item.format,
-                                    onClick = { onOpenDetail(item.malId, item.mediaType) },
+                                    posterUrl = enrichment?.hdCoverUrl ?: item.posterUrl,
+                                    coverAccentHex = enrichment?.coverAccentHex,
+                                    mediaType = MediaType.ANIME,
+                                    showTrackingOverlay = false,
+                                    onClick = { onOpenDetail(item.malId, MediaType.ANIME) },
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
-
-                                if (entry != null) {
-                                    StatusBadge(
-                                        status = entry.status,
-                                        mediaType = item.mediaType,
-                                        compact = true,
-                                        onScrim = false,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                } else {
-                                    FilledTonalButton(
+                                if (entry == null) {
+                                    FilledTonalIconButton(
                                         onClick = {
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             viewModel.quickAdd(item)
                                         },
-                                        shape = AniArcShapeTokens.Pill,
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        shapes = IconButtonDefaults.shapes(),
+                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+                                            contentColor = MaterialTheme.colorScheme.onPrimary,
                                         ),
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 34.dp)
+                                            .align(Alignment.TopEnd)
+                                            .padding(6.dp)
+                                            .size(32.dp)
                                             .testTag("explore_add_${item.malId}"),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Add,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(15.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(3.dp))
-                                        Text(
-                                            text = stringResource(R.string.explore_add_btn),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
+                                            contentDescription = stringResource(R.string.explore_add_btn),
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
                                 }
+                            }
+                            if (entry != null) {
+                                Text(
+                                    text = formatStatusLabel(entry.status, MediaType.ANIME),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor(entry.status),
+                                    modifier = Modifier.padding(horizontal = 2.dp),
+                                )
                             }
                         }
                     }
@@ -333,161 +318,9 @@ fun SeasonalChartScreen(
 }
 
 @Composable
-private fun SeasonalControlsRow(
-    selectedYear: Int,
-    selectedSeason: String,
-    onYearChange: (Int) -> Unit,
-    onSeasonChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Surface(
-            shape = AniArcShapeTokens.Pill,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier
-                .padding(horizontal = AniArcSpacing.ScreenHorizontal),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            ) {
-                IconButton(
-                    onClick = { onYearChange(selectedYear - 1) },
-                    enabled = selectedYear > ExploreViewModel.MIN_SEASON_YEAR,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronLeft,
-                        contentDescription = stringResource(R.string.seasonal_prev_year_cd),
-                    )
-                }
-
-                Text(
-                    text = selectedYear.toString(),
-                    style = MaterialTheme.typography.titleMedium.tabular(),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                )
-
-                IconButton(
-                    onClick = { onYearChange(selectedYear + 1) },
-                    enabled = selectedYear < ExploreViewModel.MAX_SEASON_YEAR,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = stringResource(R.string.seasonal_next_year_cd),
-                    )
-                }
-            }
-        }
-
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(
-                items = ExploreViewModel.SEASON_IDS,
-                key = { it },
-            ) { seasonId ->
-                FilterChip(
-                    selected = selectedSeason.equals(seasonId, ignoreCase = true),
-                    onClick = { onSeasonChange(seasonId) },
-                    shape = AniArcShapeTokens.Chip,
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                    label = {
-                        Text(
-                            text = seasonDisplayLabel(seasonId),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SeasonalStateCard(
-    icon: ImageVector,
-    title: String,
-    body: String,
-    actionLabel: String,
-    onAction: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        shape = AniArcShapeTokens.PosterCard,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FilledTonalButton(
-                onClick = onAction,
-                shape = AniArcShapeTokens.Pill,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = actionLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun seasonDisplayLabel(seasonId: String): String = when (seasonId.trim().lowercase()) {
-    ExploreViewModel.SEASON_WINTER -> stringResource(R.string.explore_season_winter)
+private fun seasonShortLabel(season: String): String = when (season.lowercase()) {
     ExploreViewModel.SEASON_SPRING -> stringResource(R.string.explore_season_spring)
     ExploreViewModel.SEASON_SUMMER -> stringResource(R.string.explore_season_summer)
     ExploreViewModel.SEASON_FALL -> stringResource(R.string.explore_season_fall)
-    else -> seasonId
+    else -> stringResource(R.string.explore_season_winter)
 }

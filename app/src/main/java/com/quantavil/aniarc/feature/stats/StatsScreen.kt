@@ -1,78 +1,84 @@
 package com.quantavil.aniarc.feature.stats
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.LibraryBooks
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import com.quantavil.aniarc.R
-import com.quantavil.aniarc.core.designsystem.components.SectionHeader
+import com.quantavil.aniarc.core.designsystem.components.ArtworkTheme
+import com.quantavil.aniarc.core.designsystem.components.ConnectedChoiceGroup
+import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
+import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
+import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
+import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.formatScore
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
 import com.quantavil.aniarc.core.designsystem.components.statusColor
-import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
-import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
-import com.quantavil.aniarc.core.designsystem.theme.StatusCompletedColor
-import com.quantavil.aniarc.core.designsystem.theme.StatusCurrentColor
-import com.quantavil.aniarc.core.designsystem.theme.StatusDroppedColor
-import com.quantavil.aniarc.core.designsystem.theme.StatusPausedColor
-import com.quantavil.aniarc.core.designsystem.theme.StatusPlanningColor
+import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.GenreStat
+import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.StatsSnapshot
+import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import java.util.Locale
+import kotlin.math.abs
 
 private val STATUS_BAR_ORDER = listOf(
     ListStatus.CURRENT,
@@ -82,7 +88,11 @@ private val STATUS_BAR_ORDER = listOf(
     ListStatus.DROPPED,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class StatsRecapPage { HIGHLIGHT, FAVOURITE, GENRE, COUNTS }
+
+private val DOCK_CLEARANCE = 112.dp
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun StatsScreen(
     onOpenSettings: () -> Unit,
@@ -90,425 +100,611 @@ fun StatsScreen(
     viewModel: StatsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val totalTitles = when (uiState.selectedScope) {
+        MediaType.ANIME -> uiState.stats.animeCount
+        MediaType.MANGA -> uiState.stats.mangaCount
+        null -> uiState.stats.animeCount + uiState.stats.mangaCount
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.stats_title),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                actions = {
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = stringResource(R.string.action_settings),
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
-            )
-        },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { innerPadding ->
         LazyColumn(
+            contentPadding = PaddingValues(bottom = navBottomInset + DOCK_CLEARANCE),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(
-                start = AniArcSpacing.ScreenHorizontal,
-                end = AniArcSpacing.ScreenHorizontal,
-                top = 8.dp,
-                bottom = 96.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            item(key = "scope_selector") {
-                ScopeSegmentedControl(
-                    selectedScope = uiState.selectedScope,
-                    onSelectScope = viewModel::selectScope,
-                )
-            }
-
-            item(key = "bento_kpis") {
-                BentoKpiGrid(
-                    scope = uiState.selectedScope,
-                    stats = uiState.stats,
-                )
-            }
-
-            item(key = "status_breakdown") {
-                StatusBreakdownCard(
-                    scope = uiState.selectedScope,
-                    statusCounts = uiState.stats.statusCounts,
-                )
-            }
-
-            item(key = "score_histogram") {
-                Surface(
-                    shape = AniArcShapeTokens.PosterCard,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        SectionHeader(
-                            title = stringResource(R.string.stats_section_scores),
-                            subtitle = stringResource(R.string.stats_section_scores_subtitle),
-                            contentPadding = PaddingValues(0.dp),
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        ScoreHistogramCanvas(
-                            scoreDistribution = uiState.stats.scoreDistribution,
-                            selectedScore = uiState.selectedScoreBar,
-                            onSelectScore = viewModel::toggleScoreBar,
-                        )
-                    }
+            item(key = "header") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ExpressivePageHeader(
+                        title = stringResource(R.string.stats_title),
+                        trailing = {
+                            FilledTonalIconButton(
+                                onClick = onOpenSettings,
+                                shapes = IconButtonDefaults.shapes(),
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = stringResource(R.string.action_settings),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        },
+                    )
+                    ConnectedChoiceGroup(
+                        options = listOf<MediaType?>(MediaType.ANIME, MediaType.MANGA, null),
+                        selected = uiState.selectedScope,
+                        label = { scope ->
+                            when (scope) {
+                                MediaType.ANIME -> stringResource(R.string.stats_scope_anime)
+                                MediaType.MANGA -> stringResource(R.string.stats_scope_manga)
+                                null -> stringResource(R.string.stats_scope_overview)
+                            }
+                        },
+                        onSelect = viewModel::selectScope,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
                 }
             }
 
-            item(key = "top_genres") {
-                TopGenresCard(genres = uiState.stats.topGenres)
+            if (totalTitles == 0) {
+                item(key = "empty") {
+                    ExpressiveEmptyState(
+                        icon = Icons.Rounded.BarChart,
+                        title = stringResource(R.string.stats_title),
+                        body = stringResource(R.string.stats_status_empty),
+                    )
+                }
+            } else {
+                // Swipeable OpenStream RecapCards Pager
+                item(key = "recap_pager") {
+                    StatsRecapPager(
+                        scope = uiState.selectedScope,
+                        stats = uiState.stats,
+                        topItem = uiState.topRatedItems.firstOrNull(),
+                        titleLanguage = uiState.titleLanguage,
+                    )
+                }
+
+                // Status Breakdown Card
+                item(key = "status_card") {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    ) {
+                        StatsSectionTitle(stringResource(R.string.stats_section_status))
+                        StatusBreakdownCard(
+                            stats = uiState.stats,
+                            scope = uiState.selectedScope,
+                        )
+                    }
+                }
+
+                // Score Distribution Card
+                item(key = "score_card") {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    ) {
+                        StatsSectionTitle(stringResource(R.string.stats_section_scores))
+                        ScoreDistributionCard(
+                            distribution = uiState.stats.scoreDistribution,
+                            selectedScore = uiState.selectedScoreBar,
+                            onBarClick = viewModel::toggleScoreBar,
+                        )
+                    }
+                }
+
+                // Top Genres (OpenStream single-color thick rounded pill bars)
+                if (uiState.stats.topGenres.isNotEmpty()) {
+                    item(key = "genres") {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        ) {
+                            StatsSectionTitle(stringResource(R.string.stats_section_genres))
+                            GenreBarsCard(genres = uiState.stats.topGenres.take(8))
+                        }
+                    }
+                }
+
+                // Top Rated Titles list (OpenStream TitleRow style)
+                if (uiState.topRatedItems.isNotEmpty()) {
+                    item(key = "top_titles") {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        ) {
+                            StatsSectionTitle("Top rated titles")
+                            Surface(
+                                shape = RoundedCornerShape(28.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.padding(16.dp),
+                                ) {
+                                    uiState.topRatedItems.forEach { item ->
+                                        val title = item.media.displayTitle(uiState.titleLanguage)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(46.dp)
+                                                    .height(68.dp)
+                                                    .clip(RoundedCornerShape(12.dp)),
+                                            ) {
+                                                MediaArtwork(
+                                                    malId = item.media.malId,
+                                                    imageUrl = item.enrichment?.hdCoverUrl ?: item.media.posterUrl,
+                                                    contentDescription = title,
+                                                    coverAccentHex = item.enrichment?.coverAccentHex,
+                                                    crossfadeMs = 0,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = title,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = formatStatusLabel(item.entry.status, item.media.mediaType),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = statusColor(item.entry.status),
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                            if (item.entry.score > 0) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Star,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(14.dp),
+                                                        )
+                                                        Text(
+                                                            text = item.entry.score.toString(),
+                                                            style = MaterialTheme.typography.labelLarge.tabular(),
+                                                            fontWeight = FontWeight.Black,
+                                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ScopeSegmentedControl(
-    selectedScope: MediaType?,
-    onSelectScope: (MediaType?) -> Unit,
-) {
-    val options: List<Pair<MediaType?, String>> = listOf(
-        MediaType.ANIME to stringResource(R.string.stats_scope_anime),
-        MediaType.MANGA to stringResource(R.string.stats_scope_manga),
-        null to stringResource(R.string.stats_scope_overview),
+private fun StatsSectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.ExtraBold,
+        modifier = Modifier
+            .padding(start = 4.dp)
+            .semantics { heading() },
     )
+}
 
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, (scope, label) ->
-            SegmentedButton(
-                selected = selectedScope == scope,
-                onClick = { onSelectScope(scope) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                label = {
-                    Text(
-                        text = label,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-            )
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun StatsRecapPager(
+    scope: MediaType?,
+    stats: StatsSnapshot,
+    topItem: LibraryItem?,
+    titleLanguage: TitleLanguage,
+) {
+    val pages = buildList {
+        add(StatsRecapPage.HIGHLIGHT)
+        if (topItem != null) add(StatsRecapPage.FAVOURITE)
+        if (stats.topGenres.isNotEmpty()) add(StatsRecapPage.GENRE)
+        add(StatsRecapPage.COUNTS)
+    }
+    val pagerState = rememberPagerState(pageCount = { pages.size })
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            contentPadding = PaddingValues(horizontal = 24.dp),
+            pageSpacing = 12.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) { index ->
+            val page = pages[index]
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(340.dp)
+                    .graphicsLayer {
+                        val away = abs(pagerState.currentPage - index + pagerState.currentPageOffsetFraction)
+                            .coerceAtMost(1f)
+                        scaleX = 1f - 0.05f * away
+                        scaleY = 1f - 0.05f * away
+                    },
+            ) {
+                when (page) {
+                    StatsRecapPage.HIGHLIGHT -> HighlightRecapCard(scope, stats)
+                    StatsRecapPage.FAVOURITE -> if (topItem != null) FavouriteRecapCard(topItem, titleLanguage)
+                    StatsRecapPage.GENRE -> GenreRecapCard(stats.topGenres)
+                    StatsRecapPage.COUNTS -> CountsRecapCard(scope, stats)
+                }
+            }
+        }
+
+        // Minimal dot indicators
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            repeat(pages.size) { index ->
+                val active = pagerState.currentPage == index
+                Box(
+                    modifier = Modifier
+                        .size(width = if (active) 22.dp else 7.dp, height = 7.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (active) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
+                            },
+                        ),
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun BentoKpiGrid(
+private fun RecapCardShell(
+    background: Color,
+    contentColor: Color,
+    body: @Composable BoxScope.() -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(40.dp))
+            .background(background),
+    ) {
+        body()
+        Text(
+            text = stringResource(R.string.app_name),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Black,
+            color = contentColor.copy(alpha = 0.65f),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(24.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HighlightRecapCard(
     scope: MediaType?,
     stats: StatsSnapshot,
 ) {
-    val unratedPlaceholder = stringResource(R.string.stats_kpi_unrated_placeholder)
-    val meanScoreLabel = if (stats.meanScore > 0f) formatScore(stats.meanScore) else unratedPlaceholder
-    val daysLabel = String.format(Locale.US, "%.1f", stats.daysWatched)
-
-    val items: List<KpiMetric> = when (scope) {
-        MediaType.ANIME -> listOf(
-            KpiMetric(
-                label = stringResource(R.string.stats_kpi_titles),
-                value = stats.animeCount.toString(),
-                icon = Icons.Rounded.Tv,
-                containerTint = MaterialTheme.colorScheme.primaryContainer,
-                contentTint = MaterialTheme.colorScheme.onPrimaryContainer,
-            ),
-            KpiMetric(
-                label = stringResource(R.string.stats_kpi_episodes),
-                value = formatCompactNumber(stats.episodesWatched),
-                icon = Icons.Rounded.Movie,
-                containerTint = MaterialTheme.colorScheme.secondaryContainer,
-                contentTint = MaterialTheme.colorScheme.onSecondaryContainer,
-            ),
-            KpiMetric(
-                label = stringResource(R.string.stats_kpi_days_watched),
-                value = daysLabel,
-                icon = Icons.Rounded.Schedule,
-                containerTint = MaterialTheme.colorScheme.tertiaryContainer,
-                contentTint = MaterialTheme.colorScheme.onTertiaryContainer,
-            ),
-            KpiMetric(
-                label = stringResource(R.string.stats_kpi_mean_score),
-                value = meanScoreLabel,
-                icon = Icons.Rounded.Star,
-                containerTint = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentTint = MaterialTheme.colorScheme.onSurface,
-            ),
+    val scheme = MaterialTheme.colorScheme
+    val (eyebrow, bigValue, subLabel) = when (scope) {
+        MediaType.ANIME -> Triple(
+            "Time invested",
+            "${String.format(Locale.US, "%.1f", stats.daysWatched)}d",
+            "${stats.episodesWatched} episodes watched",
         )
-
-        MediaType.MANGA -> listOf(
-            KpiMetric(
-                label = stringResource(R.string.stats_kpi_titles),
-                value = stats.mangaCount.toString(),
-                icon = Icons.Rounded.AutoStories,
-                containerTint = MaterialTheme.colorScheme.primaryContainer,
-                contentTint = MaterialTheme.colorScheme.onPrimaryContainer,
-            ),
-            KpiMetric(
-                label = stringResource(R.string.stats_kpi_chapters),
-                value = formatCompactNumber(stats.chaptersRead),
-                icon = Icons.Rounded.LibraryBooks,
-                containerTint = MaterialTheme.colorScheme.secondaryContainer,
-                contentTint = MaterialTheme.colorScheme.onSecondaryContainer,
-            ),
-            KpiMetric(
-                label = stringResource(R.string.stats_kpi_volumes),
-                value = formatCompactNumber(stats.volumesRead),
-                icon = Icons.Rounded.Layers,
-                containerTint = MaterialTheme.colorScheme.tertiaryContainer,
-                contentTint = MaterialTheme.colorScheme.onTertiaryContainer,
-            ),
-            KpiMetric(
-                label = stringResource(R.string.stats_kpi_mean_score),
-                value = meanScoreLabel,
-                icon = Icons.Rounded.Star,
-                containerTint = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentTint = MaterialTheme.colorScheme.onSurface,
-            ),
+        MediaType.MANGA -> Triple(
+            "Pages turned",
+            stats.chaptersRead.toString(),
+            "${stats.volumesRead} volumes completed",
         )
-
-        null -> listOf(
-            KpiMetric(
-                label = stringResource(R.string.stats_kpi_anime_titles),
-                value = stats.animeCount.toString(),
-                icon = Icons.Rounded.Tv,
-                containerTint = MaterialTheme.colorScheme.primaryContainer,
-                contentTint = MaterialTheme.colorScheme.onPrimaryContainer,
-            ),
-            KpiMetric(
-                label = stringResource(R.string.stats_kpi_manga_titles),
-                value = stats.mangaCount.toString(),
-                icon = Icons.Rounded.AutoStories,
-                containerTint = MaterialTheme.colorScheme.secondaryContainer,
-                contentTint = MaterialTheme.colorScheme.onSecondaryContainer,
-            ),
-            KpiMetric(
-                label = stringResource(R.string.stats_kpi_total_units),
-                value = formatCompactNumber(stats.episodesWatched + stats.chaptersRead),
-                icon = Icons.Rounded.BarChart,
-                containerTint = MaterialTheme.colorScheme.tertiaryContainer,
-                contentTint = MaterialTheme.colorScheme.onTertiaryContainer,
-            ),
-            KpiMetric(
-                label = stringResource(R.string.stats_kpi_mean_score),
-                value = meanScoreLabel,
-                icon = Icons.Rounded.Star,
-                containerTint = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentTint = MaterialTheme.colorScheme.onSurface,
-            ),
+        null -> Triple(
+            "Total tracked",
+            (stats.animeCount + stats.mangaCount).toString(),
+            "${stats.episodesWatched} ep • ${stats.chaptersRead} ch",
         )
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter)) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
-            modifier = Modifier.fillMaxWidth(),
+    RecapCardShell(scheme.primary, scheme.onPrimary) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 64.dp, y = (-56).dp)
+                .size(230.dp)
+                .clip(MaterialShapes.Sunny.toShape())
+                .background(scheme.primaryContainer.copy(alpha = 0.5f)),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(28.dp)
+                .padding(bottom = 26.dp),
         ) {
-            KpiCard(metric = items[0], modifier = Modifier.weight(1f))
-            KpiCard(metric = items[1], modifier = Modifier.weight(1f))
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            KpiCard(metric = items[2], modifier = Modifier.weight(1f))
-            KpiCard(metric = items[3], modifier = Modifier.weight(1f))
+            Text(
+                text = eyebrow,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onPrimary.copy(alpha = 0.9f),
+            )
+            Text(
+                text = bigValue,
+                style = MaterialTheme.typography.displayLarge.tabular(),
+                fontWeight = FontWeight.Black,
+                color = scheme.onPrimary,
+            )
+            Text(
+                text = subLabel,
+                style = MaterialTheme.typography.titleMedium.tabular(),
+                color = scheme.onPrimary.copy(alpha = 0.85f),
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
     }
 }
 
-private data class KpiMetric(
-    val label: String,
-    val value: String,
-    val icon: ImageVector,
-    val containerTint: Color,
-    val contentTint: Color,
-)
+@Composable
+private fun FavouriteRecapCard(
+    item: LibraryItem,
+    titleLanguage: TitleLanguage,
+) {
+    val title = item.media.displayTitle(titleLanguage)
+    val artUrl = item.enrichment?.hdCoverUrl ?: item.media.posterUrl
+    ArtworkTheme(item.enrichment?.coverAccentHex) {
+        val scheme = MaterialTheme.colorScheme
+        RecapCardShell(scheme.primaryContainer, OnScrimColor) {
+            if (!artUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = artUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.2f to Color.Transparent,
+                            1f to scheme.scrim.copy(alpha = 0.92f),
+                        ),
+                    ),
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(28.dp)
+                    .padding(bottom = 26.dp),
+            ) {
+                Text(
+                    text = if (item.entry.score > 0) "Top rated • ★ ${item.entry.score}" else "Most progressed",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = OnScrimColor.copy(alpha = 0.9f),
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Black,
+                    color = OnScrimColor,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun GenreRecapCard(genres: List<GenreStat>) {
+    val scheme = MaterialTheme.colorScheme
+    val top = genres.first()
+    val others = genres.drop(1).take(2).map { it.genre }
+    RecapCardShell(scheme.tertiaryContainer, scheme.onTertiaryContainer) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = (-48).dp, y = (-48).dp)
+                .size(210.dp)
+                .clip(MaterialShapes.Flower.toShape())
+                .background(scheme.tertiary.copy(alpha = 0.35f)),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(28.dp)
+                .padding(bottom = 26.dp),
+        ) {
+            Text(
+                text = "Favourite genre",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onTertiaryContainer,
+            )
+            Text(
+                text = top.genre,
+                style = MaterialTheme.typography.displayMedium,
+                fontWeight = FontWeight.Black,
+                color = scheme.onTertiaryContainer,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (others.isNotEmpty()) {
+                Text(
+                    text = "Followed by ${others.joinToString(" & ")}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = scheme.onTertiaryContainer.copy(alpha = 0.85f),
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CountsRecapCard(
+    scope: MediaType?,
+    stats: StatsSnapshot,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val meanText = if (stats.meanScore > 0f) formatScore(stats.meanScore) else "—"
+    RecapCardShell(scheme.secondaryContainer, scheme.onSecondaryContainer) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .offset(x = 84.dp)
+                .size(240.dp)
+                .clip(MaterialShapes.Cookie12Sided.toShape())
+                .background(scheme.surface.copy(alpha = 0.45f)),
+        )
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(28.dp),
+        ) {
+            if (scope != MediaType.MANGA) {
+                RecapStatLine(stats.animeCount.toString(), "anime titles")
+            }
+            if (scope != MediaType.ANIME) {
+                RecapStatLine(stats.mangaCount.toString(), "manga titles")
+            }
+            RecapStatLine(
+                (stats.statusCounts[ListStatus.COMPLETED] ?: 0).toString(),
+                "completed",
+            )
+            RecapStatLine(meanText, "mean score")
+        }
+    }
+}
 
 @Composable
-private fun KpiCard(
-    metric: KpiMetric,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        shape = AniArcShapeTokens.PosterCard,
-        color = metric.containerTint,
-        modifier = modifier,
+private fun RecapStatLine(value: String, label: String) {
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(16.dp),
-        ) {
-            Icon(
-                imageVector = metric.icon,
-                contentDescription = null,
-                tint = metric.contentTint.copy(alpha = 0.85f),
-                modifier = Modifier.size(20.dp),
-            )
-            Text(
-                text = metric.value,
-                style = MaterialTheme.typography.headlineMedium.tabular(),
-                fontWeight = FontWeight.ExtraBold,
-                color = metric.contentTint,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = metric.label,
-                style = MaterialTheme.typography.labelMedium,
-                color = metric.contentTint.copy(alpha = 0.82f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.displaySmall.tabular(),
+            fontWeight = FontWeight.Black,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+            modifier = Modifier.padding(bottom = 5.dp),
+        )
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatusBreakdownCard(
+    stats: StatsSnapshot,
     scope: MediaType?,
-    statusCounts: Map<ListStatus, Int>,
 ) {
-    val total = STATUS_BAR_ORDER.sumOf { statusCounts[it] ?: 0 }
-
+    val total = stats.statusCounts.values.sum().coerceAtLeast(1)
     Surface(
-        shape = AniArcShapeTokens.PosterCard,
+        shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            SectionHeader(
-                title = stringResource(R.string.stats_section_status),
-                subtitle = stringResource(R.string.stats_section_status_subtitle),
-                contentPadding = PaddingValues(0.dp),
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-
-            if (total == 0) {
-                Text(
-                    text = stringResource(R.string.stats_status_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(14.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                ) {
-                    STATUS_BAR_ORDER.forEach { status ->
-                        val count = statusCounts[status] ?: 0
-                        if (count > 0) {
-                            val color = when (status) {
-                                ListStatus.CURRENT -> StatusCurrentColor
-                                ListStatus.COMPLETED -> StatusCompletedColor
-                                ListStatus.PLANNING -> StatusPlanningColor
-                                ListStatus.PAUSED -> StatusPausedColor
-                                ListStatus.DROPPED -> StatusDroppedColor
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(count.toFloat())
-                                    .fillMaxHeight()
-                                    .background(color),
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    STATUS_BAR_ORDER.forEach { status ->
-                        val count = statusCounts[status] ?: 0
-                        val label = when {
-                            scope == null && status == ListStatus.CURRENT -> stringResource(R.string.stats_status_active)
-                            scope == null && status == ListStatus.PLANNING -> stringResource(R.string.stats_status_planning)
-                            scope != null -> formatStatusLabel(status, scope)
-                            else -> formatStatusLabel(status, MediaType.ANIME)
-                        }
-                        val pct = String.format(Locale.US, "%.0f%%", count * 100f / total)
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(statusColor(status)),
-                            )
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = "$count ($pct)",
-                                style = MaterialTheme.typography.labelMedium.tabular(),
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.padding(18.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(22.dp)
+                    .clip(CircleShape),
+            ) {
+                STATUS_BAR_ORDER.forEach { status ->
+                    val count = stats.statusCounts[status] ?: 0
+                    val weight = (count.toFloat() / total.toFloat())
+                    val animated by animateFloatAsState(
+                        targetValue = if (count > 0) weight.coerceAtLeast(0.03f) else 0f,
+                        animationSpec = ExpressiveMotion.effectsSpec(),
+                        label = "statusBar_${status.name}",
+                    )
+                    if (animated > 0.001f) {
+                        Box(
+                            modifier = Modifier
+                                .weight(animated)
+                                .fillMaxHeight()
+                                .background(statusColor(status), RoundedCornerShape(6.dp)),
+                        )
                     }
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun TopGenresCard(genres: List<GenreStat>) {
-    Surface(
-        shape = AniArcShapeTokens.PosterCard,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            SectionHeader(
-                title = stringResource(R.string.stats_section_genres),
-                subtitle = stringResource(R.string.stats_section_genres_subtitle),
-                contentPadding = PaddingValues(0.dp),
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-
-            if (genres.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.stats_genres_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                val maxCount = genres.maxOf { it.count }.coerceAtLeast(1)
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    genres.take(8).forEachIndexed { index, genreStat ->
-                        GenreBarRow(
-                            rank = index + 1,
-                            stat = genreStat,
-                            maxCount = maxCount,
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                STATUS_BAR_ORDER.forEach { status ->
+                    val count = stats.statusCounts[status] ?: 0
+                    val label = if (scope != null) {
+                        formatStatusLabel(status, scope)
+                    } else {
+                        status.name.lowercase().replaceFirstChar { it.uppercase() }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .background(statusColor(status), CircleShape),
+                        )
+                        Text(
+                            text = "$label ($count)",
+                            style = MaterialTheme.typography.labelLarge.tabular(),
+                            fontWeight = FontWeight.Medium,
                         )
                     }
                 }
@@ -518,83 +714,95 @@ private fun TopGenresCard(genres: List<GenreStat>) {
 }
 
 @Composable
-private fun GenreBarRow(
-    rank: Int,
-    stat: GenreStat,
-    maxCount: Int,
+private fun ScoreDistributionCard(
+    distribution: Map<Int, Int>,
+    selectedScore: Int?,
+    onBarClick: (Int) -> Unit,
 ) {
-    val progress by animateFloatAsState(
-        targetValue = (stat.count.toFloat() / maxCount.toFloat()).coerceIn(0f, 1f),
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
-        label = "genre_bar_$rank",
-    )
-    val countLabel = if (stat.count == 1) {
-        stringResource(R.string.stats_genre_count_singular)
-    } else {
-        stringResource(R.string.stats_genre_count, stat.count)
-    }
-    val avgText = if (stat.meanScore > 0f) {
-        stringResource(R.string.stats_genre_avg, formatScore(stat.meanScore))
-    } else {
-        stringResource(R.string.stats_kpi_unrated_placeholder)
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth(),
+    val totalRated = distribution.values.sum()
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(18.dp),
         ) {
-            Text(
-                text = rank.toString(),
-                style = MaterialTheme.typography.labelMedium.tabular(),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = stat.genre,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = countLabel,
-                style = MaterialTheme.typography.labelSmall.tabular(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = avgText,
-                style = MaterialTheme.typography.labelSmall.tabular(),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier
-                    .clip(AniArcShapeTokens.Chip)
-                    .background(MaterialTheme.colorScheme.secondaryContainer)
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(progress)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
-            )
+            if (totalRated == 0) {
+                Text(
+                    text = stringResource(R.string.stats_score_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                ScoreHistogramCanvas(
+                    scoreDistribution = distribution,
+                    selectedScore = selectedScore,
+                    onSelectScore = onBarClick,
+                )
+            }
         }
     }
 }
 
-private fun formatCompactNumber(value: Int): String =
-    String.format(Locale.US, "%,d", value)
+@Composable
+private fun GenreBarsCard(genres: List<GenreStat>) {
+    val maxCount = genres.maxOf { it.count }.coerceAtLeast(1)
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.padding(18.dp),
+        ) {
+            genres.forEach { stat ->
+                val ratio = (stat.count.toFloat() / maxCount.toFloat()).coerceIn(0.05f, 1f)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stat.genre,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        val countLabel = if (stat.count == 1) {
+                            stringResource(R.string.stats_genre_count_singular)
+                        } else {
+                            stringResource(R.string.stats_genre_count, stat.count)
+                        }
+                        val avgLabel = if (stat.meanScore > 0f) {
+                            " • Avg ${formatScore(stat.meanScore)}"
+                        } else {
+                            ""
+                        }
+                        Text(
+                            text = "$countLabel$avgLabel",
+                            style = MaterialTheme.typography.labelMedium.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(16.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(ratio)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

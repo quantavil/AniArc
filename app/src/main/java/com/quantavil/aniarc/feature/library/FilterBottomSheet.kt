@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -20,19 +22,19 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,19 +44,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.designsystem.components.ConnectedChoiceGroup
 import com.quantavil.aniarc.core.designsystem.components.RangeFilterSlider
-import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
-import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.FilterState
 import com.quantavil.aniarc.core.domain.model.SortField
 import kotlin.math.roundToInt
 
 /**
- * AniDash-style filter & sort bottom sheet with live match counter, dual-handle score/year
- * sliders, multi-select format/genre chips, and sticky footer actions.
+ * Expressive AniDash-style filter & sort bottom sheet with connected pills,
+ * morphing ToggleButtons, tonal slider cards, and live match count footer.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun FilterBottomSheet(
     draftFilter: FilterState,
@@ -79,7 +80,7 @@ fun FilterBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = AniArcShapeTokens.BottomSheet,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -89,16 +90,22 @@ fun FilterBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = AniArcSpacing.ScreenHorizontal)
-                    .padding(bottom = 8.dp),
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 12.dp),
             ) {
                 Text(
                     text = stringResource(R.string.library_filter_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Black,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                IconButton(onClick = onDismiss) {
+                FilledTonalIconButton(
+                    onClick = onDismiss,
+                    shapes = IconButtonDefaults.shapes(),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.action_close),
@@ -106,35 +113,43 @@ fun FilterBottomSheet(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-            // Scrollable filter body
             Column(
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = AniArcSpacing.ScreenHorizontal, vertical = 16.dp),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
             ) {
-                // Sort section
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth(),
+                // Sort section card
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(16.dp),
                     ) {
-                        Text(
-                            text = stringResource(R.string.library_filter_sort_by),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        FilterChip(
-                            selected = draftFilter.ascending,
-                            onClick = onToggleSortDirection,
-                            shape = AniArcShapeTokens.Chip,
-                            leadingIcon = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.library_filter_sort_by),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                            ToggleButton(
+                                checked = draftFilter.ascending,
+                                onCheckedChange = { onToggleSortDirection() },
+                                colors = ToggleButtonDefaults.colors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ),
+                            ) {
                                 Icon(
                                     imageVector = if (draftFilter.ascending) {
                                         Icons.Rounded.ArrowUpward
@@ -144,8 +159,7 @@ fun FilterBottomSheet(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
-                            },
-                            label = {
+                                Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = stringResource(
                                         if (draftFilter.ascending) {
@@ -154,230 +168,272 @@ fun FilterBottomSheet(
                                             R.string.library_filter_sort_desc
                                         },
                                     ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SortField.entries.forEach { field ->
+                                val selected = draftFilter.sortField == field
+                                ToggleButton(
+                                    checked = selected,
+                                    onCheckedChange = { onSortFieldSelect(field) },
+                                    colors = ToggleButtonDefaults.colors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    ),
+                                    icon = if (selected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                ) {
+                                    Text(
+                                        text = sortFieldLabel(field),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Score range card
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.padding(16.dp),
+                    ) {
+                        ConnectedChoiceGroup(
+                            options = listOf(false, true),
+                            selected = draftFilter.useMalScoreForRange,
+                            label = { isMal ->
+                                stringResource(
+                                    if (isMal) R.string.library_filter_mal_score else R.string.library_filter_my_score,
                                 )
                             },
+                            onSelect = onUseMalScoreChange,
                         )
-                    }
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SortField.entries.forEach { field ->
-                            val selected = draftFilter.sortField == field
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onSortFieldSelect(field) },
-                                shape = AniArcShapeTokens.Chip,
-                                leadingIcon = if (selected) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                label = { Text(text = sortFieldLabel(field)) },
-                            )
+                        val activeScore = draftFilter.scoreRange ?: defaultScore
+                        val scoreLabel = if (draftFilter.scoreRange == null) {
+                            stringResource(R.string.library_filter_any)
+                        } else {
+                            stringResource(R.string.library_filter_range_format, activeScore.first, activeScore.last)
                         }
+                        RangeFilterSlider(
+                            label = stringResource(R.string.library_filter_score_range),
+                            value = activeScore.first.toFloat()..activeScore.last.toFloat(),
+                            onValueChange = { floatRange ->
+                                val start = floatRange.start.roundToInt().coerceIn(defaultScore.first, defaultScore.last)
+                                val end = floatRange.endInclusive.roundToInt().coerceIn(start, defaultScore.last)
+                                onScoreRangeChange(start..end)
+                            },
+                            valueRange = defaultScore.first.toFloat()..defaultScore.last.toFloat(),
+                            steps = 9,
+                            valueLabel = scoreLabel,
+                            minBoundLabel = defaultScore.first.toString(),
+                            maxBoundLabel = defaultScore.last.toString(),
+                        )
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                // Score Range section
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        SegmentedButton(
-                            selected = !draftFilter.useMalScoreForRange,
-                            onClick = { onUseMalScoreChange(false) },
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                            label = { Text(stringResource(R.string.library_filter_my_score)) },
-                        )
-                        SegmentedButton(
-                            selected = draftFilter.useMalScoreForRange,
-                            onClick = { onUseMalScoreChange(true) },
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                            label = { Text(stringResource(R.string.library_filter_mal_score)) },
-                        )
-                    }
-
-                    val activeScore = draftFilter.scoreRange ?: defaultScore
-                    val scoreLabel = if (draftFilter.scoreRange == null) {
+                // Release year card
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val activeYear = draftFilter.yearRange ?: defaultYear
+                    val yearLabel = if (draftFilter.yearRange == null) {
                         stringResource(R.string.library_filter_any)
                     } else {
-                        stringResource(
-                            R.string.library_filter_range_format,
-                            activeScore.first,
-                            activeScore.last,
-                        )
+                        stringResource(R.string.library_filter_range_format, activeYear.first, activeYear.last)
                     }
                     RangeFilterSlider(
-                        label = stringResource(R.string.library_filter_score_range),
-                        value = activeScore.first.toFloat()..activeScore.last.toFloat(),
+                        label = stringResource(R.string.library_filter_year_range),
+                        value = activeYear.first.toFloat()..activeYear.last.toFloat(),
                         onValueChange = { floatRange ->
-                            val start = floatRange.start.roundToInt().coerceIn(defaultScore.first, defaultScore.last)
-                            val end = floatRange.endInclusive.roundToInt().coerceIn(start, defaultScore.last)
-                            onScoreRangeChange(start..end)
+                            val start = floatRange.start.roundToInt().coerceIn(defaultYear.first, defaultYear.last)
+                            val end = floatRange.endInclusive.roundToInt().coerceIn(start, defaultYear.last)
+                            onYearRangeChange(start..end)
                         },
-                        valueRange = defaultScore.first.toFloat()..defaultScore.last.toFloat(),
-                        steps = 9,
-                        valueLabel = scoreLabel,
-                        minBoundLabel = defaultScore.first.toString(),
-                        maxBoundLabel = defaultScore.last.toString(),
+                        valueRange = defaultYear.first.toFloat()..defaultYear.last.toFloat(),
+                        valueLabel = yearLabel,
+                        minBoundLabel = defaultYear.first.toString(),
+                        maxBoundLabel = defaultYear.last.toString(),
+                        modifier = Modifier.padding(16.dp),
                     )
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                // Release Year section
-                val activeYear = draftFilter.yearRange ?: defaultYear
-                val yearLabel = if (draftFilter.yearRange == null) {
-                    stringResource(R.string.library_filter_any)
-                } else {
-                    stringResource(
-                        R.string.library_filter_range_format,
-                        activeYear.first,
-                        activeYear.last,
-                    )
-                }
-                RangeFilterSlider(
-                    label = stringResource(R.string.library_filter_year_range),
-                    value = activeYear.first.toFloat()..activeYear.last.toFloat(),
-                    onValueChange = { floatRange ->
-                        val start = floatRange.start.roundToInt().coerceIn(defaultYear.first, defaultYear.last)
-                        val end = floatRange.endInclusive.roundToInt().coerceIn(start, defaultYear.last)
-                        onYearRangeChange(start..end)
-                    },
-                    valueRange = defaultYear.first.toFloat()..defaultYear.last.toFloat(),
-                    valueLabel = yearLabel,
-                    minBoundLabel = defaultYear.first.toString(),
-                    maxBoundLabel = defaultYear.last.toString(),
-                )
-
-                // Formats section
+                // Formats card
                 if (availableFormats.isNotEmpty()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = stringResource(R.string.library_filter_formats),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(16.dp),
                         ) {
-                            availableFormats.forEach { format ->
-                                val selected = format in draftFilter.formats
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { onToggleFormat(format) },
-                                    shape = AniArcShapeTokens.Chip,
-                                    leadingIcon = if (selected) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    label = { Text(text = formatMediaFormatLabel(format)) },
-                                )
+                            Text(
+                                text = stringResource(R.string.library_filter_formats),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                availableFormats.forEach { format ->
+                                    val selected = format in draftFilter.formats
+                                    ToggleButton(
+                                        checked = selected,
+                                        onCheckedChange = { onToggleFormat(format) },
+                                        colors = ToggleButtonDefaults.colors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        ),
+                                        icon = if (selected) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    ) {
+                                        Text(
+                                            text = formatMediaFormatLabel(format),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                // Genres section
+                // Genres card
                 if (availableGenres.isNotEmpty()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = stringResource(R.string.library_filter_genres),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(16.dp),
                         ) {
-                            availableGenres.forEach { genre ->
-                                val selected = genre in draftFilter.genres
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { onToggleGenre(genre) },
-                                    shape = AniArcShapeTokens.Chip,
-                                    leadingIcon = if (selected) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    label = { Text(text = genre) },
-                                )
+                            Text(
+                                text = stringResource(R.string.library_filter_genres),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                availableGenres.forEach { genre ->
+                                    val selected = genre in draftFilter.genres
+                                    ToggleButton(
+                                        checked = selected,
+                                        onCheckedChange = { onToggleGenre(genre) },
+                                        colors = ToggleButtonDefaults.colors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        ),
+                                        icon = if (selected) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    ) {
+                                        Text(
+                                            text = genre,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(Modifier.height(4.dp))
             }
 
             // Sticky footer
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 2.dp,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = AniArcSpacing.ScreenHorizontal, vertical = 12.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    TextButton(
+                        onClick = onResetAll,
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.heightIn(min = 52.dp),
                     ) {
-                        TextButton(onClick = onResetAll) {
-                            Text(text = stringResource(R.string.library_filter_reset_all))
+                        Text(
+                            text = stringResource(R.string.library_filter_reset_all),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Button(
+                        onClick = onApply,
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 54.dp)
+                            .testTag("library_filter_apply_btn"),
+                    ) {
+                        val label = if (matchCount == 1) {
+                            stringResource(R.string.library_filter_apply_single)
+                        } else {
+                            stringResource(R.string.library_filter_apply_format, matchCount)
                         }
-
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        Button(
-                            onClick = onApply,
-                            shape = AniArcShapeTokens.Pill,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("library_filter_apply_btn"),
-                        ) {
-                            val label = if (matchCount == 1) {
-                                stringResource(R.string.library_filter_apply_single)
-                            } else {
-                                stringResource(R.string.library_filter_apply_format, matchCount)
-                            }
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge.tabular(),
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.titleSmall.tabular(),
+                            fontWeight = FontWeight.Black,
+                        )
                     }
                 }
             }

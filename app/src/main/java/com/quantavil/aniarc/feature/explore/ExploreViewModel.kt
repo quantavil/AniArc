@@ -3,6 +3,7 @@ package com.quantavil.aniarc.feature.explore
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -48,6 +49,7 @@ data class ExploreUiState(
     val isLoadingSeasonal: Boolean = false,
     val isLoadingRankings: Boolean = false,
     val libraryEntriesMap: Map<Int, UserEntry> = emptyMap(),
+    val enrichmentsMap: Map<Int, AiringEnrichment> = emptyMap(),
 )
 
 sealed interface ExploreEvent {
@@ -99,6 +101,20 @@ class ExploreViewModel @Inject constructor(
                 .flatMapLatest { type -> mediaRepository.observeAllEntriesMap(type) }
                 .collect { entriesMap ->
                     _uiState.update { it.copy(libraryEntriesMap = entriesMap) }
+                }
+        }
+
+        // Keep Room AniList enrichments live so Explore rankings display HD covers and accents.
+        viewModelScope.launch {
+            _uiState
+                .map { it.mediaType }
+                .distinctUntilChanged()
+                .flatMapLatest { type -> mediaRepository.observeLibrary(type) }
+                .collect { libItems ->
+                    val map = libItems
+                        .mapNotNull { item -> item.enrichment?.let { item.media.malId to it } }
+                        .toMap()
+                    _uiState.update { it.copy(enrichmentsMap = map) }
                 }
         }
 

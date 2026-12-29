@@ -128,9 +128,13 @@ class MediaRepositoryImpl @Inject constructor(
         val remote = trackerRepository.fetchMediaDetail(malId, type)
         if (remote.isSuccess) {
             val detail = remote.getOrThrow()
+            val existingEnrich = enrichmentDao.getById(malId, type)?.toDomain()
+            val effectiveEnrich = pickFresherEnrichment(existingEnrich, detail.enrichment)
             database.withTransaction {
                 mediaDao.upsert(MediaEntity.fromDomain(detail.media))
-                detail.enrichment?.let { enrichmentDao.upsertAll(listOf(EnrichmentEntity.fromDomain(it))) }
+                if (effectiveEnrich != null && effectiveEnrich !== existingEnrich) {
+                    enrichmentDao.upsertAll(listOf(EnrichmentEntity.fromDomain(effectiveEnrich)))
+                }
                 if (detail.relations.isNotEmpty()) {
                     relationDao.upsertAll(detail.relations.map { RelationEntity.fromDomain(it) })
                 }
@@ -138,7 +142,7 @@ class MediaRepositoryImpl @Inject constructor(
                     mediaDao.upsertAll(detail.recommendations.map { MediaEntity.fromDomain(it) })
                 }
             }
-            return Result.success(detail)
+            return Result.success(detail.copy(enrichment = effectiveEnrich))
         }
         val localMedia = mediaDao.getById(malId, type)?.toDomain()
             ?: return Result.failure(remote.exceptionOrNull() ?: NoSuchElementException("Detail unavailable offline"))
@@ -406,5 +410,21 @@ class MediaRepositoryImpl @Inject constructor(
                 topGenres = topGenres,
             )
         }
+    }
+}
+
+private fun pickFresherEnrichment(
+    existing: AiringEnrichment?,
+    incoming: AiringEnrichment?,
+): AiringEnrichment? {
+    if (existing == null) return incoming
+    if (incoming == null) return existing
+    val existingHasArt = !existing.hdCoverUrl.isNullOrBlank() || !existing.bannerUrl.isNullOrBlank()
+    val incomingHasArt = !incoming.hdCoverUrl.isNullOrBlank() || !incoming.bannerUrl.isNullOrBlank()
+    return when {
+        existingHasArt && !incomingHasArt -> existing
+        incomingHasArt && !existingHasArt -> incoming
+        incoming.fetchedAtEpochMs > existing.fetchedAtEpochMs -> incoming
+        else -> existing
     }
 }

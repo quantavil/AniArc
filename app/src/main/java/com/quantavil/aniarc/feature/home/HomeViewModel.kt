@@ -46,6 +46,7 @@ data class HomeUiState(
     val popularMangaItems: List<MediaItem> = emptyList(),
     val entriesByAnimeId: Map<Int, UserEntry> = emptyMap(),
     val entriesByMangaId: Map<Int, UserEntry> = emptyMap(),
+    val enrichmentsByKey: Map<Pair<Int, MediaType>, com.quantavil.aniarc.core.domain.model.AiringEnrichment> = emptyMap(),
     val username: String? = null,
     val avatarUrl: String? = null,
 )
@@ -173,6 +174,9 @@ class HomeViewModel @Inject constructor(
             popularMangaItems = popularManga,
             entriesByAnimeId = snapshot.animeEntries,
             entriesByMangaId = snapshot.mangaEntries,
+            enrichmentsByKey = snapshot.libraryItems
+                .mapNotNull { item -> item.enrichment?.let { (item.media.malId to item.media.mediaType) to it } }
+                .toMap(),
             username = prefs.username,
             avatarUrl = prefs.avatarUrl,
         )
@@ -197,6 +201,15 @@ class HomeViewModel @Inject constructor(
                 remoteState.value = remoteState.value.copy(isInitialized = true)
             }
             fetchHomeCatalogs(markOfflineOnFailure = true)
+            // Always fetch missing AniList banners/covers in the background (unauthenticated API),
+            // so both signed-in and demo libraries render crisp high-res artwork immediately.
+            try {
+                syncCoordinator.refreshEnrichment(force = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort artwork enrichment.
+            }
         }
     }
 

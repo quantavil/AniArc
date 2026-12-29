@@ -1,8 +1,5 @@
 package com.quantavil.aniarc.core.designsystem.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -10,8 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,11 +15,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -33,29 +31,30 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
-import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
-import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
-import com.quantavil.aniarc.core.designsystem.theme.HeroScrimMid
-import com.quantavil.aniarc.core.designsystem.theme.HeroScrimStart
-import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
-import com.quantavil.aniarc.core.designsystem.theme.OnScrimMutedColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
+import kotlin.math.abs
 
 @Immutable
 data class HeroBannerItem(
@@ -75,9 +74,23 @@ data class HeroBannerItem(
     val totalUnits: Int? = null,
 )
 
+/** OpenStream-matched dramatic hero height: dominates phone portrait screens cleanly. */
+val heroBannerHeight: Dp
+    @Composable get() {
+        val config = LocalConfiguration.current
+        val height = config.screenHeightDp.dp
+        return if (config.screenWidthDp < 600) {
+            minOf(height * 0.72f, config.screenWidthDp.dp * 1.56f)
+        } else {
+            (height * 0.66f).coerceIn(340.dp, 600.dp)
+        }
+    }
+
 /**
- * Full-bleed featured/seasonal horizontal pager carousel using 16:10 hero cards,
- * rich procedural artwork fallback, bottom scrim metadata, action pills, and animated dot indicators.
+ * Full-bleed edge-to-edge hero carousel modeled directly on OpenStream:
+ * tall vertical artwork melting into the active slide's dynamic color glow,
+ * centered bold title, crisp metadata line, 56.dp expressive ArtworkTheme pills,
+ * and a continuous drawBehind morphing page indicator.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -86,256 +99,219 @@ fun HeroBannerCarousel(
     onDetailsClick: (HeroBannerItem) -> Unit,
     onQuickActionClick: (HeroBannerItem) -> Unit,
     modifier: Modifier = Modifier,
+    pagerState: PagerState = rememberPagerState(pageCount = { items.size }),
+    scrolled: () -> Float = { 0f },
     aspectRatio: Float = 16f / 10f,
-    contentPadding: PaddingValues = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
-    pageSpacing: Dp = AniArcSpacing.CardGutter,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 0.dp),
+    pageSpacing: Dp = 0.dp,
 ) {
     if (items.isEmpty()) return
 
-    val pagerState = rememberPagerState(pageCount = { items.size })
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val height = heroBannerHeight
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val haptics = LocalHapticFeedback.current
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height),
     ) {
         HorizontalPager(
             state = pagerState,
             contentPadding = contentPadding,
             pageSpacing = pageSpacing,
-            modifier = Modifier.fillMaxWidth(),
+            key = { "${items[it].mediaType}_${items[it].malId}" },
+            modifier = Modifier.fillMaxSize(),
         ) { page ->
             val item = items[page]
-            val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
-            val cardInteraction = remember { MutableInteractionSource() }
-            val actionInteraction = remember { MutableInteractionSource() }
-
-            val metadataLine = remember(item) {
+            val drift: () -> Float = {
+                (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+            }
+            val pictureUrl = if (wide) {
+                item.bannerUrl ?: item.posterUrl
+            } else {
+                item.posterUrl ?: item.bannerUrl
+            }
+            val facts = remember(item) {
                 buildList {
-                    if (item.meanScore != null && item.meanScore > 0f) {
-                        add(formatScore(item.meanScore))
-                    }
-                    if (!item.format.isNullOrBlank()) {
-                        add(item.format)
-                    }
-                    if (!item.seasonLabel.isNullOrBlank()) {
-                        add(item.seasonLabel)
-                    }
-                    formatAiringCountdown(item.nextEpisodeNumber, item.nextAiringAtEpochSec)?.let {
-                        add(it)
-                    }
-                }.joinToString(" • ")
+                    item.meanScore?.takeIf { it > 0f }?.let { add(formatScore(it)) }
+                    item.format?.takeIf { it.isNotBlank() }?.let(::add)
+                    item.seasonLabel?.takeIf { it.isNotBlank() }?.let(::add)
+                    formatAiringCountdown(item.nextEpisodeNumber, item.nextAiringAtEpochSec)?.let(::add)
+                }.joinToString("  ·  ")
+            }
+            val isTracking = item.status != null
+            val primaryLabel = when {
+                isTracking && item.mediaType == MediaType.ANIME -> "Ep ${item.progress + 1}"
+                isTracking && item.mediaType == MediaType.MANGA -> "Ch ${item.progress + 1}"
+                else -> "Add"
             }
 
-            val isTracking = item.status != null
-            val quickLabel = if (isTracking) "+1" else "Add"
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(aspectRatio)
-                    .pressScale(cardInteraction, targetScale = 0.985f)
-                    .clip(AniArcShapeTokens.HeroCard)
-                    .clickable(
-                        interactionSource = cardInteraction,
-                        indication = null,
-                        onClick = { onDetailsClick(item) },
-                    ),
-            ) {
-                MediaArtwork(
-                    malId = item.malId,
-                    imageUrl = item.bannerUrl ?: item.posterUrl,
-                    contentDescription = item.title,
-                    coverAccentHex = item.coverAccentHex,
-                    isHero = true,
-                    crossfadeMs = 240,
+            ArtworkTheme(accentHex = item.coverAccentHex) {
+                val clickInteraction = remember { MutableInteractionSource() }
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer {
-                            translationX = pageOffset * 44f
-                            val scale = 1.06f
-                            scaleX = scale
-                            scaleY = scale
-                        },
-                )
-
-                // Soft top scrim so transparent overlay top bars remain readable.
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(0.32f)
-                        .align(Alignment.TopCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(HeroScrimMid.copy(alpha = 0.55f), HeroScrimStart),
-                            ),
+                        .clickable(
+                            interactionSource = clickInteraction,
+                            indication = null,
+                            onClick = { onDetailsClick(item) },
                         ),
-                )
-
-                // Bottom-to-top cinematic scrim.
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(0.74f)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(HeroScrimStart, HeroScrimMid, HeroScrimEnd),
-                            ),
-                        ),
-                )
-
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomStart)
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
                 ) {
-                    if (item.status != null || item.format != null) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (item.status != null) {
-                                StatusBadge(
-                                    status = item.status,
-                                    mediaType = item.mediaType,
-                                    compact = true,
-                                    onScrim = true,
-                                )
-                            } else if (!item.format.isNullOrBlank()) {
-                                FormatChipPill(label = item.format, onScrim = true)
-                            }
-                            if (item.status != null && item.progress > 0) {
-                                Text(
-                                    text = formatProgressText(
-                                        progress = item.progress,
-                                        totalUnits = item.totalUnits,
-                                        mediaType = item.mediaType,
-                                        includePrefix = true,
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall.tabular(),
-                                    color = OnScrimMutedColor,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = OnScrimColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-
-                    if (metadataLine.isNotEmpty()) {
-                        Text(
-                            text = metadataLine,
-                            style = MaterialTheme.typography.labelMedium.tabular(),
-                            color = OnScrimMutedColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    MeltingArtwork(
+                        modifier = Modifier.fillMaxSize(),
+                        meltFrom = if (wide) 0.34f else 0.48f,
+                    ) {
+                        MediaArtwork(
+                            malId = item.malId,
+                            imageUrl = pictureUrl,
+                            contentDescription = item.title,
+                            coverAccentHex = item.coverAccentHex,
+                            isHero = true,
+                            contentScale = ContentScale.Crop,
+                            crossfadeMs = 240,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    translationX = drift() * size.width * 0.22f * if (rtl) -1f else 1f
+                                    translationY = scrolled() * 0.35f
+                                },
                         )
                     }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 2.dp),
+                    Column(
+                        horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .align(if (wide) Alignment.BottomStart else Alignment.BottomCenter)
+                            .padding(start = 24.dp, end = 24.dp, bottom = 36.dp)
+                            .widthIn(max = if (wide) 480.dp else 420.dp)
+                            .graphicsLayer {
+                                alpha = (1f - abs(drift()) * 2.2f).coerceIn(0f, 1f)
+                            },
                     ) {
-                        Button(
-                            onClick = { onDetailsClick(item) },
-                            shape = AniArcShapeTokens.Pill,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = OnScrimColor,
-                                contentColor = HeroScrimEnd,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Info,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Black,
+                            color = onArtwork,
+                            textAlign = if (wide) TextAlign.Start else TextAlign.Center,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+
+                        if (facts.isNotEmpty()) {
                             Text(
-                                text = "Details",
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(start = 6.dp),
+                                text = facts,
+                                style = MaterialTheme.typography.labelLarge.tabular(),
+                                fontWeight = FontWeight.SemiBold,
+                                color = onArtwork.copy(alpha = 0.88f),
+                                textAlign = if (wide) TextAlign.Start else TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 12.dp),
                             )
                         }
 
-                        FilledTonalButton(
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onQuickActionClick(item)
-                            },
-                            interactionSource = actionInteraction,
-                            shape = AniArcShapeTokens.Pill,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .pressScale(actionInteraction, targetScale = 0.94f),
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(top = 18.dp),
                         ) {
-                            if (!isTracking) {
+                            val buttonHeight = 56.dp
+                            Button(
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onQuickActionClick(item)
+                                },
+                                shapes = ButtonDefaults.shapesFor(buttonHeight),
+                                contentPadding = ButtonDefaults.contentPaddingFor(
+                                    buttonHeight,
+                                    hasStartIcon = true,
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = buttonHeight)
+                                    .widthIn(min = 148.dp),
+                            ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = primaryLabel,
+                                    style = MaterialTheme.typography.titleMedium.tabular(),
+                                    maxLines = 1,
                                 )
                             }
-                            Text(
-                                text = quickLabel,
-                                style = MaterialTheme.typography.labelLarge.tabular(),
-                                fontWeight = FontWeight.Bold,
-                                modifier = if (!isTracking) Modifier.padding(start = 4.dp) else Modifier,
-                            )
+
+                            FilledTonalButton(
+                                onClick = { onDetailsClick(item) },
+                                shapes = ButtonDefaults.shapesFor(buttonHeight),
+                                contentPadding = ButtonDefaults.contentPaddingFor(
+                                    buttonHeight,
+                                    hasStartIcon = true,
+                                ),
+                                modifier = Modifier.heightIn(min = buttonHeight),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Info,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "About",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Animated pill pager indicator.
         if (items.size > 1) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                repeat(items.size) { index ->
-                    val selected = pagerState.currentPage == index
-                    val dotWidth by animateDpAsState(
-                        targetValue = if (selected) 24.dp else 7.dp,
-                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-                        label = "heroDotWidth",
-                    )
-                    val dotColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
-                        },
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        label = "heroDotColor",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .height(7.dp)
-                            .width(dotWidth)
-                            .clip(AniArcShapeTokens.Pill)
-                            .background(dotColor),
-                    )
-                }
-            }
+            HeroPageMarks(
+                pager = pagerState,
+                count = items.size,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp),
+            )
         }
     }
+}
+
+@Composable
+private fun HeroPageMarks(
+    pager: PagerState,
+    count: Int,
+    modifier: Modifier = Modifier,
+) {
+    val color = onArtwork
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Box(
+        modifier = modifier
+            .size(width = (count * 12 + 18).dp, height = 6.dp)
+            .clearAndSetSemantics { }
+            .drawBehind {
+                val dot = 6.dp.toPx()
+                val gap = 6.dp.toPx()
+                val at = pager.currentPage + pager.currentPageOffsetFraction
+                var x = 0f
+                repeat(count) { index ->
+                    val near = (1f - abs(at - index)).coerceIn(0f, 1f)
+                    val width = dot + 18.dp.toPx() * near
+                    drawRoundRect(
+                        color = color.copy(alpha = 0.35f + 0.65f * near),
+                        topLeft = Offset(if (rtl) size.width - x - width else x, 0f),
+                        size = Size(width, dot),
+                        cornerRadius = CornerRadius(dot / 2f),
+                    )
+                    x += width + gap
+                }
+            },
+    )
 }

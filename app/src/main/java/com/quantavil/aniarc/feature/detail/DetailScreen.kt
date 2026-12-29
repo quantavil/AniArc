@@ -36,13 +36,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -105,11 +112,14 @@ import com.quantavil.aniarc.core.designsystem.components.FormatChipPill
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
 import com.quantavil.aniarc.core.designsystem.components.MediaRailSkeleton
+import com.quantavil.aniarc.core.designsystem.components.MeltingArtwork
 import com.quantavil.aniarc.core.designsystem.components.SectionHeader
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.components.StatusBadge
 import com.quantavil.aniarc.core.designsystem.components.formatScore
+import com.quantavil.aniarc.core.designsystem.components.onArtwork
 import com.quantavil.aniarc.core.designsystem.components.pressScale
+import com.quantavil.aniarc.core.designsystem.components.rememberArtworkScheme
 import com.quantavil.aniarc.core.designsystem.components.statusColor
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
@@ -214,13 +224,11 @@ fun DetailScreen(
         }
     }
 
-    // Derive detail accent without re-running AniArcTheme's Activity side effects.
+    // Derive full tonal artwork ColorScheme (surfaces, containers, outlines, and accents).
     val baseScheme = MaterialTheme.colorScheme
     val isDark = baseScheme.background.luminance() < 0.5f
     val accentArgb = if (state.perTitleAccentEnabled) state.enrichment?.coverAccentHex else null
-    val detailScheme = remember(baseScheme, accentArgb, isDark) {
-        baseScheme.withDetailAccent(accentArgb, isDark)
-    }
+    val detailScheme = rememberArtworkScheme(accentHex = accentArgb, dark = isDark)
 
     // Temporarily force light status bar icons over the dark hero artwork scrim and restore on exit.
     val view = LocalView.current
@@ -246,8 +254,17 @@ fun DetailScreen(
             motionScheme = MaterialTheme.motionScheme,
         ) {
             val listState = rememberLazyListState()
+            val config = LocalConfiguration.current
+            val wide = config.screenWidthDp >= 600
+            val detailHeroHeight = remember(config.screenHeightDp, config.screenWidthDp) {
+                if (config.screenWidthDp < 600) {
+                    minOf(config.screenHeightDp.dp * 0.58f, config.screenWidthDp.dp * 1.38f)
+                } else {
+                    (config.screenHeightDp.dp * 0.58f).coerceIn(320.dp, 540.dp)
+                }
+            }
             val density = LocalDensity.current
-            val heroHeightPx = remember(density) { with(density) { HERO_HEIGHT.toPx() } }
+            val heroHeightPx = remember(density, detailHeroHeight) { with(density) { detailHeroHeight.toPx() } }
             val showCollapsedBar by remember(heroHeightPx) {
                 derivedStateOf {
                     listState.firstVisibleItemIndex > 0 ||
@@ -281,29 +298,35 @@ fun DetailScreen(
                         }
 
                         media != null -> {
+                            val activeEntry = state.entry
                             LazyColumn(
                                 state = listState,
-                                contentPadding = PaddingValues(bottom = 112.dp),
-                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(bottom = 48.dp),
+                                modifier = Modifier.fillMaxSize().navigationBarsPadding(),
                             ) {
-                                // Collapsing parallax hero banner with true overlapping poster & title
+                                // OpenStream-style tall MeltingArtwork hero with centered title & facts
                                 item(key = "hero_and_header") {
-                                    Box(modifier = Modifier.fillMaxWidth()) {
-                                        // Hero image box (clipped so parallax never bleeds downward)
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(HERO_HEIGHT)
-                                                .clipToBounds(),
+                                    val heroImage = if (wide) {
+                                        state.enrichment?.bannerUrl ?: state.enrichment?.hdCoverUrl ?: media.posterUrl
+                                    } else {
+                                        state.enrichment?.hdCoverUrl ?: media.posterUrl ?: state.enrichment?.bannerUrl
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(detailHeroHeight),
+                                    ) {
+                                        MeltingArtwork(
+                                            modifier = Modifier.fillMaxSize(),
+                                            meltFrom = if (wide) 0.30f else 0.44f,
                                         ) {
                                             MediaArtwork(
                                                 malId = media.malId,
-                                                imageUrl = state.enrichment?.bannerUrl
-                                                    ?: state.enrichment?.hdCoverUrl
-                                                    ?: media.posterUrl,
+                                                imageUrl = heroImage,
                                                 contentDescription = displayTitle,
                                                 coverAccentHex = state.enrichment?.coverAccentHex,
                                                 isHero = true,
+                                                contentScale = ContentScale.Crop,
                                                 modifier = Modifier
                                                     .fillMaxSize()
                                                     .graphicsLayer {
@@ -312,69 +335,94 @@ fun DetailScreen(
                                                         } else {
                                                             heroHeightPx
                                                         }
-                                                        translationY = scrollOffset * 0.5f
+                                                        translationY = scrollOffset * 0.38f
                                                     },
-                                            )
-                                            // Top scrim for floating buttons
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(104.dp)
-                                                    .align(Alignment.TopCenter)
-                                                    .background(
-                                                        Brush.verticalGradient(
-                                                            colors = listOf(HeroScrimEnd.copy(alpha = 0.72f), HeroScrimStart),
-                                                        ),
-                                                    ),
-                                            )
-                                            // Bottom blend scrim into surface background
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(148.dp)
-                                                    .align(Alignment.BottomCenter)
-                                                    .background(
-                                                        Brush.verticalGradient(
-                                                            colors = listOf(
-                                                                HeroScrimStart,
-                                                                HeroScrimMid,
-                                                                MaterialTheme.colorScheme.background,
-                                                            ),
-                                                        ),
-                                                    ),
                                             )
                                         }
 
-                                        // Overlapping poster + Title block with real layout bounds
-                                        DetailHeaderBlock(
-                                            media = media,
-                                            displayTitle = displayTitle,
-                                            activeLanguage = state.effectiveTitleLanguage,
-                                            coverUrl = state.enrichment?.hdCoverUrl ?: media.posterUrl,
-                                            coverAccentHex = state.enrichment?.coverAccentHex,
-                                            nextEpisodeNumber = state.enrichment?.nextEpisodeNumber,
-                                            nextAiringAtEpochSec = state.enrichment?.nextAiringAtEpochSec,
-                                            onCycleTitle = viewModel::cycleTitleLanguage,
+                                        Column(
+                                            horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally,
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(
-                                                    start = AniArcSpacing.ScreenHorizontal,
-                                                    end = AniArcSpacing.ScreenHorizontal,
-                                                    top = HERO_HEIGHT - 64.dp,
-                                                    bottom = 16.dp,
+                                                .align(if (wide) Alignment.BottomStart else Alignment.BottomCenter)
+                                                .padding(start = 24.dp, end = 24.dp, bottom = 16.dp)
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                    onClick = viewModel::cycleTitleLanguage,
                                                 ),
-                                        )
+                                        ) {
+                                            Text(
+                                                text = displayTitle,
+                                                style = MaterialTheme.typography.displaySmall,
+                                                fontWeight = FontWeight.Black,
+                                                color = onArtwork,
+                                                textAlign = if (wide) TextAlign.Start else TextAlign.Center,
+                                                maxLines = 3,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            val factsLine = remember(media) {
+                                                buildList {
+                                                    media.meanScore?.takeIf { it > 0f }?.let { add("★ ${formatScore(it)}") }
+                                                    media.releaseYear?.let { add(it.toString()) }
+                                                    media.format.takeIf { it.isNotBlank() }?.let(::add)
+                                                    val unitSuffix = if (media.mediaType == MediaType.ANIME) "eps" else "ch"
+                                                    media.totalUnits?.let { add("$it $unitSuffix") }
+                                                }.joinToString("  ·  ")
+                                            }
+                                            if (factsLine.isNotEmpty()) {
+                                                Text(
+                                                    text = factsLine,
+                                                    style = MaterialTheme.typography.labelLarge.tabular(),
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = onArtwork.copy(alpha = 0.88f),
+                                                    textAlign = if (wide) TextAlign.Start else TextAlign.Center,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(top = 10.dp),
+                                                )
+                                            }
+                                            if (state.enrichment?.nextEpisodeNumber != null && state.enrichment?.nextAiringAtEpochSec != null) {
+                                                Box(modifier = Modifier.padding(top = 10.dp)) {
+                                                    AiringCountdownPill(
+                                                        nextEpisodeNumber = state.enrichment?.nextEpisodeNumber,
+                                                        nextAiringAtEpochSec = state.enrichment?.nextAiringAtEpochSec,
+                                                        onScrim = true,
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 
-                                // 4-column quick-stat strip
-                                item(key = "stats") {
-                                    DetailStatStrip(
+                                // Primary full-width pill button + 4 circular tonal action buttons (OpenStream layout)
+                                item(key = "primary_actions") {
+                                    DetailActionStack(
                                         media = media,
+                                        entry = activeEntry,
+                                        onAddCurrent = { viewModel.addToLibrary(ListStatus.CURRENT) },
+                                        onAddPlanning = { viewModel.addToLibrary(ListStatus.PLANNING) },
+                                        onIncrement = viewModel::incrementProgress,
+                                        onDecrement = viewModel::decrementProgress,
+                                        onEditClick = viewModel::openEditor,
+                                        onShare = {
+                                            val shareText = if (displayTitle.isNotBlank()) "$displayTitle\n$malUrl" else malUrl
+                                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, shareText)
+                                            }
+                                            try {
+                                                context.startActivity(Intent.createChooser(intent, displayTitle.ifBlank { malUrl }))
+                                            } catch (_: ActivityNotFoundException) { }
+                                        },
+                                        onOpenInMal = {
+                                            val intent = Intent(Intent.ACTION_VIEW, malUrl.toUri())
+                                            try {
+                                                context.startActivity(intent)
+                                            } catch (_: ActivityNotFoundException) { }
+                                        },
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = AniArcSpacing.ScreenHorizontal)
-                                            .padding(bottom = 20.dp),
+                                            .padding(horizontal = 20.dp, vertical = 14.dp),
                                     )
                                 }
 
@@ -387,41 +435,58 @@ fun DetailScreen(
                                             onToggle = viewModel::toggleSynopsis,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = AniArcSpacing.ScreenHorizontal)
-                                                .padding(bottom = 20.dp),
+                                                .padding(horizontal = 20.dp)
+                                                .padding(top = 6.dp, bottom = 18.dp),
                                         )
                                     }
                                 }
 
-                                // Genres chips
-                                if (media.genres.isNotEmpty()) {
+                                // Outlined genre & studio chips (matching OpenStream)
+                                if (media.genres.isNotEmpty() || media.studiosOrAuthors.isNotEmpty()) {
                                     item(key = "genres") {
-                                        Column(
-                                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                                            modifier = Modifier.padding(bottom = 20.dp),
+                                        @OptIn(ExperimentalLayoutApi::class)
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 20.dp)
+                                                .padding(bottom = 24.dp),
                                         ) {
-                                            SectionHeader(title = stringResource(R.string.detail_genres))
-                                            LazyRow(
-                                                contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                items(media.genres.toList(), key = { it }) { genre ->
-                                                    Surface(
-                                                        shape = AniArcShapeTokens.Chip,
-                                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                                    ) {
-                                                        Text(
-                                                            text = genre,
-                                                            style = MaterialTheme.typography.labelLarge,
-                                                            fontWeight = FontWeight.Medium,
-                                                            maxLines = 1,
-                                                            modifier = Modifier.padding(
-                                                                horizontal = 12.dp,
-                                                                vertical = 7.dp,
-                                                            ),
-                                                        )
-                                                    }
+                                            media.genres.forEach { genre ->
+                                                Surface(
+                                                    shape = AniArcShapeTokens.Pill,
+                                                    color = Color.Transparent,
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.48f),
+                                                    ),
+                                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                                ) {
+                                                    Text(
+                                                        text = genre,
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        maxLines = 1,
+                                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                    )
+                                                }
+                                            }
+                                            media.studiosOrAuthors.take(2).forEach { creator ->
+                                                Surface(
+                                                    shape = AniArcShapeTokens.Pill,
+                                                    color = Color.Transparent,
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.48f),
+                                                    ),
+                                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                ) {
+                                                    Text(
+                                                        text = "By $creator",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        maxLines = 1,
+                                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                    )
                                                 }
                                             }
                                         }
@@ -437,7 +502,7 @@ fun DetailScreen(
                                         serialization = state.serialization,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = AniArcSpacing.ScreenHorizontal)
+                                            .padding(horizontal = 20.dp)
                                             .padding(bottom = AniArcSpacing.SectionVertical),
                                     )
                                 }
@@ -451,7 +516,7 @@ fun DetailScreen(
                                         ) {
                                             SectionHeader(title = stringResource(R.string.detail_relations))
                                             LazyRow(
-                                                contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
+                                                contentPadding = PaddingValues(horizontal = 20.dp),
                                                 horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
                                             ) {
                                                 items(
@@ -477,7 +542,7 @@ fun DetailScreen(
                                         ) {
                                             SectionHeader(title = stringResource(R.string.detail_recommendations))
                                             LazyRow(
-                                                contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
+                                                contentPadding = PaddingValues(horizontal = 20.dp),
                                                 horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
                                             ) {
                                                 items(
@@ -489,8 +554,7 @@ fun DetailScreen(
                                                         title = rec.displayTitle(state.effectiveTitleLanguage),
                                                         posterUrl = rec.posterUrl,
                                                         mediaType = rec.mediaType,
-                                                        meanScore = rec.meanScore,
-                                                        format = rec.format,
+                                                        showTrackingOverlay = false,
                                                         onClick = { onOpenDetail(rec.malId, rec.mediaType) },
                                                         modifier = Modifier.width(128.dp),
                                                     )
@@ -535,32 +599,14 @@ fun DetailScreen(
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
 
-                    // Snackbar host positioned above floating action bar
+                    // Snackbar host
                     SnackbarHost(
                         hostState = snackbarHostState,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(horizontal = AniArcSpacing.ScreenHorizontal)
-                            .padding(bottom = 84.dp),
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
                     )
-
-                    // Sticky floating pill bottom action bar
-                    if (media != null) {
-                        DetailFloatingActionBar(
-                            media = media,
-                            entry = state.entry,
-                            onAddCurrent = { viewModel.addToLibrary(ListStatus.CURRENT) },
-                            onAddPlanning = { viewModel.addToLibrary(ListStatus.PLANNING) },
-                            onIncrement = viewModel::incrementProgress,
-                            onDecrement = viewModel::decrementProgress,
-                            onEditClick = viewModel::openEditor,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(horizontal = AniArcSpacing.ScreenHorizontal, vertical = 16.dp),
-                        )
-                    }
                 }
             }
 
@@ -1500,5 +1546,194 @@ private fun DetailErrorState(
         ) {
             Text(stringResource(R.string.action_retry))
         }
+    }
+}
+
+/**
+ * OpenStream-matched Detail primary action stack:
+ * one generous 58.dp full-width pill CTA (+1 Episode / Add to Library) followed by
+ * 4 crisp circular tonal action buttons with short labels underneath.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DetailActionStack(
+    media: MediaItem,
+    entry: UserEntry?,
+    onAddCurrent: () -> Unit,
+    onAddPlanning: () -> Unit,
+    onIncrement: () -> Unit,
+    onDecrement: () -> Unit,
+    onEditClick: () -> Unit,
+    onShare: () -> Unit,
+    onOpenInMal: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = LocalHapticFeedback.current
+    val unitLabel = if (media.mediaType == MediaType.ANIME) "Episode" else "Chapter"
+    val buttonHeight = 58.dp
+    val canIncrement = entry != null && (media.totalUnits == null || entry.progress < media.totalUnits)
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier,
+    ) {
+        if (entry == null) {
+            Button(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onAddCurrent()
+                },
+                shapes = ButtonDefaults.shapesFor(buttonHeight),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = buttonHeight),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (media.mediaType == MediaType.ANIME) "Start Watching" else "Start Reading",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                DetailCircleAction(
+                    icon = Icons.Rounded.BookmarkAdd,
+                    label = "Plan",
+                    onClick = onAddPlanning,
+                )
+                DetailCircleAction(
+                    icon = Icons.Rounded.Share,
+                    label = "Share",
+                    onClick = onShare,
+                )
+                DetailCircleAction(
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    label = "MAL",
+                    onClick = onOpenInMal,
+                )
+            }
+        } else {
+            val primaryText = when {
+                canIncrement -> "Mark ${if (media.mediaType == MediaType.ANIME) "Ep" else "Ch"} ${entry.progress + 1}  (${entry.progress}/${media.totalUnits ?: "?"})"
+                else -> "Completed  (${entry.progress}/${media.totalUnits ?: entry.progress})"
+            }
+            Button(
+                onClick = {
+                    if (canIncrement) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onIncrement()
+                    } else {
+                        onEditClick()
+                    }
+                },
+                shapes = ButtonDefaults.shapesFor(buttonHeight),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = buttonHeight)
+                    .testTag("detail_fab_plus_one"),
+            ) {
+                Icon(
+                    imageVector = if (canIncrement) Icons.Rounded.Add else Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = primaryText,
+                    style = MaterialTheme.typography.titleMedium.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                DetailCircleAction(
+                    icon = Icons.Rounded.Remove,
+                    label = "-1",
+                    enabled = entry.progress > 0,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onDecrement()
+                    },
+                )
+                DetailCircleAction(
+                    icon = Icons.Rounded.Star,
+                    label = if (entry.score > 0) "${entry.score}/10" else "Rate",
+                    onClick = onEditClick,
+                )
+                DetailCircleAction(
+                    icon = Icons.Rounded.Edit,
+                    label = "Edit",
+                    onClick = onEditClick,
+                )
+                DetailCircleAction(
+                    icon = Icons.Rounded.Share,
+                    label = "Share",
+                    onClick = onShare,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailCircleAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .pressScale(interaction, targetScale = 0.92f)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(
+                alpha = if (enabled) 0.9f else 0.42f,
+            ),
+            contentColor = MaterialTheme.colorScheme.onSurface.copy(
+                alpha = if (enabled) 1f else 0.45f,
+            ),
+            modifier = Modifier.size(56.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.tabular(),
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                alpha = if (enabled) 1f else 0.45f,
+            ),
+            maxLines = 1,
+        )
     }
 }
