@@ -266,8 +266,8 @@ fun DetailScreen(
                 containerColor = MaterialTheme.colorScheme.background,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 modifier = modifier.fillMaxSize(),
-            ) { _ ->
-                Box(modifier = Modifier.fillMaxSize()) {
+            ) { innerPadding ->
+                Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                     when {
                         state.isLoading && media == null -> {
                             DetailLoadingSkeleton()

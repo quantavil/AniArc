@@ -63,6 +63,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -108,7 +109,7 @@ fun HomeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
     val pullToRefreshState = rememberPullToRefreshState()
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val haptics = LocalHapticFeedback.current
 
     val isScrolledPastHero by remember {
@@ -125,13 +126,13 @@ fun HomeScreen(
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
                     val message = if (event.autoCompleted) {
-                        context.getString(R.string.home_snackbar_completed, event.title)
+                        resources.getString(R.string.home_snackbar_completed, event.title)
                     } else {
-                        context.getString(R.string.home_snackbar_started, event.title)
+                        resources.getString(R.string.home_snackbar_started, event.title)
                     }
                     val result = snackbarHostState.showSnackbar(
                         message = message,
-                        actionLabel = context.getString(R.string.action_undo),
+                        actionLabel = resources.getString(R.string.action_undo),
                         duration = SnackbarDuration.Short,
                     )
                     if (result == SnackbarResult.ActionPerformed) {
@@ -141,14 +142,14 @@ fun HomeScreen(
 
                 is HomeEvent.ShowAddedToPlan -> {
                     snackbarHostState.showSnackbar(
-                        message = context.getString(R.string.home_snackbar_added, event.title),
+                        message = resources.getString(R.string.home_snackbar_added, event.title),
                         duration = SnackbarDuration.Short,
                     )
                 }
 
                 HomeEvent.ShowUpdateError -> {
                     snackbarHostState.showSnackbar(
-                        message = context.getString(R.string.home_snackbar_error),
+                        message = resources.getString(R.string.home_snackbar_error),
                         duration = SnackbarDuration.Short,
                     )
                 }
@@ -173,8 +174,8 @@ fun HomeScreen(
                 modifier = Modifier.padding(bottom = navBottomInset + 84.dp),
             )
         },
-    ) { _ ->
-        Box(modifier = Modifier.fillMaxSize()) {
+    ) { innerPadding ->
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             PullToRefreshBox(
                 isRefreshing = uiState.isRefreshing,
                 onRefresh = viewModel::onRefresh,
@@ -589,7 +590,7 @@ private fun HomeOverlayTopBar(
                     }
                 }
 
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = pendingSyncCount > 0,
                     enter = fadeIn() + slideInVertically { -it },
                     exit = fadeOut() + slideOutVertically { -it },

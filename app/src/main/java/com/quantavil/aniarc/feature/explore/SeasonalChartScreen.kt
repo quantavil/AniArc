@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -88,7 +89,7 @@ fun SeasonalChartScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val haptics = LocalHapticFeedback.current
-    val context = LocalContext.current
+    val resources = LocalResources.current
 
     LaunchedEffect(year, season) {
         viewModel.loadSeasonalChart(year, season)
@@ -99,8 +100,8 @@ fun SeasonalChartScreen(
             when (event) {
                 is ExploreEvent.AddedToLibrary -> {
                     val result = snackbarHostState.showSnackbar(
-                        message = context.getString(R.string.explore_added_snackbar, event.title),
-                        actionLabel = context.getString(R.string.explore_open_action),
+                        message = resources.getString(R.string.explore_added_snackbar, event.title),
+                        actionLabel = resources.getString(R.string.explore_open_action),
                         duration = SnackbarDuration.Short,
                     )
                     if (result == SnackbarResult.ActionPerformed) {
@@ -110,7 +111,7 @@ fun SeasonalChartScreen(
 
                 is ExploreEvent.AddFailed -> {
                     snackbarHostState.showSnackbar(
-                        message = context.getString(R.string.explore_add_failed_snackbar, event.title),
+                        message = resources.getString(R.string.explore_add_failed_snackbar, event.title),
                         duration = SnackbarDuration.Short,
                     )
                 }

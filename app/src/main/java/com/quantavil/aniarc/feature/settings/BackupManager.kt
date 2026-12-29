@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.BackupPayload
+import com.quantavil.aniarc.core.domain.model.ListStatus
+import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
@@ -56,11 +59,65 @@ internal data class BackupPreferencesDto(
 }
 
 @Serializable
+internal data class BackupEntryDto(
+    val malId: Int,
+    val mediaType: MediaType,
+    val status: ListStatus,
+    val progress: Int = 0,
+    val volumesProgress: Int = 0,
+    val score: Int = 0,
+    val scoreRaw: Float? = null,
+    val repeatCount: Int = 0,
+    val startDate: String? = null,
+    val finishDate: String? = null,
+    val notes: String? = null,
+    val isFavorite: Boolean = false,
+    val updatedAtEpochMs: Long = 0L,
+    val syncState: SyncState = SyncState.PENDING_UPDATE,
+) {
+    fun toDomain(): UserEntry = UserEntry(
+        malId = malId,
+        mediaType = mediaType,
+        status = status,
+        progress = progress,
+        volumesProgress = volumesProgress,
+        score = score,
+        scoreRaw = scoreRaw,
+        repeatCount = repeatCount,
+        startDate = startDate,
+        finishDate = finishDate,
+        notes = notes,
+        isFavorite = isFavorite,
+        updatedAtEpochMs = updatedAtEpochMs,
+        syncState = syncState,
+    )
+
+    companion object {
+        fun fromDomain(entry: UserEntry): BackupEntryDto = BackupEntryDto(
+            malId = entry.malId,
+            mediaType = entry.mediaType,
+            status = entry.status,
+            progress = entry.progress,
+            volumesProgress = entry.volumesProgress,
+            score = entry.score,
+            scoreRaw = entry.scoreRaw,
+            repeatCount = entry.repeatCount,
+            startDate = entry.startDate,
+            finishDate = entry.finishDate,
+            notes = entry.notes,
+            isFavorite = entry.isFavorite,
+            updatedAtEpochMs = entry.updatedAtEpochMs,
+            syncState = entry.syncState,
+        )
+    }
+}
+
+@Serializable
 internal data class BackupDto(
     val version: Int = CURRENT_VERSION,
     val exportedAtEpochMs: Long,
     val preferences: BackupPreferencesDto? = null,
-    val entries: List<UserEntry> = emptyList(),
+    val entries: List<BackupEntryDto> = emptyList(),
 ) {
     companion object {
         const val CURRENT_VERSION = 1
@@ -88,7 +145,7 @@ class BackupManager @Inject constructor(
                 version = BackupDto.CURRENT_VERSION,
                 exportedAtEpochMs = System.currentTimeMillis(),
                 preferences = BackupPreferencesDto.fromDomain(preferences),
-                entries = entries,
+                entries = entries.map(BackupEntryDto::fromDomain),
             )
             val serialized = prettyJson.encodeToString(BackupDto.serializer(), dto)
             val stream = context.contentResolver.openOutputStream(uri, "wt")
@@ -119,7 +176,7 @@ class BackupManager @Inject constructor(
                 version = dto.version,
                 exportedAtEpochMs = dto.exportedAtEpochMs,
                 preferences = dto.preferences?.toDomain(),
-                entries = dto.entries,
+                entries = dto.entries.map(BackupEntryDto::toDomain),
             )
         }
     }
