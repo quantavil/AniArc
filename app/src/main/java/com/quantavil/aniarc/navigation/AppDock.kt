@@ -28,9 +28,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -71,12 +73,18 @@ internal data class DockTabItem(
 internal class DockState(
     private val foldAfterPx: Float,
     private val unfoldAfterPx: Float,
-    private val canFold: Boolean,
+    initialCanFold: Boolean,
 ) {
+    var canFold by mutableStateOf(initialCanFold)
     var folded by mutableStateOf(false)
         private set
 
     private var travel by mutableFloatStateOf(0f)
+
+    fun updateCanFold(allowed: Boolean) {
+        canFold = allowed
+        if (!allowed) unfold()
+    }
 
     fun unfold() {
         folded = false
@@ -106,16 +114,29 @@ internal class DockState(
 internal fun rememberDockState(): DockState {
     val density = LocalDensity.current
     val context = LocalContext.current
-    return remember(density) {
-        val reader = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+    val reader = remember(context) {
+        context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+    }
+    val dockState = remember(density, reader) {
         with(density) {
             DockState(
                 foldAfterPx = 56.dp.toPx(),
                 unfoldAfterPx = 28.dp.toPx(),
-                canFold = reader?.isTouchExplorationEnabled != true,
+                initialCanFold = reader?.isTouchExplorationEnabled != true,
             )
         }
     }
+    DisposableEffect(reader, dockState) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { enabled ->
+            dockState.updateCanFold(!enabled)
+        }
+        reader?.addTouchExplorationStateChangeListener(listener)
+        dockState.updateCanFold(reader?.isTouchExplorationEnabled != true)
+        onDispose {
+            reader?.removeTouchExplorationStateChangeListener(listener)
+        }
+    }
+    return dockState
 }
 
 private val DOCK_PADDING = 6.dp
@@ -144,7 +165,7 @@ internal fun AppFloatingDock(
     val index = tabs.indexOfFirst { it.route == shownRoute }
     val totalWeight = (tabs.size - 1) + openWeight
 
-    var previousIndex by remember { mutableStateOf(index.coerceAtLeast(0)) }
+    var previousIndex by remember { mutableIntStateOf(index.coerceAtLeast(0)) }
     val forward = index >= previousIndex
     if (index >= 0 && index != previousIndex) previousIndex = index
 
@@ -200,10 +221,19 @@ internal fun AppFloatingDock(
                         cornerRadius = CornerRadius(size.height / 2f),
                     )
                 }
-                .pointerInput(tabs) {
+                .pointerInput(tabs, openWeight, totalWeight, shownRoute, rtl) {
                     fun routeAt(x: Float): AppRoute {
-                        val share = (if (rtl) size.width - x else x) / size.width
-                        return tabs[(share * tabs.size).toInt().coerceIn(0, tabs.lastIndex)].route
+                        val pos = (if (rtl) size.width - x else x).coerceIn(0f, size.width.toFloat())
+                        var cursor = 0f
+                        val activeIdx = tabs.indexOfFirst { it.route == shownRoute }
+                        for (i in tabs.indices) {
+                            val w = (if (i == activeIdx) openWeight else 1f) / totalWeight * size.width
+                            cursor += w
+                            if (pos <= cursor || i == tabs.lastIndex) {
+                                return tabs[i].route
+                            }
+                        }
+                        return tabs.last().route
                     }
                     detectHorizontalDragGestures(
                         onDragStart = { scrubRoute = latestSelected },

@@ -1,13 +1,8 @@
 package com.quantavil.aniarc.core.sync
 
-import com.quantavil.aniarc.core.database.dao.MediaDao
-import com.quantavil.aniarc.core.database.dao.UserEntryDao
-import com.quantavil.aniarc.core.database.entity.MediaEntity
-import com.quantavil.aniarc.core.database.entity.UserEntryEntity
+import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.MediaType
-import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
-import com.quantavil.aniarc.core.domain.repository.TrackerRepository
 import com.quantavil.aniarc.core.network.anilist.AniListEnrichmentClient
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
@@ -42,7 +37,8 @@ class SyncCoordinator @Inject constructor(
 
     /**
      * Refreshes stale banner/cover enrichment and releasing anime airing schedules independently
-     * of tracker list synchronization.
+     * of tracker list synchronization. Writes negative marker rows for IDs not returned by
+     * AniList so unmapped titles respect the 7-day TTL instead of looping forever.
      */
     suspend fun refreshEnrichment(force: Boolean = false): Result<Int> {
         val nowMs = System.currentTimeMillis()
@@ -58,7 +54,7 @@ class SyncCoordinator @Inject constructor(
         }
 
         var updatedCount = 0
-        var attemptedCalls = 0
+        var failedCount = 0
         var lastError: Throwable? = null
 
         val animeIds = try {
@@ -80,18 +76,10 @@ class SyncCoordinator @Inject constructor(
         }
 
         if (animeIds.isNotEmpty()) {
-            attemptedCalls += 1
-            aniListEnrichmentClient.fetchEnrichments(animeIds, MediaType.ANIME)
-                .onSuccess { enrichments ->
-                    if (enrichments.isNotEmpty()) {
-                        mediaRepository.upsertEnrichments(enrichments)
-                        updatedCount += enrichments.size
-                    }
-                }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    lastError = error
-                }
+            val result = enrichAndRecord(animeIds, MediaType.ANIME, nowMs)
+            updatedCount += result.first
+            failedCount += result.second
+            if (result.third != null) lastError = result.third
         }
 
         val mangaIds = try {
@@ -108,90 +96,61 @@ class SyncCoordinator @Inject constructor(
         }
 
         if (mangaIds.isNotEmpty()) {
-            attemptedCalls += 1
-            aniListEnrichmentClient.fetchEnrichments(mangaIds, MediaType.MANGA)
-                .onSuccess { enrichments ->
-                    if (enrichments.isNotEmpty()) {
-                        mediaRepository.upsertEnrichments(enrichments)
-                        updatedCount += enrichments.size
-                    }
-                }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    lastError = error
-                }
+            val result = enrichAndRecord(mangaIds, MediaType.MANGA, nowMs)
+            updatedCount += result.first
+            failedCount += result.second
+            if (result.third != null) lastError = result.third
         }
 
-        return if (attemptedCalls > 0 && updatedCount == 0 && lastError != null) {
+        return if (updatedCount == 0 && failedCount > 0 && lastError != null) {
             Result.failure(lastError)
         } else {
             Result.success(updatedCount)
         }
     }
 
+    /**
+     * Enriches an arbitrary list of IDs (e.g. non-library Explore search/ranking/seasonal cards)
+     * best-effort and persists them to Room so all screens render HD covers and accents.
+     */
+    suspend fun enrichMediaIds(ids: List<Int>, type: MediaType): Result<Int> {
+        val uniqueIds = ids.filter { it > 0 }.distinct()
+        if (uniqueIds.isEmpty()) return Result.success(0)
+        val nowMs = System.currentTimeMillis()
+        val (updated, failed, error) = enrichAndRecord(uniqueIds.take(MAX_EXPLORE_ENRICH_IDS), type, nowMs)
+        return if (updated == 0 && failed > 0 && error != null) {
+            Result.failure(error)
+        } else {
+            Result.success(updated)
+        }
+    }
+
+    private suspend fun enrichAndRecord(
+        ids: List<Int>,
+        type: MediaType,
+        nowMs: Long,
+    ): Triple<Int, Int, Throwable?> {
+        val batch = aniListEnrichmentClient.fetchEnrichmentsDetailed(ids, type)
+        val returnedIds = batch.enrichments.map { it.malId }.toSet()
+        // Record negative enrichment entries for succeeded IDs absent from AniList so they wait for TTL.
+        val missingMarkers = batch.succeededIds
+            .filter { it !in returnedIds }
+            .map { malId ->
+                AiringEnrichment(
+                    malId = malId,
+                    mediaType = type,
+                    fetchedAtEpochMs = nowMs,
+                )
+            }
+        val toStore = batch.enrichments + missingMarkers
+        if (toStore.isNotEmpty()) {
+            mediaRepository.upsertEnrichments(toStore)
+        }
+        return Triple(batch.enrichments.size, batch.failedIds.size, batch.lastError)
+    }
+
     companion object {
         const val MAX_ENRICH_IDS_PER_PASS = 150
-
-        /**
-         * Executes drain-before-pull semantics directly against [UserEntryDao] and
-         * [TrackerRepository]. Pending local edits and deletes are pushed first; if a push fails
-         * or a local row remains pending, the subsequent pull never overwrites it.
-         */
-        suspend fun syncSinglePendingCheck(
-            userEntryDao: UserEntryDao,
-            trackerRepository: TrackerRepository,
-            mediaDao: MediaDao? = null,
-        ): Result<Unit> {
-            val pending = userEntryDao.getPendingSyncEntries()
-            for (entity in pending) {
-                when (entity.syncState) {
-                    SyncState.PENDING_UPDATE -> {
-                        val push = trackerRepository.pushEntryUpdate(entity.toDomain())
-                        if (push.isSuccess) {
-                            val synced = push.getOrNull()?.copy(syncState = SyncState.SYNCED)
-                            if (synced != null) {
-                                userEntryDao.upsert(UserEntryEntity.fromDomain(synced))
-                            }
-                        }
-                    }
-
-                    SyncState.PENDING_DELETE -> {
-                        val deleted = trackerRepository.deleteEntry(entity.malId, entity.mediaType)
-                        if (deleted.isSuccess) {
-                            userEntryDao.hardDelete(entity.malId, entity.mediaType)
-                        }
-                    }
-
-                    SyncState.SYNCED -> Unit
-                }
-            }
-
-            val animePull = trackerRepository.syncFullUserList(MediaType.ANIME)
-            if (animePull.isFailure) {
-                return Result.failure(
-                    animePull.exceptionOrNull() ?: IllegalStateException("Anime sync failed"),
-                )
-            }
-            val mangaPull = trackerRepository.syncFullUserList(MediaType.MANGA)
-            if (mangaPull.isFailure) {
-                return Result.failure(
-                    mangaPull.exceptionOrNull() ?: IllegalStateException("Manga sync failed"),
-                )
-            }
-
-            val allPairs = animePull.getOrNull().orEmpty() + mangaPull.getOrNull().orEmpty()
-            mediaDao?.upsertAll(allPairs.map { MediaEntity.fromDomain(it.first) })
-
-            for ((_, remoteEntry) in allPairs) {
-                val local = userEntryDao.getByIdIncludingPending(remoteEntry.malId, remoteEntry.mediaType)
-                if (local == null || local.syncState == SyncState.SYNCED) {
-                    userEntryDao.upsert(
-                        UserEntryEntity.fromDomain(remoteEntry.copy(syncState = SyncState.SYNCED)),
-                    )
-                }
-            }
-
-            return Result.success(Unit)
-        }
+        const val MAX_EXPLORE_ENRICH_IDS = 50
     }
 }

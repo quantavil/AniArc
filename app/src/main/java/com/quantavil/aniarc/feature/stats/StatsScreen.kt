@@ -225,7 +225,7 @@ fun StatsScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.padding(horizontal = 16.dp),
                         ) {
-                            StatsSectionTitle("Top rated titles")
+                            StatsSectionTitle(stringResource(R.string.stats_section_top_titles))
                             Surface(
                                 shape = RoundedCornerShape(28.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -514,7 +514,11 @@ private fun FavouriteRecapCard(
                     .padding(bottom = 26.dp),
             ) {
                 Text(
-                    text = if (item.entry.score > 0) "Top rated • ★ ${item.entry.score}" else "Most progressed",
+                    text = if (item.entry.score > 0) {
+                        stringResource(R.string.stats_recap_top_rated, item.entry.score)
+                    } else {
+                        stringResource(R.string.stats_recap_most_progressed)
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = OnScrimColor.copy(alpha = 0.9f),

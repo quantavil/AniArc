@@ -41,10 +41,11 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -74,8 +75,18 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
+import java.util.Locale
 
-private val DATE_FORMAT_REGEX = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+private val STRICT_ISO_DATE: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("uuuu-MM-dd", Locale.US)
+        .withResolverStyle(ResolverStyle.STRICT)
+
+private fun isValidCalendarDate(raw: String): Boolean {
+    val candidate = raw.trim()
+    if (candidate.isEmpty()) return true
+    return runCatching { LocalDate.parse(candidate, STRICT_ISO_DATE) }.isSuccess
+}
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -91,7 +102,10 @@ fun EntryEditorSheet(
     onRequestDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
     val haptics = LocalHapticFeedback.current
     val today = remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
 
@@ -106,8 +120,8 @@ fun EntryEditorSheet(
     var repeatCount by remember(entry) { mutableIntStateOf(entry.repeatCount) }
     var notes by remember(entry) { mutableStateOf(entry.notes.orEmpty()) }
 
-    val startDateError = startDate.isNotBlank() && !DATE_FORMAT_REGEX.matches(startDate.trim())
-    val finishDateError = finishDate.isNotBlank() && !DATE_FORMAT_REGEX.matches(finishDate.trim())
+    val startDateError = startDate.isNotBlank() && !isValidCalendarDate(startDate)
+    val finishDateError = finishDate.isNotBlank() && !isValidCalendarDate(finishDate)
     val canSave = !startDateError && !finishDateError
 
     ModalBottomSheet(

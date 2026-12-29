@@ -73,16 +73,49 @@ class WorkManagerSyncScheduler @Inject constructor(
         )
     }
 
+    fun schedulePeriodicSync(enabled: Boolean) {
+        if (!enabled) {
+            workManager.cancelUniqueWork(PERIODIC_SYNC_WORK_NAME)
+            return
+        }
+
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+
+        val request = PeriodicWorkRequestBuilder<SyncWorker>(
+            PERIODIC_SYNC_INTERVAL_HOURS,
+            TimeUnit.HOURS,
+        )
+            .setConstraints(constraints)
+            .setBackoffCriteria(
+                BackoffPolicy.EXPONENTIAL,
+                WorkRequest.MIN_BACKOFF_MILLIS,
+                TimeUnit.MILLISECONDS,
+            )
+            .addTag(SYNC_WORK_TAG)
+            .build()
+
+        workManager.enqueueUniquePeriodicWork(
+            PERIODIC_SYNC_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            request,
+        )
+    }
+
     override fun cancelAllSyncWork() {
         workManager.cancelUniqueWork(SYNC_WORK_NAME)
+        workManager.cancelUniqueWork(PERIODIC_SYNC_WORK_NAME)
         workManager.cancelUniqueWork(AIRING_NOTIFICATION_WORK_NAME)
         workManager.cancelAllWorkByTag(SYNC_WORK_TAG)
     }
 
     companion object {
         const val SYNC_WORK_NAME = "aniarc_pending_sync"
+        const val PERIODIC_SYNC_WORK_NAME = "aniarc_periodic_sync"
         const val AIRING_NOTIFICATION_WORK_NAME = "aniarc_airing_notifications"
         const val SYNC_WORK_TAG = "aniarc_sync"
+        const val PERIODIC_SYNC_INTERVAL_HOURS = 12L
         const val AIRING_NOTIFICATION_INTERVAL_HOURS = 6L
     }
 }

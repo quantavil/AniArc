@@ -20,7 +20,7 @@ import com.quantavil.aniarc.core.database.entity.UserEntryEntity
         RelationEntity::class,
     ],
     version = 1,
-    exportSchema = false,
+    exportSchema = true,
 )
 @TypeConverters(DatabaseConverters::class)
 abstract class AppDatabase : RoomDatabase() {

@@ -324,7 +324,7 @@ fun ExploreScreen(
 
                     uiState.searchResults.isNotEmpty() -> {
                         val topResult = uiState.searchResults.first()
-                        val topEnrichment = uiState.enrichmentsMap[topResult.malId]
+                        val topEnrichment = uiState.enrichmentFor(topResult)
                         item(key = "top_result") {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -364,7 +364,7 @@ fun ExploreScreen(
                                 item = item,
                                 index = index,
                                 count = remaining.size,
-                                enrichment = uiState.enrichmentsMap[item.malId],
+                                enrichment = uiState.enrichmentFor(item),
                                 entry = uiState.libraryEntriesMap[item.malId],
                                 titleLanguage = uiState.titleLanguage,
                                 onClick = { onOpenDetail(item.malId, item.mediaType) },
@@ -417,11 +417,31 @@ fun ExploreScreen(
                         )
 
                         ExpressiveChoicePills(
-                            options = ExploreViewModel.RANKING_IDS,
+                            options = ExploreViewModel.rankingIdsFor(uiState.mediaType),
                             selected = uiState.selectedRanking,
                             label = { id -> rankingLabel(id, uiState.mediaType) },
                             onSelect = viewModel::selectRanking,
                         )
+
+                        if (uiState.rankingError != null && uiState.rankingItems.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.explore_rankings_error),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                FilledTonalButton(onClick = viewModel::retryRankings) {
+                                    Text(stringResource(R.string.explore_retry))
+                                }
+                            }
+                        }
 
                         val fade = ExpressiveMotion.finiteEffectsSpec()
                         AnimatedContent(
@@ -463,7 +483,7 @@ fun ExploreScreen(
                                             items = items.take(12),
                                             key = { _, item -> "rank_${item.mediaType}_${item.malId}" },
                                         ) { index, item ->
-                                            val enrichment = uiState.enrichmentsMap[item.malId]
+                                            val enrichment = uiState.enrichmentFor(item)
                                             RankedPosterCard(
                                                 rank = index + 1,
                                                 malId = item.malId,
@@ -485,14 +505,15 @@ fun ExploreScreen(
                 item(key = "genre_wall") {
                     val topSeasonal = uiState.seasonalItems.firstOrNull()
                     val topSeasonalArt = topSeasonal?.let {
-                        uiState.enrichmentsMap[it.malId]?.bannerUrl
-                            ?: uiState.enrichmentsMap[it.malId]?.hdCoverUrl
+                        val enrich = uiState.enrichmentFor(it)
+                        enrich?.bannerUrl
+                            ?: enrich?.hdCoverUrl
                             ?: it.posterUrl
                     }
                     val seasonalLabel = seasonLabel(uiState.seasonalSeason, uiState.seasonalYear)
                     val artPool = remember(uiState.rankingItems, uiState.enrichmentsMap) {
                         uiState.rankingItems.mapNotNull { item ->
-                            val enrich = uiState.enrichmentsMap[item.malId]
+                            val enrich = uiState.enrichmentFor(item)
                             enrich?.bannerUrl ?: enrich?.hdCoverUrl ?: item.posterUrl
                         }
                     }
@@ -989,15 +1010,12 @@ private fun ExploreResultRow(
 
 @Composable
 private fun rankingLabel(id: String, type: MediaType): String = when (id) {
-    ExploreViewModel.RANKING_AIRING -> stringResource(
-        if (type == MediaType.ANIME) R.string.explore_ranking_airing_anime else R.string.explore_ranking_airing_manga,
-    )
-    ExploreViewModel.RANKING_UPCOMING -> stringResource(
-        if (type == MediaType.ANIME) R.string.explore_ranking_upcoming_anime else R.string.explore_ranking_upcoming_manga,
-    )
-    ExploreViewModel.RANKING_ALL -> stringResource(
-        if (type == MediaType.ANIME) R.string.explore_ranking_all_anime else R.string.explore_ranking_all_manga,
-    )
+    ExploreViewModel.RANKING_AIRING -> stringResource(R.string.explore_ranking_airing_anime)
+    ExploreViewModel.RANKING_UPCOMING -> stringResource(R.string.explore_ranking_upcoming_anime)
+    ExploreViewModel.RANKING_ALL -> stringResource(R.string.explore_ranking_all_anime)
+    ExploreViewModel.RANKING_MANGA -> stringResource(R.string.explore_ranking_airing_manga)
+    ExploreViewModel.RANKING_NOVELS -> stringResource(R.string.explore_ranking_upcoming_manga)
+    ExploreViewModel.RANKING_MANHWA -> stringResource(R.string.explore_ranking_all_manga)
     else -> stringResource(
         if (type == MediaType.ANIME) R.string.explore_ranking_popular_anime else R.string.explore_ranking_popular_manga,
     )

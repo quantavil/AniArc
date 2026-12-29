@@ -1,6 +1,7 @@
 package com.quantavil.aniarc.core.network.mal
 
 import android.net.Uri
+import androidx.core.net.toUri
 import com.quantavil.aniarc.BuildConfig
 import com.quantavil.aniarc.core.di.BaseHttpClient
 import com.quantavil.aniarc.core.security.TokenPair
@@ -93,7 +94,7 @@ class MalAuthManager internal constructor(
         )
     }
 
-    suspend fun createAuthorizationUri(): Uri = Uri.parse(createAuthorizationUrl())
+    suspend fun createAuthorizationUri(): Uri = createAuthorizationUrl().toUri()
 
     suspend fun handleCallbackUri(uri: Uri): Result<TokenPair> = handleCallbackQuery(
         code = uri.getQueryParameter("code"),
@@ -106,9 +107,13 @@ class MalAuthManager internal constructor(
         returnedState: String?,
         error: String?,
     ): Result<TokenPair> {
-        val pkceSession = tokenStore.consumePkceSession()
+        val pkceSession = tokenStore.readPkceSession()
 
         if (!error.isNullOrBlank()) {
+            // Only clear the pending PKCE session if the error callback matches our active state.
+            if (pkceSession != null && !returnedState.isNullOrBlank() && constantTimeEquals(returnedState, pkceSession.state)) {
+                tokenStore.clearPkceSession()
+            }
             return if (error == "access_denied") {
                 Result.failure(AuthCancelledException())
             } else {
@@ -120,6 +125,7 @@ class MalAuthManager internal constructor(
             return Result.failure(IllegalStateException("Missing PKCE session. Please try signing in again."))
         }
 
+        // Ignore unsolicited/mismatched callbacks without erasing the active PKCE login state.
         if (returnedState.isNullOrBlank() || !constantTimeEquals(returnedState, pkceSession.state)) {
             return Result.failure(MalStateMismatchException())
         }
@@ -155,6 +161,7 @@ class MalAuthManager internal constructor(
                 expiresAtEpochMs = clockMs() + tokenDto.expiresIn * 1000L,
             )
             tokenStore.saveTokens(pair)
+            tokenStore.clearPkceSession()
             Result.success(pair)
         } catch (ce: CancellationException) {
             throw ce

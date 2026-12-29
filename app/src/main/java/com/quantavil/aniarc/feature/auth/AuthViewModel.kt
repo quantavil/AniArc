@@ -13,12 +13,12 @@ import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
-import com.quantavil.aniarc.core.domain.repository.TrackerRepository
 import com.quantavil.aniarc.core.network.mal.AuthCancelledException
 import com.quantavil.aniarc.core.network.mal.MalAuthManager
 import com.quantavil.aniarc.core.network.mal.MalStateMismatchException
 import com.quantavil.aniarc.core.network.mal.MalTrackerRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,7 +64,6 @@ sealed interface AuthEvent {
 class AuthViewModel @Inject constructor(
     private val malAuthManager: MalAuthManager,
     private val malTrackerRepository: MalTrackerRepository,
-    private val trackerRepository: TrackerRepository,
     private val mediaRepository: MediaRepository,
     private val preferencesRepository: PreferencesRepository,
 ) : ViewModel() {
@@ -127,17 +126,29 @@ class AuthViewModel @Inject constructor(
                     canRetryInitialSync = false,
                 )
             }
-            val authUri = runCatching { malAuthManager.createAuthorizationUri() }
-                .getOrElse {
-                    _uiState.update {
-                        it.copy(
-                            phase = AuthPhase.IDLE,
-                            errorMessageRes = R.string.auth_error_missing_client_id,
-                            highlightDemo = true,
-                        )
-                    }
-                    return@launch
+            val authUri = try {
+                malAuthManager.createAuthorizationUri()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: IllegalArgumentException) {
+                _uiState.update {
+                    it.copy(
+                        phase = AuthPhase.IDLE,
+                        errorMessageRes = R.string.auth_error_missing_client_id,
+                        highlightDemo = true,
+                    )
                 }
+                return@launch
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        phase = AuthPhase.IDLE,
+                        errorMessageRes = R.string.auth_error_token_exchange,
+                        highlightDemo = true,
+                    )
+                }
+                return@launch
+            }
 
             try {
                 val customTabsIntent = CustomTabsIntent.Builder()
@@ -179,11 +190,17 @@ class AuthViewModel @Inject constructor(
                 )
             }
 
-            val tokenResult = malAuthManager.handleCallbackUri(uri)
+            val tokenResult = try {
+                malAuthManager.handleCallbackUri(uri)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Result.failure(t)
+            }
+
             if (tokenResult.isFailure) {
                 val error = tokenResult.exceptionOrNull()
                 if (error is AuthCancelledException) {
-                    // Canceling Custom Tabs resets cleanly without an error dialog.
                     _uiState.update { it.copy(phase = AuthPhase.IDLE, errorMessageRes = null) }
                     return@launch
                 }
@@ -228,14 +245,34 @@ class AuthViewModel @Inject constructor(
                     canRetryInitialSync = false,
                 )
             }
-            mediaRepository.seedDemoDataIfEmpty()
-            preferencesRepository.setAuthSession(
-                username = demoUsername,
-                avatarUrl = null,
-                demoMode = true,
-            )
-            preferencesRepository.setLastSyncedEpochMs(System.currentTimeMillis())
-            _events.send(AuthEvent.NavigateToHome)
+            var navigated = false
+            try {
+                mediaRepository.seedDemoDataIfEmpty()
+                preferencesRepository.setAuthSession(
+                    username = demoUsername,
+                    avatarUrl = null,
+                    demoMode = true,
+                )
+                preferencesRepository.setLastSyncedEpochMs(System.currentTimeMillis())
+                navigated = true
+                _events.send(AuthEvent.NavigateToHome)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        phase = AuthPhase.IDLE,
+                        errorMessageRes = R.string.auth_error_initial_sync,
+                        canRetryInitialSync = false,
+                    )
+                }
+            } finally {
+                if (!navigated) {
+                    _uiState.update { state ->
+                        if (state.phase == AuthPhase.PREPARING_DEMO) state.copy(phase = AuthPhase.IDLE) else state
+                    }
+                }
+            }
         }
     }
 
@@ -252,48 +289,46 @@ class AuthViewModel @Inject constructor(
             )
         }
 
-        val profileResult = malTrackerRepository.fetchCurrentUser()
-        if (profileResult.isFailure) {
-            failInitialSync()
-            return
-        }
-        val profile = profileResult.getOrThrow()
-
-        val syncResult = if (trackerRepository.providerId == malTrackerRepository.providerId) {
-            // Production binding active: Room persists synced items directly while MalTrackerRepository streams counts.
-            mediaRepository.syncWithTracker()
-        } else {
-            // Fallback before Wave 3 binds MalTrackerRepository into CoreModules.
-            val animeRes = malTrackerRepository.syncFullUserList(MediaType.ANIME)
-            if (animeRes.isFailure) {
+        var navigated = false
+        try {
+            val profileResult = malTrackerRepository.fetchCurrentUser()
+            if (profileResult.isFailure) {
                 failInitialSync()
                 return
             }
-            _uiState.update { it.copy(syncStage = MediaType.MANGA, animeCount = animeRes.getOrThrow().size) }
-            val mangaRes = malTrackerRepository.syncFullUserList(MediaType.MANGA)
-            if (mangaRes.isFailure) {
+            val profile = profileResult.getOrThrow()
+
+            // Set auth session before syncing so SwitchingTrackerRepository routes to MAL, not fail-closed.
+            preferencesRepository.setAuthSession(
+                username = profile.username,
+                avatarUrl = profile.avatarUrl,
+                demoMode = false,
+            )
+
+            val syncResult = mediaRepository.syncWithTracker()
+            if (syncResult.isFailure) {
                 failInitialSync()
                 return
             }
-            val animeMedia = animeRes.getOrThrow().map { it.first }
-            val mangaMedia = mangaRes.getOrThrow().map { it.first }
-            mediaRepository.upsertMediaItems(animeMedia + mangaMedia)
-            _uiState.update { it.copy(mangaCount = mangaRes.getOrThrow().size) }
-            Result.success(Unit)
-        }
 
-        if (syncResult.isFailure) {
+            preferencesRepository.setLastSyncedEpochMs(System.currentTimeMillis())
+            navigated = true
+            _events.send(AuthEvent.NavigateToHome)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
             failInitialSync()
-            return
+        } finally {
+            if (!navigated) {
+                _uiState.update { state ->
+                    if (state.phase == AuthPhase.SYNCING_MAL) {
+                        state.copy(phase = AuthPhase.IDLE)
+                    } else {
+                        state
+                    }
+                }
+            }
         }
-
-        preferencesRepository.setAuthSession(
-            username = profile.username,
-            avatarUrl = profile.avatarUrl,
-            demoMode = false,
-        )
-        preferencesRepository.setLastSyncedEpochMs(System.currentTimeMillis())
-        _events.send(AuthEvent.NavigateToHome)
     }
 
     private fun failInitialSync() {

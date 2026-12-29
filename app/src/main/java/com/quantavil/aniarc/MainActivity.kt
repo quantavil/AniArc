@@ -38,9 +38,10 @@ class MainActivity : ComponentActivity() {
             val prefsOrNull by preferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = null)
             val prefs = prefsOrNull
 
-            LaunchedEffect(prefs?.airingNotifications) {
+            LaunchedEffect(prefs?.airingNotifications, prefs?.isSignedIn, prefs?.useDemoMode) {
                 if (prefs != null) {
                     workManagerSyncScheduler.scheduleAiringNotifications(prefs.airingNotifications)
+                    workManagerSyncScheduler.schedulePeriodicSync(prefs.isSignedIn && !prefs.useDemoMode)
                 }
             }
 

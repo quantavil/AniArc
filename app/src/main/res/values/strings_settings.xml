@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Settings</string>
-    <string name="settings_section_account">Account</string>
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_section_language">Title Language</string>
     <string name="settings_section_tracking">Tracking &amp; Notifications</string>
@@ -43,17 +42,14 @@
     <string name="settings_airing_notifications_subtitle">Check upcoming episodes in the background</string>
 
     <string name="settings_cache_title">Image Cache</string>
-    <string name="settings_cache_clear">Clear</string>
     <string name="settings_enrichment_title">Refresh Enrichment</string>
     <string name="settings_enrichment_subtitle">Re-fetch banners, accent colors, and airing times</string>
-    <string name="settings_enrichment_action">Refresh</string>
     <string name="settings_export_backup">Export Backup</string>
     <string name="settings_export_backup_subtitle">Save preferences and list entries as JSON</string>
     <string name="settings_import_backup">Import Backup</string>
     <string name="settings_import_backup_subtitle">Restore from a previously exported JSON backup</string>
     <string name="settings_check_updates">Check for Updates</string>
     <string name="settings_check_updates_subtitle">Current version %1$s</string>
-    <string name="settings_checking_updates">Checking…</string>
     <string name="settings_update_available_title">Update Available: %1$s</string>
     <string name="settings_up_to_date_title">Up to Date</string>
     <string name="settings_up_to_date_message">You are running the latest version (%1$s).</string>
@@ -71,6 +67,7 @@
     <string name="settings_msg_cache_cleared">Image cache cleared</string>
     <string name="settings_msg_backup_exported">Exported %1$d entries</string>
     <string name="settings_msg_backup_imported">Restored %1$d entries</string>
+    <string name="settings_msg_backup_imported_partial">Restored %1$d entries (%2$d skipped)</string>
     <string name="settings_msg_backup_failed">Backup operation failed: %1$s</string>
     <string name="settings_msg_update_failed">Update check failed: %1$s</string>
 

@@ -5,14 +5,9 @@
     <string name="library_toggle_grid_view">Switch to grid view</string>
     <string name="library_toggle_list_view">Switch to list view</string>
     <string name="library_open_filters">Filter and sort</string>
-    <string name="library_active_filters_desc">%1$d active filters</string>
 
     <string name="library_status_count_format">%1$s (%2$d)</string>
     <string name="library_plus_one">+1</string>
-    <string name="library_volume_prefix">Vol</string>
-    <string name="library_chapter_prefix">Ch</string>
-    <string name="library_toggle_volume_desc">Switch to volume increment</string>
-    <string name="library_toggle_chapter_desc">Switch to chapter increment</string>
 
     <string name="library_empty_status_title">No items in this status</string>
     <string name="library_empty_status_body">Titles you add to this list will appear here offline and ready to update.</string>
@@ -46,8 +41,6 @@
     <string name="library_quick_plus_one">+1 Progress</string>
     <string name="library_quick_change_status">Change Status</string>
     <string name="library_quick_rate">Rate 1–10</string>
-    <string name="library_quick_clear_score">Clear</string>
-    <string name="library_quick_open_detail">Open Detail</string>
     <string name="library_quick_delete">Remove from Library</string>
     <string name="library_quick_delete_confirm">Confirm Remove</string>
 

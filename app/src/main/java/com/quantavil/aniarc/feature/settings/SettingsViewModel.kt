@@ -202,11 +202,20 @@ class SettingsViewModel @Inject constructor(
     fun confirmSignOut() {
         viewModelScope.launch {
             transientState.update { it.copy(showSignOutDialog = false) }
-            malAuthManager.clearSession()
-            mediaRepository.clearUserEntries()
-            workManagerSyncScheduler.cancelAllSyncWork()
-            preferencesRepository.clearAuthSession()
-            eventChannel.send(SettingsEvent.SignedOut)
+            try {
+                mediaRepository.cancelAndClearSession {
+                    malAuthManager.clearSession()
+                    preferencesRepository.clearAuthSession()
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                // Ensure credentials and session prefs are cleared even if DB cleanup throws.
+                runCatching { malAuthManager.clearSession() }
+                runCatching { preferencesRepository.clearAuthSession() }
+            } finally {
+                eventChannel.send(SettingsEvent.SignedOut)
+            }
         }
     }
 
@@ -286,7 +295,9 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             val prefs = preferencesRepository.preferences.first()
             val entries = mediaRepository.getEntriesSnapshot(null)
-            backupManager.exportToUri(uri, prefs, entries)
+            val media = mediaRepository.getMediaSnapshot(entries)
+            val enrichments = mediaRepository.getEnrichmentsSnapshot(entries)
+            backupManager.exportToUri(uri, prefs, media, enrichments, entries)
                 .onSuccess { count ->
                     transientState.update {
                         it.copy(
@@ -312,31 +323,46 @@ class SettingsViewModel @Inject constructor(
 
     fun importBackup(uri: Uri) {
         viewModelScope.launch {
-            backupManager.importFromUri(uri)
+            val currentPrefs = preferencesRepository.preferences.first()
+            backupManager.importFromUri(uri, currentPrefs)
                 .onSuccess { payload ->
-                    payload.preferences?.let { imported ->
-                        preferencesRepository.setThemeMode(imported.themeMode)
-                        preferencesRepository.setDynamicColor(imported.dynamicColor)
-                        preferencesRepository.setOledBlack(imported.oledBlack)
-                        preferencesRepository.setPerTitleAccent(imported.perTitleAccent)
-                        preferencesRepository.setTitleLanguage(imported.titleLanguage)
-                        preferencesRepository.setAutoStartDate(imported.autoStartDate)
-                        preferencesRepository.setAutoComplete(imported.autoComplete)
-                        preferencesRepository.setAiringNotifications(imported.airingNotifications)
-                        preferencesRepository.setLibraryGridMode(imported.libraryGridMode)
-                        workManagerSyncScheduler.scheduleAiringNotifications(imported.airingNotifications)
-                    }
-                    payload.entries.forEach { entry ->
-                        mediaRepository.restoreEntry(entry)
-                    }
-                    transientState.update {
-                        it.copy(
-                            statusMessage = context.getString(
-                                R.string.settings_msg_backup_imported,
-                                payload.entries.size,
-                            ),
-                        )
-                    }
+                    val restoreResult = mediaRepository.restoreBackupAtomic(
+                        media = payload.media,
+                        enrichments = payload.enrichments,
+                        entries = payload.entries,
+                        onBeforeApplyPreferences = payload.preferences?.let { imported ->
+                            {
+                                preferencesRepository.applyBackupPreferences(imported)
+                                workManagerSyncScheduler.scheduleAiringNotifications(imported.airingNotifications)
+                            }
+                        },
+                    )
+                    restoreResult
+                        .onSuccess { summary ->
+                            val message = if (summary.skippedCount > 0) {
+                                context.getString(
+                                    R.string.settings_msg_backup_imported_partial,
+                                    summary.restoredCount,
+                                    summary.skippedCount,
+                                )
+                            } else {
+                                context.getString(
+                                    R.string.settings_msg_backup_imported,
+                                    summary.restoredCount,
+                                )
+                            }
+                            transientState.update { it.copy(statusMessage = message) }
+                        }
+                        .onFailure { error ->
+                            transientState.update {
+                                it.copy(
+                                    statusMessage = context.getString(
+                                        R.string.settings_msg_backup_failed,
+                                        error.message ?: error.javaClass.simpleName,
+                                    ),
+                                )
+                            }
+                        }
                 }
                 .onFailure { error ->
                     transientState.update {
@@ -355,7 +381,7 @@ class SettingsViewModel @Inject constructor(
         transientState.update { it.copy(statusMessage = null) }
     }
 
-    private fun refreshImageCacheSize() {
+    fun refreshImageCacheSize() {
         viewModelScope.launch {
             val size = withContext(Dispatchers.IO) {
                 computeDirectorySize(imageCacheDirectory())

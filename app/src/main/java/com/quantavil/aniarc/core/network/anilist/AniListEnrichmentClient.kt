@@ -20,6 +20,13 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class EnrichmentBatchResult(
+    val enrichments: List<AiringEnrichment>,
+    val succeededIds: Set<Int>,
+    val failedIds: Set<Int>,
+    val lastError: Throwable? = null,
+)
+
 /**
  * Best-effort AniList GraphQL client for enriching MAL entries with wide banners, HD covers,
  * cover accent colors, and next-airing episode timestamps.
@@ -50,35 +57,60 @@ class AniListEnrichmentClient internal constructor(
         delayFn = { ms -> delay(ms) },
     )
 
-    suspend fun fetchEnrichments(
+    suspend fun fetchEnrichmentsDetailed(
         malIds: List<Int>,
         mediaType: MediaType,
-    ): Result<List<AiringEnrichment>> {
+    ): EnrichmentBatchResult {
         val uniqueIds = malIds.filter { it > 0 }.distinct()
-        if (uniqueIds.isEmpty()) return Result.success(emptyList())
+        if (uniqueIds.isEmpty()) {
+            return EnrichmentBatchResult(
+                enrichments = emptyList(),
+                succeededIds = emptySet(),
+                failedIds = emptySet(),
+            )
+        }
 
         val chunks = uniqueIds.chunked(MAX_BATCH_SIZE)
         val collected = mutableListOf<AiringEnrichment>()
-        var succeededChunks = 0
+        val succeededIds = mutableSetOf<Int>()
+        val failedIds = mutableSetOf<Int>()
         var lastFailure: Throwable? = null
 
         for (chunk in chunks) {
             val batchResult = fetchBatchWithRetry(chunk, mediaType)
             batchResult
                 .onSuccess { items ->
-                    succeededChunks += 1
+                    succeededIds.addAll(chunk)
                     collected.addAll(items)
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
+                    failedIds.addAll(chunk)
                     lastFailure = error
                 }
         }
 
-        return if (succeededChunks > 0) {
-            Result.success(collected)
-        } else {
-            Result.failure(lastFailure ?: IOException("AniList enrichment failed for all batches"))
+        return EnrichmentBatchResult(
+            enrichments = collected,
+            succeededIds = succeededIds,
+            failedIds = failedIds,
+            lastError = lastFailure,
+        )
+    }
+
+    suspend fun fetchEnrichments(
+        malIds: List<Int>,
+        mediaType: MediaType,
+    ): Result<List<AiringEnrichment>> {
+        val batch = fetchEnrichmentsDetailed(malIds, mediaType)
+        return when {
+            batch.failedIds.isEmpty() -> Result.success(batch.enrichments)
+            batch.succeededIds.isEmpty() -> Result.failure(
+                batch.lastError ?: IOException("AniList enrichment failed for all batches"),
+            )
+            else -> Result.failure(
+                batch.lastError ?: IOException("AniList enrichment failed for ${batch.failedIds.size} item(s)"),
+            )
         }
     }
 
@@ -219,10 +251,6 @@ class AniListEnrichmentClient internal constructor(
             }
         """.trimIndent()
 
-        /**
-         * Safely parses a `#RRGGBB` or `#AARRGGBB` hex color string into an ARGB [Int] without
-         * relying on Android framework classes or throwing on invalid input.
-         */
         fun parseHexColor(hex: String?): Int? {
             val trimmed = hex?.trim().orEmpty()
             if (trimmed.isEmpty() || !HEX_COLOR_REGEX.matches(trimmed)) return null

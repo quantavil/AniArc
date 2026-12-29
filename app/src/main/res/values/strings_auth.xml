@@ -10,8 +10,6 @@
     <string name="auth_syncing_demo">Preparing Demo Library…</string>
     <string name="auth_sync_anime_count">%1$d anime</string>
     <string name="auth_sync_manga_count">%1$d manga</string>
-    <string name="auth_sync_count_label_anime">Anime</string>
-    <string name="auth_sync_count_label_manga">Manga</string>
     <string name="auth_error_title">Could not complete sign-in</string>
     <string name="auth_error_missing_client_id">MyAnimeList Client ID is not configured in this build. You can explore the full app with the seeded demo library.</string>
     <string name="auth_error_state_mismatch">Sign-in verification failed. Please try connecting again.</string>
@@ -21,5 +19,4 @@
     <string name="auth_retry_sync">Retry Sync</string>
     <string name="auth_demo_username">Demo Explorer</string>
     <string name="auth_emblem_content_desc">AniArc logo</string>
-    <string name="auth_recommended_badge">Recommended for this build</string>
 </resources>

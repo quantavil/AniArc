@@ -9,7 +9,6 @@ import com.quantavil.aniarc.core.database.entity.MediaEntity
 import com.quantavil.aniarc.core.database.entity.RelationEntity
 import com.quantavil.aniarc.core.database.entity.UserEntryEntity
 import com.quantavil.aniarc.core.domain.model.MediaType
-import com.quantavil.aniarc.core.domain.model.SyncState
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -31,6 +30,9 @@ interface MediaDao {
 
     @Query("SELECT * FROM media_items")
     fun observeAll(): Flow<List<MediaEntity>>
+
+    @Query("SELECT * FROM media_items")
+    suspend fun getAllSnapshot(): List<MediaEntity>
 
     @Query("SELECT COUNT(*) FROM media_items")
     suspend fun count(): Int
@@ -75,14 +77,17 @@ interface UserEntryDao {
     @Query("SELECT COUNT(*) FROM user_entries WHERE syncState != 'SYNCED'")
     fun observePendingSyncCount(): Flow<Int>
 
-    @Query("UPDATE user_entries SET syncState = :syncState WHERE malId = :malId AND mediaType = :mediaType")
-    suspend fun updateSyncState(malId: Int, mediaType: MediaType, syncState: SyncState)
-
     @Query("UPDATE user_entries SET syncState = 'PENDING_DELETE', updatedAtEpochMs = :updatedAtMs WHERE malId = :malId AND mediaType = :mediaType")
     suspend fun markPendingDelete(malId: Int, mediaType: MediaType, updatedAtMs: Long)
 
     @Query("DELETE FROM user_entries WHERE malId = :malId AND mediaType = :mediaType")
     suspend fun hardDelete(malId: Int, mediaType: MediaType)
+
+    @Query("DELETE FROM user_entries WHERE mediaType = :mediaType AND syncState = 'SYNCED' AND malId NOT IN (:remoteMalIds)")
+    suspend fun deleteSyncedNotIn(mediaType: MediaType, remoteMalIds: List<Int>)
+
+    @Query("DELETE FROM user_entries WHERE mediaType = :mediaType AND syncState = 'SYNCED'")
+    suspend fun deleteAllSyncedForType(mediaType: MediaType)
 
     @Query("SELECT COUNT(*) FROM user_entries")
     suspend fun countAll(): Int
@@ -99,6 +104,9 @@ interface EnrichmentDao {
     @Query("SELECT * FROM airing_enrichment")
     fun observeAll(): Flow<List<EnrichmentEntity>>
 
+    @Query("SELECT * FROM airing_enrichment")
+    suspend fun getAllSnapshot(): List<EnrichmentEntity>
+
     @Query("SELECT * FROM airing_enrichment WHERE malId = :malId AND mediaType = :mediaType LIMIT 1")
     fun observeById(malId: Int, mediaType: MediaType): Flow<EnrichmentEntity?>
 
@@ -110,12 +118,7 @@ interface EnrichmentDao {
         SELECT m.malId FROM media_items m
         LEFT JOIN airing_enrichment e ON m.malId = e.malId AND m.mediaType = e.mediaType
         WHERE m.mediaType = :mediaType
-          AND (
-            e.fetchedAtEpochMs IS NULL
-            OR e.fetchedAtEpochMs < :staleBeforeMs
-            OR e.hdCoverUrl IS NULL
-            OR e.hdCoverUrl = ''
-          )
+          AND (e.fetchedAtEpochMs IS NULL OR e.fetchedAtEpochMs < :staleBeforeMs)
         LIMIT :limit
         """,
     )
@@ -132,6 +135,22 @@ interface EnrichmentDao {
         """,
     )
     suspend fun getStaleReleasingAnimeIds(staleBeforeMs: Long, limit: Int): List<Int>
+
+    @Query(
+        """
+        SELECT e.malId FROM user_entries u
+        INNER JOIN media_items m ON u.malId = m.malId AND u.mediaType = m.mediaType
+        INNER JOIN airing_enrichment e ON u.malId = e.malId AND u.mediaType = e.mediaType
+        WHERE u.mediaType = 'ANIME'
+          AND u.status = 'CURRENT'
+          AND u.syncState != 'PENDING_DELETE'
+          AND m.airingStatus = 'currently_airing'
+          AND e.nextAiringAtEpochSec BETWEEN :minEpochSec AND :maxEpochSec
+        ORDER BY e.nextAiringAtEpochSec ASC
+        LIMIT :limit
+        """,
+    )
+    fun observeUpcomingAiringIds(minEpochSec: Long, maxEpochSec: Long, limit: Int): Flow<List<Int>>
 
     @Query("DELETE FROM airing_enrichment")
     suspend fun clearAll()

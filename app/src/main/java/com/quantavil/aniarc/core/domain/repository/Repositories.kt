@@ -2,6 +2,7 @@ package com.quantavil.aniarc.core.domain.repository
 
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.BackupRestoreSummary
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaDetail
@@ -32,9 +33,11 @@ interface MediaRepository {
     fun observeLibrary(type: MediaType? = null): Flow<List<LibraryItem>>
     fun observeContinueTracking(type: MediaType? = null, limit: Int = 20): Flow<List<LibraryItem>>
     fun observeAiringThisWeek(limit: Int = 20): Flow<List<LibraryItem>>
+    fun observeUpcomingAiringCandidates(nowEpochSec: Long, horizonEpochSec: Long, limit: Int = 50): Flow<List<LibraryItem>>
     fun observeEntry(malId: Int, type: MediaType): Flow<UserEntry?>
     fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?>
     fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?>
+    fun observeAllEnrichmentsMap(): Flow<Map<Pair<Int, MediaType>, AiringEnrichment>>
     fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>>
     fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>>
     fun observePendingSyncCount(): Flow<Int>
@@ -49,11 +52,19 @@ interface MediaRepository {
     suspend fun upsertMediaItems(items: List<MediaItem>)
     suspend fun upsertEnrichments(enrichments: List<AiringEnrichment>)
     suspend fun getEntriesSnapshot(type: MediaType? = null): List<UserEntry>
+    suspend fun getMediaSnapshot(entries: List<UserEntry>): List<MediaItem>
+    suspend fun getEnrichmentsSnapshot(entries: List<UserEntry>): List<AiringEnrichment>
+    suspend fun restoreBackupAtomic(
+        media: List<MediaItem>,
+        enrichments: List<AiringEnrichment>,
+        entries: List<UserEntry>,
+        onBeforeApplyPreferences: (suspend () -> Unit)? = null,
+    ): Result<BackupRestoreSummary>
     suspend fun getMediaIdsNeedingEnrichment(type: MediaType, staleBeforeMs: Long, limit: Int = 50): List<Int>
     suspend fun getReleasingAnimeIdsNeedingAiring(staleBeforeMs: Long, limit: Int = 50): List<Int>
     suspend fun seedDemoDataIfEmpty()
     suspend fun clearUserEntries()
-    suspend fun clearEnrichments()
+    suspend fun cancelAndClearSession(clearAuthPrefs: suspend () -> Unit)
     suspend fun syncWithTracker(): Result<Unit>
     suspend fun searchMedia(query: String, type: MediaType): Result<List<MediaItem>>
     suspend fun fetchSeasonalAnime(year: Int, season: String): Result<List<MediaItem>>
@@ -77,10 +88,15 @@ interface PreferencesRepository {
     suspend fun clearRecentSearches()
     suspend fun setAuthSession(username: String, avatarUrl: String?, demoMode: Boolean)
     suspend fun setLastSyncedEpochMs(epochMs: Long)
+    suspend fun applyBackupPreferences(imported: AppPreferences)
     suspend fun clearAuthSession()
 }
 
 interface SyncScheduler {
     fun enqueuePendingSync()
     fun cancelAllSyncWork()
+}
+
+interface WidgetRefresher {
+    suspend fun refreshContinueWidget()
 }

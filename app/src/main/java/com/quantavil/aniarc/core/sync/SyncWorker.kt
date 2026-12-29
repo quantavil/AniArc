@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.quantavil.aniarc.core.domain.model.AuthRequiredException
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
@@ -17,24 +18,16 @@ class SyncWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result = try {
         val result = syncCoordinator.drainAndSync()
-        if (result.isSuccess) {
-            Result.success()
-        } else if (runAttemptCount < MAX_RETRY_ATTEMPTS) {
-            Result.retry()
-        } else {
-            Result.failure()
+        when {
+            result.isSuccess -> Result.success()
+            result.exceptionOrNull() is AuthRequiredException -> Result.failure()
+            else -> Result.retry()
         }
     } catch (e: CancellationException) {
         throw e
+    } catch (_: AuthRequiredException) {
+        Result.failure()
     } catch (_: Exception) {
-        if (runAttemptCount < MAX_RETRY_ATTEMPTS) {
-            Result.retry()
-        } else {
-            Result.failure()
-        }
-    }
-
-    companion object {
-        const val MAX_RETRY_ATTEMPTS = 4
+        Result.retry()
     }
 }

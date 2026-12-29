@@ -2,9 +2,11 @@ package com.quantavil.aniarc.feature.settings
 
 import android.content.Context
 import android.net.Uri
+import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.BackupPayload
 import com.quantavil.aniarc.core.domain.model.ListStatus
+import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.ThemeMode
@@ -29,9 +31,11 @@ internal data class BackupPreferencesDto(
     val autoStartDate: Boolean = true,
     val autoComplete: Boolean = true,
     val airingNotifications: Boolean = true,
+    val lastLibraryMediaType: MediaType = MediaType.ANIME,
     val libraryGridMode: Boolean = true,
+    val recentSearches: List<String> = emptyList(),
 ) {
-    fun toDomain(base: AppPreferences = AppPreferences()): AppPreferences = base.copy(
+    fun toDomain(base: AppPreferences): AppPreferences = base.copy(
         themeMode = themeMode,
         dynamicColor = dynamicColor,
         oledBlack = oledBlack,
@@ -40,7 +44,9 @@ internal data class BackupPreferencesDto(
         autoStartDate = autoStartDate,
         autoComplete = autoComplete,
         airingNotifications = airingNotifications,
+        lastLibraryMediaType = lastLibraryMediaType,
         libraryGridMode = libraryGridMode,
+        recentSearches = recentSearches.take(8),
     )
 
     companion object {
@@ -53,7 +59,123 @@ internal data class BackupPreferencesDto(
             autoStartDate = preferences.autoStartDate,
             autoComplete = preferences.autoComplete,
             airingNotifications = preferences.airingNotifications,
+            lastLibraryMediaType = preferences.lastLibraryMediaType,
             libraryGridMode = preferences.libraryGridMode,
+            recentSearches = preferences.recentSearches.take(8),
+        )
+    }
+}
+
+@Serializable
+internal data class BackupMediaDto(
+    val malId: Int,
+    val anilistId: Int? = null,
+    val mediaType: MediaType,
+    val titleRomaji: String,
+    val titleEnglish: String? = null,
+    val titleNative: String? = null,
+    val posterUrl: String? = null,
+    val format: String = "",
+    val airingStatus: String = "",
+    val totalUnits: Int? = null,
+    val totalVolumes: Int? = null,
+    val averageDurationMin: Int? = null,
+    val meanScore: Float? = null,
+    val rank: Int? = null,
+    val popularity: Int? = null,
+    val releaseYear: Int? = null,
+    val season: String? = null,
+    val studiosOrAuthors: List<String> = emptyList(),
+    val genres: Set<String> = emptySet(),
+    val synopsis: String? = null,
+    val updatedAtEpochMs: Long = 0L,
+) {
+    fun toDomain(): MediaItem = MediaItem(
+        malId = malId,
+        anilistId = anilistId,
+        mediaType = mediaType,
+        titleRomaji = titleRomaji,
+        titleEnglish = titleEnglish,
+        titleNative = titleNative,
+        posterUrl = posterUrl,
+        format = format,
+        airingStatus = airingStatus,
+        totalUnits = totalUnits,
+        totalVolumes = totalVolumes,
+        averageDurationMin = averageDurationMin,
+        meanScore = meanScore,
+        rank = rank,
+        popularity = popularity,
+        releaseYear = releaseYear,
+        season = season,
+        studiosOrAuthors = studiosOrAuthors,
+        genres = genres,
+        synopsis = synopsis,
+        updatedAtEpochMs = updatedAtEpochMs,
+    )
+
+    companion object {
+        fun fromDomain(item: MediaItem): BackupMediaDto = BackupMediaDto(
+            malId = item.malId,
+            anilistId = item.anilistId,
+            mediaType = item.mediaType,
+            titleRomaji = item.titleRomaji,
+            titleEnglish = item.titleEnglish,
+            titleNative = item.titleNative,
+            posterUrl = item.posterUrl,
+            format = item.format,
+            airingStatus = item.airingStatus,
+            totalUnits = item.totalUnits,
+            totalVolumes = item.totalVolumes,
+            averageDurationMin = item.averageDurationMin,
+            meanScore = item.meanScore,
+            rank = item.rank,
+            popularity = item.popularity,
+            releaseYear = item.releaseYear,
+            season = item.season,
+            studiosOrAuthors = item.studiosOrAuthors,
+            genres = item.genres,
+            synopsis = item.synopsis,
+            updatedAtEpochMs = item.updatedAtEpochMs,
+        )
+    }
+}
+
+@Serializable
+internal data class BackupEnrichmentDto(
+    val malId: Int,
+    val mediaType: MediaType,
+    val anilistId: Int? = null,
+    val bannerUrl: String? = null,
+    val hdCoverUrl: String? = null,
+    val coverAccentHex: Int? = null,
+    val nextEpisodeNumber: Int? = null,
+    val nextAiringAtEpochSec: Long? = null,
+    val fetchedAtEpochMs: Long = 0L,
+) {
+    fun toDomain(): AiringEnrichment = AiringEnrichment(
+        malId = malId,
+        mediaType = mediaType,
+        anilistId = anilistId,
+        bannerUrl = bannerUrl,
+        hdCoverUrl = hdCoverUrl,
+        coverAccentHex = coverAccentHex,
+        nextEpisodeNumber = nextEpisodeNumber,
+        nextAiringAtEpochSec = nextAiringAtEpochSec,
+        fetchedAtEpochMs = fetchedAtEpochMs,
+    )
+
+    companion object {
+        fun fromDomain(item: AiringEnrichment): BackupEnrichmentDto = BackupEnrichmentDto(
+            malId = item.malId,
+            mediaType = item.mediaType,
+            anilistId = item.anilistId,
+            bannerUrl = item.bannerUrl,
+            hdCoverUrl = item.hdCoverUrl,
+            coverAccentHex = item.coverAccentHex,
+            nextEpisodeNumber = item.nextEpisodeNumber,
+            nextAiringAtEpochSec = item.nextAiringAtEpochSec,
+            fetchedAtEpochMs = item.fetchedAtEpochMs,
         )
     }
 }
@@ -117,10 +239,12 @@ internal data class BackupDto(
     val version: Int = CURRENT_VERSION,
     val exportedAtEpochMs: Long,
     val preferences: BackupPreferencesDto? = null,
+    val media: List<BackupMediaDto> = emptyList(),
+    val enrichments: List<BackupEnrichmentDto> = emptyList(),
     val entries: List<BackupEntryDto> = emptyList(),
 ) {
     companion object {
-        const val CURRENT_VERSION = 1
+        const val CURRENT_VERSION = 2
     }
 }
 
@@ -138,6 +262,8 @@ class BackupManager @Inject constructor(
     suspend fun exportToUri(
         uri: Uri,
         preferences: AppPreferences,
+        media: List<MediaItem>,
+        enrichments: List<AiringEnrichment>,
         entries: List<UserEntry>,
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
@@ -145,6 +271,8 @@ class BackupManager @Inject constructor(
                 version = BackupDto.CURRENT_VERSION,
                 exportedAtEpochMs = System.currentTimeMillis(),
                 preferences = BackupPreferencesDto.fromDomain(preferences),
+                media = media.map(BackupMediaDto::fromDomain),
+                enrichments = enrichments.map(BackupEnrichmentDto::fromDomain),
                 entries = entries.map(BackupEntryDto::fromDomain),
             )
             val serialized = prettyJson.encodeToString(BackupDto.serializer(), dto)
@@ -158,26 +286,29 @@ class BackupManager @Inject constructor(
         }
     }
 
-    suspend fun importFromUri(uri: Uri): Result<BackupPayload> = withContext(Dispatchers.IO) {
-        runCatching {
-            val stream = context.contentResolver.openInputStream(uri)
-                ?: throw IOException("Unable to open backup file for reading")
-            val raw = stream.use { input ->
-                input.bufferedReader(Charsets.UTF_8).readText()
+    suspend fun importFromUri(uri: Uri, currentPreferences: AppPreferences): Result<BackupPayload> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val stream = context.contentResolver.openInputStream(uri)
+                    ?: throw IOException("Unable to open backup file for reading")
+                val raw = stream.use { input ->
+                    input.bufferedReader(Charsets.UTF_8).readText()
+                }
+                if (raw.isBlank()) {
+                    throw IOException("Backup file is empty")
+                }
+                val dto = prettyJson.decodeFromString(BackupDto.serializer(), raw)
+                if (dto.version !in 1..BackupDto.CURRENT_VERSION) {
+                    throw IOException("Unsupported backup version: ${dto.version}")
+                }
+                BackupPayload(
+                    version = dto.version,
+                    exportedAtEpochMs = dto.exportedAtEpochMs,
+                    preferences = dto.preferences?.toDomain(base = currentPreferences),
+                    media = dto.media.map(BackupMediaDto::toDomain),
+                    enrichments = dto.enrichments.map(BackupEnrichmentDto::toDomain),
+                    entries = dto.entries.map(BackupEntryDto::toDomain),
+                )
             }
-            if (raw.isBlank()) {
-                throw IOException("Backup file is empty")
-            }
-            val dto = prettyJson.decodeFromString(BackupDto.serializer(), raw)
-            if (dto.version < 1) {
-                throw IOException("Unsupported backup version: ${dto.version}")
-            }
-            BackupPayload(
-                version = dto.version,
-                exportedAtEpochMs = dto.exportedAtEpochMs,
-                preferences = dto.preferences?.toDomain(),
-                entries = dto.entries.map(BackupEntryDto::toDomain),
-            )
         }
-    }
 }

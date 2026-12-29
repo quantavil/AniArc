@@ -220,7 +220,7 @@ data class AppPreferences(
     val libraryGridMode: Boolean = true,
     val recentSearches: List<String> = emptyList(),
     val isSignedIn: Boolean = false,
-    val useDemoMode: Boolean = true,
+    val useDemoMode: Boolean = false,
     val username: String? = null,
     val avatarUrl: String? = null,
     val lastSyncedEpochMs: Long = 0L,
@@ -250,8 +250,29 @@ data class SyncSummary(
 
 @Immutable
 data class BackupPayload(
-    val version: Int = 1,
+    val version: Int = 2,
     val exportedAtEpochMs: Long,
     val preferences: AppPreferences? = null,
+    val media: List<MediaItem> = emptyList(),
+    val enrichments: List<AiringEnrichment> = emptyList(),
     val entries: List<UserEntry> = emptyList(),
 )
+
+@Immutable
+data class BackupRestoreSummary(
+    val restoredCount: Int,
+    val skippedCount: Int = 0,
+    val failedEntries: List<String> = emptyList(),
+)
+
+class AuthRequiredException(
+    message: String = "Authentication required to contact MyAnimeList",
+    cause: Throwable? = null,
+) : Exception(message, cause)
+
+class SyncPartialFailureException(
+    val failedPushCount: Int,
+    val failedDeleteCount: Int,
+    override val message: String,
+    cause: Throwable? = null,
+) : Exception(message, cause)

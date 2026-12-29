@@ -85,7 +85,7 @@ fun SeasonalChartScreen(
     val resources = LocalResources.current
 
     LaunchedEffect(year, season) {
-        viewModel.loadSeasonalChart(year, season)
+        viewModel.initializeSeasonalChart(year, season)
     }
 
     LaunchedEffect(viewModel) {
@@ -113,7 +113,10 @@ fun SeasonalChartScreen(
     }
 
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val seasonLabel = seasonShortLabel(uiState.seasonalSeason)
+    val hasSyncedPeriod = uiState.seasonalItems.isNotEmpty() || uiState.seasonalError != null || uiState.isLoadingSeasonal
+    val displayedSeason = if (hasSyncedPeriod) uiState.seasonalSeason else season
+    val displayedYear = if (hasSyncedPeriod) uiState.seasonalYear else year
+    val seasonLabel = seasonShortLabel(displayedSeason)
     val subtitleText = if (uiState.isLoadingSeasonal && uiState.seasonalItems.isEmpty()) {
         stringResource(R.string.seasonal_chart_subtitle_loading)
     } else {
@@ -147,7 +150,7 @@ fun SeasonalChartScreen(
             item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
                 Column(modifier = Modifier.padding(bottom = 4.dp)) {
                     ExpressivePageHeader(
-                        title = stringResource(R.string.seasonal_chart_title, seasonLabel, uiState.seasonalYear),
+                        title = stringResource(R.string.seasonal_chart_title, seasonLabel, displayedYear),
                         subtitle = subtitleText,
                         onBackClick = onBack,
                         backContentDescription = stringResource(R.string.seasonal_back_cd),
@@ -158,7 +161,7 @@ fun SeasonalChartScreen(
                             ) {
                                 FilledTonalIconButton(
                                     onClick = {
-                                        viewModel.loadSeasonalChart(uiState.seasonalYear - 1, uiState.seasonalSeason)
+                                        viewModel.loadSeasonalChart(displayedYear - 1, displayedSeason)
                                     },
                                     shapes = IconButtonDefaults.shapes(),
                                     modifier = Modifier.size(40.dp),
@@ -173,7 +176,7 @@ fun SeasonalChartScreen(
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 ) {
                                     Text(
-                                        text = uiState.seasonalYear.toString(),
+                                        text = displayedYear.toString(),
                                         style = MaterialTheme.typography.labelLarge.tabular(),
                                         fontWeight = FontWeight.Black,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -181,7 +184,7 @@ fun SeasonalChartScreen(
                                 }
                                 FilledTonalIconButton(
                                     onClick = {
-                                        viewModel.loadSeasonalChart(uiState.seasonalYear + 1, uiState.seasonalSeason)
+                                        viewModel.loadSeasonalChart(displayedYear + 1, displayedSeason)
                                     },
                                     shapes = IconButtonDefaults.shapes(),
                                     modifier = Modifier.size(40.dp),
@@ -198,9 +201,9 @@ fun SeasonalChartScreen(
 
                     ExpressiveChoicePills(
                         options = ExploreViewModel.SEASON_IDS,
-                        selected = uiState.seasonalSeason,
+                        selected = displayedSeason,
                         label = { seasonShortLabel(it) },
-                        onSelect = { s -> viewModel.loadSeasonalChart(uiState.seasonalYear, s) },
+                        onSelect = { s -> viewModel.loadSeasonalChart(displayedYear, s) },
                         contentPadding = PaddingValues(horizontal = 4.dp),
                     )
                 }
@@ -261,7 +264,7 @@ fun SeasonalChartScreen(
                         items = uiState.seasonalItems,
                         key = { "season_${it.malId}" },
                     ) { item ->
-                        val enrichment = uiState.enrichmentsMap[item.malId]
+                        val enrichment = uiState.enrichmentFor(item)
                         val entry = uiState.libraryEntriesMap[item.malId]
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Box(modifier = Modifier.fillMaxWidth()) {

@@ -92,6 +92,11 @@ class FakeTrackerRepository @Inject constructor() : TrackerRepository {
         val ranked = when (rankingType.lowercase()) {
             "airing" -> filtered.filter { it.airingStatus == "currently_airing" }
             "upcoming" -> filtered.filter { it.airingStatus == "not_yet_aired" }
+            "manga" -> filtered.filter { it.format.equals("manga", ignoreCase = true) }
+            "novels" -> filtered.filter {
+                it.format.contains("novel", ignoreCase = true)
+            }
+            "manhwa" -> filtered.filter { it.format.equals("manhwa", ignoreCase = true) }
             "bypopularity" -> filtered.sortedBy { it.popularity ?: Int.MAX_VALUE }
             else -> filtered.sortedByDescending { it.meanScore ?: 0f }
         }.ifEmpty { filtered.sortedByDescending { it.meanScore ?: 0f } }

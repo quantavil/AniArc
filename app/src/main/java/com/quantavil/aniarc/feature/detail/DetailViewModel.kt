@@ -197,9 +197,11 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch {
             mediaRepository.incrementProgress(key.malId, key.mediaType)
                 .onSuccess { result ->
-                    when {
-                        result.autoCompleted -> _events.send(DetailEvent.AutoCompleted(result.previousEntry))
-                        result.movedToCurrent -> _events.send(DetailEvent.MovedToCurrent(key.mediaType))
+                    if (result.movedToCurrent) {
+                        _events.send(DetailEvent.MovedToCurrent(key.mediaType))
+                    }
+                    if (result.autoCompleted) {
+                        _events.send(DetailEvent.AutoCompleted(result.previousEntry))
                     }
                 }
                 .onFailure { throwable ->
@@ -211,7 +213,15 @@ class DetailViewModel @Inject constructor(
     fun decrementProgress() {
         val current = _uiState.value.entry ?: return
         if (current.progress <= 0) return
-        val updated = current.copy(progress = (current.progress - 1).coerceAtLeast(0))
+        val nextProgress = (current.progress - 1).coerceAtLeast(0)
+        val totalUnits = _uiState.value.media?.totalUnits?.takeIf { it > 0 }
+        val dropOutOfCompleted = current.status == ListStatus.COMPLETED &&
+            (totalUnits == null || nextProgress < totalUnits)
+        val updated = current.copy(
+            progress = nextProgress,
+            status = if (dropOutOfCompleted) ListStatus.CURRENT else current.status,
+            finishDate = if (dropOutOfCompleted) null else current.finishDate,
+        )
         viewModelScope.launch {
             mediaRepository.saveEntry(updated)
                 .onFailure { throwable ->
@@ -290,11 +300,13 @@ class DetailViewModel @Inject constructor(
             val media = state.media
             val available = buildList {
                 add(TitleLanguage.ROMAJI)
-                if (!media?.titleEnglish.isNullOrBlank() && media?.titleEnglish != media?.titleRomaji) {
-                    add(TitleLanguage.ENGLISH)
-                }
-                if (!media?.titleNative.isNullOrBlank() && media?.titleNative != media?.titleRomaji) {
-                    add(TitleLanguage.NATIVE)
+                if (media != null) {
+                    if (!media.titleEnglish.isNullOrBlank() && media.titleEnglish != media.titleRomaji) {
+                        add(TitleLanguage.ENGLISH)
+                    }
+                    if (!media.titleNative.isNullOrBlank() && media.titleNative != media.titleRomaji) {
+                        add(TitleLanguage.NATIVE)
+                    }
                 }
             }
             val next = if (available.size <= 1) {

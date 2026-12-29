@@ -30,6 +30,7 @@ class AiringNotificationWorker @AssistedInject constructor(
     @Assisted workerParams: WorkerParameters,
     private val mediaRepository: MediaRepository,
     private val preferencesRepository: PreferencesRepository,
+    private val syncCoordinator: SyncCoordinator,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
@@ -42,11 +43,23 @@ class AiringNotificationWorker @AssistedInject constructor(
                 return Result.success()
             }
 
+            // Refresh stale airing schedules before checking upcoming episodes.
+            try {
+                syncCoordinator.refreshEnrichment(force = false)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                // Fall back to cached enrichment timestamps when offline.
+            }
+
             val nowSec = System.currentTimeMillis() / 1_000L
             val horizonSec = nowSec + SIX_HOURS_SECONDS
 
-            val upcoming = mediaRepository.observeAiringThisWeek(limit = MAX_CANDIDATES)
-                .first()
+            val upcoming = mediaRepository.observeUpcomingAiringCandidates(
+                nowEpochSec = nowSec,
+                horizonEpochSec = horizonSec,
+                limit = MAX_CANDIDATES,
+            ).first()
                 .filter { item ->
                     val airingAt = item.enrichment?.nextAiringAtEpochSec ?: return@filter false
                     item.entry.status == ListStatus.CURRENT &&

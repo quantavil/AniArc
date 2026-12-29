@@ -1,6 +1,7 @@
 package com.quantavil.aniarc.widget
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -8,6 +9,8 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
@@ -22,6 +25,7 @@ import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -32,12 +36,18 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import coil3.ImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
 import com.quantavil.aniarc.MainActivity
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 
 class ContinueTrackingWidget : GlanceAppWidget() {
@@ -58,6 +68,16 @@ class ContinueTrackingWidget : GlanceAppWidget() {
             .preferences
             .first()
             .titleLanguage
+        val imageLoader = entryPoint.imageLoader()
+        val posterBitmaps: Map<Pair<Int, MediaType>, Bitmap> = buildMap {
+            for (item in items) {
+                val url = item.enrichment?.hdCoverUrl?.takeIf { it.isNotBlank() }
+                    ?: item.media.posterUrl?.takeIf { it.isNotBlank() }
+                    ?: continue
+                val bitmap = loadPosterBitmap(context, imageLoader, url) ?: continue
+                put(item.media.malId to item.media.mediaType, bitmap)
+            }
+        }
         val headerTitle = context.getString(R.string.widget_continue_title)
         val emptyTitle = context.getString(R.string.widget_continue_empty)
         val emptySubtitle = context.getString(R.string.widget_continue_empty_subtitle)
@@ -67,6 +87,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
             GlanceTheme {
                 ContinueWidgetContent(
                     items = items,
+                    posterBitmaps = posterBitmaps,
                     titleLanguage = titleLanguage,
                     headerTitle = headerTitle,
                     emptyTitle = emptyTitle,
@@ -77,9 +98,28 @@ class ContinueTrackingWidget : GlanceAppWidget() {
         }
     }
 
+    private suspend fun loadPosterBitmap(
+        context: Context,
+        imageLoader: ImageLoader,
+        url: String,
+    ): Bitmap? = try {
+        val request = ImageRequest.Builder(context)
+            .data(url)
+            .size(96, 144)
+            .allowHardware(false)
+            .build()
+        val result = imageLoader.execute(request)
+        if (result is SuccessResult) result.image.toBitmap() else null
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Exception) {
+        null
+    }
+
     @Composable
     private fun ContinueWidgetContent(
         items: List<LibraryItem>,
+        posterBitmaps: Map<Pair<Int, MediaType>, Bitmap>,
         titleLanguage: TitleLanguage,
         headerTitle: String,
         emptyTitle: String,
@@ -157,6 +197,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
                         }
                         TrackingItemRow(
                             item = item,
+                            posterBitmap = posterBitmaps[item.media.malId to item.media.mediaType],
                             titleLanguage = titleLanguage,
                             plusOneLabel = plusOneLabel,
                         )
@@ -169,6 +210,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
     @Composable
     private fun TrackingItemRow(
         item: LibraryItem,
+        posterBitmap: Bitmap?,
         titleLanguage: TitleLanguage,
         plusOneLabel: String,
     ) {
@@ -180,8 +222,22 @@ class ContinueTrackingWidget : GlanceAppWidget() {
                 .fillMaxWidth()
                 .background(GlanceTheme.colors.surfaceVariant)
                 .cornerRadius(14.dp)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 7.dp),
         ) {
+            if (posterBitmap != null) {
+                Image(
+                    provider = ImageProvider(posterBitmap),
+                    contentDescription = item.media.displayTitle(titleLanguage),
+                    contentScale = ContentScale.Crop,
+                    modifier = GlanceModifier
+                        .width(30.dp)
+                        .height(44.dp)
+                        .cornerRadius(8.dp)
+                        .clickable(actionStartActivity<MainActivity>()),
+                )
+                Spacer(modifier = GlanceModifier.width(8.dp))
+            }
+
             Column(
                 modifier = GlanceModifier
                     .defaultWeight()

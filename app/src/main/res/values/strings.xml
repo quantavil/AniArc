@@ -17,9 +17,4 @@
     <string name="status_all">All</string>
     <string name="status_watching">Watching</string>
     <string name="status_reading">Reading</string>
-    <string name="status_plan_to_watch">Plan to Watch</string>
-    <string name="status_plan_to_read">Plan to Read</string>
-    <string name="status_completed">Completed</string>
-    <string name="status_on_hold">On Hold</string>
-    <string name="status_dropped">Dropped</string>
 </resources>

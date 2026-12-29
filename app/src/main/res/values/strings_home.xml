@@ -6,10 +6,7 @@
     <string name="home_airing_subtitle">Upcoming episodes on your list</string>
     <string name="home_top_seasonal_title">Top Seasonal</string>
     <string name="home_popular_manga_title">Popular Manga</string>
-    <string name="home_see_all">Explore</string>
     <string name="home_filter_all">All</string>
-    <string name="home_filter_anime">Anime</string>
-    <string name="home_filter_manga">Manga</string>
     <string name="home_empty_title">Your arc starts here</string>
     <string name="home_empty_body">Explore seasonal anime and popular manga to start tracking.</string>
     <string name="home_empty_cta">Browse Explore</string>

@@ -45,11 +45,14 @@ class StatsViewModel @Inject constructor(
 
     private val topItemsFlow = selectedScope.flatMapLatest { scope ->
         mediaRepository.observeLibrary(scope).map { items ->
-            items.sortedWith(
-                compareByDescending<LibraryItem> { it.entry.score }
-                    .thenByDescending { it.entry.progress }
-                    .thenByDescending { it.media.meanScore ?: 0f },
-            ).take(6)
+            items
+                .filter { it.entry.score > 0 }
+                .sortedWith(
+                    compareByDescending<LibraryItem> { it.entry.score }
+                        .thenByDescending { it.entry.progress }
+                        .thenByDescending { it.media.meanScore ?: 0f },
+                )
+                .take(6)
         }
     }
 

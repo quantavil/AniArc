@@ -66,7 +66,7 @@ class PreferencesRepositoryImpl @Inject constructor(
                 runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
             } ?: emptyList(),
             isSignedIn = prefs[Keys.IS_SIGNED_IN] ?: false,
-            useDemoMode = prefs[Keys.USE_DEMO_MODE] ?: true,
+            useDemoMode = prefs[Keys.USE_DEMO_MODE] ?: false,
             username = prefs[Keys.USERNAME],
             avatarUrl = prefs[Keys.AVATAR_URL],
             lastSyncedEpochMs = prefs[Keys.LAST_SYNCED_MS] ?: 0L,
@@ -151,9 +151,26 @@ class PreferencesRepositoryImpl @Inject constructor(
         context.aniArcPrefsDataStore.edit { it[Keys.LAST_SYNCED_MS] = epochMs }
     }
 
+    override suspend fun applyBackupPreferences(imported: AppPreferences) {
+        context.aniArcPrefsDataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = imported.themeMode.name
+            prefs[Keys.DYNAMIC_COLOR] = imported.dynamicColor
+            prefs[Keys.OLED_BLACK] = imported.oledBlack
+            prefs[Keys.PER_TITLE_ACCENT] = imported.perTitleAccent
+            prefs[Keys.TITLE_LANGUAGE] = imported.titleLanguage.name
+            prefs[Keys.AUTO_START_DATE] = imported.autoStartDate
+            prefs[Keys.AUTO_COMPLETE] = imported.autoComplete
+            prefs[Keys.AIRING_NOTIFICATIONS] = imported.airingNotifications
+            prefs[Keys.LAST_LIBRARY_MEDIA_TYPE] = imported.lastLibraryMediaType.name
+            prefs[Keys.LIBRARY_GRID_MODE] = imported.libraryGridMode
+            prefs[Keys.RECENT_SEARCHES] = json.encodeToString(imported.recentSearches.take(8))
+        }
+    }
+
     override suspend fun clearAuthSession() {
         context.aniArcPrefsDataStore.edit {
             it[Keys.IS_SIGNED_IN] = false
+            it[Keys.USE_DEMO_MODE] = false
             it.remove(Keys.USERNAME)
             it.remove(Keys.AVATAR_URL)
             it[Keys.LAST_SYNCED_MS] = 0L

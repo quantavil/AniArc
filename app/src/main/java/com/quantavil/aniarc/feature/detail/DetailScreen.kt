@@ -46,7 +46,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -254,16 +254,18 @@ fun DetailScreen(
             motionScheme = MaterialTheme.motionScheme,
         ) {
             val listState = rememberLazyListState()
-            val config = LocalConfiguration.current
-            val wide = config.screenWidthDp >= 600
-            val detailHeroHeight = remember(config.screenHeightDp, config.screenWidthDp) {
-                if (config.screenWidthDp < 600) {
-                    minOf(config.screenHeightDp.dp * 0.58f, config.screenWidthDp.dp * 1.38f)
+            val density = LocalDensity.current
+            val containerSize = LocalWindowInfo.current.containerSize
+            val widthDp = with(density) { containerSize.width.toDp() }
+            val heightDp = with(density) { containerSize.height.toDp() }
+            val wide = widthDp >= 600.dp
+            val detailHeroHeight = remember(heightDp, widthDp) {
+                if (widthDp < 600.dp) {
+                    minOf(heightDp * 0.58f, widthDp * 1.38f)
                 } else {
-                    (config.screenHeightDp.dp * 0.58f).coerceIn(320.dp, 540.dp)
+                    (heightDp * 0.58f).coerceIn(320.dp, 540.dp)
                 }
             }
-            val density = LocalDensity.current
             val heroHeightPx = remember(density, detailHeroHeight) { with(density) { detailHeroHeight.toPx() } }
             val showCollapsedBar by remember(heroHeightPx) {
                 derivedStateOf {

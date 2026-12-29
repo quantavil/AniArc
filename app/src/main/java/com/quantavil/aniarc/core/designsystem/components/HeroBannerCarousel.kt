@@ -41,7 +41,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -77,10 +78,12 @@ data class HeroBannerItem(
 /** OpenStream-matched dramatic hero height: dominates phone portrait screens cleanly. */
 val heroBannerHeight: Dp
     @Composable get() {
-        val config = LocalConfiguration.current
-        val height = config.screenHeightDp.dp
-        return if (config.screenWidthDp < 600) {
-            minOf(height * 0.72f, config.screenWidthDp.dp * 1.56f)
+        val density = LocalDensity.current
+        val containerSize = LocalWindowInfo.current.containerSize
+        val width = with(density) { containerSize.width.toDp() }
+        val height = with(density) { containerSize.height.toDp() }
+        return if (width < 600.dp) {
+            minOf(height * 0.72f, width * 1.56f)
         } else {
             (height * 0.66f).coerceIn(340.dp, 600.dp)
         }
@@ -107,7 +110,8 @@ fun HeroBannerCarousel(
 ) {
     if (items.isEmpty()) return
 
-    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val density = LocalDensity.current
+    val wide = with(density) { LocalWindowInfo.current.containerSize.width.toDp() } >= 600.dp
     val height = heroBannerHeight
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val haptics = LocalHapticFeedback.current

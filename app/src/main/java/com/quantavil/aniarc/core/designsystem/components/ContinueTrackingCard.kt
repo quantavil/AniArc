@@ -43,7 +43,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
@@ -78,7 +79,9 @@ fun ContinueTrackingDeck(
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) return
-    val isCompact = LocalConfiguration.current.screenWidthDp < 600
+    val density = LocalDensity.current
+    val widthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val isCompact = widthDp < 600.dp
     if (!isCompact) {
         LazyRow(
             contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),

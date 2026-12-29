@@ -12,10 +12,7 @@
     <string name="explore_clear_all">Clear all</string>
     <string name="explore_remove_recent_cd">Remove %1$s from recent searches</string>
 
-    <string name="explore_seasonal_badge">Seasonal Chart</string>
     <string name="explore_seasonal_title">Explore by Season</string>
-    <string name="explore_seasonal_subtitle_with_top">Top pick: %1$s</string>
-    <string name="explore_seasonal_subtitle_default">Browse airing and upcoming lineups</string>
     <string name="explore_season_winter_year">Winter %1$d</string>
     <string name="explore_season_spring_year">Spring %1$d</string>
     <string name="explore_season_summer_year">Summer %1$d</string>
@@ -27,46 +24,31 @@
 
     <string name="explore_rankings_anime_title">Top Anime</string>
     <string name="explore_rankings_manga_title">Top Manga</string>
-    <string name="explore_rankings_see_season">Seasonal</string>
     <string name="explore_ranking_airing_anime">Top Airing</string>
     <string name="explore_ranking_upcoming_anime">Top Upcoming</string>
     <string name="explore_ranking_all_anime">Top All-Time</string>
     <string name="explore_ranking_popular_anime">Most Popular</string>
-    <string name="explore_ranking_airing_manga">Publishing</string>
-    <string name="explore_ranking_upcoming_manga">Upcoming</string>
-    <string name="explore_ranking_all_manga">Top Manga</string>
+    <string name="explore_ranking_airing_manga">Top Manga</string>
+    <string name="explore_ranking_upcoming_manga">Light Novels</string>
+    <string name="explore_ranking_all_manga">Manhwa</string>
     <string name="explore_ranking_popular_manga">Most Popular</string>
-    <string name="explore_rankings_empty">No ranked titles available right now.</string>
     <string name="explore_rankings_error">Could not load rankings. Pull or tap retry.</string>
 
     <string name="explore_categories_title">Browse Categories</string>
     <string name="explore_category_action">Action</string>
-    <string name="explore_category_action_sub">High-stakes battles</string>
     <string name="explore_category_fantasy">Fantasy</string>
-    <string name="explore_category_fantasy_sub">Magic and new worlds</string>
     <string name="explore_category_scifi">Sci-Fi</string>
-    <string name="explore_category_scifi_sub">Future tech and space</string>
     <string name="explore_category_romance">Romance</string>
-    <string name="explore_category_romance_sub">Slow burns and drama</string>
     <string name="explore_category_mystery">Mystery</string>
-    <string name="explore_category_mystery_sub">Clues and twists</string>
     <string name="explore_category_slice">Slice of Life</string>
-    <string name="explore_category_slice_sub">Warm everyday stories</string>
     <string name="explore_category_adventure">Adventure</string>
-    <string name="explore_category_adventure_sub">Journeys and discovery</string>
     <string name="explore_category_comedy">Comedy</string>
-    <string name="explore_category_comedy_sub">Laughs and parody</string>
     <string name="explore_category_drama">Drama</string>
-    <string name="explore_category_drama_sub">Emotional character arcs</string>
     <string name="explore_category_thriller">Thriller</string>
-    <string name="explore_category_thriller_sub">Suspense and tension</string>
 
     <string name="explore_add_btn">Add</string>
-    <string name="explore_in_list_badge">In List</string>
     <string name="explore_results_count_one">%1$d result</string>
     <string name="explore_results_count_many">%1$d results</string>
-    <string name="explore_units_anime">%1$d ep</string>
-    <string name="explore_units_manga">%1$d ch</string>
     <string name="explore_empty_results_title">No matches found</string>
     <string name="explore_empty_results_body">Nothing matched \"%1$s\". Try a different title, genre, or switch between Anime and Manga.</string>
     <string name="explore_error_title">Search unavailable</string>

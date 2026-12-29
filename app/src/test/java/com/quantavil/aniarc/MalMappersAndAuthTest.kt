@@ -22,6 +22,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -57,6 +58,12 @@ private class InMemoryTokenStore : TokenStore {
 
     override suspend fun savePkceSession(codeVerifier: String, state: String) {
         pkceSession = PkceSession(codeVerifier = codeVerifier, state = state)
+    }
+
+    override suspend fun readPkceSession(): PkceSession? = pkceSession
+
+    override suspend fun clearPkceSession() {
+        pkceSession = null
     }
 
     override suspend fun consumePkceSession(): PkceSession? {
@@ -396,7 +403,7 @@ class MalMappersAndAuthTest {
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull() is MalStateMismatchException)
         assertFalse(tokenEndpointCalled)
-        assertNull(tokenStore.pkceSession)
+        assertNotNull(tokenStore.pkceSession)
     }
 
     @Test
@@ -433,9 +440,19 @@ class MalMappersAndAuthTest {
         assertNull(tokenStore.pkceSession)
 
         authManager.createAuthorizationUrl()
-        val cancelResult = authManager.handleCallbackQuery(
+        val unverifiedCancel = authManager.handleCallbackQuery(
             code = null,
             returnedState = null,
+            error = "access_denied",
+        )
+        assertTrue(unverifiedCancel.isFailure)
+        assertTrue(unverifiedCancel.exceptionOrNull() is AuthCancelledException)
+        assertNotNull(tokenStore.pkceSession)
+
+        val cancelState = tokenStore.pkceSession?.state
+        val cancelResult = authManager.handleCallbackQuery(
+            code = null,
+            returnedState = cancelState,
             error = "access_denied",
         )
         assertTrue(cancelResult.isFailure)
@@ -473,5 +490,47 @@ class MalMappersAndAuthTest {
         assertEquals("new-access", tokenStore.readTokens()?.accessToken)
         assertEquals("new-refresh", tokenStore.readTokens()?.refreshToken)
         assertEquals(7_250_000L, tokenStore.readTokens()?.expiresAtEpochMs)
+    }
+
+    @Test
+    fun authManager_stateMismatchPreservesPkceSession() = runTest {
+        val tokenStore = InMemoryTokenStore()
+        var exchangeCalls = 0
+        val client = mockHttpClient(
+            MockEngine {
+                exchangeCalls += 1
+                respond(
+                    content = """{"token_type":"Bearer","expires_in":3600,"access_token":"ok-a","refresh_token":"ok-r"}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+            },
+        )
+        val manager = MalAuthManager(
+            tokenStore = tokenStore,
+            httpClient = client,
+            clientIdProvider = { "test-client" },
+            redirectUri = "aniarc://auth/callback",
+            clockMs = { 1_000L },
+        )
+        tokenStore.savePkceSession(codeVerifier = "verifier-12345", state = "expected-state")
+
+        val badResult = manager.handleCallbackQuery(
+            code = "auth-code",
+            returnedState = "wrong-state",
+            error = null,
+        )
+        assertTrue(badResult.isFailure)
+        assertEquals(0, exchangeCalls)
+        assertNotNull("PKCE session must remain intact after spoofed callback", tokenStore.readPkceSession())
+
+        val goodResult = manager.handleCallbackQuery(
+            code = "auth-code",
+            returnedState = "expected-state",
+            error = null,
+        )
+        assertTrue(goodResult.isSuccess)
+        assertEquals(1, exchangeCalls)
+        assertNull("PKCE session must be cleared after successful exchange", tokenStore.readPkceSession())
     }
 }

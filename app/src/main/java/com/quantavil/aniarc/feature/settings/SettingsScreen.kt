@@ -1,9 +1,10 @@
 package com.quantavil.aniarc.feature.settings
 
 import android.content.Intent
-import android.net.Uri
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -139,16 +140,30 @@ fun SettingsScreen(
 
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val prefs = uiState.preferences
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refreshImageCacheSize()
+        onPauseOrDispose {}
+    }
     val formattedCache = remember(uiState.imageCacheSizeBytes, context) {
         Formatter.formatShortFileSize(context, uiState.imageCacheSizeBytes)
     }
-    val syncSubtitle = remember(prefs.lastSyncedEpochMs, uiState.pendingSyncCount) {
-        val base = if (prefs.lastSyncedEpochMs > 0L) {
-            "Synced ${DateUtils.getRelativeTimeSpanString(prefs.lastSyncedEpochMs)}"
-        } else {
-            "Ready to sync"
-        }
-        if (uiState.pendingSyncCount > 0) "$base • ${uiState.pendingSyncCount} pending" else base
+    val syncedLabel = if (prefs.lastSyncedEpochMs > 0L) {
+        stringResource(
+            R.string.settings_account_last_synced,
+            DateUtils.getRelativeTimeSpanString(prefs.lastSyncedEpochMs).toString(),
+        )
+    } else {
+        stringResource(R.string.settings_account_never_synced)
+    }
+    val syncSubtitle = if (uiState.pendingSyncCount > 0) {
+        "$syncedLabel • ${stringResource(R.string.settings_account_pending_sync, uiState.pendingSyncCount)}"
+    } else {
+        syncedLabel
+    }
+    val accountStatusText = when {
+        !prefs.isSignedIn -> stringResource(R.string.settings_account_guest)
+        prefs.useDemoMode -> stringResource(R.string.settings_account_demo)
+        else -> stringResource(R.string.settings_account_connected)
     }
 
     Scaffold(
@@ -238,21 +253,14 @@ fun SettingsScreen(
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = prefs.username?.takeIf { it.isNotBlank() }
-                                        ?: if (prefs.useDemoMode) stringResource(R.string.settings_account_demo) else stringResource(R.string.settings_account_guest),
+                                    text = prefs.username?.takeIf { it.isNotBlank() } ?: accountStatusText,
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Black,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = if (prefs.useDemoMode) {
-                                        stringResource(R.string.settings_account_demo)
-                                    } else if (prefs.isSignedIn) {
-                                        stringResource(R.string.settings_account_connected)
-                                    } else {
-                                        stringResource(R.string.settings_account_guest)
-                                    },
+                                    text = accountStatusText,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -532,7 +540,7 @@ fun SettingsScreen(
                         onClick = {
                             showReleaseDialog = false
                             runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                                context.startActivity(Intent(Intent.ACTION_VIEW, targetUrl.toUri()))
                             }
                         },
                     ) {

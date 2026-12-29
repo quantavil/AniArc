@@ -22,8 +22,11 @@ class IncrementProgressAction : ActionCallback {
             context.applicationContext,
             WidgetEntryPoint::class.java,
         )
-        entryPoint.mediaRepository().incrementProgress(malId, mediaType)
-        ContinueTrackingWidget().updateAll(context)
+        val result = entryPoint.mediaRepository().incrementProgress(malId, mediaType)
+        // MediaRepositoryImpl refreshes widgets on success; refresh on failure to reconcile stale rows.
+        if (result.isFailure) {
+            ContinueTrackingWidget().updateAll(context)
+        }
     }
 
     companion object {
