@@ -1,2 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources />
+<resources>
+    <string name="home_continue_title">Continue</string>
+    <string name="home_continue_subtitle">Pick up where you left off</string>
+    <string name="home_airing_title">Airing This Week</string>
+    <string name="home_airing_subtitle">Upcoming episodes on your list</string>
+    <string name="home_top_seasonal_title">Top Seasonal</string>
+    <string name="home_popular_manga_title">Popular Manga</string>
+    <string name="home_see_all">Explore</string>
+    <string name="home_filter_all">All</string>
+    <string name="home_filter_anime">Anime</string>
+    <string name="home_filter_manga">Manga</string>
+    <string name="home_empty_title">Your arc starts here</string>
+    <string name="home_empty_body">Explore seasonal anime and popular manga to start tracking.</string>
+    <string name="home_empty_cta">Browse Explore</string>
+    <string name="home_snackbar_completed">Completed %1$s</string>
+    <string name="home_snackbar_started">Started %1$s</string>
+    <string name="home_snackbar_added">Added %1$s to Plan</string>
+    <string name="home_snackbar_error">Couldn\'t update progress right now</string>
+    <string name="home_continue_empty">Nothing active in this filter yet</string>
+    <string name="home_cd_settings">Open settings</string>
+</resources>

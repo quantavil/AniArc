@@ -1,0 +1,326 @@
+package com.quantavil.aniarc.feature.detail
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.quantavil.aniarc.core.domain.model.AiringEnrichment
+import com.quantavil.aniarc.core.domain.model.ListStatus
+import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaRelation
+import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.UserEntry
+import com.quantavil.aniarc.core.domain.repository.MediaRepository
+import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@Immutable
+data class DetailUiState(
+    val isLoading: Boolean = true,
+    val error: String? = null,
+    val media: MediaItem? = null,
+    val enrichment: AiringEnrichment? = null,
+    val entry: UserEntry? = null,
+    val relations: List<MediaRelation> = emptyList(),
+    val recommendations: List<MediaItem> = emptyList(),
+    val broadcastInfo: String? = null,
+    val sourceMaterial: String? = null,
+    val serialization: String? = null,
+    val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
+    val activeTitleOverride: TitleLanguage? = null,
+    val perTitleAccentEnabled: Boolean = true,
+    val isEditorOpen: Boolean = false,
+    val isDeleteDialogOpen: Boolean = false,
+    val isSynopsisExpanded: Boolean = false,
+) {
+    val effectiveTitleLanguage: TitleLanguage
+        get() = activeTitleOverride ?: titleLanguage
+}
+
+sealed interface DetailEvent {
+    data class AutoCompleted(val previousEntry: UserEntry) : DetailEvent
+    data class MovedToCurrent(val mediaType: MediaType) : DetailEvent
+    data class EntryDeleted(val previousEntry: UserEntry) : DetailEvent
+    data object AddedToLibrary : DetailEvent
+    data object EntrySaved : DetailEvent
+    data object EntryRestored : DetailEvent
+    data class Error(val message: String?) : DetailEvent
+}
+
+@HiltViewModel
+class DetailViewModel @Inject constructor(
+    private val mediaRepository: MediaRepository,
+    private val preferencesRepository: PreferencesRepository,
+) : ViewModel() {
+
+    private data class DetailKey(val malId: Int, val mediaType: MediaType)
+
+    private val _uiState = MutableStateFlow(DetailUiState())
+    val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
+
+    private val _events = Channel<DetailEvent>(Channel.BUFFERED)
+    val events: Flow<DetailEvent> = _events.receiveAsFlow()
+
+    private var currentKey: DetailKey? = null
+    private var observationJob: Job? = null
+    private var detailFetchJob: Job? = null
+
+    fun load(malId: Int, mediaType: MediaType) {
+        val requestedKey = DetailKey(malId, mediaType)
+        if (currentKey == requestedKey) return
+        currentKey = requestedKey
+
+        observationJob?.cancel()
+        detailFetchJob?.cancel()
+
+        _uiState.update {
+            DetailUiState(
+                isLoading = true,
+                titleLanguage = it.titleLanguage,
+                perTitleAccentEnabled = it.perTitleAccentEnabled,
+            )
+        }
+
+        observationJob = viewModelScope.launch {
+            launch {
+                preferencesRepository.preferences.collect { prefs ->
+                    _uiState.update { state ->
+                        state.copy(
+                            titleLanguage = prefs.titleLanguage,
+                            perTitleAccentEnabled = prefs.perTitleAccent,
+                        )
+                    }
+                }
+            }
+            launch {
+                mediaRepository.observeMediaItem(malId, mediaType).collect { media ->
+                    if (media != null) {
+                        _uiState.update { state ->
+                            state.copy(
+                                media = media,
+                                isLoading = false,
+                                error = null,
+                            )
+                        }
+                    }
+                }
+            }
+            launch {
+                mediaRepository.observeEntry(malId, mediaType).collect { entry ->
+                    _uiState.update { state -> state.copy(entry = entry) }
+                }
+            }
+            launch {
+                mediaRepository.observeEnrichment(malId, mediaType).collect { enrichment ->
+                    if (enrichment != null) {
+                        _uiState.update { state -> state.copy(enrichment = enrichment) }
+                    }
+                }
+            }
+            launch {
+                mediaRepository.observeRelations(malId, mediaType).collect { relations ->
+                    _uiState.update { state -> state.copy(relations = relations) }
+                }
+            }
+        }
+
+        fetchRemoteDetail(requestedKey)
+    }
+
+    fun retry() {
+        val key = currentKey ?: return
+        _uiState.update { it.copy(isLoading = it.media == null, error = null) }
+        fetchRemoteDetail(key)
+    }
+
+    private fun fetchRemoteDetail(key: DetailKey) {
+        detailFetchJob?.cancel()
+        detailFetchJob = viewModelScope.launch {
+            val result = mediaRepository.getMediaDetail(key.malId, key.mediaType)
+            result.onSuccess { detail ->
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        error = null,
+                        media = detail.media,
+                        enrichment = detail.enrichment ?: state.enrichment,
+                        relations = if (detail.relations.isNotEmpty()) detail.relations else state.relations,
+                        recommendations = detail.recommendations,
+                        broadcastInfo = detail.broadcastInfo,
+                        sourceMaterial = detail.sourceMaterial,
+                        serialization = detail.serialization,
+                    )
+                }
+            }.onFailure { throwable ->
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        error = if (state.media == null) {
+                            throwable.message ?: "Unable to load details"
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    fun addToLibrary(status: ListStatus) {
+        val media = _uiState.value.media ?: return
+        viewModelScope.launch {
+            mediaRepository.addToLibrary(media, status)
+                .onSuccess {
+                    _events.send(DetailEvent.AddedToLibrary)
+                }
+                .onFailure { throwable ->
+                    _events.send(DetailEvent.Error(throwable.message))
+                }
+        }
+    }
+
+    fun incrementProgress() {
+        val key = currentKey ?: return
+        viewModelScope.launch {
+            mediaRepository.incrementProgress(key.malId, key.mediaType)
+                .onSuccess { result ->
+                    when {
+                        result.autoCompleted -> _events.send(DetailEvent.AutoCompleted(result.previousEntry))
+                        result.movedToCurrent -> _events.send(DetailEvent.MovedToCurrent(key.mediaType))
+                    }
+                }
+                .onFailure { throwable ->
+                    _events.send(DetailEvent.Error(throwable.message))
+                }
+        }
+    }
+
+    fun decrementProgress() {
+        val current = _uiState.value.entry ?: return
+        if (current.progress <= 0) return
+        val updated = current.copy(progress = (current.progress - 1).coerceAtLeast(0))
+        viewModelScope.launch {
+            mediaRepository.saveEntry(updated)
+                .onFailure { throwable ->
+                    _events.send(DetailEvent.Error(throwable.message))
+                }
+        }
+    }
+
+    fun saveEntry(updated: UserEntry) {
+        val media = _uiState.value.media
+        val maxUnits = media?.totalUnits?.takeIf { it > 0 }
+        val maxVolumes = media?.totalVolumes?.takeIf { it > 0 }
+        val sanitized = updated.copy(
+            progress = updated.progress.coerceIn(0, maxUnits ?: Int.MAX_VALUE),
+            volumesProgress = if (updated.mediaType == MediaType.MANGA) {
+                updated.volumesProgress.coerceIn(0, maxVolumes ?: Int.MAX_VALUE)
+            } else {
+                0
+            },
+            score = updated.score.coerceIn(0, 10),
+            repeatCount = updated.repeatCount.coerceAtLeast(0),
+            startDate = updated.startDate?.trim()?.ifBlank { null },
+            finishDate = updated.finishDate?.trim()?.ifBlank { null },
+            notes = updated.notes?.trim()?.ifBlank { null },
+        )
+        viewModelScope.launch {
+            mediaRepository.saveEntry(sanitized)
+                .onSuccess {
+                    _uiState.update { it.copy(isEditorOpen = false) }
+                    _events.send(DetailEvent.EntrySaved)
+                }
+                .onFailure { throwable ->
+                    _events.send(DetailEvent.Error(throwable.message))
+                }
+        }
+    }
+
+    fun requestDelete() {
+        _uiState.update { it.copy(isDeleteDialogOpen = true) }
+    }
+
+    fun confirmDelete() {
+        val key = currentKey ?: return
+        val previous = _uiState.value.entry
+        _uiState.update { it.copy(isDeleteDialogOpen = false, isEditorOpen = false) }
+        viewModelScope.launch {
+            mediaRepository.markForDeletion(key.malId, key.mediaType)
+                .onSuccess {
+                    if (previous != null) {
+                        _events.send(DetailEvent.EntryDeleted(previous))
+                    }
+                }
+                .onFailure { throwable ->
+                    _events.send(DetailEvent.Error(throwable.message))
+                }
+        }
+    }
+
+    fun dismissDelete() {
+        _uiState.update { it.copy(isDeleteDialogOpen = false) }
+    }
+
+    fun openEditor() {
+        if (_uiState.value.entry != null) {
+            _uiState.update { it.copy(isEditorOpen = true) }
+        }
+    }
+
+    fun dismissEditor() {
+        _uiState.update { it.copy(isEditorOpen = false) }
+    }
+
+    fun cycleTitleLanguage() {
+        _uiState.update { state ->
+            val current = state.effectiveTitleLanguage
+            val media = state.media
+            val available = buildList {
+                add(TitleLanguage.ROMAJI)
+                if (!media?.titleEnglish.isNullOrBlank() && media?.titleEnglish != media?.titleRomaji) {
+                    add(TitleLanguage.ENGLISH)
+                }
+                if (!media?.titleNative.isNullOrBlank() && media?.titleNative != media?.titleRomaji) {
+                    add(TitleLanguage.NATIVE)
+                }
+            }
+            val next = if (available.size <= 1) {
+                when (current) {
+                    TitleLanguage.ROMAJI -> TitleLanguage.ENGLISH
+                    TitleLanguage.ENGLISH -> TitleLanguage.NATIVE
+                    TitleLanguage.NATIVE -> TitleLanguage.ROMAJI
+                }
+            } else {
+                val idx = available.indexOf(current)
+                available[(idx + 1) % available.size]
+            }
+            state.copy(activeTitleOverride = next)
+        }
+    }
+
+    fun toggleSynopsis() {
+        _uiState.update { it.copy(isSynopsisExpanded = !it.isSynopsisExpanded) }
+    }
+
+    fun undo(previousEntry: UserEntry) {
+        viewModelScope.launch {
+            mediaRepository.restoreEntry(previousEntry)
+                .onSuccess {
+                    _events.send(DetailEvent.EntryRestored)
+                }
+                .onFailure { throwable ->
+                    _events.send(DetailEvent.Error(throwable.message))
+                }
+        }
+    }
+}

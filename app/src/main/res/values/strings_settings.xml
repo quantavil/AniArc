@@ -1,2 +1,82 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources />
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_account">Account</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_section_language">Title Language</string>
+    <string name="settings_section_tracking">Tracking &amp; Notifications</string>
+    <string name="settings_section_data">Data &amp; Updates</string>
+
+    <string name="settings_account_demo">Demo Mode</string>
+    <string name="settings_account_connected">Connected to MyAnimeList</string>
+    <string name="settings_account_guest">Not signed in</string>
+    <string name="settings_account_last_synced">Last synced %1$s</string>
+    <string name="settings_account_never_synced">Not synced yet</string>
+    <string name="settings_account_pending_sync">%1$d pending</string>
+    <string name="settings_sync_now">Sync Now</string>
+    <string name="settings_syncing">Syncing…</string>
+    <string name="settings_sign_out">Sign Out</string>
+    <string name="settings_anilist_title">AniList</string>
+    <string name="settings_anilist_subtitle">Cross-tracker sync (Coming Soon)</string>
+    <string name="settings_anilist_badge">Soon</string>
+
+    <string name="settings_theme_mode">Theme Mode</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_dynamic_color">Dynamic Color</string>
+    <string name="settings_dynamic_color_subtitle">Match Material You wallpaper hues</string>
+    <string name="settings_oled_black">True OLED Black</string>
+    <string name="settings_oled_black_subtitle">Pure black dark-mode backgrounds</string>
+    <string name="settings_per_title_accent">Per-Title Detail Accent</string>
+    <string name="settings_per_title_accent_subtitle">Tint detail controls using cover accent color</string>
+
+    <string name="settings_lang_english">English</string>
+    <string name="settings_lang_romaji">Romaji</string>
+    <string name="settings_lang_native">Native</string>
+
+    <string name="settings_auto_start_date">Auto Start Date</string>
+    <string name="settings_auto_start_date_subtitle">Set start date when moving from Planning to Active</string>
+    <string name="settings_auto_complete">Auto-Complete</string>
+    <string name="settings_auto_complete_subtitle">Mark completed and set finish date at final unit</string>
+    <string name="settings_airing_notifications">Airing Notifications</string>
+    <string name="settings_airing_notifications_subtitle">Check upcoming episodes in the background</string>
+
+    <string name="settings_cache_title">Image Cache</string>
+    <string name="settings_cache_clear">Clear</string>
+    <string name="settings_enrichment_title">Refresh Enrichment</string>
+    <string name="settings_enrichment_subtitle">Re-fetch banners, accent colors, and airing times</string>
+    <string name="settings_enrichment_action">Refresh</string>
+    <string name="settings_export_backup">Export Backup</string>
+    <string name="settings_export_backup_subtitle">Save preferences and list entries as JSON</string>
+    <string name="settings_import_backup">Import Backup</string>
+    <string name="settings_import_backup_subtitle">Restore from a previously exported JSON backup</string>
+    <string name="settings_check_updates">Check for Updates</string>
+    <string name="settings_check_updates_subtitle">Current version %1$s</string>
+    <string name="settings_checking_updates">Checking…</string>
+    <string name="settings_update_available_title">Update Available: %1$s</string>
+    <string name="settings_up_to_date_title">Up to Date</string>
+    <string name="settings_up_to_date_message">You are running the latest version (%1$s).</string>
+    <string name="settings_open_release">Open Release</string>
+    <string name="settings_download_apk">Download APK</string>
+
+    <string name="settings_sign_out_title">Sign out of AniArc?</string>
+    <string name="settings_sign_out_message">This clears your MyAnimeList session, cancels background sync jobs, and removes local user entries from this device.</string>
+    <string name="settings_sign_out_confirm">Sign Out</string>
+
+    <string name="settings_msg_synced">Sync complete</string>
+    <string name="settings_msg_sync_failed">Sync failed: %1$s</string>
+    <string name="settings_msg_enrichment_done">Refreshed %1$d titles</string>
+    <string name="settings_msg_enrichment_failed">Enrichment failed: %1$s</string>
+    <string name="settings_msg_cache_cleared">Image cache cleared</string>
+    <string name="settings_msg_backup_exported">Exported %1$d entries</string>
+    <string name="settings_msg_backup_imported">Restored %1$d entries</string>
+    <string name="settings_msg_backup_failed">Backup operation failed: %1$s</string>
+    <string name="settings_msg_update_failed">Update check failed: %1$s</string>
+
+    <string name="widget_continue_description">Track and increment active anime and manga right from your home screen.</string>
+    <string name="widget_continue_title">Continue Tracking</string>
+    <string name="widget_continue_empty">No active titles</string>
+    <string name="widget_continue_empty_subtitle">Start watching or reading in AniArc</string>
+    <string name="widget_increment_label">+1</string>
+</resources>

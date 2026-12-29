@@ -1,2 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources />
+<resources>
+    <string name="library_search_placeholder">Search your library…</string>
+    <string name="library_clear_search">Clear search</string>
+    <string name="library_toggle_grid_view">Switch to grid view</string>
+    <string name="library_toggle_list_view">Switch to list view</string>
+    <string name="library_open_filters">Filter and sort</string>
+    <string name="library_active_filters_desc">%1$d active filters</string>
+
+    <string name="library_status_count_format">%1$s (%2$d)</string>
+    <string name="library_plus_one">+1</string>
+    <string name="library_volume_prefix">Vol</string>
+    <string name="library_chapter_prefix">Ch</string>
+    <string name="library_toggle_volume_desc">Switch to volume increment</string>
+    <string name="library_toggle_chapter_desc">Switch to chapter increment</string>
+
+    <string name="library_empty_status_title">No items in this status</string>
+    <string name="library_empty_status_body">Titles you add to this list will appear here offline and ready to update.</string>
+    <string name="library_empty_filter_title">No matches for current filters</string>
+    <string name="library_empty_filter_body">Try clearing your search query or adjusting the active filter ranges.</string>
+    <string name="library_clear_filters">Clear Filters</string>
+
+    <string name="library_filter_title">Filter &amp; Sort</string>
+    <string name="library_filter_sort_by">Sort By</string>
+    <string name="library_filter_sort_asc">Ascending</string>
+    <string name="library_filter_sort_desc">Descending</string>
+    <string name="library_filter_score_range">Score Range</string>
+    <string name="library_filter_my_score">My Score</string>
+    <string name="library_filter_mal_score">MAL Score</string>
+    <string name="library_filter_year_range">Release Year</string>
+    <string name="library_filter_formats">Formats</string>
+    <string name="library_filter_genres">Genres</string>
+    <string name="library_filter_reset_all">Reset All</string>
+    <string name="library_filter_apply_format">Apply (%1$d matches)</string>
+    <string name="library_filter_apply_single">Apply (1 match)</string>
+    <string name="library_filter_range_format">%1$d – %2$d</string>
+    <string name="library_filter_any">Any</string>
+
+    <string name="library_sort_last_updated">Last Updated</string>
+    <string name="library_sort_my_score">My Score</string>
+    <string name="library_sort_mal_score">MAL Score</string>
+    <string name="library_sort_title">Title</string>
+    <string name="library_sort_progress_percent">Progress %</string>
+    <string name="library_sort_release_year">Release Year</string>
+
+    <string name="library_quick_plus_one">+1 Progress</string>
+    <string name="library_quick_change_status">Change Status</string>
+    <string name="library_quick_rate">Rate 1–10</string>
+    <string name="library_quick_clear_score">Clear</string>
+    <string name="library_quick_open_detail">Open Detail</string>
+    <string name="library_quick_delete">Remove from Library</string>
+    <string name="library_quick_delete_confirm">Confirm Remove</string>
+
+    <string name="library_snackbar_completed">Completed %1$s</string>
+    <string name="library_snackbar_update_failed">Could not update entry</string>
+</resources>

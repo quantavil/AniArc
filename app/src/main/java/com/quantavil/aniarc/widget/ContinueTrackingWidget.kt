@@ -1,0 +1,266 @@
+package com.quantavil.aniarc.widget
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
+import androidx.glance.LocalSize
+import androidx.glance.action.actionParametersOf
+import androidx.glance.action.actionStartActivity
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.LinearProgressIndicator
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.width
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import com.quantavil.aniarc.MainActivity
+import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.domain.model.LibraryItem
+import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.flow.first
+
+class ContinueTrackingWidget : GlanceAppWidget() {
+
+    override val sizeMode: SizeMode = SizeMode.Responsive(
+        setOf(SIZE_COMPACT, SIZE_WIDE),
+    )
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val entryPoint = EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            WidgetEntryPoint::class.java,
+        )
+        val items = entryPoint.mediaRepository()
+            .observeContinueTracking(type = null, limit = MAX_ITEMS_WIDE)
+            .first()
+        val titleLanguage = entryPoint.preferencesRepository()
+            .preferences
+            .first()
+            .titleLanguage
+        val headerTitle = context.getString(R.string.widget_continue_title)
+        val emptyTitle = context.getString(R.string.widget_continue_empty)
+        val emptySubtitle = context.getString(R.string.widget_continue_empty_subtitle)
+        val plusOneLabel = context.getString(R.string.widget_increment_label)
+
+        provideContent {
+            GlanceTheme {
+                ContinueWidgetContent(
+                    items = items,
+                    titleLanguage = titleLanguage,
+                    headerTitle = headerTitle,
+                    emptyTitle = emptyTitle,
+                    emptySubtitle = emptySubtitle,
+                    plusOneLabel = plusOneLabel,
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun ContinueWidgetContent(
+        items: List<LibraryItem>,
+        titleLanguage: TitleLanguage,
+        headerTitle: String,
+        emptyTitle: String,
+        emptySubtitle: String,
+        plusOneLabel: String,
+    ) {
+        val size = LocalSize.current
+        val isWide = size.width >= SIZE_WIDE.width
+        val maxItems = when {
+            isWide -> MAX_ITEMS_WIDE
+            size.height >= 160.dp -> MAX_ITEMS_COMPACT
+            else -> 1
+        }
+        val visibleItems = items.take(maxItems)
+
+        Column(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .background(GlanceTheme.colors.widgetBackground)
+                .cornerRadius(24.dp)
+                .padding(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .clickable(actionStartActivity<MainActivity>()),
+            ) {
+                Text(
+                    text = headerTitle,
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onSurface,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = 1,
+                    modifier = GlanceModifier.defaultWeight(),
+                )
+            }
+
+            Spacer(modifier = GlanceModifier.height(10.dp))
+
+            if (visibleItems.isEmpty()) {
+                Column(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = GlanceModifier
+                        .fillMaxSize()
+                        .clickable(actionStartActivity<MainActivity>()),
+                ) {
+                    Text(
+                        text = emptyTitle,
+                        style = TextStyle(
+                            color = GlanceTheme.colors.onSurface,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                    )
+                    Spacer(modifier = GlanceModifier.height(2.dp))
+                    Text(
+                        text = emptySubtitle,
+                        style = TextStyle(
+                            color = GlanceTheme.colors.onSurfaceVariant,
+                            fontSize = 11.sp,
+                        ),
+                        maxLines = 2,
+                    )
+                }
+            } else {
+                Column(modifier = GlanceModifier.fillMaxSize()) {
+                    visibleItems.forEachIndexed { index, item ->
+                        if (index > 0) {
+                            Spacer(modifier = GlanceModifier.height(8.dp))
+                        }
+                        TrackingItemRow(
+                            item = item,
+                            titleLanguage = titleLanguage,
+                            plusOneLabel = plusOneLabel,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun TrackingItemRow(
+        item: LibraryItem,
+        titleLanguage: TitleLanguage,
+        plusOneLabel: String,
+    ) {
+        val progressLabel = formatWidgetProgress(item)
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .background(GlanceTheme.colors.surfaceVariant)
+                .cornerRadius(14.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            Column(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .clickable(actionStartActivity<MainActivity>()),
+            ) {
+                Text(
+                    text = item.media.displayTitle(titleLanguage),
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onSurface,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = 1,
+                )
+                Spacer(modifier = GlanceModifier.height(2.dp))
+                Text(
+                    text = progressLabel,
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                )
+                Spacer(modifier = GlanceModifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = item.progressFraction,
+                    color = GlanceTheme.colors.primary,
+                    backgroundColor = GlanceTheme.colors.secondaryContainer,
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .height(4.dp),
+                )
+            }
+
+            Spacer(modifier = GlanceModifier.width(8.dp))
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = GlanceModifier
+                    .background(GlanceTheme.colors.primary)
+                    .cornerRadius(12.dp)
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                    .clickable(
+                        actionRunCallback<IncrementProgressAction>(
+                            parameters = actionParametersOf(
+                                IncrementProgressAction.KEY_MAL_ID to item.media.malId,
+                                IncrementProgressAction.KEY_MEDIA_TYPE to item.media.mediaType.name,
+                            ),
+                        ),
+                    ),
+            ) {
+                Text(
+                    text = plusOneLabel,
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+
+    private fun formatWidgetProgress(item: LibraryItem): String {
+        val prefix = if (item.media.mediaType == MediaType.ANIME) "Ep" else "Ch"
+        val total = item.media.totalUnits
+        return if (total != null && total > 0) {
+            "$prefix ${item.entry.progress} / $total"
+        } else {
+            "$prefix ${item.entry.progress}"
+        }
+    }
+
+    companion object {
+        val SIZE_COMPACT = DpSize(110.dp, 110.dp)
+        val SIZE_WIDE = DpSize(250.dp, 110.dp)
+        private const val MAX_ITEMS_COMPACT = 2
+        private const val MAX_ITEMS_WIDE = 3
+    }
+}
