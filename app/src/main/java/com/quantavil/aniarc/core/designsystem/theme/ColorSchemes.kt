@@ -1,0 +1,101 @@
+package com.quantavil.aniarc.core.designsystem.theme
+
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
+
+internal fun aniArcDarkColorScheme(): ColorScheme = darkColorScheme(
+    primary = AniArcPrimaryDark,
+    onPrimary = AniArcOnPrimaryDark,
+    primaryContainer = AniArcPrimaryContainerDark,
+    onPrimaryContainer = AniArcOnPrimaryContainerDark,
+    secondary = AniArcSecondaryDark,
+    onSecondary = AniArcOnSecondaryDark,
+    secondaryContainer = AniArcSecondaryContainerDark,
+    onSecondaryContainer = AniArcOnSecondaryContainerDark,
+    tertiary = AniArcTertiaryDark,
+    onTertiary = AniArcOnTertiaryDark,
+    tertiaryContainer = AniArcTertiaryContainerDark,
+    onTertiaryContainer = AniArcOnTertiaryContainerDark,
+    error = AniArcErrorDark,
+    onError = AniArcOnErrorDark,
+    errorContainer = AniArcErrorContainerDark,
+    onErrorContainer = AniArcOnErrorContainerDark,
+    background = AniArcBackgroundDark,
+    onBackground = AniArcOnBackgroundDark,
+    surface = AniArcSurfaceDark,
+    onSurface = AniArcOnSurfaceDark,
+    surfaceVariant = AniArcSurfaceVariantDark,
+    onSurfaceVariant = AniArcOnSurfaceVariantDark,
+    outline = AniArcOutlineDark,
+    outlineVariant = AniArcOutlineVariantDark,
+)
+
+internal fun aniArcLightColorScheme(): ColorScheme = lightColorScheme(
+    primary = AniArcPrimaryLight,
+    onPrimary = AniArcOnPrimaryLight,
+    primaryContainer = AniArcPrimaryContainerLight,
+    onPrimaryContainer = AniArcOnPrimaryContainerLight,
+    secondary = AniArcSecondaryLight,
+    onSecondary = AniArcOnSecondaryLight,
+    secondaryContainer = AniArcSecondaryContainerLight,
+    onSecondaryContainer = AniArcOnSecondaryContainerLight,
+    tertiary = AniArcTertiaryLight,
+    onTertiary = AniArcOnTertiaryLight,
+    tertiaryContainer = AniArcTertiaryContainerLight,
+    onTertiaryContainer = AniArcOnTertiaryContainerLight,
+    error = AniArcErrorLight,
+    onError = AniArcOnErrorLight,
+    errorContainer = AniArcErrorContainerLight,
+    onErrorContainer = AniArcOnErrorContainerLight,
+    background = AniArcBackgroundLight,
+    onBackground = AniArcOnBackgroundLight,
+    surface = AniArcSurfaceLight,
+    onSurface = AniArcOnSurfaceLight,
+    surfaceVariant = AniArcSurfaceVariantLight,
+    onSurfaceVariant = AniArcOnSurfaceVariantLight,
+    outline = AniArcOutlineLight,
+    outlineVariant = AniArcOutlineVariantLight,
+)
+
+internal fun ColorScheme.withOledSurfaces(): ColorScheme = copy(
+    background = OledBackground,
+    onBackground = OledOnSurface,
+    surface = OledSurface,
+    onSurface = OledOnSurface,
+    surfaceVariant = OledSurfaceVariant,
+    onSurfaceVariant = OledOnSurfaceVariant,
+    surfaceTint = OledBackground,
+    surfaceDim = OledBackground,
+    surfaceBright = OledSurfaceBright,
+    surfaceContainerLowest = OledSurfaceContainerLowest,
+    surfaceContainerLow = OledSurfaceContainerLow,
+    surfaceContainer = OledSurfaceContainer,
+    surfaceContainerHigh = OledSurfaceContainerHigh,
+    surfaceContainerHighest = OledSurfaceContainerHighest,
+    inverseSurface = OledInverseSurface,
+    inverseOnSurface = OledInverseOnSurface,
+    outline = OledOutline,
+    outlineVariant = OledOutlineVariant,
+    scrim = OledBackground,
+)
+
+/**
+ * Gently shifts the accent roles toward an AniList cover accent color without
+ * re-running expensive bitmap palette extraction.
+ */
+fun ColorScheme.withDetailAccent(accentArgb: Int?, isDark: Boolean): ColorScheme {
+    if (accentArgb == null) return this
+    val accent = Color(accentArgb or (0xFF shl 24))
+    val luminance = 0.2126f * accent.red + 0.7152f * accent.green + 0.0722f * accent.blue
+    val onAccent = if (luminance > 0.55f) AniArcOnBackgroundLight else OnScrimColor
+    val container = if (isDark) accent.copy(alpha = 0.24f) else accent.copy(alpha = 0.16f)
+    val onContainer = if (isDark) OnScrimColor else AniArcOnBackgroundLight
+    return copy(
+        primary = accent,
+        onPrimary = onAccent,
+        primaryContainer = container,
+        onPrimaryContainer = onContainer,
+    )
+}

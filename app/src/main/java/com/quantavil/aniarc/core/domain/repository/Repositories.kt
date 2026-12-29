@@ -1,0 +1,86 @@
+package com.quantavil.aniarc.core.domain.repository
+
+import com.quantavil.aniarc.core.domain.model.AiringEnrichment
+import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.LibraryItem
+import com.quantavil.aniarc.core.domain.model.ListStatus
+import com.quantavil.aniarc.core.domain.model.MediaDetail
+import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaRelation
+import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.ProgressUpdateResult
+import com.quantavil.aniarc.core.domain.model.StatsSnapshot
+import com.quantavil.aniarc.core.domain.model.ThemeMode
+import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.UserEntry
+import com.quantavil.aniarc.core.domain.model.UserProfile
+import kotlinx.coroutines.flow.Flow
+
+interface TrackerRepository {
+    val providerId: String
+    suspend fun fetchCurrentUser(): Result<UserProfile>
+    suspend fun syncFullUserList(type: MediaType): Result<List<Pair<MediaItem, UserEntry>>>
+    suspend fun pushEntryUpdate(entry: UserEntry): Result<UserEntry>
+    suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit>
+    suspend fun searchMedia(query: String, type: MediaType, limit: Int = 25, offset: Int = 0): Result<List<MediaItem>>
+    suspend fun fetchSeasonalAnime(year: Int, season: String, limit: Int = 50): Result<List<MediaItem>>
+    suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int = 30): Result<List<MediaItem>>
+    suspend fun fetchMediaDetail(malId: Int, type: MediaType): Result<MediaDetail>
+}
+
+interface MediaRepository {
+    fun observeLibrary(type: MediaType? = null): Flow<List<LibraryItem>>
+    fun observeContinueTracking(type: MediaType? = null, limit: Int = 20): Flow<List<LibraryItem>>
+    fun observeAiringThisWeek(limit: Int = 20): Flow<List<LibraryItem>>
+    fun observeEntry(malId: Int, type: MediaType): Flow<UserEntry?>
+    fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?>
+    fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?>
+    fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>>
+    fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>>
+    fun observePendingSyncCount(): Flow<Int>
+    fun observeStats(type: MediaType?): Flow<StatsSnapshot>
+
+    suspend fun getMediaDetail(malId: Int, type: MediaType): Result<MediaDetail>
+    suspend fun incrementProgress(malId: Int, type: MediaType): Result<ProgressUpdateResult>
+    suspend fun restoreEntry(entry: UserEntry): Result<Unit>
+    suspend fun saveEntry(entry: UserEntry): Result<UserEntry>
+    suspend fun addToLibrary(media: MediaItem, status: ListStatus = ListStatus.PLANNING): Result<UserEntry>
+    suspend fun markForDeletion(malId: Int, type: MediaType): Result<Unit>
+    suspend fun upsertMediaItems(items: List<MediaItem>)
+    suspend fun upsertEnrichments(enrichments: List<AiringEnrichment>)
+    suspend fun getEntriesSnapshot(type: MediaType? = null): List<UserEntry>
+    suspend fun getMediaIdsNeedingEnrichment(type: MediaType, staleBeforeMs: Long, limit: Int = 50): List<Int>
+    suspend fun getReleasingAnimeIdsNeedingAiring(staleBeforeMs: Long, limit: Int = 50): List<Int>
+    suspend fun seedDemoDataIfEmpty()
+    suspend fun clearUserEntries()
+    suspend fun clearEnrichments()
+    suspend fun syncWithTracker(): Result<Unit>
+    suspend fun searchMedia(query: String, type: MediaType): Result<List<MediaItem>>
+    suspend fun fetchSeasonalAnime(year: Int, season: String): Result<List<MediaItem>>
+    suspend fun fetchRankings(type: MediaType, rankingType: String): Result<List<MediaItem>>
+}
+
+interface PreferencesRepository {
+    val preferences: Flow<AppPreferences>
+    suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setDynamicColor(enabled: Boolean)
+    suspend fun setOledBlack(enabled: Boolean)
+    suspend fun setPerTitleAccent(enabled: Boolean)
+    suspend fun setTitleLanguage(language: TitleLanguage)
+    suspend fun setAutoStartDate(enabled: Boolean)
+    suspend fun setAutoComplete(enabled: Boolean)
+    suspend fun setAiringNotifications(enabled: Boolean)
+    suspend fun setLastLibraryMediaType(type: MediaType)
+    suspend fun setLibraryGridMode(gridMode: Boolean)
+    suspend fun addRecentSearch(query: String)
+    suspend fun removeRecentSearch(query: String)
+    suspend fun clearRecentSearches()
+    suspend fun setAuthSession(username: String, avatarUrl: String?, demoMode: Boolean)
+    suspend fun setLastSyncedEpochMs(epochMs: Long)
+    suspend fun clearAuthSession()
+}
+
+interface SyncScheduler {
+    fun enqueuePendingSync()
+    fun cancelAllSyncWork()
+}

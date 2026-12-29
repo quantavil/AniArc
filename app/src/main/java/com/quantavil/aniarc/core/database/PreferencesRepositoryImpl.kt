@@ -1,0 +1,162 @@
+package com.quantavil.aniarc.core.database
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.ThemeMode
+import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private val Context.aniArcPrefsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "aniarc_preferences",
+)
+
+@Singleton
+class PreferencesRepositoryImpl @Inject constructor(
+    @ApplicationContext private val context: Context,
+) : PreferencesRepository {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val OLED_BLACK = booleanPreferencesKey("oled_black")
+        val PER_TITLE_ACCENT = booleanPreferencesKey("per_title_accent")
+        val TITLE_LANGUAGE = stringPreferencesKey("title_language")
+        val AUTO_START_DATE = booleanPreferencesKey("auto_start_date")
+        val AUTO_COMPLETE = booleanPreferencesKey("auto_complete")
+        val AIRING_NOTIFICATIONS = booleanPreferencesKey("airing_notifications")
+        val LAST_LIBRARY_MEDIA_TYPE = stringPreferencesKey("last_library_media_type")
+        val LIBRARY_GRID_MODE = booleanPreferencesKey("library_grid_mode")
+        val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
+        val IS_SIGNED_IN = booleanPreferencesKey("is_signed_in")
+        val USE_DEMO_MODE = booleanPreferencesKey("use_demo_mode")
+        val USERNAME = stringPreferencesKey("username")
+        val AVATAR_URL = stringPreferencesKey("avatar_url")
+        val LAST_SYNCED_MS = longPreferencesKey("last_synced_ms")
+    }
+
+    override val preferences: Flow<AppPreferences> = context.aniArcPrefsDataStore.data.map { prefs ->
+        AppPreferences(
+            themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
+            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
+            oledBlack = prefs[Keys.OLED_BLACK] ?: false,
+            perTitleAccent = prefs[Keys.PER_TITLE_ACCENT] ?: true,
+            titleLanguage = prefs[Keys.TITLE_LANGUAGE]?.let { runCatching { TitleLanguage.valueOf(it) }.getOrNull() } ?: TitleLanguage.ENGLISH,
+            autoStartDate = prefs[Keys.AUTO_START_DATE] ?: true,
+            autoComplete = prefs[Keys.AUTO_COMPLETE] ?: true,
+            airingNotifications = prefs[Keys.AIRING_NOTIFICATIONS] ?: true,
+            lastLibraryMediaType = prefs[Keys.LAST_LIBRARY_MEDIA_TYPE]?.let { runCatching { MediaType.valueOf(it) }.getOrNull() } ?: MediaType.ANIME,
+            libraryGridMode = prefs[Keys.LIBRARY_GRID_MODE] ?: true,
+            recentSearches = prefs[Keys.RECENT_SEARCHES]?.let { raw ->
+                runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+            } ?: emptyList(),
+            isSignedIn = prefs[Keys.IS_SIGNED_IN] ?: false,
+            useDemoMode = prefs[Keys.USE_DEMO_MODE] ?: true,
+            username = prefs[Keys.USERNAME],
+            avatarUrl = prefs[Keys.AVATAR_URL],
+            lastSyncedEpochMs = prefs[Keys.LAST_SYNCED_MS] ?: 0L,
+        )
+    }
+
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        context.aniArcPrefsDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    override suspend fun setDynamicColor(enabled: Boolean) {
+        context.aniArcPrefsDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+    }
+
+    override suspend fun setOledBlack(enabled: Boolean) {
+        context.aniArcPrefsDataStore.edit { it[Keys.OLED_BLACK] = enabled }
+    }
+
+    override suspend fun setPerTitleAccent(enabled: Boolean) {
+        context.aniArcPrefsDataStore.edit { it[Keys.PER_TITLE_ACCENT] = enabled }
+    }
+
+    override suspend fun setTitleLanguage(language: TitleLanguage) {
+        context.aniArcPrefsDataStore.edit { it[Keys.TITLE_LANGUAGE] = language.name }
+    }
+
+    override suspend fun setAutoStartDate(enabled: Boolean) {
+        context.aniArcPrefsDataStore.edit { it[Keys.AUTO_START_DATE] = enabled }
+    }
+
+    override suspend fun setAutoComplete(enabled: Boolean) {
+        context.aniArcPrefsDataStore.edit { it[Keys.AUTO_COMPLETE] = enabled }
+    }
+
+    override suspend fun setAiringNotifications(enabled: Boolean) {
+        context.aniArcPrefsDataStore.edit { it[Keys.AIRING_NOTIFICATIONS] = enabled }
+    }
+
+    override suspend fun setLastLibraryMediaType(type: MediaType) {
+        context.aniArcPrefsDataStore.edit { it[Keys.LAST_LIBRARY_MEDIA_TYPE] = type.name }
+    }
+
+    override suspend fun setLibraryGridMode(gridMode: Boolean) {
+        context.aniArcPrefsDataStore.edit { it[Keys.LIBRARY_GRID_MODE] = gridMode }
+    }
+
+    override suspend fun addRecentSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        context.aniArcPrefsDataStore.edit { prefs ->
+            val current = prefs[Keys.RECENT_SEARCHES]?.let { raw ->
+                runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+            } ?: emptyList()
+            val updated = (listOf(trimmed) + current.filterNot { it.equals(trimmed, ignoreCase = true) }).take(8)
+            prefs[Keys.RECENT_SEARCHES] = json.encodeToString(updated)
+        }
+    }
+
+    override suspend fun removeRecentSearch(query: String) {
+        context.aniArcPrefsDataStore.edit { prefs ->
+            val current = prefs[Keys.RECENT_SEARCHES]?.let { raw ->
+                runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+            } ?: emptyList()
+            prefs[Keys.RECENT_SEARCHES] = json.encodeToString(current.filterNot { it == query })
+        }
+    }
+
+    override suspend fun clearRecentSearches() {
+        context.aniArcPrefsDataStore.edit { it[Keys.RECENT_SEARCHES] = "[]" }
+    }
+
+    override suspend fun setAuthSession(username: String, avatarUrl: String?, demoMode: Boolean) {
+        context.aniArcPrefsDataStore.edit {
+            it[Keys.IS_SIGNED_IN] = true
+            it[Keys.USE_DEMO_MODE] = demoMode
+            it[Keys.USERNAME] = username
+            if (avatarUrl != null) it[Keys.AVATAR_URL] = avatarUrl else it.remove(Keys.AVATAR_URL)
+        }
+    }
+
+    override suspend fun setLastSyncedEpochMs(epochMs: Long) {
+        context.aniArcPrefsDataStore.edit { it[Keys.LAST_SYNCED_MS] = epochMs }
+    }
+
+    override suspend fun clearAuthSession() {
+        context.aniArcPrefsDataStore.edit {
+            it[Keys.IS_SIGNED_IN] = false
+            it.remove(Keys.USERNAME)
+            it.remove(Keys.AVATAR_URL)
+            it[Keys.LAST_SYNCED_MS] = 0L
+        }
+    }
+}

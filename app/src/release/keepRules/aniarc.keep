@@ -1,0 +1,29 @@
+# kotlinx-serialization
+-keepattributes *Annotation*, InnerClasses
+-dontnote kotlinx.serialization.AnnotationsKt
+-keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
+-keepclasseswithmembers class kotlinx.serialization.json.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep,includedescriptorclasses class com.quantavil.aniarc.**$$serializer { *; }
+-keepclassmembers class com.quantavil.aniarc.** { *** Companion; }
+-keepclasseswithmembers class com.quantavil.aniarc.** { kotlinx.serialization.KSerializer serializer(...); }
+
+# Room
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep @androidx.room.Entity class *
+-keep @androidx.room.Dao class *
+
+# Ktor / OkHttp
+-dontwarn io.ktor.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.slf4j.**
+-dontwarn java.lang.management.**
+
+# Tink
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
+-keepclassmembers class com.google.crypto.tink.** { *; }
+
+# Keep Navigation 3 route keys for serialization
+-keep,includedescriptorclasses interface com.quantavil.aniarc.navigation.AppRoute { *; }
+-keep,includedescriptorclasses class com.quantavil.aniarc.navigation.AppRoute$** { *; }
