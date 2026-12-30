@@ -84,6 +84,9 @@ class FakeTrackerRepository @Inject constructor() : TrackerRepository {
         return Result.success(result)
     }
 
+    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> =
+        Result.success(emptyList())
+
     override suspend fun fetchRankings(
         type: MediaType,
         rankingType: String,

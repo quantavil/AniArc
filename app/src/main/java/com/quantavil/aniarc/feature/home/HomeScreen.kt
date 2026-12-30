@@ -1,17 +1,11 @@
 package com.quantavil.aniarc.feature.home
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,11 +43,12 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -94,35 +89,32 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.common.formatCompactCount
+import com.quantavil.aniarc.core.common.openYoutubeUrl
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 import com.quantavil.aniarc.core.designsystem.components.HeroBannerCarousel
 import com.quantavil.aniarc.core.designsystem.components.HeroBannerItem
 import com.quantavil.aniarc.core.designsystem.components.HeroBannerSkeleton
 import com.quantavil.aniarc.core.designsystem.components.LandscapeBannerCard
-import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
+import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
 import com.quantavil.aniarc.core.designsystem.components.MediaRailSkeleton
 import com.quantavil.aniarc.core.designsystem.components.OfflineBannerPill
 import com.quantavil.aniarc.core.designsystem.components.PendingSyncDot
-import com.quantavil.aniarc.core.designsystem.components.ScoreBadge
 import com.quantavil.aniarc.core.designsystem.components.SectionHeader
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
-import com.quantavil.aniarc.core.designsystem.components.formatScore
 import com.quantavil.aniarc.core.designsystem.components.heroBannerHeight
 import com.quantavil.aniarc.core.designsystem.components.pressScale
 import com.quantavil.aniarc.core.designsystem.components.rememberArtworkScheme
-import com.quantavil.aniarc.core.designsystem.components.statusColor
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimStart
 import com.quantavil.aniarc.core.designsystem.theme.LocalOledBlack
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
-import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.AnimeSeason
 import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.ListStatus
@@ -143,6 +135,7 @@ private const val HERO_GONE = 100_000f
 fun HomeScreen(
     onOpenDetail: (Int, MediaType) -> Unit,
     onOpenSettings: () -> Unit,
+    onCustomizeHome: () -> Unit,
     onOpenExplore: () -> Unit,
     onOpenSeasonalChart: (Int, String) -> Unit,
     onOpenRankings: (MediaType, String) -> Unit,
@@ -168,7 +161,7 @@ fun HomeScreen(
                 }
 
                 is HomeEvent.OpenYouTube -> {
-                    openYouTubeUrl(context, event.url)
+                    openYoutubeUrl(context, event.url)
                 }
             }
         }
@@ -184,6 +177,7 @@ fun HomeScreen(
         onRefresh = viewModel::onRefresh,
         onOpenDetail = onOpenDetail,
         onOpenSettings = onOpenSettings,
+        onCustomizeHome = onCustomizeHome,
         onOpenExplore = onOpenExplore,
         onOpenSeasonalChart = onOpenSeasonalChart,
         onOpenRankings = onOpenRankings,
@@ -200,6 +194,7 @@ internal fun HomeScreenContent(
     onRefresh: () -> Unit,
     onOpenDetail: (Int, MediaType) -> Unit,
     onOpenSettings: () -> Unit,
+    onCustomizeHome: () -> Unit,
     onOpenExplore: () -> Unit,
     onOpenSeasonalChart: (Int, String) -> Unit,
     onOpenRankings: (MediaType, String) -> Unit,
@@ -212,23 +207,47 @@ internal fun HomeScreenContent(
     navBottomInset: Dp = 0.dp,
 ) {
     val enabled = uiState.enabledSections
+    val orderedSections = remember(uiState.sectionOrder, enabled) {
+        val base = (uiState.sectionOrder + HomeSection.entries.filterNot { it in uiState.sectionOrder })
+            .distinct()
+        base.filter { it in enabled }
+    }
+    val orderedWithContent = remember(
+        orderedSections,
+        uiState.heroItems,
+        uiState.newsItems,
+        uiState.topSeasonalItems,
+        uiState.airingCatalogItems,
+        uiState.suggestedAnimeItems,
+        uiState.upcomingAnimeItems,
+        uiState.topAnimeItems,
+        uiState.popularAnimeItems,
+        uiState.topMangaItems,
+        uiState.popularMangaItems,
+    ) {
+        orderedSections.filter { section ->
+            when (section) {
+                HomeSection.HERO -> uiState.heroItems.isNotEmpty()
+                HomeSection.NEWS -> uiState.newsItems.isNotEmpty()
+                HomeSection.THIS_SEASON -> uiState.topSeasonalItems.isNotEmpty()
+                HomeSection.AIRING_THIS_WEEK -> uiState.airingCatalogItems.isNotEmpty()
+                HomeSection.SUGGESTED_ANIME -> uiState.suggestedAnimeItems.isNotEmpty()
+                HomeSection.UPCOMING_ANIME -> uiState.upcomingAnimeItems.isNotEmpty()
+                HomeSection.TOP_ANIME -> uiState.topAnimeItems.isNotEmpty()
+                HomeSection.POPULAR_ANIME -> uiState.popularAnimeItems.isNotEmpty()
+                HomeSection.TOP_MANGA -> uiState.topMangaItems.isNotEmpty()
+                HomeSection.POPULAR_MANGA -> uiState.popularMangaItems.isNotEmpty()
+            }
+        }
+    }
+
     val heroEnabled = HomeSection.HERO in enabled
     val newsEnabled = HomeSection.NEWS in enabled
     val seasonalEnabled = HomeSection.THIS_SEASON in enabled
-    val airingEnabled = HomeSection.AIRING_THIS_WEEK in enabled
-    val upcomingEnabled = HomeSection.UPCOMING_ANIME in enabled
-    val popularAnimeEnabled = HomeSection.POPULAR_ANIME in enabled
-    val popularMangaEnabled = HomeSection.POPULAR_MANGA in enabled
+    val heroIsFirst = orderedWithContent.firstOrNull() == HomeSection.HERO
+    val hasAnyContent = orderedWithContent.isNotEmpty()
 
-    val hasAnyContent = (heroEnabled && uiState.heroItems.isNotEmpty()) ||
-        (newsEnabled && uiState.newsItems.isNotEmpty()) ||
-        (seasonalEnabled && uiState.topSeasonalItems.isNotEmpty()) ||
-        (airingEnabled && uiState.airingCatalogItems.isNotEmpty()) ||
-        (upcomingEnabled && uiState.upcomingAnimeItems.isNotEmpty()) ||
-        (popularAnimeEnabled && uiState.popularAnimeItems.isNotEmpty()) ||
-        (popularMangaEnabled && uiState.popularMangaItems.isNotEmpty())
-
-    val showHeroGlow = heroEnabled && uiState.heroItems.isNotEmpty()
+    val showHeroGlow = heroIsFirst && uiState.heroItems.isNotEmpty()
     val heroPagerState = rememberPagerState(pageCount = { uiState.heroItems.size.coerceAtLeast(1) })
     val scrolled: () -> Float = {
         if (listState.firstVisibleItemIndex == 0) {
@@ -292,7 +311,7 @@ internal fun HomeScreenContent(
                         }
                         item(key = "home_all_hidden") {
                             HomeAllHiddenState(
-                                onOpenSettings = onOpenSettings,
+                                onCustomizeHome = onCustomizeHome,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 120.dp, start = 24.dp, end = 24.dp),
@@ -357,32 +376,7 @@ internal fun HomeScreenContent(
                             )
                         }
                     } else {
-                        // Section 1 — Full-Bleed Portrait Hero Carousel
-                        if (heroEnabled && uiState.heroItems.isNotEmpty()) {
-                            item(key = "hero_carousel") {
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    HeroBannerCarousel(
-                                        items = uiState.heroItems,
-                                        pagerState = heroPagerState,
-                                        scrolled = scrolled,
-                                        loadingTrailerMalId = uiState.loadingTrailerMalId,
-                                        onDetailsClick = { item ->
-                                            onOpenDetail(item.malId, item.mediaType)
-                                        },
-                                        onTrailerClick = onTrailerClick,
-                                        modifier = Modifier.testTag("home_hero_carousel"),
-                                    )
-                                    HomeOverlayTopBar(
-                                        username = uiState.username,
-                                        avatarUrl = uiState.avatarUrl,
-                                        pendingSyncCount = uiState.pendingSyncCount,
-                                        isScrolled = false,
-                                        onOpenSettings = onOpenSettings,
-                                        modifier = Modifier.align(Alignment.TopCenter),
-                                    )
-                                }
-                            }
-                        } else {
+                        if (!heroIsFirst) {
                             item(key = "top_spacer") {
                                 HomeOverlayTopBar(
                                     username = uiState.username,
@@ -411,245 +405,427 @@ internal fun HomeScreenContent(
                             }
                         }
 
-                        // Section 2 — News (Variant A2: 16:9 Magazine Banner Cards)
-                        if (newsEnabled && uiState.newsItems.isNotEmpty()) {
-                            item(key = "news_rail") {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.padding(top = 24.dp),
-                                ) {
-                                    SectionHeader(
-                                        title = stringResource(R.string.home_news_title),
-                                        subtitle = stringResource(R.string.home_news_subtitle),
-                                    )
-                                    LazyRow(
-                                        contentPadding = PaddingValues(
-                                            horizontal = AniArcSpacing.ScreenHorizontal,
-                                        ),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        items(
-                                            items = uiState.newsItems,
-                                            key = { "news_${it.id}" },
-                                        ) { article ->
-                                            NewsBannerCard(
-                                                article = article,
-                                                onClick = { onOpenNews(article) },
-                                                modifier = Modifier.width(NEWS_CARD_WIDTH),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Section 3 — This Season (Anime Only, Clean Read-Only Poster Rail)
-                        if (seasonalEnabled && uiState.topSeasonalItems.isNotEmpty()) {
-                            item(key = "top_seasonal_rail") {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.padding(top = 32.dp),
-                                ) {
-                                    SectionHeader(
-                                        title = stringResource(R.string.home_top_seasonal_title),
-                                        subtitle = stringResource(R.string.home_top_seasonal_subtitle),
-                                        onActionClick = {
-                                            val season = AnimeSeason.current()
-                                            onOpenSeasonalChart(season.year, season.season)
-                                        },
-                                    )
-                                    LazyRow(
-                                        contentPadding = PaddingValues(
-                                            horizontal = AniArcSpacing.ScreenHorizontal,
-                                        ),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        items(
-                                            items = uiState.topSeasonalItems,
-                                            key = { "seasonal_${it.malId}" },
-                                        ) { media ->
-                                            val enrichment = uiState.enrichmentsByKey[media.malId to MediaType.ANIME]
-                                            val entry = uiState.entriesByAnimeId[media.malId]
-                                            DiscoveryPosterCard(
-                                                media = media,
-                                                title = media.displayTitle(uiState.titleLanguage),
-                                                posterUrl = enrichment?.hdCoverUrl ?: media.posterUrl,
-                                                coverAccentHex = enrichment?.coverAccentHex,
-                                                libraryStatus = entry?.status,
-                                                onClick = { onOpenDetail(media.malId, MediaType.ANIME) },
-                                                modifier = Modifier.width(RAIL_CARD_WIDTH),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Section 4 — Airing This Week (Global Catalog with Countdowns)
-                        if (airingEnabled && uiState.airingCatalogItems.isNotEmpty()) {
-                            item(key = "airing_rail") {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.padding(top = 32.dp),
-                                ) {
-                                    SectionHeader(
-                                        title = stringResource(R.string.home_airing_title),
-                                        subtitle = stringResource(R.string.home_airing_subtitle),
-                                        onActionClick = {
-                                            onOpenRankings(MediaType.ANIME, HomeViewModel.AIRING_RANKING)
-                                        },
-                                    )
-                                    LazyRow(
-                                        contentPadding = PaddingValues(
-                                            horizontal = AniArcSpacing.ScreenHorizontal,
-                                        ),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        items(
-                                            items = uiState.airingCatalogItems,
-                                            key = { "airing_${it.malId}" },
-                                        ) { media ->
-                                            val enrichment = uiState.enrichmentsByKey[media.malId to MediaType.ANIME]
-                                            LandscapeBannerCard(
-                                                malId = media.malId,
-                                                title = media.displayTitle(uiState.titleLanguage),
-                                                imageUrl = enrichment?.bannerUrl
-                                                    ?: enrichment?.hdCoverUrl
-                                                    ?: media.posterUrl,
-                                                coverAccentHex = enrichment?.coverAccentHex,
-                                                nextEpisodeNumber = enrichment?.nextEpisodeNumber,
-                                                nextAiringAtEpochSec = enrichment?.nextAiringAtEpochSec,
-                                                subtitle = formatAiringMeta(media),
-                                                onClick = {
-                                                    onOpenDetail(media.malId, media.mediaType)
+                        orderedWithContent.forEachIndexed { index, section ->
+                            val isFirst = index == 0
+                            when (section) {
+                                HomeSection.HERO -> {
+                                    item(key = "hero_carousel") {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(
+                                                    if (isFirst) {
+                                                        Modifier
+                                                    } else {
+                                                        Modifier
+                                                            .padding(top = 20.dp)
+                                                            .clip(RoundedCornerShape(28.dp))
+                                                    },
+                                                ),
+                                        ) {
+                                            HeroBannerCarousel(
+                                                items = uiState.heroItems,
+                                                pagerState = heroPagerState,
+                                                scrolled = if (isFirst) scrolled else ({ 0f }),
+                                                loadingTrailerMalId = uiState.loadingTrailerMalId,
+                                                onDetailsClick = { item ->
+                                                    onOpenDetail(item.malId, item.mediaType)
                                                 },
-                                                modifier = Modifier.width(LANDSCAPE_CARD_WIDTH),
+                                                onTrailerClick = onTrailerClick,
+                                                modifier = Modifier.testTag("home_hero_carousel"),
                                             )
+                                            if (isFirst) {
+                                                HomeOverlayTopBar(
+                                                    username = uiState.username,
+                                                    avatarUrl = uiState.avatarUrl,
+                                                    pendingSyncCount = uiState.pendingSyncCount,
+                                                    isScrolled = false,
+                                                    onOpenSettings = onOpenSettings,
+                                                    modifier = Modifier.align(Alignment.TopCenter),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HomeSection.NEWS -> {
+                                    item(key = "news_rail") {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.padding(top = if (isFirst) 12.dp else 28.dp),
+                                        ) {
+                                            SectionHeader(
+                                                title = stringResource(R.string.home_news_title),
+                                                subtitle = stringResource(R.string.home_news_subtitle),
+                                            )
+                                            LazyRow(
+                                                contentPadding = PaddingValues(
+                                                    horizontal = AniArcSpacing.ScreenHorizontal,
+                                                ),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                items(
+                                                    items = uiState.newsItems,
+                                                    key = { "news_${it.id}" },
+                                                ) { article ->
+                                                    NewsBannerCard(
+                                                        article = article,
+                                                        onClick = { onOpenNews(article) },
+                                                        modifier = Modifier.width(NEWS_CARD_WIDTH),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HomeSection.THIS_SEASON -> {
+                                    item(key = "top_seasonal_rail") {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.padding(top = if (isFirst) 12.dp else 32.dp),
+                                        ) {
+                                            SectionHeader(
+                                                title = stringResource(R.string.home_top_seasonal_title),
+                                                subtitle = stringResource(R.string.home_top_seasonal_subtitle),
+                                                onActionClick = {
+                                                    val season = AnimeSeason.current()
+                                                    onOpenSeasonalChart(season.year, season.season)
+                                                },
+                                            )
+                                            LazyRow(
+                                                contentPadding = PaddingValues(
+                                                    horizontal = AniArcSpacing.ScreenHorizontal,
+                                                ),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                items(
+                                                    items = uiState.topSeasonalItems,
+                                                    key = { "seasonal_${it.malId}" },
+                                                ) { media ->
+                                                    val enrichment = uiState.enrichmentsByKey[media.malId to MediaType.ANIME]
+                                                    val entry = uiState.entriesByAnimeId[media.malId]
+                                                    DiscoveryPosterCard(
+                                                        media = media,
+                                                        title = media.displayTitle(uiState.titleLanguage),
+                                                        posterUrl = enrichment?.hdCoverUrl ?: media.posterUrl,
+                                                        coverAccentHex = enrichment?.coverAccentHex,
+                                                        libraryStatus = entry?.status,
+                                                        onClick = { onOpenDetail(media.malId, MediaType.ANIME) },
+                                                        modifier = Modifier.width(RAIL_CARD_WIDTH),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HomeSection.AIRING_THIS_WEEK -> {
+                                    item(key = "airing_rail") {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.padding(top = if (isFirst) 12.dp else 32.dp),
+                                        ) {
+                                            SectionHeader(
+                                                title = stringResource(R.string.home_airing_title),
+                                                subtitle = stringResource(R.string.home_airing_subtitle),
+                                                onActionClick = {
+                                                    onOpenRankings(MediaType.ANIME, HomeViewModel.AIRING_RANKING)
+                                                },
+                                            )
+                                            LazyRow(
+                                                contentPadding = PaddingValues(
+                                                    horizontal = AniArcSpacing.ScreenHorizontal,
+                                                ),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                items(
+                                                    items = uiState.airingCatalogItems,
+                                                    key = { "airing_${it.malId}" },
+                                                ) { media ->
+                                                    val enrichment = uiState.enrichmentsByKey[media.malId to MediaType.ANIME]
+                                                    LandscapeBannerCard(
+                                                        malId = media.malId,
+                                                        title = media.displayTitle(uiState.titleLanguage),
+                                                        imageUrl = enrichment?.bannerUrl
+                                                            ?: enrichment?.hdCoverUrl
+                                                            ?: media.posterUrl,
+                                                        coverAccentHex = enrichment?.coverAccentHex,
+                                                        meanScore = media.meanScore,
+                                                        nextEpisodeNumber = enrichment?.nextEpisodeNumber,
+                                                        nextAiringAtEpochSec = enrichment?.nextAiringAtEpochSec,
+                                                        subtitle = formatAiringMeta(media),
+                                                        onClick = {
+                                                            onOpenDetail(media.malId, media.mediaType)
+                                                        },
+                                                        modifier = Modifier.width(LANDSCAPE_CARD_WIDTH),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HomeSection.SUGGESTED_ANIME -> {
+                                    item(key = "suggested_anime_rail") {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.padding(top = if (isFirst) 12.dp else 32.dp),
+                                        ) {
+                                            SectionHeader(
+                                                title = stringResource(R.string.home_suggested_title),
+                                                subtitle = stringResource(R.string.home_suggested_subtitle),
+                                            )
+                                            LazyRow(
+                                                contentPadding = PaddingValues(
+                                                    horizontal = AniArcSpacing.ScreenHorizontal,
+                                                ),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                items(
+                                                    items = uiState.suggestedAnimeItems,
+                                                    key = { "suggested_${it.malId}" },
+                                                ) { media ->
+                                                    val enrichment = uiState.enrichmentsByKey[media.malId to MediaType.ANIME]
+                                                    val entry = uiState.entriesByAnimeId[media.malId]
+                                                    DiscoveryPosterCard(
+                                                        media = media,
+                                                        title = media.displayTitle(uiState.titleLanguage),
+                                                        posterUrl = enrichment?.hdCoverUrl ?: media.posterUrl,
+                                                        coverAccentHex = enrichment?.coverAccentHex,
+                                                        libraryStatus = entry?.status,
+                                                        onClick = { onOpenDetail(media.malId, MediaType.ANIME) },
+                                                        modifier = Modifier.width(RAIL_CARD_WIDTH),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HomeSection.UPCOMING_ANIME -> {
+                                    item(key = "upcoming_anime_rail") {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.padding(top = if (isFirst) 12.dp else 32.dp),
+                                        ) {
+                                            SectionHeader(
+                                                title = stringResource(R.string.home_upcoming_title),
+                                                subtitle = stringResource(R.string.home_upcoming_subtitle),
+                                                onActionClick = {
+                                                    onOpenRankings(MediaType.ANIME, HomeViewModel.UPCOMING_RANKING)
+                                                },
+                                            )
+                                            LazyRow(
+                                                contentPadding = PaddingValues(
+                                                    horizontal = AniArcSpacing.ScreenHorizontal,
+                                                ),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                items(
+                                                    items = uiState.upcomingAnimeItems,
+                                                    key = { "upcoming_${it.malId}" },
+                                                ) { media ->
+                                                    val enrichment = uiState.enrichmentsByKey[media.malId to MediaType.ANIME]
+                                                    val entry = uiState.entriesByAnimeId[media.malId]
+                                                    DiscoveryPosterCard(
+                                                        media = media,
+                                                        title = media.displayTitle(uiState.titleLanguage),
+                                                        posterUrl = enrichment?.hdCoverUrl ?: media.posterUrl,
+                                                        coverAccentHex = enrichment?.coverAccentHex,
+                                                        libraryStatus = entry?.status,
+                                                        onClick = { onOpenDetail(media.malId, MediaType.ANIME) },
+                                                        modifier = Modifier.width(RAIL_CARD_WIDTH),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HomeSection.TOP_ANIME -> {
+                                    item(key = "top_anime_rail") {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.padding(top = if (isFirst) 12.dp else 32.dp),
+                                        ) {
+                                            SectionHeader(
+                                                title = stringResource(R.string.home_top_anime_title),
+                                                subtitle = stringResource(R.string.home_top_anime_subtitle),
+                                                onActionClick = {
+                                                    onOpenRankings(MediaType.ANIME, HomeViewModel.ALL_RANKING)
+                                                },
+                                            )
+                                            LazyRow(
+                                                contentPadding = PaddingValues(
+                                                    horizontal = AniArcSpacing.ScreenHorizontal,
+                                                ),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                items(
+                                                    items = uiState.topAnimeItems,
+                                                    key = { "top_anime_${it.malId}" },
+                                                ) { media ->
+                                                    val enrichment = uiState.enrichmentsByKey[media.malId to MediaType.ANIME]
+                                                    val entry = uiState.entriesByAnimeId[media.malId]
+                                                    DiscoveryPosterCard(
+                                                        media = media,
+                                                        title = media.displayTitle(uiState.titleLanguage),
+                                                        posterUrl = enrichment?.hdCoverUrl ?: media.posterUrl,
+                                                        coverAccentHex = enrichment?.coverAccentHex,
+                                                        libraryStatus = entry?.status,
+                                                        onClick = { onOpenDetail(media.malId, MediaType.ANIME) },
+                                                        modifier = Modifier.width(RAIL_CARD_WIDTH),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HomeSection.POPULAR_ANIME -> {
+                                    item(key = "popular_anime_rail") {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.padding(top = if (isFirst) 12.dp else 32.dp),
+                                        ) {
+                                            SectionHeader(
+                                                title = stringResource(R.string.home_popular_anime_title),
+                                                subtitle = stringResource(R.string.home_popular_anime_subtitle),
+                                                onActionClick = {
+                                                    onOpenRankings(MediaType.ANIME, HomeViewModel.POPULAR_RANKING)
+                                                },
+                                            )
+                                            LazyRow(
+                                                contentPadding = PaddingValues(
+                                                    horizontal = AniArcSpacing.ScreenHorizontal,
+                                                ),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                items(
+                                                    items = uiState.popularAnimeItems,
+                                                    key = { "pop_anime_${it.malId}" },
+                                                ) { media ->
+                                                    val enrichment = uiState.enrichmentsByKey[media.malId to MediaType.ANIME]
+                                                    val entry = uiState.entriesByAnimeId[media.malId]
+                                                    DiscoveryPosterCard(
+                                                        media = media,
+                                                        title = media.displayTitle(uiState.titleLanguage),
+                                                        posterUrl = enrichment?.hdCoverUrl ?: media.posterUrl,
+                                                        coverAccentHex = enrichment?.coverAccentHex,
+                                                        libraryStatus = entry?.status,
+                                                        onClick = { onOpenDetail(media.malId, MediaType.ANIME) },
+                                                        modifier = Modifier.width(RAIL_CARD_WIDTH),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HomeSection.TOP_MANGA -> {
+                                    item(key = "top_manga_rail") {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.padding(top = if (isFirst) 12.dp else 32.dp),
+                                        ) {
+                                            SectionHeader(
+                                                title = stringResource(R.string.home_top_manga_title),
+                                                subtitle = stringResource(R.string.home_top_manga_subtitle),
+                                                onActionClick = {
+                                                    onOpenRankings(MediaType.MANGA, HomeViewModel.ALL_RANKING)
+                                                },
+                                            )
+                                            LazyRow(
+                                                contentPadding = PaddingValues(
+                                                    horizontal = AniArcSpacing.ScreenHorizontal,
+                                                ),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                items(
+                                                    items = uiState.topMangaItems,
+                                                    key = { "top_manga_${it.malId}" },
+                                                ) { media ->
+                                                    val enrichment = uiState.enrichmentsByKey[media.malId to MediaType.MANGA]
+                                                    val entry = uiState.entriesByMangaId[media.malId]
+                                                    DiscoveryPosterCard(
+                                                        media = media,
+                                                        title = media.displayTitle(uiState.titleLanguage),
+                                                        posterUrl = enrichment?.hdCoverUrl ?: media.posterUrl,
+                                                        coverAccentHex = enrichment?.coverAccentHex,
+                                                        libraryStatus = entry?.status,
+                                                        onClick = { onOpenDetail(media.malId, MediaType.MANGA) },
+                                                        modifier = Modifier.width(RAIL_CARD_WIDTH),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HomeSection.POPULAR_MANGA -> {
+                                    item(key = "popular_manga_rail") {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.padding(top = if (isFirst) 12.dp else 32.dp),
+                                        ) {
+                                            SectionHeader(
+                                                title = stringResource(R.string.home_popular_manga_title),
+                                                subtitle = stringResource(R.string.home_popular_manga_subtitle),
+                                                onActionClick = {
+                                                    onOpenRankings(MediaType.MANGA, HomeViewModel.POPULAR_RANKING)
+                                                },
+                                            )
+                                            LazyRow(
+                                                contentPadding = PaddingValues(
+                                                    horizontal = AniArcSpacing.ScreenHorizontal,
+                                                ),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                items(
+                                                    items = uiState.popularMangaItems,
+                                                    key = { "manga_${it.malId}" },
+                                                ) { media ->
+                                                    val enrichment = uiState.enrichmentsByKey[media.malId to MediaType.MANGA]
+                                                    val entry = uiState.entriesByMangaId[media.malId]
+                                                    DiscoveryPosterCard(
+                                                        media = media,
+                                                        title = media.displayTitle(uiState.titleLanguage),
+                                                        posterUrl = enrichment?.hdCoverUrl ?: media.posterUrl,
+                                                        coverAccentHex = enrichment?.coverAccentHex,
+                                                        libraryStatus = entry?.status,
+                                                        onClick = { onOpenDetail(media.malId, MediaType.MANGA) },
+                                                        modifier = Modifier.width(RAIL_CARD_WIDTH),
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // Section 5 — Upcoming Anime
-                        if (upcomingEnabled && uiState.upcomingAnimeItems.isNotEmpty()) {
-                            item(key = "upcoming_anime_rail") {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.padding(top = 32.dp),
+                        item(key = "customize_home_footer") {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 28.dp, bottom = 8.dp),
+                            ) {
+                                FilledTonalButton(
+                                    onClick = onCustomizeHome,
+                                    shape = AniArcShapeTokens.Pill,
                                 ) {
-                                    SectionHeader(
-                                        title = stringResource(R.string.home_upcoming_title),
-                                        subtitle = stringResource(R.string.home_upcoming_subtitle),
-                                        onActionClick = {
-                                            onOpenRankings(MediaType.ANIME, HomeViewModel.UPCOMING_RANKING)
-                                        },
+                                    Icon(
+                                        imageVector = Icons.Rounded.Tune,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
                                     )
-                                    LazyRow(
-                                        contentPadding = PaddingValues(
-                                            horizontal = AniArcSpacing.ScreenHorizontal,
-                                        ),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        items(
-                                            items = uiState.upcomingAnimeItems,
-                                            key = { "upcoming_${it.malId}" },
-                                        ) { media ->
-                                            val enrichment = uiState.enrichmentsByKey[media.malId to MediaType.ANIME]
-                                            val entry = uiState.entriesByAnimeId[media.malId]
-                                            DiscoveryPosterCard(
-                                                media = media,
-                                                title = media.displayTitle(uiState.titleLanguage),
-                                                posterUrl = enrichment?.hdCoverUrl ?: media.posterUrl,
-                                                coverAccentHex = enrichment?.coverAccentHex,
-                                                libraryStatus = entry?.status,
-                                                onClick = { onOpenDetail(media.malId, MediaType.ANIME) },
-                                                modifier = Modifier.width(RAIL_CARD_WIDTH),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Section 6 — Popular Anime (before Popular Manga)
-                        if (popularAnimeEnabled && uiState.popularAnimeItems.isNotEmpty()) {
-                            item(key = "popular_anime_rail") {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.padding(top = 32.dp),
-                                ) {
-                                    SectionHeader(
-                                        title = stringResource(R.string.home_popular_anime_title),
-                                        subtitle = stringResource(R.string.home_popular_anime_subtitle),
-                                        onActionClick = {
-                                            onOpenRankings(MediaType.ANIME, HomeViewModel.POPULAR_RANKING)
-                                        },
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.home_customize_feed),
+                                        fontWeight = FontWeight.SemiBold,
                                     )
-                                    LazyRow(
-                                        contentPadding = PaddingValues(
-                                            horizontal = AniArcSpacing.ScreenHorizontal,
-                                        ),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        items(
-                                            items = uiState.popularAnimeItems,
-                                            key = { "pop_anime_${it.malId}" },
-                                        ) { media ->
-                                            val enrichment = uiState.enrichmentsByKey[media.malId to MediaType.ANIME]
-                                            val entry = uiState.entriesByAnimeId[media.malId]
-                                            DiscoveryPosterCard(
-                                                media = media,
-                                                title = media.displayTitle(uiState.titleLanguage),
-                                                posterUrl = enrichment?.hdCoverUrl ?: media.posterUrl,
-                                                coverAccentHex = enrichment?.coverAccentHex,
-                                                libraryStatus = entry?.status,
-                                                onClick = { onOpenDetail(media.malId, MediaType.ANIME) },
-                                                modifier = Modifier.width(RAIL_CARD_WIDTH),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Section 7 — Popular Manga
-                        if (popularMangaEnabled && uiState.popularMangaItems.isNotEmpty()) {
-                            item(key = "popular_manga_rail") {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.padding(top = 32.dp),
-                                ) {
-                                    SectionHeader(
-                                        title = stringResource(R.string.home_popular_manga_title),
-                                        subtitle = stringResource(R.string.home_popular_manga_subtitle),
-                                        onActionClick = {
-                                            onOpenRankings(MediaType.MANGA, HomeViewModel.POPULAR_RANKING)
-                                        },
-                                    )
-                                    LazyRow(
-                                        contentPadding = PaddingValues(
-                                            horizontal = AniArcSpacing.ScreenHorizontal,
-                                        ),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        items(
-                                            items = uiState.popularMangaItems,
-                                            key = { "manga_${it.malId}" },
-                                        ) { media ->
-                                            val enrichment = uiState.enrichmentsByKey[media.malId to MediaType.MANGA]
-                                            val entry = uiState.entriesByMangaId[media.malId]
-                                            DiscoveryPosterCard(
-                                                media = media,
-                                                title = media.displayTitle(uiState.titleLanguage),
-                                                posterUrl = enrichment?.hdCoverUrl ?: media.posterUrl,
-                                                coverAccentHex = enrichment?.coverAccentHex,
-                                                libraryStatus = entry?.status,
-                                                onClick = { onOpenDetail(media.malId, MediaType.MANGA) },
-                                                modifier = Modifier.width(RAIL_CARD_WIDTH),
-                                            )
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -1066,7 +1242,6 @@ private fun NewsRailSkeleton(
  * quiet library status dot top-right, title + compact format/year metadata beneath.
  * Zero mutation actions or progress bars.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DiscoveryPosterCard(
     media: MediaItem,
@@ -1077,142 +1252,40 @@ private fun DiscoveryPosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val corner by animateDpAsState(
-        targetValue = if (pressed) 24.dp else 16.dp,
-        animationSpec = ExpressiveMotion.spatialSpec(),
-        label = "discoveryPosterCorner",
-    )
-    val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
-    val metaLine = remember(media.format, media.season, media.releaseYear) {
+    val metaLine = remember(media.format, media.releaseYear) {
         buildList {
             media.format.takeIf { it.isNotBlank() }?.let { add(it.uppercase(Locale.US)) }
             media.releaseYear?.let { add(it.toString()) }
-        }.joinToString("  ·  ")
+        }.joinToString("  ·  ").ifBlank { null }
     }
-    val inLibraryLabel = stringResource(R.string.home_cd_in_library)
 
-    Column(
-        modifier = modifier
-            .pressScale(interactionSource, targetScale = 0.955f)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            ),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.68f)
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
-                    shape = shape,
-                ),
-        ) {
-            MediaArtwork(
-                malId = media.malId,
-                imageUrl = posterUrl,
-                contentDescription = null,
-                coverAccentHex = coverAccentHex,
-                crossfadeMs = 200,
-                modifier = Modifier.fillMaxSize(),
-            )
-
-            media.meanScore?.takeIf { it > 0f }?.let { score ->
-                ScoreBadge(
-                    score = score,
-                    compact = true,
-                    onScrim = true,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(7.dp),
-                )
-            }
-
-            if (libraryStatus != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(statusColor(libraryStatus))
-                        .border(
-                            width = 1.5.dp,
-                            color = HeroScrimEnd.copy(alpha = 0.85f),
-                            shape = CircleShape,
-                        )
-                        .semantics { contentDescription = inLibraryLabel },
-                )
-            }
-        }
-
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 2,
-            minLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp),
-        )
-
-        if (metaLine.isNotEmpty()) {
-            Text(
-                text = metaLine,
-                style = MaterialTheme.typography.labelSmall.tabular(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp),
-            )
-        }
-    }
+    MediaPosterCard(
+        malId = media.malId,
+        title = title,
+        posterUrl = posterUrl,
+        coverAccentHex = coverAccentHex,
+        mediaType = media.mediaType,
+        meanScore = media.meanScore,
+        showTitle = true,
+        showTrackingOverlay = false,
+        showScoreBadge = true,
+        metaLine = metaLine,
+        libraryStatusDot = libraryStatus,
+        cornerRadius = 16.dp,
+        onClick = onClick,
+        modifier = modifier,
+    )
 }
 
 private fun formatAiringMeta(media: MediaItem): String? =
     buildList {
         media.format.takeIf { it.isNotBlank() }?.let { add(it.uppercase(Locale.US)) }
-        media.meanScore?.takeIf { it > 0f }?.let { add("★ ${formatScore(it)}") }
+        media.memberCount?.takeIf { it > 0 }?.let { add(formatCompactCount(it)) }
     }.joinToString("  ·  ").ifBlank { null }
-
-private fun openYouTubeUrl(context: Context, url: String) {
-    if (url.isBlank()) return
-    val uri = url.toUri()
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-    } catch (_: ActivityNotFoundException) {
-        openUrlInCustomTabOrBrowser(context, url)
-    }
-}
-
-private fun openUrlInCustomTabOrBrowser(context: Context, url: String) {
-    if (url.isBlank()) return
-    val uri = url.toUri()
-    val openedCustomTab = runCatching {
-        CustomTabsIntent.Builder()
-            .setShowTitle(true)
-            .build()
-            .launchUrl(context, uri)
-    }.isSuccess
-    if (!openedCustomTab) {
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-        } catch (_: ActivityNotFoundException) {
-            // No browser installed on device.
-        }
-    }
-}
 
 @Composable
 private fun HomeAllHiddenState(
-    onOpenSettings: () -> Unit,
+    onCustomizeHome: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -1247,12 +1320,12 @@ private fun HomeAllHiddenState(
             textAlign = TextAlign.Center,
         )
         Button(
-            onClick = onOpenSettings,
+            onClick = onCustomizeHome,
             shape = AniArcShapeTokens.Pill,
             modifier = Modifier.padding(top = 6.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.Settings,
+                imageVector = Icons.Rounded.Tune,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )

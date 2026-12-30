@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.components.ConnectedChoiceGroup
 import com.quantavil.aniarc.core.designsystem.components.RangeFilterSlider
+import com.quantavil.aniarc.core.designsystem.components.formatMediaFormatLabel
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.FilterState
 import com.quantavil.aniarc.core.domain.model.SortField
@@ -74,6 +75,7 @@ fun FilterBottomSheet(
     onResetAll: () -> Unit,
     onApply: () -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
@@ -87,6 +89,7 @@ fun FilterBottomSheet(
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Sheet header

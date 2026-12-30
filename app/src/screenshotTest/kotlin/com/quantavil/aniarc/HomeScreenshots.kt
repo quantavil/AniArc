@@ -41,6 +41,10 @@ private fun buildHomeFixtureState(): HomeUiState {
         .filter { enrichByKey[it.malId to MediaType.ANIME]?.nextEpisodeNumber != null }
         .ifEmpty { animeMedia.filter { it.airingStatus == "currently_airing" } }
         .take(5)
+    val suggestedAnimeItems = animeMedia
+        .sortedByDescending { it.meanScore ?: 0f }
+        .drop(2)
+        .take(4)
     val upcomingAnimeItems = animeMedia
         .filter { it.airingStatus == "not_yet_aired" }
         .ifEmpty { animeMedia.reversed() }
@@ -88,11 +92,15 @@ private fun buildHomeFixtureState(): HomeUiState {
         heroItems = heroItems,
         newsItems = FakeDetailExtras.newsArticles(),
         airingCatalogItems = airingCatalogItems,
+        suggestedAnimeItems = suggestedAnimeItems,
         topSeasonalItems = animeMedia.sortedByDescending { it.meanScore ?: 0f }.take(10),
         upcomingAnimeItems = upcomingAnimeItems,
         popularAnimeItems = popularAnimeItems,
         popularMangaItems = mangaMedia.sortedByDescending { it.meanScore ?: 0f }.take(8),
-        enabledSections = HomeSection.entries.toSet(),
+        enabledSections = HomeSection.entries.filterNot {
+            it == HomeSection.TOP_ANIME || it == HomeSection.TOP_MANGA
+        }.toSet(),
+        sectionOrder = HomeSection.entries,
         entriesByAnimeId = entriesByAnime,
         entriesByMangaId = entriesByManga,
         enrichmentsByKey = enrichByKey,
@@ -116,6 +124,7 @@ private fun HomePreview(
             onRefresh = {},
             onOpenDetail = { _, _ -> },
             onOpenSettings = {},
+            onCustomizeHome = {},
             onOpenExplore = {},
             onOpenSeasonalChart = { _, _ -> },
             onOpenRankings = { _, _ -> },
@@ -140,7 +149,7 @@ fun HomeOledPreview() {
 }
 
 @PreviewTest
-@Preview(name = "home_full_dark", showBackground = true, widthDp = 412, heightDp = 2900)
+@Preview(name = "home_full_dark", showBackground = true, widthDp = 412, heightDp = 3000)
 @Composable
 fun HomeFullDarkPreview() {
     HomePreview(darkTheme = true, oledBlack = false)

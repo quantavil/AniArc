@@ -49,6 +49,7 @@ class PreferencesRepositoryImpl @Inject constructor(
         val LAST_LIBRARY_MEDIA_TYPE = stringPreferencesKey("last_library_media_type")
         val LIBRARY_GRID_MODE = booleanPreferencesKey("library_grid_mode")
         val DISABLED_HOME_SECTIONS = stringPreferencesKey("disabled_home_sections")
+        val HOME_SECTION_ORDER = stringPreferencesKey("home_section_order")
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
         val IS_SIGNED_IN = booleanPreferencesKey("is_signed_in")
         val USE_DEMO_MODE = booleanPreferencesKey("use_demo_mode")
@@ -73,8 +74,11 @@ class PreferencesRepositoryImpl @Inject constructor(
             lastLibraryMediaType = prefs[Keys.LAST_LIBRARY_MEDIA_TYPE]?.let { runCatching { MediaType.valueOf(it) }.getOrNull() } ?: MediaType.ANIME,
             libraryGridMode = prefs[Keys.LIBRARY_GRID_MODE] ?: true,
             disabledHomeSections = prefs[Keys.DISABLED_HOME_SECTIONS]?.let { raw ->
-                runCatching { json.decodeFromString<Set<String>>(raw) }.getOrDefault(emptySet())
-            } ?: emptySet(),
+                runCatching { json.decodeFromString<Set<String>>(raw) }.getOrDefault(AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS)
+            } ?: AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS,
+            homeSectionOrder = prefs[Keys.HOME_SECTION_ORDER]?.let { raw ->
+                runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+            } ?: emptyList(),
             recentSearches = prefs[Keys.RECENT_SEARCHES]?.let { raw ->
                 runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
             } ?: emptyList(),
@@ -141,10 +145,24 @@ class PreferencesRepositoryImpl @Inject constructor(
     override suspend fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean) {
         context.aniArcPrefsDataStore.edit { prefs ->
             val current = prefs[Keys.DISABLED_HOME_SECTIONS]?.let { raw ->
-                runCatching { json.decodeFromString<Set<String>>(raw) }.getOrDefault(emptySet())
-            } ?: emptySet()
+                runCatching { json.decodeFromString<Set<String>>(raw) }.getOrDefault(AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS)
+            } ?: AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS
             val updated = if (enabled) current - section.name else current + section.name
             prefs[Keys.DISABLED_HOME_SECTIONS] = json.encodeToString(updated)
+        }
+    }
+
+    override suspend fun setHomeSectionOrder(order: List<HomeSection>) {
+        val normalized = (order.distinct() + HomeSection.entries.filterNot { it in order }).map { it.name }
+        context.aniArcPrefsDataStore.edit { prefs ->
+            prefs[Keys.HOME_SECTION_ORDER] = json.encodeToString(normalized)
+        }
+    }
+
+    override suspend fun resetHomeFeedSettings() {
+        context.aniArcPrefsDataStore.edit { prefs ->
+            prefs[Keys.DISABLED_HOME_SECTIONS] = json.encodeToString(AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS)
+            prefs.remove(Keys.HOME_SECTION_ORDER)
         }
     }
 
@@ -202,6 +220,7 @@ class PreferencesRepositoryImpl @Inject constructor(
             prefs[Keys.LAST_LIBRARY_MEDIA_TYPE] = imported.lastLibraryMediaType.name
             prefs[Keys.LIBRARY_GRID_MODE] = imported.libraryGridMode
             prefs[Keys.DISABLED_HOME_SECTIONS] = json.encodeToString(imported.disabledHomeSections)
+            prefs[Keys.HOME_SECTION_ORDER] = json.encodeToString(imported.homeSectionOrder)
             prefs[Keys.RECENT_SEARCHES] = json.encodeToString(imported.recentSearches.take(8))
         }
     }

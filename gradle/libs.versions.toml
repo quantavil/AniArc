@@ -26,6 +26,11 @@ work = "2.12.0"
 glance = "1.2.0"
 browser = "1.10.0"
 tink = "1.24.0"
+reorderable = "3.1.0"
+timber = "5.0.1"
+turbine = "1.2.1"
+leakcanary = "2.14"
+composeLintChecks = "1.6.1"
 junit = "4.13.2"
 androidxJunit = "1.3.0"
 espressoCore = "3.7.0"
@@ -92,6 +97,11 @@ androidx-work-testing = { group = "androidx.work", name = "work-testing", versio
 androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 androidx-glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
 androidx-browser = { group = "androidx.browser", name = "browser", version.ref = "browser" }
+reorderable = { group = "sh.calvin.reorderable", name = "reorderable", version.ref = "reorderable" }
+timber = { group = "com.jakewharton.timber", name = "timber", version.ref = "timber" }
+turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }
+leakcanary-android = { group = "com.squareup.leakcanary", name = "leakcanary-android", version.ref = "leakcanary" }
+compose-lint-checks = { group = "com.slack.lint.compose", name = "compose-lint-checks", version.ref = "composeLintChecks" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }

@@ -55,8 +55,11 @@ enum class HomeSection {
     NEWS,
     THIS_SEASON,
     AIRING_THIS_WEEK,
+    SUGGESTED_ANIME,
     UPCOMING_ANIME,
+    TOP_ANIME,
     POPULAR_ANIME,
+    TOP_MANGA,
     POPULAR_MANGA,
 }
 
@@ -77,6 +80,7 @@ data class MediaItem(
     val meanScore: Float? = null,
     val rank: Int? = null,
     val popularity: Int? = null,
+    val memberCount: Int? = null,
     val releaseYear: Int? = null,
     val season: String? = null,
     val studiosOrAuthors: List<String> = emptyList(),
@@ -131,6 +135,7 @@ data class MediaRelation(
     val relationType: String,
     val targetTitle: String,
     val targetPosterUrl: String? = null,
+    val meanScore: Float? = null,
 )
 
 @Immutable
@@ -232,7 +237,8 @@ data class AppPreferences(
     val airingNotifications: Boolean = true,
     val lastLibraryMediaType: MediaType = MediaType.ANIME,
     val libraryGridMode: Boolean = true,
-    val disabledHomeSections: Set<String> = emptySet(),
+    val disabledHomeSections: Set<String> = DEFAULT_DISABLED_HOME_SECTIONS,
+    val homeSectionOrder: List<String> = emptyList(),
     val recentSearches: List<String> = emptyList(),
     val isSignedIn: Boolean = false,
     val useDemoMode: Boolean = false,
@@ -241,6 +247,21 @@ data class AppPreferences(
     val lastSyncedEpochMs: Long = 0L,
 ) {
     fun isHomeSectionEnabled(section: HomeSection): Boolean = section.name !in disabledHomeSections
+
+    fun resolvedHomeSectionOrder(): List<HomeSection> {
+        val parsed = homeSectionOrder.mapNotNull { raw ->
+            runCatching { HomeSection.valueOf(raw) }.getOrNull()
+        }.distinct()
+        val missing = HomeSection.entries.filterNot { it in parsed }
+        return parsed + missing
+    }
+
+    companion object {
+        val DEFAULT_DISABLED_HOME_SECTIONS: Set<String> = setOf(
+            HomeSection.TOP_ANIME.name,
+            HomeSection.TOP_MANGA.name,
+        )
+    }
 }
 
 @Immutable

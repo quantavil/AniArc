@@ -63,6 +63,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.common.DateFormatters
 import com.quantavil.aniarc.core.designsystem.components.ProgressStepper
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
 import com.quantavil.aniarc.core.designsystem.components.statusColor
@@ -75,17 +76,11 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.format.ResolverStyle
-import java.util.Locale
-
-private val STRICT_ISO_DATE: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("uuuu-MM-dd", Locale.US)
-        .withResolverStyle(ResolverStyle.STRICT)
 
 private fun isValidCalendarDate(raw: String): Boolean {
     val candidate = raw.trim()
     if (candidate.isEmpty()) return true
-    return runCatching { LocalDate.parse(candidate, STRICT_ISO_DATE) }.isSuccess
+    return runCatching { LocalDate.parse(candidate, DateFormatters.STRICT_ISO_DATE) }.isSuccess
 }
 
 @OptIn(
@@ -101,6 +96,7 @@ fun EntryEditorSheet(
     onSave: (UserEntry) -> Unit,
     onRequestDelete: () -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
@@ -129,6 +125,7 @@ fun EntryEditorSheet(
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier,
     ) {
         Column(
             modifier = Modifier

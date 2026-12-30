@@ -187,6 +187,9 @@ class SwitchingTrackerRepository @Inject constructor(
         limit: Int,
     ): Result<List<MediaItem>> = withDelegate { fetchSeasonalAnime(year, season, limit) }
 
+    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> =
+        withDelegate { fetchSuggestions(limit = limit) }
+
     override suspend fun fetchRankings(
         type: MediaType,
         rankingType: String,

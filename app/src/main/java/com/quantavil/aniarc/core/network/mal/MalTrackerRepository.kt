@@ -88,6 +88,11 @@ class MalTrackerRepository @Inject constructor(
         apiClient.fetchSeasonalAnime(year = year, season = season, limit = limit)
     }
 
+    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> =
+        runCatchingCancellable {
+            apiClient.fetchSuggestions(limit = limit)
+        }
+
     override suspend fun fetchRankings(
         type: MediaType,
         rankingType: String,

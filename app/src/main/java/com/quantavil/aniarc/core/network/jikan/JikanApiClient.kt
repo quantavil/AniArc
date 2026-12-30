@@ -3,6 +3,7 @@ package com.quantavil.aniarc.core.network.jikan
 import com.quantavil.aniarc.core.di.BaseHttpClient
 import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
+import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
@@ -310,6 +311,53 @@ class JikanApiClient internal constructor(
             }
         }
 
+    suspend fun fetchTopOna(limit: Int = 25): Result<List<MediaItem>> {
+        val safeLimit = limit.coerceIn(1, 25)
+        return cachedCall(CacheKey("top_ona", MediaType.ANIME, safeLimit)) {
+            val dto = getWithRetry<JikanTopAnimeResponseDto>(
+                path = "top/anime",
+                queryParams = mapOf(
+                    "type" to "ona",
+                    "limit" to safeLimit.toString(),
+                ),
+            )
+            dto.data.mapNotNull(::mapTopAnimeToMediaItem)
+        }
+    }
+
+    private fun mapTopAnimeToMediaItem(dto: JikanTopAnimeDto): MediaItem? {
+        if (dto.malId <= 0) return null
+        val title = dto.title?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val airingStatus = when (dto.status?.trim()?.lowercase(Locale.ROOT)) {
+            "currently airing" -> "currently_airing"
+            "finished airing" -> "finished_airing"
+            "not yet aired" -> "not_yet_aired"
+            null, "" -> ""
+            else -> dto.status.trim().lowercase(Locale.ROOT).replace(' ', '_')
+        }
+        return MediaItem(
+            malId = dto.malId,
+            mediaType = MediaType.ANIME,
+            titleRomaji = title,
+            titleEnglish = dto.titleEnglish?.trim()?.takeIf { it.isNotEmpty() },
+            titleNative = dto.titleJapanese?.trim()?.takeIf { it.isNotEmpty() },
+            posterUrl = dto.images?.jpg?.largeImageUrl?.takeIf { it.isNotBlank() }
+                ?: dto.images?.bestUrl(),
+            format = dto.type.orEmpty().trim().lowercase(Locale.ROOT),
+            airingStatus = airingStatus,
+            totalUnits = dto.episodes?.takeIf { it > 0 },
+            meanScore = dto.score?.takeIf { it > 0f },
+            rank = dto.rank?.takeIf { it > 0 },
+            popularity = dto.popularity?.takeIf { it > 0 },
+            memberCount = dto.members?.takeIf { it > 0 },
+            releaseYear = dto.year?.takeIf { it > 0 },
+            season = dto.season?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() },
+            studiosOrAuthors = dto.studios.mapNotNull { it.name?.trim()?.takeIf(String::isNotEmpty) },
+            genres = dto.genres.mapNotNull { it.name?.trim()?.takeIf(String::isNotEmpty) }.toSet(),
+            synopsis = dto.synopsis?.trim()?.takeIf { it.isNotEmpty() },
+        )
+    }
+
     @Suppress("UNCHECKED_CAST")
     private suspend fun <T : Any> cachedCall(
         key: CacheKey,
@@ -419,7 +467,7 @@ class JikanApiClient internal constructor(
     private fun parseRetryAfterMs(response: HttpResponse): Long? {
         val raw = response.headers[HttpHeaders.RetryAfter]?.trim() ?: return null
         val seconds = raw.toLongOrNull() ?: return null
-        return (seconds * 1_000L).coerceIn(250L, MAX_RETRY_AFTER_MS)
+        return (seconds * 1_000L).coerceIn(0L, MAX_RETRY_AFTER_MS)
     }
 
     private fun typeSegment(type: MediaType): String = when (type) {
@@ -435,7 +483,7 @@ class JikanApiClient internal constructor(
         const val DEFAULT_RATE_WINDOW_MS = 1_100L
         const val CACHE_TTL_MS = 15L * 60L * 1_000L
         const val DEFAULT_RETRY_AFTER_MS = 1_200L
-        const val MAX_RETRY_AFTER_MS = 10_000L
+        const val MAX_RETRY_AFTER_MS = 5_000L
         const val MAX_CHARACTERS = 40
 
         private val YOUTUBE_ID_REGEX = Regex("^[A-Za-z0-9_-]{6,20}$")

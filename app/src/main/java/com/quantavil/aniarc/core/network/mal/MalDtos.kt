@@ -57,6 +57,7 @@ data class MalMediaNodeDto(
     val mean: Float? = null,
     val rank: Int? = null,
     val popularity: Int? = null,
+    @SerialName("num_list_users") val numListUsers: Int? = null,
     @SerialName("media_type") val mediaType: String? = null,
     val status: String? = null,
     val genres: List<MalGenreDto> = emptyList(),

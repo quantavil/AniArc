@@ -5,6 +5,8 @@ import android.net.Uri
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.BackupPayload
+import com.quantavil.aniarc.core.domain.model.DubConfidence
+import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -28,12 +30,16 @@ internal data class BackupPreferencesDto(
     val oledBlack: Boolean = false,
     val perTitleAccent: Boolean = true,
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
+    val showDubBadge: Boolean = true,
+    val dubLanguage: DubLanguage = DubLanguage.ENGLISH,
+    val dubConfidence: DubConfidence = DubConfidence.NORMAL,
     val autoStartDate: Boolean = true,
     val autoComplete: Boolean = true,
     val airingNotifications: Boolean = true,
     val lastLibraryMediaType: MediaType = MediaType.ANIME,
     val libraryGridMode: Boolean = true,
-    val disabledHomeSections: Set<String> = emptySet(),
+    val disabledHomeSections: Set<String> = AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS,
+    val homeSectionOrder: List<String> = emptyList(),
     val recentSearches: List<String> = emptyList(),
 ) {
     fun toDomain(base: AppPreferences): AppPreferences = base.copy(
@@ -42,12 +48,16 @@ internal data class BackupPreferencesDto(
         oledBlack = oledBlack,
         perTitleAccent = perTitleAccent,
         titleLanguage = titleLanguage,
+        showDubBadge = showDubBadge,
+        dubLanguage = dubLanguage,
+        dubConfidence = dubConfidence,
         autoStartDate = autoStartDate,
         autoComplete = autoComplete,
         airingNotifications = airingNotifications,
         lastLibraryMediaType = lastLibraryMediaType,
         libraryGridMode = libraryGridMode,
         disabledHomeSections = disabledHomeSections,
+        homeSectionOrder = homeSectionOrder,
         recentSearches = recentSearches.take(8),
     )
 
@@ -58,12 +68,16 @@ internal data class BackupPreferencesDto(
             oledBlack = preferences.oledBlack,
             perTitleAccent = preferences.perTitleAccent,
             titleLanguage = preferences.titleLanguage,
+            showDubBadge = preferences.showDubBadge,
+            dubLanguage = preferences.dubLanguage,
+            dubConfidence = preferences.dubConfidence,
             autoStartDate = preferences.autoStartDate,
             autoComplete = preferences.autoComplete,
             airingNotifications = preferences.airingNotifications,
             lastLibraryMediaType = preferences.lastLibraryMediaType,
             libraryGridMode = preferences.libraryGridMode,
             disabledHomeSections = preferences.disabledHomeSections,
+            homeSectionOrder = preferences.homeSectionOrder,
             recentSearches = preferences.recentSearches.take(8),
         )
     }

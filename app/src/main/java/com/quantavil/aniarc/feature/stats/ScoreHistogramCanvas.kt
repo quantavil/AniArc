@@ -22,7 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -74,6 +74,7 @@ fun ScoreHistogramCanvas(
     val barDimmedColor = MaterialTheme.colorScheme.secondaryContainer
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val histogramDescription = stringResource(R.string.stats_histogram_cd)
+    val currentOnSelectScore by rememberUpdatedState(onSelectScore)
 
     Column(
         modifier = modifier
@@ -127,12 +128,12 @@ fun ScoreHistogramCanvas(
                 .fillMaxWidth()
                 .height(156.dp)
                 .semantics { contentDescription = histogramDescription }
-                .pointerInput(onSelectScore) {
+                .pointerInput(Unit) {
                     detectTapGestures { offset ->
                         if (size.width <= 0) return@detectTapGestures
                         val slotWidth = size.width.toFloat() / SCORE_COUNT
                         val index = (offset.x / slotWidth).toInt().coerceIn(0, SCORE_COUNT - 1)
-                        onSelectScore(SCORE_MIN + index)
+                        currentOnSelectScore(SCORE_MIN + index)
                     }
                 },
         ) {

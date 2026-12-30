@@ -1,5 +1,6 @@
 package com.quantavil.aniarc.core.network.mal
 
+import com.quantavil.aniarc.core.common.DateFormatters
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
@@ -16,16 +17,11 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.time.format.ResolverStyle
 import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 object MalMappers {
-    private val STRICT_ISO_DATE: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("uuuu-MM-dd", Locale.US)
-            .withResolverStyle(ResolverStyle.STRICT)
-
     private val JST_ZONE: ZoneId = ZoneId.of("Asia/Tokyo")
     private val LOCAL_TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
@@ -51,8 +47,8 @@ object MalMappers {
     fun formatStrictIsoDate(raw: String?): String? {
         val candidate = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         return runCatching {
-            val parsed = LocalDate.parse(candidate, STRICT_ISO_DATE)
-            parsed.format(STRICT_ISO_DATE)
+            val parsed = LocalDate.parse(candidate, DateFormatters.STRICT_ISO_DATE)
+            parsed.format(DateFormatters.STRICT_ISO_DATE)
         }.getOrNull()
     }
 
@@ -124,6 +120,7 @@ object MalMappers {
             meanScore = node.mean,
             rank = node.rank ?: fallbackRank,
             popularity = node.popularity,
+            memberCount = node.numListUsers?.takeIf { it > 0 },
             releaseYear = node.startSeason?.year ?: parseYearFromDate(node.startDate),
             season = node.startSeason?.season?.lowercase(Locale.ROOT),
             studiosOrAuthors = studiosOrAuthors,
@@ -191,6 +188,7 @@ object MalMappers {
                 targetTitle = rel.node.title,
                 targetPosterUrl = rel.node.mainPicture?.large?.takeIf { it.isNotBlank() }
                     ?: rel.node.mainPicture?.medium?.takeIf { it.isNotBlank() },
+                meanScore = rel.node.mean?.takeIf { it > 0f },
             )
         }
         val mangaRelations = node.relatedManga.map { rel ->
@@ -203,6 +201,7 @@ object MalMappers {
                 targetTitle = rel.node.title,
                 targetPosterUrl = rel.node.mainPicture?.large?.takeIf { it.isNotBlank() }
                     ?: rel.node.mainPicture?.medium?.takeIf { it.isNotBlank() },
+                meanScore = rel.node.mean?.takeIf { it > 0f },
             )
         }
         val recommendations = node.recommendations.map { rec ->

@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 @Immutable
@@ -40,34 +41,20 @@ data class ExploreUiState(
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
     val isSearching: Boolean = false,
     val searchResults: List<MediaItem> = emptyList(),
+    val hasSearchError: Boolean = false,
     val searchError: String? = null,
     val recentSearches: List<String> = emptyList(),
-    val selectedRanking: String = ExploreViewModel.RANKING_AIRING,
-    val rankingItems: List<MediaItem> = emptyList(),
-    val rankingError: String? = null,
     val seasonalYear: Int = AnimeSeason.current().year,
     val seasonalSeason: String = AnimeSeason.current().season,
     val seasonalItems: List<MediaItem> = emptyList(),
+    val hasSeasonalError: Boolean = false,
     val seasonalError: String? = null,
     val isLoadingSeasonal: Boolean = false,
-    val isLoadingRankings: Boolean = false,
     val libraryEntriesMap: Map<Int, UserEntry> = emptyMap(),
     val enrichmentsMap: Map<Pair<Int, MediaType>, AiringEnrichment> = emptyMap(),
 ) {
     fun enrichmentFor(item: MediaItem): AiringEnrichment? =
         enrichmentsMap[item.malId to item.mediaType]
-}
-
-sealed interface ExploreEvent {
-    data class AddedToLibrary(
-        val title: String,
-        val malId: Int,
-        val mediaType: MediaType,
-    ) : ExploreEvent
-
-    data class AddFailed(
-        val title: String,
-    ) : ExploreEvent
 }
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
@@ -81,20 +68,17 @@ class ExploreViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ExploreUiState())
     val uiState: StateFlow<ExploreUiState> = _uiState.asStateFlow()
 
-    private val _events = Channel<ExploreEvent>(Channel.BUFFERED)
-    val events: Flow<ExploreEvent> = _events.receiveAsFlow()
+    private val _events = Channel<QuickAddEvent>(Channel.BUFFERED)
+    val events: Flow<QuickAddEvent> = _events.receiveAsFlow()
 
     private data class SearchRequest(
         val query: String,
         val mediaType: MediaType,
-        val nonce: Long,
         val immediate: Boolean = false,
     )
 
     private val searchRequests = MutableStateFlow<SearchRequest?>(null)
-    private var searchNonce = 0L
 
-    private var rankingsJob: Job? = null
     private var seasonalJob: Job? = null
     private var searchJob: Job? = null
     private var pendingAdds = mutableSetOf<Pair<Int, MediaType>>()
@@ -140,6 +124,7 @@ class ExploreViewModel @Inject constructor(
                             it.copy(
                                 isSearching = false,
                                 searchResults = emptyList(),
+                                hasSearchError = false,
                                 searchError = null,
                             )
                         }
@@ -163,16 +148,16 @@ class ExploreViewModel @Inject constructor(
                     query = newQuery,
                     isSearching = false,
                     searchResults = emptyList(),
+                    hasSearchError = false,
                     searchError = null,
                 )
             }
         } else {
             val type = _uiState.value.mediaType
-            _uiState.update { it.copy(query = newQuery, searchError = null) }
+            _uiState.update { it.copy(query = newQuery, hasSearchError = false, searchError = null) }
             searchRequests.value = SearchRequest(
                 query = trimmed,
                 mediaType = type,
-                nonce = ++searchNonce,
                 immediate = false,
             )
         }
@@ -186,6 +171,7 @@ class ExploreViewModel @Inject constructor(
                 query = "",
                 isSearching = false,
                 searchResults = emptyList(),
+                hasSearchError = false,
                 searchError = null,
             )
         }
@@ -199,14 +185,13 @@ class ExploreViewModel @Inject constructor(
             return
         }
         val mediaType = _uiState.value.mediaType
-        _uiState.update { it.copy(query = trimmed, searchError = null) }
+        _uiState.update { it.copy(query = trimmed, hasSearchError = false, searchError = null) }
         viewModelScope.launch {
             preferencesRepository.addRecentSearch(trimmed)
         }
         searchRequests.value = SearchRequest(
             query = trimmed,
             mediaType = mediaType,
-            nonce = ++searchNonce,
             immediate = true,
         )
     }
@@ -217,7 +202,6 @@ class ExploreViewModel @Inject constructor(
         searchRequests.value = SearchRequest(
             query = trimmed,
             mediaType = _uiState.value.mediaType,
-            nonce = ++searchNonce,
             immediate = true,
         )
     }
@@ -226,18 +210,13 @@ class ExploreViewModel @Inject constructor(
         val current = _uiState.value
         if (current.mediaType == newType) return
         searchJob?.cancel()
-        rankingsJob?.cancel()
-        val validRankings = rankingIdsFor(newType)
-        val nextRanking = validRankings.first()
         _uiState.update {
             it.copy(
                 mediaType = newType,
                 isSearching = false,
+                hasSearchError = false,
                 searchError = null,
                 searchResults = emptyList(),
-                selectedRanking = nextRanking,
-                rankingItems = emptyList(),
-                rankingError = null,
             )
         }
         val trimmed = current.query.trim()
@@ -245,28 +224,11 @@ class ExploreViewModel @Inject constructor(
             searchRequests.value = SearchRequest(
                 query = trimmed,
                 mediaType = newType,
-                nonce = ++searchNonce,
                 immediate = true,
             )
         } else {
             searchRequests.value = null
         }
-    }
-
-    fun selectRanking(rankingType: String) {
-        val current = _uiState.value
-        val valid = rankingIdsFor(current.mediaType)
-        val effective = if (rankingType in valid) rankingType else valid.first()
-        if (current.selectedRanking == effective && current.rankingItems.isNotEmpty() && current.rankingError == null) {
-            return
-        }
-        _uiState.update { it.copy(selectedRanking = effective, rankingError = null) }
-        loadRankings(current.mediaType, effective)
-    }
-
-    fun retryRankings() {
-        val current = _uiState.value
-        loadRankings(current.mediaType, current.selectedRanking)
     }
 
     fun initializeSeasonalChart(year: Int, season: String) {
@@ -291,6 +253,7 @@ class ExploreViewModel @Inject constructor(
                 seasonalYear = clampedYear,
                 seasonalSeason = normalizedSeason,
                 isLoadingSeasonal = true,
+                hasSeasonalError = false,
                 seasonalError = null,
             )
         }
@@ -303,6 +266,7 @@ class ExploreViewModel @Inject constructor(
                             it.copy(
                                 seasonalItems = items,
                                 isLoadingSeasonal = false,
+                                hasSeasonalError = false,
                                 seasonalError = null,
                             )
                         }
@@ -312,7 +276,8 @@ class ExploreViewModel @Inject constructor(
                         _uiState.update {
                             it.copy(
                                 isLoadingSeasonal = false,
-                                seasonalError = err.message ?: "Unable to load seasonal anime.",
+                                hasSeasonalError = true,
+                                seasonalError = err.message?.takeIf { msg -> msg.isNotBlank() },
                             )
                         }
                     }
@@ -356,10 +321,10 @@ class ExploreViewModel @Inject constructor(
                 val result = mediaRepository.addToLibrary(media, ListStatus.PLANNING)
                 result
                     .onSuccess {
-                        _events.send(ExploreEvent.AddedToLibrary(title, media.malId, media.mediaType))
+                        _events.send(QuickAddEvent.AddedToLibrary(title, media.malId, media.mediaType))
                     }
                     .onFailure {
-                        _events.send(ExploreEvent.AddFailed(title))
+                        _events.send(QuickAddEvent.AddFailed(title))
                     }
             } finally {
                 pendingAdds.remove(key)
@@ -368,7 +333,7 @@ class ExploreViewModel @Inject constructor(
     }
 
     private suspend fun executeSearch(trimmedQuery: String, mediaType: MediaType) {
-        _uiState.update { it.copy(isSearching = true, searchError = null) }
+        _uiState.update { it.copy(isSearching = true, hasSearchError = false, searchError = null) }
         try {
             val result = mediaRepository.searchMedia(trimmedQuery, mediaType)
             val latest = _uiState.value
@@ -379,6 +344,7 @@ class ExploreViewModel @Inject constructor(
                         it.copy(
                             isSearching = false,
                             searchResults = items,
+                            hasSearchError = false,
                             searchError = null,
                         )
                     }
@@ -388,7 +354,8 @@ class ExploreViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isSearching = false,
-                            searchError = err.message ?: "Unable to complete search.",
+                            hasSearchError = true,
+                            searchError = err.message?.takeIf { msg -> msg.isNotBlank() },
                         )
                     }
                 }
@@ -396,47 +363,6 @@ class ExploreViewModel @Inject constructor(
             throw ce
         } finally {
             _uiState.update { it.copy(isSearching = false) }
-        }
-    }
-
-    private fun loadRankings(type: MediaType, rankingType: String) {
-        rankingsJob?.cancel()
-        _uiState.update { it.copy(isLoadingRankings = true, rankingError = null) }
-        rankingsJob = viewModelScope.launch {
-            try {
-                val result = mediaRepository.fetchRankings(type, rankingType)
-                val latest = _uiState.value
-                if (latest.mediaType != type || latest.selectedRanking != rankingType) return@launch
-                result
-                    .onSuccess { items ->
-                        _uiState.update {
-                            it.copy(
-                                rankingItems = items,
-                                isLoadingRankings = false,
-                                rankingError = null,
-                            )
-                        }
-                        enrichMissingItems(items, type)
-                    }
-                    .onFailure { err ->
-                        _uiState.update {
-                            it.copy(
-                                isLoadingRankings = false,
-                                rankingError = err.message ?: "Unable to load rankings.",
-                            )
-                        }
-                    }
-            } catch (ce: CancellationException) {
-                throw ce
-            } finally {
-                _uiState.update { state ->
-                    if (state.mediaType == type && state.selectedRanking == rankingType) {
-                        state.copy(isLoadingRankings = false)
-                    } else {
-                        state
-                    }
-                }
-            }
         }
     }
 
@@ -456,8 +382,8 @@ class ExploreViewModel @Inject constructor(
                 syncCoordinator.enrichMediaIds(missingIds, type)
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Exception) {
-                // Best-effort enrichment must never disrupt browsing.
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to enrich explore items for %s", type)
             }
         }
     }
@@ -473,50 +399,6 @@ class ExploreViewModel @Inject constructor(
     companion object {
         const val SEARCH_DEBOUNCE_MS = 300L
         const val MAX_RECENT_SEARCHES = 8
-
-        const val RANKING_AIRING = "airing"
-        const val RANKING_UPCOMING = "upcoming"
-        const val RANKING_ALL = "all"
-        const val RANKING_TV = "tv"
-        const val RANKING_MOVIE = "movie"
-        const val RANKING_OVA = "ova"
-        const val RANKING_SPECIAL = "special"
-        const val RANKING_POPULAR = "bypopularity"
-        const val RANKING_FAVORITE = "favorite"
-
-        const val RANKING_MANGA = "manga"
-        const val RANKING_ONESHOTS = "oneshots"
-        const val RANKING_DOUJIN = "doujin"
-        const val RANKING_NOVELS = "novels"
-        const val RANKING_MANHWA = "manhwa"
-        const val RANKING_MANHUA = "manhua"
-
-        val ANIME_RANKING_IDS: List<String> = listOf(
-            RANKING_AIRING,
-            RANKING_UPCOMING,
-            RANKING_ALL,
-            RANKING_TV,
-            RANKING_MOVIE,
-            RANKING_OVA,
-            RANKING_SPECIAL,
-            RANKING_POPULAR,
-            RANKING_FAVORITE,
-        )
-
-        val MANGA_RANKING_IDS: List<String> = listOf(
-            RANKING_MANGA,
-            RANKING_ALL,
-            RANKING_ONESHOTS,
-            RANKING_DOUJIN,
-            RANKING_NOVELS,
-            RANKING_MANHWA,
-            RANKING_MANHUA,
-            RANKING_POPULAR,
-            RANKING_FAVORITE,
-        )
-
-        fun rankingIdsFor(type: MediaType): List<String> =
-            if (type == MediaType.ANIME) ANIME_RANKING_IDS else MANGA_RANKING_IDS
 
         const val SEASON_WINTER = AnimeSeason.WINTER
         const val SEASON_SPRING = AnimeSeason.SPRING

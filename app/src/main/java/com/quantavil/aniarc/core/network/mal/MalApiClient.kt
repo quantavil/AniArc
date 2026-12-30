@@ -178,6 +178,17 @@ class MalApiClient internal constructor(
         return page.data.map { MalMappers.mapNodeToMediaItem(it.node, MediaType.ANIME) }
     }
 
+    suspend fun fetchSuggestions(limit: Int = 20): List<MediaItem> {
+        val response = client.get("$BASE_URL/anime/suggestions") {
+            parameter("limit", limit.coerceIn(1, 100))
+            parameter("nsfw", true)
+            parameter("fields", ANIME_SUMMARY_FIELDS)
+        }
+        ensureSuccess(response)
+        val page: MalPagedResponse<MalListEdgeDto> = response.body()
+        return page.data.map { MalMappers.mapNodeToMediaItem(it.node, MediaType.ANIME) }
+    }
+
     suspend fun fetchRankings(
         type: MediaType,
         rankingType: String,
@@ -230,22 +241,22 @@ class MalApiClient internal constructor(
                 "num_chapters,num_volumes,mean,rank,popularity,genres,media_type,status,start_date,alternative_titles,authors{first_name,last_name}"
 
         private const val ANIME_SUMMARY_FIELDS =
-            "num_episodes,average_episode_duration,mean,rank,popularity,genres,media_type,status,start_season,alternative_titles,studios,synopsis"
+            "num_episodes,average_episode_duration,mean,rank,popularity,num_list_users,genres,media_type,status,start_season,alternative_titles,studios,synopsis"
 
         private const val MANGA_SUMMARY_FIELDS =
-            "num_chapters,num_volumes,mean,rank,popularity,genres,media_type,status,start_date,alternative_titles,authors{first_name,last_name},synopsis"
+            "num_chapters,num_volumes,mean,rank,popularity,num_list_users,genres,media_type,status,start_date,alternative_titles,authors{first_name,last_name},synopsis"
 
         private const val ANIME_DETAIL_FIELDS =
-            "alternative_titles,synopsis,mean,rank,popularity,genres,media_type,status,num_episodes,average_episode_duration," +
+            "alternative_titles,synopsis,mean,rank,popularity,num_list_users,genres,media_type,status,num_episodes,average_episode_duration," +
                 "start_season,studios,broadcast,source,my_list_status{status,score,num_episodes_watched,num_times_rewatched,start_date,finish_date,comments,updated_at}," +
-                "related_anime{main_picture,mean,media_type},related_manga{main_picture,mean,media_type}," +
-                "recommendations{alternative_titles,main_picture,mean,media_type,num_episodes}"
+                "related_anime{main_picture,mean,media_type,num_list_users},related_manga{main_picture,mean,media_type,num_list_users}," +
+                "recommendations{alternative_titles,main_picture,mean,media_type,num_episodes,num_list_users}"
 
         private const val MANGA_DETAIL_FIELDS =
-            "alternative_titles,synopsis,mean,rank,popularity,genres,media_type,status,num_chapters,num_volumes," +
+            "alternative_titles,synopsis,mean,rank,popularity,num_list_users,genres,media_type,status,num_chapters,num_volumes," +
                 "start_date,authors{first_name,last_name},serialization,my_list_status{status,score,num_chapters_read,num_volumes_read,num_times_reread,start_date,finish_date,comments,updated_at}," +
-                "related_anime{main_picture,mean,media_type},related_manga{main_picture,mean,media_type}," +
-                "recommendations{alternative_titles,main_picture,mean,media_type,num_chapters}"
+                "related_anime{main_picture,mean,media_type,num_list_users},related_manga{main_picture,mean,media_type,num_list_users}," +
+                "recommendations{alternative_titles,main_picture,mean,media_type,num_chapters,num_list_users}"
 
         internal fun createForTesting(httpClient: HttpClient): MalApiClient = MalApiClient(httpClient)
     }

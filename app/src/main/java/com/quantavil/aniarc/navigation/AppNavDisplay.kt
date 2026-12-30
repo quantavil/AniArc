@@ -56,6 +56,7 @@ import com.quantavil.aniarc.feature.explore.SeasonalChartScreen
 import com.quantavil.aniarc.feature.home.HomeScreen
 import com.quantavil.aniarc.feature.library.LibraryScreen
 import com.quantavil.aniarc.feature.news.NewsArticleScreen
+import com.quantavil.aniarc.feature.settings.HomeFeedSettingsScreen
 import com.quantavil.aniarc.feature.settings.SettingsScreen
 import com.quantavil.aniarc.feature.stats.StatsScreen
 
@@ -170,6 +171,7 @@ fun AppNavDisplay(
                     HomeScreen(
                         onOpenDetail = ::openDetail,
                         onOpenSettings = { backStack.add(AppRoute.Settings) },
+                        onCustomizeHome = { backStack.add(AppRoute.HomeFeedSettings) },
                         onOpenExplore = { switchTab(AppRoute.Explore) },
                         onOpenSeasonalChart = { year, season ->
                             backStack.add(AppRoute.SeasonalChart(year = year, season = season))
@@ -216,6 +218,12 @@ fun AppNavDisplay(
                     SettingsScreen(
                         onBack = ::navigateUp,
                         onSignedOut = { resetTo(AppRoute.Auth) },
+                        onOpenHomeFeedSettings = { backStack.add(AppRoute.HomeFeedSettings) },
+                    )
+                }
+                entry<AppRoute.HomeFeedSettings> {
+                    HomeFeedSettingsScreen(
+                        onBack = ::navigateUp,
                     )
                 }
                 entry<AppRoute.Detail> { key ->

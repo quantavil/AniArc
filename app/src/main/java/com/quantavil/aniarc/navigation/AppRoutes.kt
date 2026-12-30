@@ -24,6 +24,9 @@ sealed interface AppRoute : NavKey {
     data object Settings : AppRoute
 
     @Serializable
+    data object HomeFeedSettings : AppRoute
+
+    @Serializable
     data class Detail(val malId: Int, val mediaType: MediaType) : AppRoute
 
     @Serializable

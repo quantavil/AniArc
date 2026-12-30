@@ -58,18 +58,7 @@ class MediaRepositoryImpl @Inject constructor(
             userEntryDao.observeVisibleAll()
         }
         val mediaFlow = if (type != null) mediaDao.observeByType(type) else mediaDao.observeAll()
-        return combine(entriesFlow, mediaFlow, enrichmentDao.observeAll()) { entries, media, enrichments ->
-            val mediaMap = media.associateBy { it.malId to it.mediaType }
-            val enrichMap = enrichments.associateBy { it.malId to it.mediaType }
-            entries.mapNotNull { entry ->
-                val mediaEntity = mediaMap[entry.malId to entry.mediaType] ?: return@mapNotNull null
-                LibraryItem(
-                    media = mediaEntity.toDomain(),
-                    entry = entry.toDomain(),
-                    enrichment = enrichMap[entry.malId to entry.mediaType]?.toDomain(),
-                )
-            }
-        }
+        return combine(entriesFlow, mediaFlow, enrichmentDao.observeAll(), ::combineLibraryItems)
     }
 
     override fun observeContinueTracking(type: MediaType?, limit: Int): Flow<List<LibraryItem>> {
@@ -79,17 +68,23 @@ class MediaRepositoryImpl @Inject constructor(
             userEntryDao.observeCurrentAll(limit)
         }
         val mediaFlow = if (type != null) mediaDao.observeByType(type) else mediaDao.observeAll()
-        return combine(entriesFlow, mediaFlow, enrichmentDao.observeAll()) { entries, media, enrichments ->
-            val mediaMap = media.associateBy { it.malId to it.mediaType }
-            val enrichMap = enrichments.associateBy { it.malId to it.mediaType }
-            entries.mapNotNull { entry ->
-                val mediaEntity = mediaMap[entry.malId to entry.mediaType] ?: return@mapNotNull null
-                LibraryItem(
-                    media = mediaEntity.toDomain(),
-                    entry = entry.toDomain(),
-                    enrichment = enrichMap[entry.malId to entry.mediaType]?.toDomain(),
-                )
-            }
+        return combine(entriesFlow, mediaFlow, enrichmentDao.observeAll(), ::combineLibraryItems)
+    }
+
+    private fun combineLibraryItems(
+        entries: List<UserEntryEntity>,
+        media: List<MediaEntity>,
+        enrichments: List<EnrichmentEntity>,
+    ): List<LibraryItem> {
+        val mediaMap = media.associateBy { it.malId to it.mediaType }
+        val enrichMap = enrichments.associateBy { it.malId to it.mediaType }
+        return entries.mapNotNull { entry ->
+            val mediaEntity = mediaMap[entry.malId to entry.mediaType] ?: return@mapNotNull null
+            LibraryItem(
+                media = mediaEntity.toDomain(),
+                entry = entry.toDomain(),
+                enrichment = enrichMap[entry.malId to entry.mediaType]?.toDomain(),
+            )
         }
     }
 
@@ -660,6 +655,9 @@ class MediaRepositoryImpl @Inject constructor(
     override suspend fun fetchSeasonalAnime(year: Int, season: String): Result<List<MediaItem>> =
         trackerRepository.fetchSeasonalAnime(year, season).onSuccess { items -> upsertMediaItems(items) }
 
+    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> =
+        trackerRepository.fetchSuggestions(limit).onSuccess { items -> upsertMediaItems(items) }
+
     override suspend fun fetchRankings(type: MediaType, rankingType: String): Result<List<MediaItem>> =
         trackerRepository.fetchRankings(type, rankingType).onSuccess { items -> upsertMediaItems(items) }
 
@@ -738,6 +736,7 @@ class MediaRepositoryImpl @Inject constructor(
                 meanScore = incoming.meanScore ?: existing.meanScore,
                 rank = incoming.rank ?: existing.rank,
                 popularity = incoming.popularity ?: existing.popularity,
+                memberCount = incoming.memberCount ?: existing.memberCount,
                 releaseYear = incoming.releaseYear ?: existing.releaseYear,
                 season = incoming.season?.takeIf { it.isNotBlank() } ?: existing.season,
                 studiosOrAuthors = incoming.studiosOrAuthors.ifEmpty { existing.studiosOrAuthors },

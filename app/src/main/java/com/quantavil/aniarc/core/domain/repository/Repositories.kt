@@ -28,6 +28,7 @@ interface TrackerRepository {
     suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit>
     suspend fun searchMedia(query: String, type: MediaType, limit: Int = 25, offset: Int = 0): Result<List<MediaItem>>
     suspend fun fetchSeasonalAnime(year: Int, season: String, limit: Int = 50): Result<List<MediaItem>>
+    suspend fun fetchSuggestions(limit: Int = 20): Result<List<MediaItem>>
     suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int = 30): Result<List<MediaItem>>
     suspend fun fetchMediaDetail(malId: Int, type: MediaType): Result<MediaDetail>
 }
@@ -71,6 +72,7 @@ interface MediaRepository {
     suspend fun syncWithTracker(): Result<Unit>
     suspend fun searchMedia(query: String, type: MediaType): Result<List<MediaItem>>
     suspend fun fetchSeasonalAnime(year: Int, season: String): Result<List<MediaItem>>
+    suspend fun fetchSuggestions(limit: Int = 20): Result<List<MediaItem>>
     suspend fun fetchRankings(type: MediaType, rankingType: String): Result<List<MediaItem>>
 }
 
@@ -90,6 +92,8 @@ interface PreferencesRepository {
     suspend fun setLastLibraryMediaType(type: MediaType)
     suspend fun setLibraryGridMode(gridMode: Boolean)
     suspend fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean)
+    suspend fun setHomeSectionOrder(order: List<HomeSection>)
+    suspend fun resetHomeFeedSettings()
     suspend fun addRecentSearch(query: String)
     suspend fun removeRecentSearch(query: String)
     suspend fun clearRecentSearches()

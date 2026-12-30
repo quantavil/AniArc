@@ -24,6 +24,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import timber.log.Timber
 
 @HiltWorker
 class AiringNotificationWorker @AssistedInject constructor(
@@ -49,7 +50,8 @@ class AiringNotificationWorker @AssistedInject constructor(
                 syncCoordinator.refreshEnrichment(force = false)
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Timber.w(e, "AiringNotificationWorker enrichment refresh failed; using cached schedule")
                 // Fall back to cached enrichment timestamps when offline.
             }
 
@@ -93,7 +95,8 @@ class AiringNotificationWorker @AssistedInject constructor(
             Result.success()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Timber.w(e, "AiringNotificationWorker failed; scheduling retry")
             Result.retry()
         }
     }
@@ -188,7 +191,8 @@ class AiringNotificationWorker @AssistedInject constructor(
 
                 notificationManager.notify(SUMMARY_NOTIFICATION_ID, summary)
             }
-        } catch (_: SecurityException) {
+        } catch (e: SecurityException) {
+            Timber.w(e, "Notification permission revoked before posting airing alert")
             // Permission may have been revoked between check and notify call.
         }
     }

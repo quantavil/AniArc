@@ -1,20 +1,17 @@
 # AniArc
 
-Native Android Anime and Manga tracker built with Kotlin, Jetpack Compose, and Material 3 Expressive. MyAnimeList API v2 is the primary tracker with live sync and local Room caching, enriched with AniList artwork/airing schedules, Jikan v4 metadata, and MyDubList dub availability.
+Native Android Anime and Manga tracker built with Kotlin, Jetpack Compose, and Material 3 Expressive. MyAnimeList API v2 is the primary tracker with live sync and local Room caching, enriched with AniList artwork and airing schedules, Tenrai/Jikan v4 supplemental metadata, and MyDubList dub availability.
 
 ## Features
 
 - **Live MyAnimeList Sync:** OAuth2 PKCE login via Android Custom Tabs with Tink AEAD-encrypted token storage, immediate `PATCH`/`DELETE` updates backed by Room caching, and WorkManager retry fallback when a request fails.
-- **Home:** Full-bleed seasonal hero carousel with AniList banners, Continue Watching/Reading rail with inline `+1` controls, Airing This Week countdowns, and seasonal/popular rails.
-- **Library:** Anime and Manga segmented switcher, status tabs ordered `Watching`/`Reading` first and `All` last, live local search, single-pass O(N) filtering (score/year range sliders, formats, genres, sort order), Grid and Compact List modes with flat progress bars, dub/sub badges, and inline `+1` actions in both views.
-- **Explore:** Debounced MAL search cross-checked against your library (`In List` status badges), rankings, and a seasonal anime chart.
-- **Rich Detail View:** Collapsing parallax banner, per-title dynamic accent tint (from AniList `coverImage.color`), dub/sub status pill (`SUB + DUB`, `PARTIAL DUB`, `SUB`), quick title language switcher with live previews, sticky floating action bar, full Entry Editor sheet, and four tabs:
-  - **Overview:** Synopsis, genres, creators, metadata, relations, and recommendations.
-  - **Reviews:** Community reviews via Jikan v4 with spoiler masks, tags, expandable text, helpful counts, and `View on MAL` links.
-  - **Characters:** Characters and paired Japanese/English voice actors.
-  - **Stats & Media:** Interactive 1–10 score distribution chart, status counts, trailers/music videos, OP/ED theme songs, and external/streaming links.
+- **Customizable Home Feed:** Full-bleed seasonal hero carousel with direct YouTube trailer handoff, native MAL News rail, This Season, Airing This Week (global countdown rail), Suggested for You (`GET /v2/anime/suggestions`), Upcoming Anime, Top Anime, Popular Anime, Top Manga, and Popular Manga. Toggle and reorder sections via long-press drag-and-drop in **Settings > Home Feed**.
+- **Library:** Anime and Manga segmented switcher, status tabs ordered `Watching`/`Reading` first and `All` last, live local search, single-pass O(N) filtering (score/year range sliders, formats, genres, sort order), Grid and Compact List modes showing both community MAL ratings and personal scores, dub/sub badges, flat progress bars, and inline `+1` actions in both views.
+- **Explore, Rankings & Seasonal Chart:** Google/Chrome-style focused recent searches dropdown, debounced MAL search cross-checked against your library, seasonal anime chart with community scores, and full Rankings covering 10 Anime categories (incl. Jikan-backed Top ONAs) and 10 Manga categories (incl. Top Light Novels) with compact member counts.
+- **Native News Reader:** Built-in MAL News article reader parsed cleanly from RSS/HTML without kicking you out to a browser.
+- **Rich Continuous-Scroll Detail View:** Collapsing parallax banner, per-title dynamic accent tint (from AniList `coverImage.color`), dub/sub status pill, quick title language switcher, compact member counts, sticky anchor tabs with scroll-spy, full Entry Editor sheet, and auto-loading Overview (with rated Related & Recommendation cards), Reviews, Characters & Voice Actors, and Stats & Media (score distribution, trailers, OP/ED themes, external/streaming links).
 - **Stats:** Local KPIs, status breakdown bar, interactive Jetpack Compose Canvas score histogram, and top genres.
-- **Settings:** System/Light/Dark themes, Material You dynamic color, True OLED black mode, per-title detail accent toggle, preferred title language with live preview (`English`, `Romaji`, `Native`), Dub/Sub badge configuration (visibility, language, confidence threshold), airing episode notifications, JSON backup/restore via Storage Access Framework, and GitHub Releases update checks.
+- **Settings:** Cleanly grouped Appearance (System/Light/Dark, Material You, OLED black disabled in Light mode, per-title accent), Content & Feed (Home Feed drag-reorder screen, title language, collapsible dub/sub badge options), Tracking & Alerts, Data & Backup (JSON SAF export/restore), and About / GitHub Releases update checks.
 - **Home-Screen Widget:** Jetpack Glance widget (`2x2` / `4x2`) with working `+1` progress actions.
 - **Demo Mode:** Built-in seeded fixture catalog (`FakeTrackerRepository` + `FakeDetailExtras`) for exploring and testing without a MAL Client ID.
 
@@ -23,21 +20,23 @@ Native Android Anime and Manga tracker built with Kotlin, Jetpack Compose, and M
 | Layer | Library / Version |
 | --- | --- |
 | Language & Build | Kotlin `2.4.21`, AGP `9.5.3`, KSP `2.3.16`, `minSdk 26`, `targetSdk 37` |
-| UI & Motion | Jetpack Compose BOM `2026.12.00`, Material 3 Expressive `1.5.0`, `material3-adaptive 1.3.0` |
+| UI & Motion | Jetpack Compose BOM `2026.12.00`, Material 3 Expressive `1.5.0`, `material3-adaptive 1.3.0`, `reorderable 3.1.0` |
 | Navigation | Jetpack Navigation 3 `1.2.2`, `lifecycle-viewmodel-navigation3` |
 | DI | Hilt `2.61`, `androidx.hilt 1.4.0` |
 | Networking | Ktor Client `3.6.3` (OkHttp engine), `kotlinx.serialization 1.13.0` |
 | Images | Coil 3 `3.7.0` (`coil-compose`, `coil-network-ktor3`) |
 | Persistence & Crypto | Room `2.8.5`, DataStore `1.3.0`, Google Tink `1.24.0` |
 | Background & Widget | WorkManager `2.12.0`, Jetpack Glance `1.2.0` |
+| Diagnostics & QA | Timber `5.0.1`, LeakCanary `2.14` (debug), Turbine `1.2.1` (test), Slack Compose Lint `1.6.1`, Compose Preview Screenshot Testing |
 
 See [gradle/libs.versions.toml](gradle/libs.versions.toml) for the exact version catalog.
 
 ## External Data Sources
 
-- **MyAnimeList API v2** — user lists, search, rankings, seasonal charts, and mutations.
+- **MyAnimeList API v2** — user lists, suggestions, search, rankings, seasonal charts, member counts, and mutations.
+- **MyAnimeList News RSS** — native article feed and in-app HTML reader.
 - **AniList GraphQL** — batched `idMal_in` enrichment for 16:9 banners, high-res covers, accent colors, and next airing episode countdowns (rate-limited with TTL caching).
-- **Jikan API v4** — reviews, characters and voice actors, score statistics, promotional videos, OP/ED theme songs, and external links (rate-limited with 15-minute in-memory TTL cache and HTTP 429 retry).
+- **Tenrai / Jikan API v4** — Tenrai primary with automatic Jikan v4 failover for reviews, characters and voice actors, score statistics, promotional videos, OP/ED theme songs, external links, and Top ONAs (rate-limited with 15-minute TTL cache and `Retry-After` 429 retry clamped to 5s).
 - **MyDubList** — dub availability index (`Joelis57/MyDubList`) with 6-hour disk caching and configurable language/confidence thresholds.
 
 ## Setup & Build
@@ -50,18 +49,20 @@ See [gradle/libs.versions.toml](gradle/libs.versions.toml) for the exact version
    ```properties
    MAL_CLIENT_ID=your_client_id_here
    ```
-3. Build and test:
+3. Build, test, screenshot-sync, and lint:
    ```bash
    ./gradlew testDebugUnitTest --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
    ./gradlew assembleDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
+   ./gradlew :app:updateDebugScreenshotTestDefaultTestSuite --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
    ./gradlew lintDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
    ```
 
 The debug APK installs under `com.quantavil.aniarc.debug`. Release builds enable R8 optimization and resource shrinking using `app/src/release/keepRules/aniarc.keep`.
 
-## Contributing / AI Agents
+## Documentation
 
-See [AGENTS.md](AGENTS.md) for architecture boundaries, build commands, and coding rules.
+- [DESIGN.md](DESIGN.md) — Material 3 Expressive visual system, card anatomy, rating placement, motion, and anti-patterns.
+- [AGENTS.md](AGENTS.md) — architecture boundaries, build commands, and engineering rules.
 
 ## License
 

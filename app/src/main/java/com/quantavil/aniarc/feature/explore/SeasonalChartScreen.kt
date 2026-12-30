@@ -36,10 +36,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -83,38 +80,19 @@ fun SeasonalChartScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val haptics = LocalHapticFeedback.current
-    val resources = LocalResources.current
 
     LaunchedEffect(year, season) {
         viewModel.initializeSeasonalChart(year, season)
     }
 
-    LaunchedEffect(viewModel) {
-        viewModel.events.collect { event ->
-            when (event) {
-                is ExploreEvent.AddedToLibrary -> {
-                    val result = snackbarHostState.showSnackbar(
-                        message = resources.getString(R.string.explore_added_snackbar, event.title),
-                        actionLabel = resources.getString(R.string.explore_open_action),
-                        duration = SnackbarDuration.Short,
-                    )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        onOpenDetail(event.malId, event.mediaType)
-                    }
-                }
-
-                is ExploreEvent.AddFailed -> {
-                    snackbarHostState.showSnackbar(
-                        message = resources.getString(R.string.explore_add_failed_snackbar, event.title),
-                        duration = SnackbarDuration.Short,
-                    )
-                }
-            }
-        }
-    }
+    QuickAddSnackbarEffect(
+        events = viewModel.events,
+        snackbarHostState = snackbarHostState,
+        onOpenDetail = onOpenDetail,
+    )
 
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val hasSyncedPeriod = uiState.seasonalItems.isNotEmpty() || uiState.seasonalError != null || uiState.isLoadingSeasonal
+    val hasSyncedPeriod = uiState.seasonalItems.isNotEmpty() || uiState.hasSeasonalError || uiState.isLoadingSeasonal
     val displayedSeason = if (hasSyncedPeriod) uiState.seasonalSeason else season
     val displayedYear = if (hasSyncedPeriod) uiState.seasonalYear else year
     val seasonLabel = seasonShortLabel(displayedSeason)
@@ -234,12 +212,12 @@ fun SeasonalChartScreen(
                     }
                 }
 
-                uiState.seasonalError != null && uiState.seasonalItems.isEmpty() -> {
+                uiState.hasSeasonalError && uiState.seasonalItems.isEmpty() -> {
                     item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
                         ExpressiveEmptyState(
                             icon = Icons.Rounded.ErrorOutline,
                             title = stringResource(R.string.seasonal_error_title),
-                            body = uiState.seasonalError.orEmpty(),
+                            body = uiState.seasonalError ?: stringResource(R.string.seasonal_error_body),
                             action = {
                                 Button(
                                     onClick = viewModel::retrySeasonalChart,
@@ -279,6 +257,7 @@ fun SeasonalChartScreen(
                                     posterUrl = enrichment?.hdCoverUrl ?: item.posterUrl,
                                     coverAccentHex = enrichment?.coverAccentHex,
                                     mediaType = MediaType.ANIME,
+                                    meanScore = item.meanScore,
                                     showTrackingOverlay = false,
                                     onClick = { onOpenDetail(item.malId, MediaType.ANIME) },
                                     modifier = Modifier.fillMaxWidth(),

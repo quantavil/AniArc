@@ -50,7 +50,6 @@ import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.FilterListOff
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -111,8 +110,11 @@ import com.quantavil.aniarc.core.designsystem.components.ExpressiveSearchField
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
 import com.quantavil.aniarc.core.designsystem.components.PendingSyncDot
+import com.quantavil.aniarc.core.designsystem.components.ScoreBadge
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
+import com.quantavil.aniarc.core.designsystem.components.UserScoreBadge
 import com.quantavil.aniarc.core.designsystem.components.expressiveSquish
+import com.quantavil.aniarc.core.designsystem.components.formatMediaFormatLabel
 import com.quantavil.aniarc.core.designsystem.components.formatProgressText
 import com.quantavil.aniarc.core.designsystem.components.formatScore
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
@@ -678,73 +680,69 @@ internal fun LibraryPosterGridCard(
                     modifier = Modifier.fillMaxSize(),
                 )
 
-                // Subtle bottom gradient scrim so the flat progress bar pops cleanly
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(0.28f)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(HeroScrimStart, HeroScrimEnd.copy(alpha = 0.68f)),
-                            ),
-                        ),
-                )
-
-                // User score badge (compact dark translucent pill, top-right)
-                if (item.entry.score > 0) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.72f),
-                        contentColor = OnScrimColor,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Star,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(10.dp),
-                            )
-                            Text(
-                                text = item.entry.score.toString(),
-                                style = MaterialTheme.typography.labelSmall.tabular(),
-                                fontWeight = FontWeight.Bold,
-                                color = OnScrimColor,
-                            )
-                        }
-                    }
-                }
-
-                // Pending sync dot & dub status pill (top-left)
                 val hasPendingSync = item.entry.syncState == SyncState.PENDING_UPDATE
                 val showDubPill = showDubBadge &&
                     item.media.mediaType == MediaType.ANIME &&
                     (dubStatus == DubStatus.DUBBED || dubStatus == DubStatus.PARTIAL_DUB)
+
+                // Subtle bottom gradient scrim so badges and the flat progress bar pop cleanly
+                if (hasPendingSync || showDubPill || animatedProgress > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.30f)
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(HeroScrimStart, HeroScrimEnd.copy(alpha = 0.72f)),
+                                ),
+                            ),
+                    )
+                }
+
+                // Community rating badge (top-left)
+                val communityScore = item.media.meanScore
+                if (communityScore != null && communityScore > 0f) {
+                    ScoreBadge(
+                        score = communityScore,
+                        compact = true,
+                        onScrim = true,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp),
+                    )
+                }
+
+                // User score badge (top-right)
+                if (item.entry.score > 0) {
+                    UserScoreBadge(
+                        score = item.entry.score,
+                        compact = true,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp),
+                    )
+                }
+
+                // Pending sync dot & dub status pill (bottom-left above progress bar)
                 if (hasPendingSync || showDubPill) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp),
+                            .align(Alignment.BottomStart)
+                            .padding(start = 6.dp, end = 6.dp, bottom = 7.dp),
                     ) {
                         if (hasPendingSync) {
                             PendingSyncDot(
                                 size = 8.dp,
-                                borderColor = MaterialTheme.colorScheme.scrim,
+                                borderColor = HeroScrimEnd,
                             )
                         }
                         if (showDubPill) {
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.72f),
+                                color = HeroScrimEnd.copy(alpha = 0.78f),
                                 contentColor = OnScrimColor,
                             ) {
                                 Text(

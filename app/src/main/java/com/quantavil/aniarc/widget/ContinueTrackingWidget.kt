@@ -49,6 +49,7 @@ import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import timber.log.Timber
 
 class ContinueTrackingWidget : GlanceAppWidget() {
 
@@ -112,7 +113,8 @@ class ContinueTrackingWidget : GlanceAppWidget() {
         if (result is SuccessResult) result.image.toBitmap() else null
     } catch (ce: CancellationException) {
         throw ce
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        Timber.w(e, "Failed to load poster bitmap for widget")
         null
     }
 

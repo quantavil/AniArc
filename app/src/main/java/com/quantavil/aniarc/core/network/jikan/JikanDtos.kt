@@ -201,3 +201,36 @@ data class JikanExternalLinkDto(
     val name: String? = null,
     val url: String? = null,
 )
+
+// --- Top Anime ---
+
+@Serializable
+data class JikanTopAnimeResponseDto(
+    val data: List<JikanTopAnimeDto> = emptyList(),
+)
+
+@Serializable
+data class JikanTopAnimeDto(
+    @SerialName("mal_id") val malId: Int = 0,
+    val title: String? = null,
+    @SerialName("title_english") val titleEnglish: String? = null,
+    @SerialName("title_japanese") val titleJapanese: String? = null,
+    val images: JikanImagesDto? = null,
+    val type: String? = null,
+    val episodes: Int? = null,
+    val score: Float? = null,
+    val members: Int? = null,
+    val rank: Int? = null,
+    val popularity: Int? = null,
+    val year: Int? = null,
+    val season: String? = null,
+    val status: String? = null,
+    val synopsis: String? = null,
+    val genres: List<JikanNameDto> = emptyList(),
+    val studios: List<JikanNameDto> = emptyList(),
+)
+
+@Serializable
+data class JikanNameDto(
+    val name: String? = null,
+)

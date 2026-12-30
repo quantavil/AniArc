@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Leaderboard
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
@@ -35,14 +36,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -51,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -59,242 +56,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.common.formatCompactCount
 import com.quantavil.aniarc.core.designsystem.components.ConnectedChoiceGroup
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveChoicePills
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
+import com.quantavil.aniarc.core.designsystem.components.formatMediaFormatLabel
+import com.quantavil.aniarc.core.designsystem.components.formatScore
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
 import com.quantavil.aniarc.core.designsystem.components.statusColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
-import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
-import com.quantavil.aniarc.core.domain.repository.MediaRepository
-import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
-import com.quantavil.aniarc.core.sync.SyncCoordinator
-import com.quantavil.aniarc.feature.library.formatMediaFormatLabel
-import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import java.util.Locale
-import javax.inject.Inject
-
-@Immutable
-data class RankingsUiState(
-    val mediaType: MediaType = MediaType.ANIME,
-    val selectedRanking: String = ExploreViewModel.RANKING_AIRING,
-    val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
-    val items: List<MediaItem> = emptyList(),
-    val isLoading: Boolean = true,
-    val error: String? = null,
-    val libraryEntriesMap: Map<Int, UserEntry> = emptyMap(),
-    val enrichmentsMap: Map<Pair<Int, MediaType>, AiringEnrichment> = emptyMap(),
-) {
-    fun enrichmentFor(item: MediaItem): AiringEnrichment? =
-        enrichmentsMap[item.malId to item.mediaType]
-}
-
-sealed interface RankingsEvent {
-    data class AddedToLibrary(
-        val title: String,
-        val malId: Int,
-        val mediaType: MediaType,
-    ) : RankingsEvent
-
-    data class AddFailed(
-        val title: String,
-    ) : RankingsEvent
-}
-
-@OptIn(ExperimentalCoroutinesApi::class)
-@HiltViewModel
-class RankingsViewModel @Inject constructor(
-    private val mediaRepository: MediaRepository,
-    private val preferencesRepository: PreferencesRepository,
-    private val syncCoordinator: SyncCoordinator,
-) : ViewModel() {
-
-    private val _uiState = MutableStateFlow(RankingsUiState())
-    val uiState: StateFlow<RankingsUiState> = _uiState.asStateFlow()
-
-    private val _events = Channel<RankingsEvent>(Channel.BUFFERED)
-    val events: Flow<RankingsEvent> = _events.receiveAsFlow()
-
-    private var loadJob: Job? = null
-    private var initializedRoute: Pair<MediaType, String>? = null
-    private val pendingAdds = mutableSetOf<Pair<Int, MediaType>>()
-
-    init {
-        viewModelScope.launch {
-            preferencesRepository.preferences.collect { prefs ->
-                _uiState.update { it.copy(titleLanguage = prefs.titleLanguage) }
-            }
-        }
-
-        viewModelScope.launch {
-            _uiState
-                .map { it.mediaType }
-                .distinctUntilChanged()
-                .flatMapLatest { type -> mediaRepository.observeAllEntriesMap(type) }
-                .collect { entriesMap ->
-                    _uiState.update { it.copy(libraryEntriesMap = entriesMap) }
-                }
-        }
-
-        viewModelScope.launch {
-            mediaRepository.observeAllEnrichmentsMap().collect { map ->
-                _uiState.update { it.copy(enrichmentsMap = map) }
-            }
-        }
-    }
-
-    fun initialize(mediaType: MediaType, initialRanking: String) {
-        val valid = ExploreViewModel.rankingIdsFor(mediaType)
-        val effectiveRanking = if (initialRanking in valid) initialRanking else valid.first()
-        val key = mediaType to effectiveRanking
-        if (initializedRoute == key) return
-        initializedRoute = key
-        loadRankings(mediaType, effectiveRanking)
-    }
-
-    fun onMediaTypeChange(newType: MediaType) {
-        val current = _uiState.value
-        if (current.mediaType == newType) return
-        val nextRanking = ExploreViewModel.rankingIdsFor(newType).first()
-        loadRankings(newType, nextRanking)
-    }
-
-    fun selectRanking(rankingType: String) {
-        val current = _uiState.value
-        val valid = ExploreViewModel.rankingIdsFor(current.mediaType)
-        val effective = if (rankingType in valid) rankingType else valid.first()
-        if (current.selectedRanking == effective && current.items.isNotEmpty() && current.error == null) {
-            return
-        }
-        loadRankings(current.mediaType, effective)
-    }
-
-    fun retry() {
-        val current = _uiState.value
-        loadRankings(current.mediaType, current.selectedRanking)
-    }
-
-    fun quickAdd(media: MediaItem) {
-        val key = media.malId to media.mediaType
-        if (!pendingAdds.add(key)) return
-        viewModelScope.launch {
-            try {
-                val title = media.displayTitle(_uiState.value.titleLanguage)
-                val result = mediaRepository.addToLibrary(media, ListStatus.PLANNING)
-                result
-                    .onSuccess {
-                        _events.send(RankingsEvent.AddedToLibrary(title, media.malId, media.mediaType))
-                    }
-                    .onFailure {
-                        _events.send(RankingsEvent.AddFailed(title))
-                    }
-            } finally {
-                pendingAdds.remove(key)
-            }
-        }
-    }
-
-    private fun loadRankings(type: MediaType, rankingType: String) {
-        loadJob?.cancel()
-        _uiState.update { state ->
-            state.copy(
-                mediaType = type,
-                selectedRanking = rankingType,
-                items = if (state.mediaType == type && state.selectedRanking == rankingType) {
-                    state.items
-                } else {
-                    emptyList()
-                },
-                isLoading = true,
-                error = null,
-            )
-        }
-        loadJob = viewModelScope.launch {
-            try {
-                val result = mediaRepository.fetchRankings(type, rankingType)
-                val latest = _uiState.value
-                if (latest.mediaType != type || latest.selectedRanking != rankingType) return@launch
-                result
-                    .onSuccess { items ->
-                        _uiState.update {
-                            it.copy(
-                                items = items,
-                                isLoading = false,
-                                error = null,
-                            )
-                        }
-                        enrichMissingItems(items, type)
-                    }
-                    .onFailure { err ->
-                        _uiState.update {
-                            it.copy(
-                                isLoading = false,
-                                error = err.message ?: "Unable to load rankings.",
-                            )
-                        }
-                    }
-            } catch (ce: CancellationException) {
-                throw ce
-            } finally {
-                _uiState.update { state ->
-                    if (state.mediaType == type && state.selectedRanking == rankingType) {
-                        state.copy(isLoading = false)
-                    } else {
-                        state
-                    }
-                }
-            }
-        }
-    }
-
-    private fun enrichMissingItems(items: List<MediaItem>, type: MediaType) {
-        val currentMap = _uiState.value.enrichmentsMap
-        val missingIds = items
-            .asSequence()
-            .filter { it.mediaType == type }
-            .map { it.malId }
-            .filter { id -> (id to type) !in currentMap }
-            .distinct()
-            .take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
-            .toList()
-        if (missingIds.isEmpty()) return
-        viewModelScope.launch {
-            try {
-                syncCoordinator.enrichMediaIds(missingIds, type)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Exception) {
-                // Best-effort enrichment.
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -304,40 +84,21 @@ fun RankingsScreen(
     onBack: () -> Unit,
     onOpenDetail: (Int, MediaType) -> Unit,
     modifier: Modifier = Modifier,
+    viewModel: RankingsViewModel = hiltViewModel(),
 ) {
-    val viewModel: RankingsViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val haptics = LocalHapticFeedback.current
-    val resources = LocalResources.current
 
     LaunchedEffect(mediaType, initialRanking) {
         viewModel.initialize(mediaType, initialRanking)
     }
 
-    LaunchedEffect(viewModel) {
-        viewModel.events.collect { event ->
-            when (event) {
-                is RankingsEvent.AddedToLibrary -> {
-                    val result = snackbarHostState.showSnackbar(
-                        message = resources.getString(R.string.explore_added_snackbar, event.title),
-                        actionLabel = resources.getString(R.string.explore_open_action),
-                        duration = SnackbarDuration.Short,
-                    )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        onOpenDetail(event.malId, event.mediaType)
-                    }
-                }
-
-                is RankingsEvent.AddFailed -> {
-                    snackbarHostState.showSnackbar(
-                        message = resources.getString(R.string.explore_add_failed_snackbar, event.title),
-                        duration = SnackbarDuration.Short,
-                    )
-                }
-            }
-        }
-    }
+    QuickAddSnackbarEffect(
+        events = viewModel.events,
+        snackbarHostState = snackbarHostState,
+        onOpenDetail = onOpenDetail,
+    )
 
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val activeRankingLabel = rankingCategoryLabel(uiState.selectedRanking, uiState.mediaType)
@@ -403,7 +164,7 @@ fun RankingsScreen(
                     Spacer(Modifier.height(12.dp))
 
                     ExpressiveChoicePills(
-                        options = ExploreViewModel.rankingIdsFor(uiState.mediaType),
+                        options = RankingCategories.rankingIdsFor(uiState.mediaType),
                         selected = uiState.selectedRanking,
                         label = { id -> rankingCategoryLabel(id, uiState.mediaType) },
                         onSelect = viewModel::selectRanking,
@@ -426,12 +187,12 @@ fun RankingsScreen(
                     }
                 }
 
-                uiState.error != null && uiState.items.isEmpty() -> {
+                uiState.hasError && uiState.items.isEmpty() -> {
                     item(key = "error") {
                         ExpressiveEmptyState(
                             icon = Icons.Rounded.ErrorOutline,
                             title = stringResource(R.string.rankings_error_title),
-                            body = uiState.error.orEmpty(),
+                            body = uiState.errorMessage ?: stringResource(R.string.explore_rankings_error),
                             action = {
                                 Button(
                                     onClick = viewModel::retry,
@@ -464,7 +225,7 @@ fun RankingsScreen(
                 }
 
                 else -> {
-                    if (uiState.error != null) {
+                    if (uiState.hasError) {
                         item(key = "inline_error") {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -474,7 +235,7 @@ fun RankingsScreen(
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
                             ) {
                                 Text(
-                                    text = stringResource(R.string.explore_rankings_error),
+                                    text = uiState.errorMessage ?: stringResource(R.string.explore_rankings_error),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.weight(1f),
@@ -621,22 +382,49 @@ private fun RankedMediaRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                item.meanScore?.takeIf { it > 0f }?.let { score ->
+                val validScore = item.meanScore?.takeIf { it > 0f }
+                val validMembers = item.memberCount?.takeIf { it > 0 }
+                if (validScore != null || validMembers != null) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Star,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = String.format(Locale.US, "%.2f", score),
-                            style = MaterialTheme.typography.labelMedium.tabular(),
-                            fontWeight = FontWeight.Bold,
-                        )
+                        if (validScore != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Star,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = formatScore(validScore),
+                                    style = MaterialTheme.typography.labelMedium.tabular(),
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                        if (validMembers != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.People,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = formatCompactCount(validMembers),
+                                    style = MaterialTheme.typography.labelMedium.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -737,26 +525,28 @@ private fun RankedSkeletonRow(
 
 @Composable
 private fun rankingCategoryLabel(id: String, type: MediaType): String = when (id) {
-    ExploreViewModel.RANKING_AIRING -> stringResource(R.string.explore_ranking_airing_anime)
-    ExploreViewModel.RANKING_UPCOMING -> stringResource(R.string.explore_ranking_upcoming_anime)
-    ExploreViewModel.RANKING_ALL -> stringResource(
+    RankingCategories.RANKING_AIRING -> stringResource(R.string.explore_ranking_airing_anime)
+    RankingCategories.RANKING_UPCOMING -> stringResource(R.string.explore_ranking_upcoming_anime)
+    RankingCategories.RANKING_ALL -> stringResource(
         if (type == MediaType.ANIME) {
             R.string.explore_ranking_all_anime
         } else {
             R.string.explore_ranking_all_manga
         },
     )
-    ExploreViewModel.RANKING_TV -> stringResource(R.string.explore_ranking_tv)
-    ExploreViewModel.RANKING_MOVIE -> stringResource(R.string.explore_ranking_movie)
-    ExploreViewModel.RANKING_OVA -> stringResource(R.string.explore_ranking_ova)
-    ExploreViewModel.RANKING_SPECIAL -> stringResource(R.string.explore_ranking_special)
-    ExploreViewModel.RANKING_MANGA -> stringResource(R.string.explore_ranking_top_manga)
-    ExploreViewModel.RANKING_ONESHOTS -> stringResource(R.string.explore_ranking_oneshots)
-    ExploreViewModel.RANKING_DOUJIN -> stringResource(R.string.explore_ranking_doujin)
-    ExploreViewModel.RANKING_NOVELS -> stringResource(R.string.explore_ranking_novels)
-    ExploreViewModel.RANKING_MANHWA -> stringResource(R.string.explore_ranking_manhwa)
-    ExploreViewModel.RANKING_MANHUA -> stringResource(R.string.explore_ranking_manhua)
-    ExploreViewModel.RANKING_FAVORITE -> stringResource(
+    RankingCategories.RANKING_TV -> stringResource(R.string.explore_ranking_tv)
+    RankingCategories.RANKING_MOVIE -> stringResource(R.string.explore_ranking_movie)
+    RankingCategories.RANKING_OVA -> stringResource(R.string.explore_ranking_ova)
+    RankingCategories.RANKING_ONA -> stringResource(R.string.explore_ranking_ona)
+    RankingCategories.RANKING_SPECIAL -> stringResource(R.string.explore_ranking_special)
+    RankingCategories.RANKING_MANGA -> stringResource(R.string.explore_ranking_top_manga)
+    RankingCategories.RANKING_ONESHOTS -> stringResource(R.string.explore_ranking_oneshots)
+    RankingCategories.RANKING_DOUJIN -> stringResource(R.string.explore_ranking_doujin)
+    RankingCategories.RANKING_LIGHTNOVELS -> stringResource(R.string.explore_ranking_lightnovels)
+    RankingCategories.RANKING_NOVELS -> stringResource(R.string.explore_ranking_novels)
+    RankingCategories.RANKING_MANHWA -> stringResource(R.string.explore_ranking_manhwa)
+    RankingCategories.RANKING_MANHUA -> stringResource(R.string.explore_ranking_manhua)
+    RankingCategories.RANKING_FAVORITE -> stringResource(
         if (type == MediaType.ANIME) {
             R.string.explore_ranking_favorite_anime
         } else {

@@ -7,8 +7,13 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,44 +27,35 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.EventAvailable
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material.icons.rounded.Upcoming
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -115,7 +111,6 @@ import com.quantavil.aniarc.core.designsystem.components.groupedPageBackground
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
-import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 
@@ -124,6 +119,7 @@ import com.quantavil.aniarc.core.domain.model.TitleLanguage
 fun SettingsScreen(
     onBack: () -> Unit,
     onSignedOut: () -> Unit,
+    onOpenHomeFeedSettings: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -157,7 +153,7 @@ fun SettingsScreen(
 
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val prefs = uiState.preferences
-    LifecycleResumeEffect(viewModel) {
+    LifecycleResumeEffect(Unit) {
         viewModel.refreshImageCacheSize()
         onPauseOrDispose {}
     }
@@ -341,28 +337,13 @@ fun SettingsScreen(
                 }
             }
 
-            // Integrations group (AniList coming soon)
-            item(key = "group_trackers") {
-                ExpressiveSettingsGroup(title = stringResource(R.string.settings_section_trackers)) {
-                    SettingsNavRow(
-                        index = 0,
-                        count = 1,
-                        icon = Icons.Rounded.AutoAwesome,
-                        title = stringResource(R.string.settings_anilist_title),
-                        supporting = stringResource(R.string.settings_anilist_subtitle),
-                        badge = stringResource(R.string.settings_anilist_badge),
-                        enabled = false,
-                        onClick = {},
-                    )
-                }
-            }
-
             // Appearance group
             item(key = "group_appearance") {
+                val isLightMode = prefs.themeMode == ThemeMode.LIGHT
                 ExpressiveSettingsGroup(title = stringResource(R.string.settings_section_appearance)) {
                     SettingsChoiceRow(
                         index = 0,
-                        count = 5,
+                        count = 4,
                         icon = Icons.Rounded.DarkMode,
                         title = stringResource(R.string.settings_theme_mode),
                         options = ThemeMode.entries,
@@ -378,7 +359,7 @@ fun SettingsScreen(
                     )
                     SettingsSwitchRow(
                         index = 1,
-                        count = 5,
+                        count = 4,
                         icon = Icons.Rounded.Palette,
                         title = stringResource(R.string.settings_dynamic_color),
                         supporting = stringResource(R.string.settings_dynamic_color_subtitle),
@@ -387,25 +368,53 @@ fun SettingsScreen(
                     )
                     SettingsSwitchRow(
                         index = 2,
-                        count = 5,
+                        count = 4,
                         icon = Icons.Rounded.Contrast,
                         title = stringResource(R.string.settings_oled_black),
-                        supporting = stringResource(R.string.settings_oled_black_subtitle),
-                        checked = prefs.oledBlack,
+                        supporting = stringResource(
+                            if (isLightMode) {
+                                R.string.settings_oled_black_light_hint
+                            } else {
+                                R.string.settings_oled_black_subtitle
+                            },
+                        ),
+                        checked = prefs.oledBlack && !isLightMode,
+                        enabled = !isLightMode,
                         onCheckedChange = viewModel::setOledBlack,
                     )
                     SettingsSwitchRow(
                         index = 3,
-                        count = 5,
+                        count = 4,
                         icon = Icons.Rounded.ColorLens,
                         title = stringResource(R.string.settings_per_title_accent),
                         supporting = stringResource(R.string.settings_per_title_accent_subtitle),
                         checked = prefs.perTitleAccent,
                         onCheckedChange = viewModel::setPerTitleAccent,
                     )
+                }
+            }
+
+            // Content & Feed group (Home Feed opens dedicated toggle + reorder screen)
+            item(key = "group_content") {
+                val orderedHomeSections = prefs.resolvedHomeSectionOrder()
+                val visibleHomeCount = orderedHomeSections.count { prefs.isHomeSectionEnabled(it) }
+                val contentRowCount = if (prefs.showDubBadge) 5 else 3
+                ExpressiveSettingsGroup(title = stringResource(R.string.settings_section_content)) {
+                    SettingsNavRow(
+                        index = 0,
+                        count = contentRowCount,
+                        icon = Icons.Rounded.Tune,
+                        title = stringResource(R.string.settings_section_home_feed),
+                        supporting = stringResource(
+                            R.string.settings_home_nav_subtitle,
+                            visibleHomeCount,
+                            orderedHomeSections.size,
+                        ),
+                        onClick = onOpenHomeFeedSettings,
+                    )
                     SettingsChoiceRow(
-                        index = 4,
-                        count = 5,
+                        index = 1,
+                        count = contentRowCount,
                         icon = Icons.Rounded.Translate,
                         title = stringResource(R.string.settings_section_language),
                         supporting = when (prefs.titleLanguage) {
@@ -424,102 +433,45 @@ fun SettingsScreen(
                         },
                         onSelect = viewModel::setTitleLanguage,
                     )
-                }
-            }
-
-            // Home Feed customization group
-            item(key = "group_home_feed") {
-                val homeSections = HomeSection.entries
-                ExpressiveSettingsGroup(title = stringResource(R.string.settings_section_home_feed)) {
-                    homeSections.forEachIndexed { index, section ->
-                        val (icon, titleRes, subtitleRes) = when (section) {
-                            HomeSection.HERO -> Triple(
-                                Icons.Rounded.ViewCarousel,
-                                R.string.settings_home_hero,
-                                R.string.settings_home_hero_subtitle,
-                            )
-                            HomeSection.NEWS -> Triple(
-                                Icons.Rounded.Newspaper,
-                                R.string.settings_home_news,
-                                R.string.settings_home_news_subtitle,
-                            )
-                            HomeSection.THIS_SEASON -> Triple(
-                                Icons.Rounded.CalendarMonth,
-                                R.string.settings_home_this_season,
-                                R.string.settings_home_this_season_subtitle,
-                            )
-                            HomeSection.AIRING_THIS_WEEK -> Triple(
-                                Icons.Rounded.Schedule,
-                                R.string.settings_home_airing_this_week,
-                                R.string.settings_home_airing_this_week_subtitle,
-                            )
-                            HomeSection.UPCOMING_ANIME -> Triple(
-                                Icons.Rounded.Upcoming,
-                                R.string.settings_home_upcoming_anime,
-                                R.string.settings_home_upcoming_anime_subtitle,
-                            )
-                            HomeSection.POPULAR_ANIME -> Triple(
-                                Icons.Rounded.LocalFireDepartment,
-                                R.string.settings_home_popular_anime,
-                                R.string.settings_home_popular_anime_subtitle,
-                            )
-                            HomeSection.POPULAR_MANGA -> Triple(
-                                Icons.AutoMirrored.Rounded.MenuBook,
-                                R.string.settings_home_popular_manga,
-                                R.string.settings_home_popular_manga_subtitle,
-                            )
-                        }
-                        SettingsSwitchRow(
-                            index = index,
-                            count = homeSections.size,
-                            icon = icon,
-                            title = stringResource(titleRes),
-                            supporting = stringResource(subtitleRes),
-                            checked = prefs.isHomeSectionEnabled(section),
-                            onCheckedChange = { enabled ->
-                                viewModel.setHomeSectionEnabled(section, enabled)
-                            },
-                        )
-                    }
-                }
-            }
-
-            // Dub / Sub Badges group
-            item(key = "group_dub") {
-                ExpressiveSettingsGroup(title = stringResource(R.string.settings_section_dub)) {
                     SettingsSwitchRow(
-                        index = 0,
-                        count = 3,
+                        index = 2,
+                        count = contentRowCount,
                         icon = Icons.Rounded.Subtitles,
                         title = stringResource(R.string.settings_show_dub_badge),
                         supporting = stringResource(R.string.settings_show_dub_badge_subtitle),
                         checked = prefs.showDubBadge,
                         onCheckedChange = viewModel::setShowDubBadge,
                     )
-                    SettingsFlowChoiceRow(
-                        index = 1,
-                        count = 3,
-                        icon = Icons.Rounded.RecordVoiceOver,
-                        title = stringResource(R.string.settings_dub_language),
-                        supporting = stringResource(R.string.settings_dub_language_subtitle),
-                        options = DubLanguage.entries,
-                        selected = prefs.dubLanguage,
-                        enabled = prefs.showDubBadge,
-                        label = { it.label },
-                        onSelect = viewModel::setDubLanguage,
-                    )
-                    SettingsFlowChoiceRow(
-                        index = 2,
-                        count = 3,
-                        icon = Icons.Rounded.VerifiedUser,
-                        title = stringResource(R.string.settings_dub_confidence),
-                        supporting = stringResource(R.string.settings_dub_confidence_subtitle),
-                        options = DubConfidence.entries,
-                        selected = prefs.dubConfidence,
-                        enabled = prefs.showDubBadge,
-                        label = { it.label },
-                        onSelect = viewModel::setDubConfidence,
-                    )
+                    AnimatedVisibility(
+                        visible = prefs.showDubBadge,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                            SettingsFlowChoiceRow(
+                                index = 3,
+                                count = 5,
+                                icon = Icons.Rounded.RecordVoiceOver,
+                                title = stringResource(R.string.settings_dub_language),
+                                supporting = stringResource(R.string.settings_dub_language_subtitle),
+                                options = DubLanguage.entries,
+                                selected = prefs.dubLanguage,
+                                label = { it.label },
+                                onSelect = viewModel::setDubLanguage,
+                            )
+                            SettingsFlowChoiceRow(
+                                index = 4,
+                                count = 5,
+                                icon = Icons.Rounded.VerifiedUser,
+                                title = stringResource(R.string.settings_dub_confidence),
+                                supporting = stringResource(R.string.settings_dub_confidence_subtitle),
+                                options = DubConfidence.entries,
+                                selected = prefs.dubConfidence,
+                                label = { it.label },
+                                onSelect = viewModel::setDubConfidence,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -556,15 +508,15 @@ fun SettingsScreen(
                 }
             }
 
-            // Data & Updates group
+            // Data & Backup group
             item(key = "group_data") {
                 ExpressiveSettingsGroup(
                     title = stringResource(R.string.settings_section_data),
-                    busy = uiState.isRefreshingEnrichment || uiState.isCheckingUpdate,
+                    busy = uiState.isRefreshingEnrichment,
                 ) {
                     SettingsNavRow(
                         index = 0,
-                        count = 5,
+                        count = 4,
                         icon = Icons.Rounded.Refresh,
                         title = stringResource(R.string.settings_enrichment_title),
                         supporting = stringResource(R.string.settings_enrichment_subtitle),
@@ -573,7 +525,7 @@ fun SettingsScreen(
                     )
                     SettingsNavRow(
                         index = 1,
-                        count = 5,
+                        count = 4,
                         icon = Icons.Rounded.CleaningServices,
                         title = stringResource(R.string.settings_cache_title),
                         supporting = formattedCache,
@@ -581,7 +533,7 @@ fun SettingsScreen(
                     )
                     SettingsNavRow(
                         index = 2,
-                        count = 5,
+                        count = 4,
                         icon = Icons.Rounded.Backup,
                         title = stringResource(R.string.settings_export_backup),
                         supporting = stringResource(R.string.settings_export_backup_subtitle),
@@ -589,15 +541,24 @@ fun SettingsScreen(
                     )
                     SettingsNavRow(
                         index = 3,
-                        count = 5,
+                        count = 4,
                         icon = Icons.Rounded.Restore,
                         title = stringResource(R.string.settings_import_backup),
                         supporting = stringResource(R.string.settings_import_backup_subtitle),
                         onClick = { importLauncher.launch(arrayOf("application/json")) },
                     )
+                }
+            }
+
+            // About & Updates group
+            item(key = "group_about") {
+                ExpressiveSettingsGroup(
+                    title = stringResource(R.string.settings_section_about),
+                    busy = uiState.isCheckingUpdate,
+                ) {
                     SettingsNavRow(
-                        index = 4,
-                        count = 5,
+                        index = 0,
+                        count = 1,
                         icon = Icons.Rounded.SystemUpdate,
                         title = stringResource(R.string.settings_check_updates),
                         supporting = stringResource(R.string.settings_check_updates_subtitle, BuildConfig.VERSION_NAME),
@@ -784,15 +745,17 @@ private fun SettingsSwitchRow(
     supporting: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     SegmentedListItem(
         checked = checked,
+        enabled = enabled,
         onCheckedChange = onCheckedChange,
         shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
         colors = settingsItemColors(),
         leadingContent = { MorphingRowIcon(icon, active = checked) },
         supportingContent = { Text(supporting) },
-        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
     ) {
         Text(title, fontWeight = FontWeight.SemiBold)
     }

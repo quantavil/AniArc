@@ -8,6 +8,7 @@ import com.quantavil.aniarc.core.domain.model.AuthRequiredException
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
+import timber.log.Timber
 
 @HiltWorker
 class SyncWorker @AssistedInject constructor(
@@ -25,9 +26,11 @@ class SyncWorker @AssistedInject constructor(
         }
     } catch (e: CancellationException) {
         throw e
-    } catch (_: AuthRequiredException) {
+    } catch (e: AuthRequiredException) {
+        Timber.w(e, "SyncWorker halted: authentication required")
         Result.failure()
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        Timber.w(e, "SyncWorker failed; scheduling retry")
         Result.retry()
     }
 }

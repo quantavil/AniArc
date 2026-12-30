@@ -43,8 +43,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.common.formatCompactCount
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
+import com.quantavil.aniarc.core.designsystem.components.ScoreBadge
 import com.quantavil.aniarc.core.designsystem.components.SectionHeader
 import com.quantavil.aniarc.core.designsystem.components.formatScore
 import com.quantavil.aniarc.core.designsystem.components.pressScale
@@ -60,7 +62,6 @@ import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
-import com.quantavil.aniarc.feature.detail.components.formatCompactCount
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -78,8 +79,8 @@ internal fun OverviewTabContent(
     isSynopsisExpanded: Boolean,
     onToggleSynopsis: () -> Unit,
     onOpenDetail: (Int, MediaType) -> Unit,
-    showMetadata: Boolean = true,
     modifier: Modifier = Modifier,
+    showMetadata: Boolean = true,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         if (!media.synopsis.isNullOrBlank()) {
@@ -203,6 +204,7 @@ internal fun OverviewTabContent(
                             posterUrl = recEnrich?.hdCoverUrl ?: rec.posterUrl,
                             coverAccentHex = recEnrich?.coverAccentHex,
                             mediaType = rec.mediaType,
+                            meanScore = rec.meanScore,
                             showTrackingOverlay = false,
                             onClick = { onOpenDetail(rec.malId, rec.mediaType) },
                             modifier = Modifier.width(128.dp),
@@ -434,12 +436,23 @@ private fun RelationCard(
                     ),
                 ),
         )
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
+        val relScore = relation.meanScore
+        if (relScore != null && relScore > 0f) {
+            ScoreBadge(
+                score = relScore,
+                compact = true,
+                onScrim = true,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp),
+            )
+        }
+        Column(
+            verticalArrangement = Arrangement.spacedBy(3.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .padding(8.dp),
+                .align(Alignment.BottomStart)
+                .padding(10.dp),
         ) {
             Text(
                 text = relationLabel,
@@ -453,14 +466,6 @@ private fun RelationCard(
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.90f))
                     .padding(horizontal = 7.dp, vertical = 2.dp),
             )
-        }
-        Column(
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomStart)
-                .padding(10.dp),
-        ) {
             Text(
                 text = stringResource(
                     if (relation.targetType == MediaType.ANIME) R.string.media_anime else R.string.media_manga,

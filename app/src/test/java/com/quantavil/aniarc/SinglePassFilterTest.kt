@@ -1,5 +1,6 @@
 package com.quantavil.aniarc
 
+import com.quantavil.aniarc.core.designsystem.components.formatMediaFormatLabel
 import com.quantavil.aniarc.core.domain.model.FilterState
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
@@ -12,7 +13,6 @@ import com.quantavil.aniarc.feature.library.collectAvailableFormats
 import com.quantavil.aniarc.feature.library.collectAvailableGenres
 import com.quantavil.aniarc.feature.library.computeStatusCounts
 import com.quantavil.aniarc.feature.library.filterLibraryEntries
-import com.quantavil.aniarc.feature.library.formatMediaFormatLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

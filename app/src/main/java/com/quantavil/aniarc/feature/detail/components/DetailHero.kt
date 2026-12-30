@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.common.formatCompactCount
 import com.quantavil.aniarc.core.designsystem.components.AiringCountdownPill
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
@@ -171,13 +172,17 @@ internal fun DetailHeroHeader(
                 ),
             )
 
-            val factsLine = remember(media, epSuffix, chSuffix) {
+            val membersText = media.memberCount?.takeIf { it > 0 }?.let {
+                stringResource(R.string.detail_stats_total_members, formatCompactCount(it))
+            }
+            val factsLine = remember(media, epSuffix, chSuffix, membersText) {
                 buildList {
                     media.meanScore?.takeIf { it > 0f }?.let { add("★ ${formatScore(it)}") }
                     media.releaseYear?.let { add(it.toString()) }
                     media.format.takeIf { it.isNotBlank() }?.let { add(it.uppercase(Locale.US)) }
                     val unitSuffix = if (media.mediaType == MediaType.ANIME) epSuffix else chSuffix
                     media.totalUnits?.let { add("$it $unitSuffix") }
+                    membersText?.let { add(it) }
                 }.joinToString("  ·  ")
             }
             if (factsLine.isNotEmpty()) {
@@ -187,7 +192,7 @@ internal fun DetailHeroHeader(
                     fontWeight = FontWeight.SemiBold,
                     color = onArtwork.copy(alpha = 0.88f),
                     textAlign = if (wide) TextAlign.Start else TextAlign.Center,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 10.dp),
                 )

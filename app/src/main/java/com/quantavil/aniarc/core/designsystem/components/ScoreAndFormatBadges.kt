@@ -78,6 +78,27 @@ fun formatStatusLabel(status: ListStatus, type: MediaType): String = when (statu
 
 fun formatScore(score: Float): String = String.format(Locale.US, "%.2f", score)
 
+/**
+ * Formats raw format tokens (e.g., "MOVIE", "LIGHT_NOVEL", "TV") into readable labels.
+ */
+fun formatMediaFormatLabel(raw: String): String {
+    val normalized = raw.trim()
+    if (normalized.isEmpty()) return normalized
+    return when (normalized.uppercase(Locale.US)) {
+        "TV", "OVA", "ONA", "PV", "CM" -> normalized.uppercase(Locale.US)
+        else -> normalized
+            .replace('_', ' ')
+            .lowercase(Locale.US)
+            .split(' ')
+            .filter { it.isNotEmpty() }
+            .joinToString(" ") { word ->
+                word.replaceFirstChar { ch ->
+                    if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString()
+                }
+            }
+    }
+}
+
 fun formatProgressText(
     progress: Int,
     totalUnits: Int?,

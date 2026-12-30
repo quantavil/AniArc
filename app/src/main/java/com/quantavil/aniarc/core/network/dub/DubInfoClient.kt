@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import timber.log.Timber
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -108,7 +109,8 @@ class DubInfoClient internal constructor(
                 writeToDiskCache(language, confidence, raw)
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to refresh dub info list for %s (%s)", language, confidence)
                 // Keep existing in-memory state if network or parsing fails.
             }
         }
@@ -144,7 +146,8 @@ class DubInfoClient internal constructor(
                 parsePayload(raw, language, confidence)
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to read dub info disk cache for %s (%s)", language, confidence)
                 null
             }
         }
@@ -164,7 +167,8 @@ class DubInfoClient internal constructor(
                 cacheFile(dir, language, confidence).writeText(raw)
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to write dub info disk cache for %s (%s)", language, confidence)
                 // Disk cache write is best-effort.
             }
         }

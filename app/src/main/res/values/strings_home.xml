@@ -6,12 +6,19 @@
     <string name="home_top_seasonal_subtitle">Anime broadcast chart</string>
     <string name="home_airing_title">Airing This Week</string>
     <string name="home_airing_subtitle">Next episode countdowns</string>
+    <string name="home_suggested_title">Suggested for You</string>
+    <string name="home_suggested_subtitle">Picked from your list</string>
     <string name="home_upcoming_title">Upcoming Anime</string>
     <string name="home_upcoming_subtitle">Most anticipated releases</string>
+    <string name="home_top_anime_title">Top Rated Anime</string>
+    <string name="home_top_anime_subtitle">Highest scored of all time</string>
     <string name="home_popular_anime_title">Popular Anime</string>
     <string name="home_popular_anime_subtitle">All-time fan favorites</string>
+    <string name="home_top_manga_title">Top Rated Manga</string>
+    <string name="home_top_manga_subtitle">Highest scored publications</string>
     <string name="home_popular_manga_title">Popular Manga</string>
     <string name="home_popular_manga_subtitle">Top ranked &amp; publishing</string>
+    <string name="home_customize_feed">Customize Home</string>
     <string name="home_hero_trailer">Trailer</string>
     <string name="home_hero_details">Details</string>
     <string name="home_snackbar_no_trailer">No trailer available for this title</string>
@@ -19,10 +26,9 @@
     <string name="home_empty_body">Explore seasonal anime and popular manga to start tracking.</string>
     <string name="home_empty_cta">Browse Explore</string>
     <string name="home_all_hidden_title">All Home sections are hidden</string>
-    <string name="home_all_hidden_body">Turn sections back on in Settings to customize your Home feed.</string>
-    <string name="home_all_hidden_cta">Open Settings</string>
+    <string name="home_all_hidden_body">Turn sections back on or reorder your feed in Home Feed settings.</string>
+    <string name="home_all_hidden_cta">Customize Home</string>
     <string name="home_cd_settings">Open settings</string>
     <string name="home_cd_trailer_loading">Loading trailer</string>
     <string name="home_cd_open_article">Open article</string>
-    <string name="home_cd_in_library">In your library</string>
 </resources>

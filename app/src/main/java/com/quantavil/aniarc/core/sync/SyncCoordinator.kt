@@ -5,6 +5,7 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.network.anilist.AniListEnrichmentClient
 import kotlinx.coroutines.CancellationException
+import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,7 +30,8 @@ class SyncCoordinator @Inject constructor(
             refreshEnrichment(force = false)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Timber.w(e, "Best-effort enrichment refresh failed during sync")
             // Best-effort enrichment must never fail list sync.
         }
         return Result.success(Unit)
@@ -71,6 +73,7 @@ class SyncCoordinator @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Timber.w(e, "Failed to query anime IDs needing enrichment")
             lastError = e
             emptyList()
         }
@@ -91,6 +94,7 @@ class SyncCoordinator @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Timber.w(e, "Failed to query manga IDs needing enrichment")
             lastError = e
             emptyList()
         }

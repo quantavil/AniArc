@@ -217,6 +217,15 @@ class MediaRepositorySyncTest {
             val updated = if (enabled) flow.value.disabledHomeSections - section.name else flow.value.disabledHomeSections + section.name
             flow.value = flow.value.copy(disabledHomeSections = updated)
         }
+        override suspend fun setHomeSectionOrder(order: List<HomeSection>) {
+            flow.value = flow.value.copy(homeSectionOrder = order.map { it.name })
+        }
+        override suspend fun resetHomeFeedSettings() {
+            flow.value = flow.value.copy(
+                disabledHomeSections = AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS,
+                homeSectionOrder = emptyList(),
+            )
+        }
         override suspend fun setLastLibraryMediaType(type: MediaType) { flow.value = flow.value.copy(lastLibraryMediaType = type) }
         override suspend fun setLibraryGridMode(gridMode: Boolean) { flow.value = flow.value.copy(libraryGridMode = gridMode) }
         override suspend fun addRecentSearch(query: String) {}
@@ -247,6 +256,8 @@ class MediaRepositorySyncTest {
         override suspend fun searchMedia(query: String, type: MediaType, limit: Int, offset: Int): Result<List<MediaItem>> =
             Result.success(emptyList())
         override suspend fun fetchSeasonalAnime(year: Int, season: String, limit: Int): Result<List<MediaItem>> =
+            Result.success(emptyList())
+        override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> =
             Result.success(emptyList())
         override suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int): Result<List<MediaItem>> =
             Result.success(emptyList())

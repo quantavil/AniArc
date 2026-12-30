@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 import java.io.File
 import javax.inject.Inject
 
@@ -213,8 +214,8 @@ class SettingsViewModel @Inject constructor(
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Exception) {
-                // Ensure credentials and session prefs are cleared even if DB cleanup throws.
+            } catch (e: Exception) {
+                Timber.w(e, "Database cleanup failed during sign-out; clearing session prefs")
                 runCatching { malAuthManager.clearSession() }
                 runCatching { preferencesRepository.clearAuthSession() }
             } finally {
@@ -273,6 +274,34 @@ class SettingsViewModel @Inject constructor(
     fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setHomeSectionEnabled(section, enabled)
+        }
+    }
+
+    fun setHomeSectionOrder(order: List<HomeSection>) {
+        viewModelScope.launch {
+            preferencesRepository.setHomeSectionOrder(order)
+        }
+    }
+
+    fun moveHomeSection(section: HomeSection, delta: Int) {
+        viewModelScope.launch {
+            val currentOrder = preferencesRepository.preferences.first().resolvedHomeSectionOrder().toMutableList()
+            val index = currentOrder.indexOf(section)
+            if (index == -1) return@launch
+            val target = (index + delta).coerceIn(0, currentOrder.lastIndex)
+            if (target == index) return@launch
+            val item = currentOrder.removeAt(index)
+            currentOrder.add(target, item)
+            preferencesRepository.setHomeSectionOrder(currentOrder)
+        }
+    }
+
+    fun resetHomeFeedSettings() {
+        viewModelScope.launch {
+            preferencesRepository.resetHomeFeedSettings()
+            transientState.update {
+                it.copy(statusMessage = context.getString(R.string.settings_home_reset_done))
+            }
         }
     }
 

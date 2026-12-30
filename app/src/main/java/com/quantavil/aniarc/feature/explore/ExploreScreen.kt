@@ -1,18 +1,22 @@
 package com.quantavil.aniarc.feature.explore
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +31,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -38,9 +43,11 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.SentimentVerySatisfied
 import androidx.compose.material.icons.rounded.Settings
@@ -52,30 +59,30 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -86,14 +93,16 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -107,10 +116,10 @@ import com.quantavil.aniarc.core.designsystem.components.ExpressiveSearchField
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.SeedColorTheme
 import com.quantavil.aniarc.core.designsystem.components.expressiveSquish
+import com.quantavil.aniarc.core.designsystem.components.formatMediaFormatLabel
+import com.quantavil.aniarc.core.designsystem.components.formatScore
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
 import com.quantavil.aniarc.core.designsystem.components.statusColor
-import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
-import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 import com.quantavil.aniarc.core.designsystem.theme.GenreSeedAction
 import com.quantavil.aniarc.core.designsystem.theme.GenreSeedComedy
 import com.quantavil.aniarc.core.designsystem.theme.GenreSeedFantasy
@@ -128,7 +137,6 @@ import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
-import com.quantavil.aniarc.feature.library.formatMediaFormatLabel
 
 @Immutable
 private data class ExploreGenreTileData(
@@ -166,34 +174,28 @@ fun ExploreScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
     val haptics = LocalHapticFeedback.current
-    val resources = LocalResources.current
 
-    LaunchedEffect(viewModel) {
-        viewModel.events.collect { event ->
-            when (event) {
-                is ExploreEvent.AddedToLibrary -> {
-                    val result = snackbarHostState.showSnackbar(
-                        message = resources.getString(R.string.explore_added_snackbar, event.title),
-                        actionLabel = resources.getString(R.string.explore_open_action),
-                        duration = SnackbarDuration.Short,
-                    )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        onOpenDetail(event.malId, event.mediaType)
-                    }
-                }
+    QuickAddSnackbarEffect(
+        events = viewModel.events,
+        snackbarHostState = snackbarHostState,
+        onOpenDetail = onOpenDetail,
+    )
 
-                is ExploreEvent.AddFailed -> {
-                    snackbarHostState.showSnackbar(
-                        message = resources.getString(R.string.explore_add_failed_snackbar, event.title),
-                        duration = SnackbarDuration.Short,
-                    )
-                }
+    val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var isSearchFocused by remember { mutableStateOf(false) }
+    val trimmedQuery = uiState.query.trim()
+    val isSearchActive = trimmedQuery.isNotEmpty()
+    val matchingRecent = remember(uiState.recentSearches, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) {
+            uiState.recentSearches
+        } else {
+            uiState.recentSearches.filter {
+                it.contains(trimmedQuery, ignoreCase = true) && !it.equals(trimmedQuery, ignoreCase = true)
             }
         }
     }
-
-    val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val isSearchActive = uiState.query.trim().isNotEmpty()
+    val showRecentDropdown = isSearchFocused && matchingRecent.isNotEmpty() &&
+        (!isSearchActive || uiState.isSearching || uiState.searchResults.isEmpty())
     val searchPlaceholder = stringResource(
         if (uiState.mediaType == MediaType.ANIME) {
             R.string.explore_search_placeholder_anime
@@ -201,6 +203,10 @@ fun ExploreScreen(
             R.string.explore_search_placeholder_manga
         },
     )
+
+    BackHandler(enabled = isSearchFocused) {
+        focusManager.clearFocus()
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -247,11 +253,69 @@ fun ExploreScreen(
                         onValueChange = viewModel::onQueryChange,
                         placeholder = searchPlaceholder,
                         clearContentDescription = stringResource(R.string.explore_search_clear_cd),
-                        onSearch = { viewModel.submitSearch() },
+                        onSearch = {
+                            viewModel.submitSearch()
+                            focusManager.clearFocus()
+                        },
                         onClear = viewModel::clearQuery,
-                        fieldModifier = Modifier.testTag("explore_search_input"),
+                        leadingIcon = if (isSearchFocused || isSearchActive) {
+                            {
+                                IconButton(
+                                    onClick = {
+                                        viewModel.clearQuery()
+                                        focusManager.clearFocus()
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = stringResource(R.string.explore_search_back_cd),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        } else {
+                            {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 6.dp),
+                                )
+                            }
+                        },
+                        containerColor = if (isSearchFocused) {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        fieldModifier = Modifier
+                            .testTag("explore_search_input")
+                            .onFocusChanged { isSearchFocused = it.isFocused },
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
+
+                    AnimatedVisibility(
+                        visible = showRecentDropdown,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        RecentSearchesDropdown(
+                            recent = matchingRecent,
+                            highlightQuery = trimmedQuery,
+                            onSelect = { query ->
+                                focusManager.clearFocus()
+                                viewModel.submitSearch(query)
+                            },
+                            onFill = { query ->
+                                viewModel.onQueryChange(query)
+                            },
+                            onRemove = viewModel::removeRecentSearch,
+                            onClearAll = viewModel::clearRecentSearches,
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .padding(top = 8.dp),
+                        )
+                    }
 
                     Spacer(Modifier.height(12.dp))
 
@@ -281,12 +345,12 @@ fun ExploreScreen(
                 }
 
                 when {
-                    uiState.searchError != null -> {
+                    uiState.hasSearchError -> {
                         item(key = "search_error") {
                             ExpressiveEmptyState(
                                 icon = Icons.Rounded.ErrorOutline,
                                 title = stringResource(R.string.explore_error_title),
-                                body = uiState.searchError.orEmpty(),
+                                body = uiState.searchError ?: stringResource(R.string.explore_search_error_body),
                                 action = {
                                     Button(
                                         onClick = viewModel::retrySearch,
@@ -368,23 +432,9 @@ fun ExploreScreen(
                         }
                     }
                 }
-            } else {
+            } else if (!isSearchFocused || matchingRecent.isEmpty()) {
                 // Idle Browse Experience (OpenStream SearchScreen + GenreWall)
-                if (uiState.recentSearches.isNotEmpty()) {
-                    item(key = "recent_searches") {
-                        RecentSearchesSection(
-                            recent = uiState.recentSearches,
-                            onSelect = { query ->
-                                focusManager.clearFocus()
-                                viewModel.submitSearch(query)
-                            },
-                            onRemove = viewModel::removeRecentSearch,
-                            onClearAll = viewModel::clearRecentSearches,
-                        )
-                    }
-                }
-
-                // OpenStream GenreWall — full-width Seasonal Hero + asymmetric alternating candy bento tiles
+                // Recent searches only appear in the Google/Chrome-style dropdown when the search bar is focused.
                 item(key = "genre_wall") {
                     val topSeasonal = uiState.seasonalItems.firstOrNull()
                     val topSeasonalArt = topSeasonal?.let {
@@ -593,72 +643,134 @@ private fun MeltingBentoTile(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RecentSearchesSection(
+private fun RecentSearchesDropdown(
     recent: List<String>,
+    highlightQuery: String,
     onSelect: (String) -> Unit,
+    onFill: (String) -> Unit,
     onRemove: (String) -> Unit,
     onClearAll: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(top = 18.dp),
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 2.dp,
+        shadowElevation = 4.dp,
+        modifier = modifier.fillMaxWidth(),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = stringResource(R.string.explore_recent_searches),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 4.dp),
-            )
-            TextButton(onClick = onClearAll) {
-                Text(stringResource(R.string.explore_clear_all), fontWeight = FontWeight.Bold)
-            }
-        }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            recent.forEach { query ->
-                InputChip(
-                    selected = false,
-                    onClick = { onSelect(query) },
-                    shape = CircleShape,
-                    colors = InputChipDefaults.inputChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ),
-                    border = null,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.History,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                    trailingIcon = {
-                        Surface(
-                            onClick = { onRemove(query) },
-                            shape = CircleShape,
-                            color = Color.Transparent,
-                            modifier = Modifier.size(20.dp),
-                        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            recent.forEachIndexed { index, query ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(query) }
+                        .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+                        .heightIn(min = 44.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.explore_remove_recent_cd, query),
-                                modifier = Modifier.padding(2.dp),
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
-                    },
-                    label = { Text(query, fontWeight = FontWeight.Medium) },
+                    }
+
+                    Spacer(Modifier.width(12.dp))
+
+                    val annotated = remember(query, highlightQuery) {
+                        val idx = if (highlightQuery.isNotEmpty()) {
+                            query.indexOf(highlightQuery, ignoreCase = true)
+                        } else {
+                            -1
+                        }
+                        if (idx >= 0) {
+                            buildAnnotatedString {
+                                append(query.substring(0, idx))
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                                    append(query.substring(idx, idx + highlightQuery.length))
+                                }
+                                append(query.substring(idx + highlightQuery.length))
+                            }
+                        } else {
+                            buildAnnotatedString { append(query) }
+                        }
+                    }
+
+                    Text(
+                        text = annotated,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+
+                    IconButton(
+                        onClick = { onRemove(query) },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.explore_remove_recent_cd, query),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { onFill(query) },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.NorthWest,
+                            contentDescription = stringResource(R.string.explore_fill_recent_cd, query),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+
+                if (index < recent.lastIndex) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(start = 60.dp, end = 16.dp),
+                    )
+                }
+            }
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.explore_recent_searches),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                TextButton(onClick = onClearAll) {
+                    Text(
+                        text = stringResource(R.string.explore_clear_all),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
     }
@@ -723,7 +835,7 @@ private fun ExploreTopResultCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     val meta = buildList {
-                        item.meanScore?.let { add("★ ${String.format(java.util.Locale.US, "%.2f", it)}") }
+                        item.meanScore?.takeIf { it > 0f }?.let { add("★ ${formatScore(it)}") }
                         if (item.format.isNotBlank()) add(formatMediaFormatLabel(item.format))
                         item.releaseYear?.let { add(it.toString()) }
                     }.joinToString(" • ")
@@ -847,7 +959,7 @@ private fun ExploreResultRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                item.meanScore?.let { score ->
+                item.meanScore?.takeIf { it > 0f }?.let { score ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -859,7 +971,7 @@ private fun ExploreResultRow(
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            text = String.format(java.util.Locale.US, "%.2f", score),
+                            text = formatScore(score),
                             style = MaterialTheme.typography.labelMedium.tabular(),
                             fontWeight = FontWeight.Bold,
                         )

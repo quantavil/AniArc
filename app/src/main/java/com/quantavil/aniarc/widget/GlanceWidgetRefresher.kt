@@ -5,6 +5,7 @@ import androidx.glance.appwidget.updateAll
 import com.quantavil.aniarc.core.domain.repository.WidgetRefresher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,7 +18,8 @@ class GlanceWidgetRefresher @Inject constructor(
             ContinueTrackingWidget().updateAll(context)
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Timber.w(e, "Failed to refresh ContinueTrackingWidget")
             // Widget refresh is best-effort and must never break database mutations.
         }
     }

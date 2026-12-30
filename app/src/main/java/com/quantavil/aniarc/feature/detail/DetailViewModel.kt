@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 enum class DetailTab {
@@ -275,8 +276,8 @@ class DetailViewModel @Inject constructor(
                                 )
                             } catch (ce: CancellationException) {
                                 throw ce
-                            } catch (_: Throwable) {
-                                // Best-effort dub badge lookup.
+                            } catch (e: Exception) {
+                                Timber.w(e, "Failed to load dub info for %s %d", mediaType, malId)
                             }
                             dubInfoClient.dubIndex.collect { index ->
                                 _uiState.update { state ->
@@ -938,8 +939,8 @@ class DetailViewModel @Inject constructor(
                     syncCoordinator.enrichMediaIds(missingAnime, MediaType.ANIME)
                 } catch (ce: CancellationException) {
                     throw ce
-                } catch (_: Exception) {
-                    // Best-effort artwork enrichment.
+                } catch (e: Exception) {
+                    Timber.w(e, "Failed to enrich related/recommended anime IDs")
                 }
             }
         }
@@ -949,8 +950,8 @@ class DetailViewModel @Inject constructor(
                     syncCoordinator.enrichMediaIds(missingManga, MediaType.MANGA)
                 } catch (ce: CancellationException) {
                     throw ce
-                } catch (_: Exception) {
-                    // Best-effort artwork enrichment.
+                } catch (e: Exception) {
+                    Timber.w(e, "Failed to enrich related/recommended manga IDs")
                 }
             }
         }

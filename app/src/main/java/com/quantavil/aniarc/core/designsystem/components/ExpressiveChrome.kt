@@ -292,11 +292,12 @@ fun ExpressiveSearchField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    fieldModifier: Modifier = Modifier,
     clearContentDescription: String = "Clear search",
     onSearch: (() -> Unit)? = null,
     onClear: (() -> Unit)? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    fieldModifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
     TextField(
@@ -311,7 +312,7 @@ fun ExpressiveSearchField(
                 overflow = TextOverflow.Ellipsis,
             )
         },
-        leadingIcon = {
+        leadingIcon = leadingIcon ?: {
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -29,30 +30,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asComposePath
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.quantavil.aniarc.core.designsystem.theme.AniArcSansWide
-import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimStart
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
@@ -66,7 +52,7 @@ import com.quantavil.aniarc.core.domain.model.TitleLanguage
 /**
  * Clean, unobstructed poster card matching OpenStream's visual restraint:
  * crisp 18.dp corners that soften to 26.dp with a spring squish on press,
- * a subtle hairline border, artwork completely free of heavy scrims and badge clutter,
+ * a subtle hairline border, optional community/user score pills,
  * and the title cleanly beneath.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -92,12 +78,16 @@ fun MediaPosterCard(
     crossfadeMs: Int = 200,
     showTitle: Boolean = true,
     showTrackingOverlay: Boolean = false,
+    showScoreBadge: Boolean = true,
+    metaLine: String? = null,
+    libraryStatusDot: ListStatus? = null,
+    cornerRadius: Dp = 18.dp,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val haptics = LocalHapticFeedback.current
     val corner by animateDpAsState(
-        targetValue = if (pressed) 26.dp else 18.dp,
+        targetValue = if (pressed) cornerRadius + 8.dp else cornerRadius,
         animationSpec = ExpressiveMotion.spatialSpec(),
         label = "posterCorner",
     )
@@ -154,7 +144,40 @@ fun MediaPosterCard(
                 modifier = Modifier.fillMaxSize(),
             )
 
-            // Only show minimal subtle corner pill when explicitly requested (e.g., Library grid).
+            if (showScoreBadge && meanScore != null && meanScore > 0f) {
+                ScoreBadge(
+                    score = meanScore,
+                    compact = true,
+                    onScrim = true,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp),
+                )
+            }
+
+            if (showTrackingOverlay && userScore != null && userScore > 0) {
+                UserScoreBadge(
+                    score = userScore,
+                    compact = true,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp),
+                )
+            } else if (!showTrackingOverlay && libraryStatusDot != null) {
+                val statusLabel = formatStatusLabel(libraryStatusDot, mediaType)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(7.dp)
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(statusColor(libraryStatusDot))
+                        .border(width = 1.dp, color = HeroScrimEnd.copy(alpha = 0.8f), shape = CircleShape)
+                        .semantics { contentDescription = statusLabel },
+                )
+            }
+
+            // Only show minimal subtle bottom overlay when explicitly requested (e.g., Library/Home tracking rails).
             if (showTrackingOverlay && (progress != null || syncState == SyncState.PENDING_UPDATE)) {
                 Box(
                     modifier = Modifier
@@ -196,17 +219,10 @@ fun MediaPosterCard(
                     } else {
                         Box(modifier = Modifier)
                     }
-                    when {
-                        syncState == SyncState.PENDING_UPDATE -> PendingSyncDot(
+                    if (syncState == SyncState.PENDING_UPDATE) {
+                        PendingSyncDot(
                             size = 7.dp,
                             borderColor = HeroScrimEnd,
-                        )
-                        userScore != null && userScore > 0 -> Text(
-                            text = "★ $userScore",
-                            style = MaterialTheme.typography.labelSmall.tabular(),
-                            fontWeight = FontWeight.Bold,
-                            color = OnScrimColor,
-                            maxLines = 1,
                         )
                     }
                 }
@@ -243,6 +259,20 @@ fun MediaPosterCard(
                 modifier = Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp),
             )
         }
+        if (!metaLine.isNullOrBlank()) {
+            Text(
+                text = metaLine,
+                style = MaterialTheme.typography.labelSmall.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(
+                    top = if (showTitle) 2.dp else 6.dp,
+                    start = 4.dp,
+                    end = 4.dp,
+                ),
+            )
+        }
     }
 }
 
@@ -259,6 +289,9 @@ fun MediaPosterCard(
     crossfadeMs: Int = 200,
     showTitle: Boolean = true,
     showTrackingOverlay: Boolean = true,
+    showScoreBadge: Boolean = true,
+    metaLine: String? = null,
+    cornerRadius: Dp = 18.dp,
 ) {
     MediaPosterCard(
         malId = item.media.malId,
@@ -280,92 +313,11 @@ fun MediaPosterCard(
         crossfadeMs = crossfadeMs,
         showTitle = showTitle,
         showTrackingOverlay = showTrackingOverlay,
+        showScoreBadge = showScoreBadge,
+        metaLine = metaLine,
+        cornerRadius = cornerRadius,
         modifier = modifier,
     )
-}
-
-/**
- * OpenStream-style ranked card: an oversized numeral colored from the poster's own scheme
- * leaning across the bottom-left corner with a crisp cutout edge.
- */
-@Composable
-fun RankedPosterCard(
-    rank: Int,
-    malId: Int,
-    title: String,
-    posterUrl: String?,
-    coverAccentHex: Int?,
-    posterWidth: Dp,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val posterHeight = posterWidth / 0.68f
-    val density = LocalDensity.current
-    val fontSizeSp = with(density) { (posterHeight * 0.48f).toSp() }
-    val text = rank.toString()
-    val accentScheme = rememberArtworkScheme(coverAccentHex)
-    val numeralColor = accentScheme.primary
-    val numeralPath = remember(text, fontSizeSp, density) {
-        val px = with(density) { fontSizeSp.toPx() }
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-            textSize = px
-            isFakeBoldText = true
-        }
-        val bounds = android.graphics.Rect()
-        paint.getTextBounds(text, 0, text.length, bounds)
-        val raw = android.graphics.Path()
-        paint.getTextPath(text, 0, text.length, -bounds.left.toFloat(), -bounds.top.toFloat(), raw)
-        Path().apply { addPath(raw.asComposePath()) }
-    }
-    val pathSize = remember(numeralPath) {
-        val b = numeralPath.getBounds()
-        b.width to b.height
-    }
-
-    Box(
-        modifier = modifier
-            .size(
-                width = posterWidth + with(density) { (pathSize.first * 0.50f).toDp() },
-                height = posterHeight + 10.dp,
-            )
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
-    ) {
-        MediaPosterCard(
-            malId = malId,
-            title = title,
-            posterUrl = posterUrl,
-            coverAccentHex = coverAccentHex,
-            showTitle = false,
-            showTrackingOverlay = false,
-            onClick = onClick,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .size(width = posterWidth, height = posterHeight),
-        )
-        // Cutout stroke clears the poster corner behind the solid filled numeral.
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .size(
-                    width = with(density) { pathSize.first.toDp() },
-                    height = with(density) { pathSize.second.toDp() },
-                )
-                .drawBehind {
-                    drawPath(
-                        path = numeralPath,
-                        color = Color.Transparent,
-                        style = Stroke(width = 8.dp.toPx()),
-                        blendMode = BlendMode.Clear,
-                    )
-                    drawPath(
-                        path = numeralPath,
-                        color = numeralColor,
-                        style = Fill,
-                    )
-                },
-        )
-    }
 }
 
 /**
@@ -381,6 +333,7 @@ fun LandscapeBannerCard(
     coverAccentHex: Int?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    meanScore: Float? = null,
     nextEpisodeNumber: Int? = null,
     nextAiringAtEpochSec: Long? = null,
     subtitle: String? = null,
@@ -427,6 +380,17 @@ fun LandscapeBannerCard(
                     ),
                 ),
         )
+
+        if (meanScore != null && meanScore > 0f) {
+            ScoreBadge(
+                score = meanScore,
+                compact = true,
+                onScrim = true,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(12.dp),
+            )
+        }
 
         val countdown = remember(nextEpisodeNumber, nextAiringAtEpochSec) {
             formatAiringCountdown(nextEpisodeNumber, nextAiringAtEpochSec)
