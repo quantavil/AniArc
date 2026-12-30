@@ -695,7 +695,13 @@ private fun StatusBreakdownCard(
                     val label = if (scope != null) {
                         formatStatusLabel(status, scope)
                     } else {
-                        status.name.lowercase().replaceFirstChar { it.uppercase() }
+                        when (status) {
+                            ListStatus.CURRENT -> stringResource(R.string.stats_status_active)
+                            ListStatus.PLANNING -> stringResource(R.string.stats_status_planned)
+                            ListStatus.COMPLETED -> stringResource(R.string.stats_status_completed)
+                            ListStatus.PAUSED -> stringResource(R.string.stats_status_on_hold)
+                            ListStatus.DROPPED -> stringResource(R.string.stats_status_dropped)
+                        }
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

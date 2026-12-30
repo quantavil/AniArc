@@ -213,7 +213,7 @@ fun MediaPosterCard(
             }
 
             if (showTrackingOverlay && progressFraction != null) {
-                val barColor = status?.let(::statusColor) ?: MaterialTheme.colorScheme.primary
+                val barColor = if (status != null) statusColor(status) else MaterialTheme.colorScheme.primary
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

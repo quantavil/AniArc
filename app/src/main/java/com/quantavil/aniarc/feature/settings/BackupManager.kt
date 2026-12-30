@@ -33,6 +33,7 @@ internal data class BackupPreferencesDto(
     val airingNotifications: Boolean = true,
     val lastLibraryMediaType: MediaType = MediaType.ANIME,
     val libraryGridMode: Boolean = true,
+    val disabledHomeSections: Set<String> = emptySet(),
     val recentSearches: List<String> = emptyList(),
 ) {
     fun toDomain(base: AppPreferences): AppPreferences = base.copy(
@@ -46,6 +47,7 @@ internal data class BackupPreferencesDto(
         airingNotifications = airingNotifications,
         lastLibraryMediaType = lastLibraryMediaType,
         libraryGridMode = libraryGridMode,
+        disabledHomeSections = disabledHomeSections,
         recentSearches = recentSearches.take(8),
     )
 
@@ -61,6 +63,7 @@ internal data class BackupPreferencesDto(
             airingNotifications = preferences.airingNotifications,
             lastLibraryMediaType = preferences.lastLibraryMediaType,
             libraryGridMode = preferences.libraryGridMode,
+            disabledHomeSections = preferences.disabledHomeSections,
             recentSearches = preferences.recentSearches.take(8),
         )
     }

@@ -44,6 +44,7 @@
     <string name="library_sort_release_year">Release Year</string>
 
     <string name="library_quick_plus_one">+1 Progress</string>
+    <string name="library_quick_details">Details</string>
     <string name="library_quick_change_status">Change Status</string>
     <string name="library_quick_rate">Rate 1–10</string>
     <string name="library_quick_delete">Remove from Library</string>

@@ -49,6 +49,17 @@ enum class SortField {
     RELEASE_YEAR,
 }
 
+@Serializable
+enum class HomeSection {
+    HERO,
+    NEWS,
+    THIS_SEASON,
+    AIRING_THIS_WEEK,
+    UPCOMING_ANIME,
+    POPULAR_ANIME,
+    POPULAR_MANGA,
+}
+
 @Immutable
 data class MediaItem(
     val malId: Int,
@@ -221,13 +232,16 @@ data class AppPreferences(
     val airingNotifications: Boolean = true,
     val lastLibraryMediaType: MediaType = MediaType.ANIME,
     val libraryGridMode: Boolean = true,
+    val disabledHomeSections: Set<String> = emptySet(),
     val recentSearches: List<String> = emptyList(),
     val isSignedIn: Boolean = false,
     val useDemoMode: Boolean = false,
     val username: String? = null,
     val avatarUrl: String? = null,
     val lastSyncedEpochMs: Long = 0L,
-)
+) {
+    fun isHomeSectionEnabled(section: HomeSection): Boolean = section.name !in disabledHomeSections
+}
 
 @Immutable
 data class ProgressUpdateResult(

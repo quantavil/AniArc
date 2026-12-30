@@ -4,12 +4,32 @@
     <string name="detail_share">Share</string>
     <string name="detail_open_in_mal">Open in MyAnimeList</string>
     <string name="detail_more_options">More options</string>
+    <string name="detail_action_start_watching">Start Watching</string>
+    <string name="detail_action_start_reading">Start Reading</string>
+    <string name="detail_action_plan">Plan</string>
+    <string name="detail_action_mal">MAL</string>
+    <string name="detail_action_minus_one">-1</string>
+    <string name="detail_action_plus_one">+1</string>
+    <string name="detail_action_rate">Rate</string>
+    <string name="detail_action_score_short">%1$d/10</string>
+    <string name="detail_action_edit">Edit</string>
+    <string name="detail_action_mark_ep">Mark Ep %1$d  (%2$d/%3$s)</string>
+    <string name="detail_action_mark_ch">Mark Ch %1$d  (%2$d/%3$s)</string>
+    <string name="detail_action_completed_progress">Completed  (%1$d/%2$d)</string>
+    <string name="detail_action_start_short">Start</string>
+    <string name="detail_action_copy">Copy</string>
+    <string name="detail_action_copied">Copied to clipboard</string>
+    <string name="detail_action_clear_filters">Clear filters</string>
+    <string name="detail_unknown_total">\?</string>
+    <string name="detail_facts_ep_suffix">eps</string>
+    <string name="detail_facts_ch_suffix">ch</string>
+    <string name="detail_by_creator">By %1$s</string>
 
     <!-- Tabs -->
     <string name="detail_tab_overview">Overview</string>
     <string name="detail_tab_reviews">Reviews</string>
     <string name="detail_tab_characters">Characters</string>
-    <string name="detail_tab_stats_media">Stats &amp; Media</string>
+    <string name="detail_tab_stats_media">Stats</string>
 
     <!-- Dub/Sub badge -->
     <string name="detail_dub_sub_and_dub">SUB + DUB</string>
@@ -45,6 +65,7 @@
     <string name="detail_meta_score">MAL Score</string>
     <string name="detail_meta_rank">Rank</string>
     <string name="detail_meta_popularity">Popularity</string>
+    <string name="detail_meta_members">Members</string>
 
     <!-- Relations & Recommendations -->
     <string name="detail_relations">Relations</string>
@@ -53,28 +74,69 @@
     <!-- Reviews tab -->
     <string name="detail_reviews_empty_title">No reviews yet</string>
     <string name="detail_reviews_empty_body">Community reviews from MyAnimeList will appear here once available.</string>
+    <string name="detail_reviews_filtered_empty_title">No matching reviews</string>
+    <string name="detail_reviews_filtered_empty_body">Try clearing your score or tag filters to see more reviews.</string>
     <string name="detail_reviews_error_title">Could not load reviews</string>
     <string name="detail_reviews_spoiler_banner">Contains spoilers — Tap to reveal</string>
     <string name="detail_reviews_helpful">%1$s helpful</string>
     <string name="detail_reviews_score">%1$d/10</string>
     <string name="detail_reviews_ep_watched">Ep %1$d</string>
     <string name="detail_reviews_view_on_mal">View on MAL</string>
+    <string name="detail_reviews_read_full">Read full review</string>
     <string name="detail_reviews_tag_preliminary">Preliminary</string>
     <string name="detail_reviews_tag_spoiler">Spoiler</string>
+    <string name="detail_reviews_summary_count">%1$d reviews</string>
+    <string name="detail_reviews_summary_count_one">1 review</string>
+    <string name="detail_reviews_summary_avg">Avg %1$.1f</string>
+    <string name="detail_reviews_summary_recommended">%1$d%% recommended</string>
+    <string name="detail_reviews_sort_helpful">Helpful</string>
+    <string name="detail_reviews_sort_newest">Newest</string>
+    <string name="detail_reviews_sort_highest">Highest</string>
+    <string name="detail_reviews_sort_lowest">Lowest</string>
+    <string name="detail_reviews_filter_all_scores">All Scores</string>
+    <string name="detail_reviews_filter_score_value">Score %1$d</string>
+    <string name="detail_reviews_reader_position">%1$d / %2$d</string>
+    <string name="detail_reviews_reaction_nice">Nice</string>
+    <string name="detail_reviews_reaction_love_it">Love it</string>
+    <string name="detail_reviews_reaction_funny">Funny</string>
+    <string name="detail_reviews_reaction_confusing">Confusing</string>
+    <string name="detail_reviews_reaction_informative">Informative</string>
+    <string name="detail_reviews_reaction_well_written">Well-written</string>
+    <string name="detail_reviews_reaction_creative">Creative</string>
+    <string name="detail_reviews_show_all">Show all %1$d reviews</string>
+    <string name="detail_reviews_show_fewer">Show fewer reviews</string>
 
     <!-- Characters tab -->
     <string name="detail_characters_empty_title">No characters found</string>
     <string name="detail_characters_empty_body">Character and voice cast credits will appear here when available.</string>
+    <string name="detail_characters_filtered_empty_title">No matching characters</string>
+    <string name="detail_characters_filtered_empty_body">Switch the role filter back to All to browse the full cast.</string>
     <string name="detail_characters_error_title">Could not load characters</string>
+    <string name="detail_characters_filter_all">All</string>
+    <string name="detail_characters_filter_main">Main</string>
+    <string name="detail_characters_filter_supporting">Supporting</string>
+    <string name="detail_characters_view_grid">Switch to grid view</string>
+    <string name="detail_characters_view_list">Switch to list view</string>
+    <string name="detail_characters_more_va">+%1$d VA</string>
+    <string name="detail_characters_view_full_cast">View full cast on MAL</string>
     <string name="detail_va_lang_jp">JP</string>
     <string name="detail_va_lang_en">EN</string>
+    <string name="detail_va_lang_both">Both</string>
+    <string name="detail_characters_show_all">Show all %1$d characters</string>
+    <string name="detail_characters_show_fewer">Show fewer characters</string>
 
     <!-- Stats & Media tab -->
     <string name="detail_stats_empty_title">No stats or media yet</string>
     <string name="detail_stats_empty_body">Score distributions, trailers, theme songs, and links will show up here.</string>
     <string name="detail_stats_error_title">Could not load stats &amp; media</string>
+    <string name="detail_stats_section_error_scores">Could not load score distribution</string>
+    <string name="detail_stats_section_error_videos">Could not load videos</string>
+    <string name="detail_stats_section_error_themes">Could not load theme songs</string>
+    <string name="detail_stats_section_error_links">Could not load external links</string>
     <string name="detail_stats_score_dist">Score Distribution</string>
+    <string name="detail_stats_status_breakdown">List Status Breakdown</string>
     <string name="detail_stats_total_votes">%1$s votes</string>
+    <string name="detail_stats_total_members">%1$s members</string>
     <string name="detail_stats_selected_score">Score %1$d: %2$s votes (%3$.1f%%)</string>
     <string name="detail_stats_watching">Watching</string>
     <string name="detail_stats_reading">Reading</string>
@@ -83,11 +145,22 @@
     <string name="detail_stats_dropped">Dropped</string>
     <string name="detail_stats_plan_watch">Plan to Watch</string>
     <string name="detail_stats_plan_read">Plan to Read</string>
+    <string name="detail_stats_percent">%1$.1f%%</string>
+    <string name="detail_section_stats_media">Stats &amp; Media</string>
     <string name="detail_media_videos">Trailers &amp; Videos</string>
+    <string name="detail_media_videos_trailers">Trailers</string>
+    <string name="detail_media_videos_music">Music Videos</string>
+    <string name="detail_media_videos_episodes">Episodes</string>
+    <string name="detail_media_videos_views">%1$s views</string>
+    <string name="detail_media_video_copy_link">Copy video link</string>
     <string name="detail_media_themes">Theme Songs</string>
     <string name="detail_media_openings">Openings</string>
     <string name="detail_media_endings">Endings</string>
+    <string name="detail_media_theme_copy">Copy song title</string>
     <string name="detail_media_links">External &amp; Streaming Links</string>
+    <string name="detail_media_links_streaming">Streaming</string>
+    <string name="detail_media_links_official">Official</string>
+    <string name="detail_media_links_community">Community &amp; Other</string>
 
     <!-- Errors & loading -->
     <string name="detail_error_title">Unable to load details</string>

@@ -51,9 +51,11 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.feature.auth.AuthScreen
 import com.quantavil.aniarc.feature.detail.DetailScreen
 import com.quantavil.aniarc.feature.explore.ExploreScreen
+import com.quantavil.aniarc.feature.explore.RankingsScreen
 import com.quantavil.aniarc.feature.explore.SeasonalChartScreen
 import com.quantavil.aniarc.feature.home.HomeScreen
 import com.quantavil.aniarc.feature.library.LibraryScreen
+import com.quantavil.aniarc.feature.news.NewsArticleScreen
 import com.quantavil.aniarc.feature.settings.SettingsScreen
 import com.quantavil.aniarc.feature.stats.StatsScreen
 
@@ -169,6 +171,25 @@ fun AppNavDisplay(
                         onOpenDetail = ::openDetail,
                         onOpenSettings = { backStack.add(AppRoute.Settings) },
                         onOpenExplore = { switchTab(AppRoute.Explore) },
+                        onOpenSeasonalChart = { year, season ->
+                            backStack.add(AppRoute.SeasonalChart(year = year, season = season))
+                        },
+                        onOpenRankings = { mediaType, initialRanking ->
+                            backStack.add(AppRoute.Rankings(mediaType = mediaType, initialRanking = initialRanking))
+                        },
+                        onOpenNews = { article ->
+                            backStack.add(
+                                AppRoute.NewsArticle(
+                                    url = article.url,
+                                    title = article.title,
+                                    summary = article.summary,
+                                    imageUrl = article.imageUrl,
+                                    publishedAt = article.publishedAt,
+                                    category = article.category,
+                                    source = article.source,
+                                ),
+                            )
+                        },
                     )
                 }
                 entry<AppRoute.Library> {
@@ -209,6 +230,27 @@ fun AppNavDisplay(
                     SeasonalChartScreen(
                         year = key.year,
                         season = key.season,
+                        onBack = ::navigateUp,
+                        onOpenDetail = ::openDetail,
+                    )
+                }
+                entry<AppRoute.Rankings> { key ->
+                    RankingsScreen(
+                        mediaType = key.mediaType,
+                        initialRanking = key.initialRanking,
+                        onBack = ::navigateUp,
+                        onOpenDetail = ::openDetail,
+                    )
+                }
+                entry<AppRoute.NewsArticle> { key ->
+                    NewsArticleScreen(
+                        url = key.url,
+                        title = key.title,
+                        summary = key.summary,
+                        imageUrl = key.imageUrl,
+                        publishedAt = key.publishedAt,
+                        category = key.category,
+                        source = key.source,
                         onBack = ::navigateUp,
                         onOpenDetail = ::openDetail,
                     )

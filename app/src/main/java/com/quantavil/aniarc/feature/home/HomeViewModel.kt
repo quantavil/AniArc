@@ -4,20 +4,28 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quantavil.aniarc.core.designsystem.components.HeroBannerItem
+import com.quantavil.aniarc.core.domain.fake.FakeDetailExtras
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AnimeSeason
+import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.MediaVideo
+import com.quantavil.aniarc.core.domain.model.NewsArticle
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
+import com.quantavil.aniarc.core.network.jikan.JikanApiClient
+import com.quantavil.aniarc.core.network.mal.MalNewsClient
 import com.quantavil.aniarc.core.sync.SyncCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -25,8 +33,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -39,66 +48,83 @@ data class HomeUiState(
     val isOffline: Boolean = false,
     val pendingSyncCount: Int = 0,
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
-    val continueFilter: MediaType? = null,
+    val enabledSections: Set<HomeSection> = HomeSection.entries.toSet(),
     val heroItems: List<HeroBannerItem> = emptyList(),
-    val continueItems: List<LibraryItem> = emptyList(),
-    val airingItems: List<LibraryItem> = emptyList(),
+    val newsItems: List<NewsArticle> = emptyList(),
+    val airingCatalogItems: List<MediaItem> = emptyList(),
     val topSeasonalItems: List<MediaItem> = emptyList(),
+    val upcomingAnimeItems: List<MediaItem> = emptyList(),
+    val popularAnimeItems: List<MediaItem> = emptyList(),
     val popularMangaItems: List<MediaItem> = emptyList(),
     val entriesByAnimeId: Map<Int, UserEntry> = emptyMap(),
     val entriesByMangaId: Map<Int, UserEntry> = emptyMap(),
     val enrichmentsByKey: Map<Pair<Int, MediaType>, AiringEnrichment> = emptyMap(),
+    val loadingTrailerMalId: Int? = null,
     val username: String? = null,
     val avatarUrl: String? = null,
 )
 
 sealed interface HomeEvent {
-    data class ShowUndoProgress(
-        val title: String,
-        val previousEntry: UserEntry,
-        val autoCompleted: Boolean,
-        val movedToCurrent: Boolean,
-    ) : HomeEvent
-
-    data class ShowAddedToPlan(val title: String) : HomeEvent
-
-    data object ShowUpdateError : HomeEvent
+    data object ShowNoTrailer : HomeEvent
+    data class OpenYouTube(val url: String) : HomeEvent
 }
+
+private enum class HomeCatalogGroup {
+    SEASONAL,
+    AIRING,
+    UPCOMING,
+    POPULAR_ANIME,
+    POPULAR_MANGA,
+    NEWS,
+}
+
+private data class HeroTrailerInfo(
+    val youtubeId: String?,
+    val watchUrl: String?,
+)
 
 private data class HomeRemoteState(
     val isInitialized: Boolean = false,
     val isRefreshing: Boolean = false,
     val isOffline: Boolean = false,
+    val newsItems: List<NewsArticle> = emptyList(),
     val seasonalAnime: List<MediaItem> = emptyList(),
+    val airingAnime: List<MediaItem> = emptyList(),
+    val upcomingAnime: List<MediaItem> = emptyList(),
+    val popularAnime: List<MediaItem> = emptyList(),
     val popularManga: List<MediaItem> = emptyList(),
 )
 
-private data class HomeLibrarySnapshot(
+private data class HomeMediaSnapshot(
     val libraryItems: List<LibraryItem>,
-    val continueItems: List<LibraryItem>,
     val airingItems: List<LibraryItem>,
     val animeEntries: Map<Int, UserEntry>,
     val mangaEntries: Map<Int, UserEntry>,
     val allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
 )
 
-@OptIn(ExperimentalCoroutinesApi::class)
+private data class HomeTrailerState(
+    val cache: Map<Int, HeroTrailerInfo> = emptyMap(),
+    val loadingMalId: Int? = null,
+)
+
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
     private val preferencesRepository: PreferencesRepository,
     private val syncCoordinator: SyncCoordinator,
+    private val malNewsClient: MalNewsClient,
+    private val jikanApiClient: JikanApiClient,
 ) : ViewModel() {
 
-    private val continueFilter = MutableStateFlow<MediaType?>(null)
     private val remoteState = MutableStateFlow(HomeRemoteState())
+    private val trailerCache = MutableStateFlow<Map<Int, HeroTrailerInfo>>(emptyMap())
+    private val loadingTrailerMalId = MutableStateFlow<Int?>(null)
+    private val fetchedGroups = mutableSetOf<HomeCatalogGroup>()
+    private var trailersPrefetched = false
 
     private val _events = MutableSharedFlow<HomeEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<HomeEvent> = _events.asSharedFlow()
-
-    private val continueItemsFlow = continueFilter.flatMapLatest { filter ->
-        mediaRepository.observeContinueTracking(type = filter, limit = RAIL_LIMIT)
-    }
 
     private val entriesSnapshotFlow = combine(
         mediaRepository.observeAllEntriesMap(MediaType.ANIME),
@@ -108,15 +134,13 @@ class HomeViewModel @Inject constructor(
         Triple(animeEntries, mangaEntries, allEnrichments)
     }
 
-    private val librarySnapshotFlow = combine(
+    private val mediaSnapshotFlow = combine(
         mediaRepository.observeLibrary(type = null),
-        continueItemsFlow,
         mediaRepository.observeAiringThisWeek(limit = RAIL_LIMIT),
         entriesSnapshotFlow,
-    ) { library, continueItems, airingItems, (animeEntries, mangaEntries, allEnrichments) ->
-        HomeLibrarySnapshot(
+    ) { library, airingItems, (animeEntries, mangaEntries, allEnrichments) ->
+        HomeMediaSnapshot(
             libraryItems = library,
-            continueItems = continueItems,
             airingItems = airingItems,
             animeEntries = animeEntries,
             mangaEntries = mangaEntries,
@@ -124,14 +148,25 @@ class HomeViewModel @Inject constructor(
         )
     }
 
+    private val trailerStateFlow = combine(
+        trailerCache,
+        loadingTrailerMalId,
+    ) { cache, loadingId ->
+        HomeTrailerState(
+            cache = cache,
+            loadingMalId = loadingId,
+        )
+    }
+
     val uiState: StateFlow<HomeUiState> = combine(
         preferencesRepository.preferences,
         mediaRepository.observePendingSyncCount(),
-        continueFilter,
         remoteState,
-        librarySnapshotFlow,
-    ) { prefs, pendingCount, activeFilter, remote, snapshot ->
+        mediaSnapshotFlow,
+        trailerStateFlow,
+    ) { prefs, pendingCount, remote, snapshot, trailerState ->
         val titleLang = prefs.titleLanguage
+        val enabledSections = computeEnabledSections(prefs)
         val libraryByKey = snapshot.libraryItems.associateBy { it.media.malId to it.media.mediaType }
 
         val topSeasonal = remote.seasonalAnime
@@ -141,6 +176,49 @@ class HomeViewModel @Inject constructor(
                     .filter { it.media.mediaType == MediaType.ANIME }
                     .map { it.media }
                     .sortedByDescending { it.meanScore ?: 0f }
+                    .take(RAIL_LIMIT)
+                    .toList()
+            }
+
+        val nowSec = System.currentTimeMillis() / 1000L
+        val airingCatalog = remote.airingAnime
+            .ifEmpty {
+                snapshot.airingItems.map { it.media }
+            }
+            .sortedWith(
+                compareBy<MediaItem> { media ->
+                    val nextAiring = snapshot.allEnrichments[media.malId to MediaType.ANIME]?.nextAiringAtEpochSec
+                    if (nextAiring != null && nextAiring > nowSec) 0 else 1
+                }.thenBy { media ->
+                    val nextAiring = snapshot.allEnrichments[media.malId to MediaType.ANIME]?.nextAiringAtEpochSec
+                    if (nextAiring != null && nextAiring > nowSec) nextAiring else Long.MAX_VALUE
+                },
+            )
+
+        val upcomingAnime = remote.upcomingAnime
+            .ifEmpty {
+                snapshot.libraryItems
+                    .asSequence()
+                    .filter {
+                        it.media.mediaType == MediaType.ANIME &&
+                            (it.media.airingStatus == "not_yet_aired" || it.entry.status == ListStatus.PLANNING)
+                    }
+                    .map { it.media }
+                    .sortedByDescending { it.meanScore ?: 0f }
+                    .take(RAIL_LIMIT)
+                    .toList()
+            }
+
+        val popularAnime = remote.popularAnime
+            .ifEmpty {
+                snapshot.libraryItems
+                    .asSequence()
+                    .filter { it.media.mediaType == MediaType.ANIME }
+                    .map { it.media }
+                    .sortedWith(
+                        compareBy<MediaItem> { it.popularity ?: Int.MAX_VALUE }
+                            .thenByDescending { it.meanScore ?: 0f },
+                    )
                     .take(RAIL_LIMIT)
                     .toList()
             }
@@ -159,17 +237,31 @@ class HomeViewModel @Inject constructor(
                     .toList()
             }
 
-        val heroItems = buildHeroItems(
-            seasonalAnime = topSeasonal,
-            libraryItems = snapshot.libraryItems,
-            libraryByKey = libraryByKey,
-            allEnrichments = snapshot.allEnrichments,
-            titleLanguage = titleLang,
-        )
+        val newsItems = if (prefs.useDemoMode) {
+            remote.newsItems.ifEmpty { FakeDetailExtras.newsArticles() }
+        } else {
+            remote.newsItems
+        }
 
-        val stillCold = !remote.isInitialized &&
+        val heroItems = if (HomeSection.HERO in enabledSections) {
+            buildHeroItems(
+                seasonalAnime = topSeasonal,
+                libraryItems = snapshot.libraryItems,
+                libraryByKey = libraryByKey,
+                allEnrichments = snapshot.allEnrichments,
+                trailerInfoByMalId = trailerState.cache,
+                titleLanguage = titleLang,
+            )
+        } else {
+            emptyList()
+        }
+
+        val stillCold = enabledSections.isNotEmpty() &&
+            !remote.isInitialized &&
             snapshot.libraryItems.isEmpty() &&
-            remote.seasonalAnime.isEmpty()
+            remote.seasonalAnime.isEmpty() &&
+            remote.airingAnime.isEmpty() &&
+            newsItems.isEmpty()
 
         HomeUiState(
             isLoading = stillCold,
@@ -177,15 +269,18 @@ class HomeViewModel @Inject constructor(
             isOffline = remote.isOffline,
             pendingSyncCount = pendingCount,
             titleLanguage = titleLang,
-            continueFilter = activeFilter,
+            enabledSections = enabledSections,
             heroItems = heroItems,
-            continueItems = snapshot.continueItems,
-            airingItems = snapshot.airingItems,
+            newsItems = newsItems,
+            airingCatalogItems = airingCatalog,
             topSeasonalItems = topSeasonal,
+            upcomingAnimeItems = upcomingAnime,
+            popularAnimeItems = popularAnime,
             popularMangaItems = popularManga,
             entriesByAnimeId = snapshot.animeEntries,
             entriesByMangaId = snapshot.mangaEntries,
             enrichmentsByKey = snapshot.allEnrichments,
+            loadingTrailerMalId = trailerState.loadingMalId,
             username = prefs.username,
             avatarUrl = prefs.avatarUrl,
         )
@@ -197,9 +292,13 @@ class HomeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            var useDemoMode = false
+            var initialEnabled = HomeSection.entries.toSet()
             try {
                 val prefs = preferencesRepository.preferences.first()
-                if (prefs.useDemoMode) {
+                useDemoMode = prefs.useDemoMode
+                initialEnabled = computeEnabledSections(prefs)
+                if (useDemoMode) {
                     mediaRepository.seedDemoDataIfEmpty()
                 }
             } catch (e: CancellationException) {
@@ -209,9 +308,11 @@ class HomeViewModel @Inject constructor(
             } finally {
                 remoteState.value = remoteState.value.copy(isInitialized = true)
             }
-            fetchHomeCatalogs(markOfflineOnFailure = true)
-            // Always fetch missing AniList banners/covers in the background (unauthenticated API),
-            // so both signed-in and demo libraries render crisp high-res artwork immediately.
+            fetchHomeCatalogs(
+                useDemoMode = useDemoMode,
+                enabledSections = initialEnabled,
+                markOfflineOnFailure = true,
+            )
             try {
                 syncCoordinator.refreshEnrichment(force = false)
             } catch (e: CancellationException) {
@@ -219,11 +320,29 @@ class HomeViewModel @Inject constructor(
             } catch (_: Exception) {
                 // Best-effort artwork enrichment.
             }
-        }
-    }
+            if (!useDemoMode && HomeSection.HERO in initialEnabled) {
+                prefetchHeroTrailers()
+            }
 
-    fun onContinueFilterChanged(type: MediaType?) {
-        continueFilter.value = type
+            // Observe section toggles so newly enabled sections fetch lazily without infinite loops.
+            preferencesRepository.preferences
+                .map { prefs -> computeEnabledSections(prefs) to prefs.useDemoMode }
+                .distinctUntilChanged()
+                .collect { (enabledSections, demoMode) ->
+                    val missingGroups = requiredGroupsFor(enabledSections) - fetchedGroups
+                    if (missingGroups.isNotEmpty()) {
+                        fetchHomeCatalogs(
+                            useDemoMode = demoMode,
+                            enabledSections = enabledSections,
+                            markOfflineOnFailure = false,
+                            onlyGroups = missingGroups,
+                        )
+                    }
+                    if (!demoMode && !trailersPrefetched && HomeSection.HERO in enabledSections) {
+                        prefetchHeroTrailers()
+                    }
+                }
+        }
     }
 
     fun onRefresh() {
@@ -231,10 +350,21 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             remoteState.value = remoteState.value.copy(isRefreshing = true)
             try {
+                val prefs = preferencesRepository.preferences.first()
+                val useDemoMode = prefs.useDemoMode
+                val enabledSections = computeEnabledSections(prefs)
                 val syncResult = syncCoordinator.drainAndSync()
                 if (syncResult.isSuccess) {
                     remoteState.value = remoteState.value.copy(isOffline = false)
-                    fetchHomeCatalogs(markOfflineOnFailure = false)
+                    fetchHomeCatalogs(
+                        useDemoMode = useDemoMode,
+                        enabledSections = enabledSections,
+                        markOfflineOnFailure = false,
+                    )
+                    if (!useDemoMode && HomeSection.HERO in enabledSections) {
+                        trailersPrefetched = false
+                        prefetchHeroTrailers()
+                    }
                 } else {
                     remoteState.value = remoteState.value.copy(isOffline = true)
                 }
@@ -248,93 +378,178 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun onIncrementProgress(malId: Int, type: MediaType) {
-        viewModelScope.launch {
-            val result = mediaRepository.incrementProgress(malId, type)
-            result.onSuccess { update ->
-                if (update.autoCompleted || update.movedToCurrent) {
-                    val title = resolveTitle(malId, type)
-                    _events.emit(
-                        HomeEvent.ShowUndoProgress(
-                            title = title,
-                            previousEntry = update.previousEntry,
-                            autoCompleted = update.autoCompleted,
-                            movedToCurrent = update.movedToCurrent,
-                        ),
-                    )
-                }
-            }.onFailure {
-                _events.emit(HomeEvent.ShowUpdateError)
+    fun onTrailerClick(item: HeroBannerItem) {
+        val directUrl = preferredTrailerUrl(item.trailerYoutubeId, item.trailerUrl)
+        if (directUrl != null) {
+            loadingTrailerMalId.value = null
+            _events.tryEmit(HomeEvent.OpenYouTube(directUrl))
+            return
+        }
+
+        val cached = trailerCache.value[item.malId]
+        if (cached != null) {
+            val cachedUrl = preferredTrailerUrl(cached.youtubeId, cached.watchUrl)
+            if (cachedUrl != null) {
+                _events.tryEmit(HomeEvent.OpenYouTube(cachedUrl))
+            } else {
+                _events.tryEmit(HomeEvent.ShowNoTrailer)
             }
-        }
-    }
-
-    fun onUndo(previousEntry: UserEntry) {
-        viewModelScope.launch {
-            mediaRepository.restoreEntry(previousEntry)
-                .onFailure { _events.emit(HomeEvent.ShowUpdateError) }
-        }
-    }
-
-    fun onHeroQuickAction(item: HeroBannerItem) {
-        val currentState = uiState.value
-        val existingEntry = when (item.mediaType) {
-            MediaType.ANIME -> currentState.entriesByAnimeId[item.malId]
-            MediaType.MANGA -> currentState.entriesByMangaId[item.malId]
-        }
-        if (existingEntry != null) {
-            onIncrementProgress(item.malId, item.mediaType)
             return
         }
 
         viewModelScope.launch {
-            val media = findMediaItem(item.malId, item.mediaType, currentState) ?: MediaItem(
-                malId = item.malId,
-                mediaType = item.mediaType,
-                titleRomaji = item.title,
-                titleEnglish = item.title,
-                posterUrl = item.posterUrl,
-                format = item.format.orEmpty(),
-                totalUnits = item.totalUnits,
-                meanScore = item.meanScore,
-            )
-            mediaRepository.addToLibrary(media, ListStatus.PLANNING)
-                .onSuccess {
-                    _events.emit(HomeEvent.ShowAddedToPlan(item.title))
-                }
-                .onFailure {
-                    _events.emit(HomeEvent.ShowUpdateError)
-                }
+            val useDemoMode = try {
+                preferencesRepository.preferences.first().useDemoMode
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            if (useDemoMode) {
+                _events.emit(HomeEvent.ShowNoTrailer)
+                return@launch
+            }
+
+            loadingTrailerMalId.value = item.malId
+            val fetched = runCatchingNonCancel {
+                jikanApiClient.fetchVideos(item.malId)
+            }
+            val trailerInfo = fetched.getOrNull()?.let(::extractTrailerInfo)
+                ?: HeroTrailerInfo(youtubeId = null, watchUrl = item.trailerUrl)
+
+            if (fetched.isSuccess) {
+                trailerCache.value = trailerCache.value + (item.malId to trailerInfo)
+            }
+
+            if (loadingTrailerMalId.value == item.malId) {
+                loadingTrailerMalId.value = null
+            }
+
+            val resolvedUrl = preferredTrailerUrl(trailerInfo.youtubeId, trailerInfo.watchUrl)
+            if (resolvedUrl != null) {
+                _events.emit(HomeEvent.OpenYouTube(resolvedUrl))
+            } else {
+                _events.emit(HomeEvent.ShowNoTrailer)
+            }
         }
     }
 
-    private suspend fun fetchHomeCatalogs(markOfflineOnFailure: Boolean) {
-        val currentSeason = AnimeSeason.current()
-        val seasonalResult = try {
-            mediaRepository.fetchSeasonalAnime(currentSeason.year, currentSeason.season)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
+    private suspend fun fetchHomeCatalogs(
+        useDemoMode: Boolean,
+        enabledSections: Set<HomeSection>,
+        markOfflineOnFailure: Boolean,
+        onlyGroups: Set<HomeCatalogGroup>? = null,
+    ) {
+        val targetGroups = requiredGroupsFor(enabledSections).let { required ->
+            if (onlyGroups != null) required.intersect(onlyGroups) else required
         }
+        if (targetGroups.isEmpty()) return
 
-        val mangaResult = try {
-            mediaRepository.fetchRankings(MediaType.MANGA, POPULAR_RANKING)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
+        val fetchSeasonal = HomeCatalogGroup.SEASONAL in targetGroups
+        val fetchAiring = HomeCatalogGroup.AIRING in targetGroups
+        val fetchUpcoming = HomeCatalogGroup.UPCOMING in targetGroups
+        val fetchPopularAnime = HomeCatalogGroup.POPULAR_ANIME in targetGroups
+        val fetchPopularManga = HomeCatalogGroup.POPULAR_MANGA in targetGroups
+        val fetchNews = HomeCatalogGroup.NEWS in targetGroups
+
+        fetchedGroups.addAll(targetGroups)
+
+        val currentSeason = AnimeSeason.current()
+        val bundle = coroutineScope {
+            val seasonalDeferred = if (fetchSeasonal) {
+                async {
+                    runCatchingNonCancel {
+                        mediaRepository.fetchSeasonalAnime(currentSeason.year, currentSeason.season)
+                    }
+                }
+            } else {
+                null
+            }
+            val airingDeferred = if (fetchAiring) {
+                async {
+                    runCatchingNonCancel {
+                        mediaRepository.fetchRankings(MediaType.ANIME, AIRING_RANKING)
+                    }
+                }
+            } else {
+                null
+            }
+            val upcomingDeferred = if (fetchUpcoming) {
+                async {
+                    runCatchingNonCancel {
+                        mediaRepository.fetchRankings(MediaType.ANIME, UPCOMING_RANKING)
+                    }
+                }
+            } else {
+                null
+            }
+            val popularAnimeDeferred = if (fetchPopularAnime) {
+                async {
+                    runCatchingNonCancel {
+                        mediaRepository.fetchRankings(MediaType.ANIME, POPULAR_RANKING)
+                    }
+                }
+            } else {
+                null
+            }
+            val popularMangaDeferred = if (fetchPopularManga) {
+                async {
+                    runCatchingNonCancel {
+                        mediaRepository.fetchRankings(MediaType.MANGA, POPULAR_RANKING)
+                    }
+                }
+            } else {
+                null
+            }
+            val newsDeferred = if (fetchNews) {
+                async {
+                    if (useDemoMode) {
+                        Result.success(FakeDetailExtras.newsArticles())
+                    } else {
+                        runCatchingNonCancel {
+                            malNewsClient.fetchNews(limit = NEWS_LIMIT)
+                        }
+                    }
+                }
+            } else {
+                null
+            }
+            CatalogFetchBundle(
+                seasonal = seasonalDeferred?.await(),
+                airing = airingDeferred?.await(),
+                upcoming = upcomingDeferred?.await(),
+                popularAnime = popularAnimeDeferred?.await(),
+                popularManga = popularMangaDeferred?.await(),
+                news = newsDeferred?.await(),
+            )
         }
 
         val current = remoteState.value
-        val anySuccess = seasonalResult.isSuccess || mangaResult.isSuccess
-        val allFailed = seasonalResult.isFailure && mangaResult.isFailure
-        val fetchedAnime = seasonalResult.getOrNull()?.takeIf { it.isNotEmpty() }
-        val fetchedManga = mangaResult.getOrNull()?.takeIf { it.isNotEmpty() }
+        val results = listOfNotNull(
+            bundle.seasonal,
+            bundle.airing,
+            bundle.upcoming,
+            bundle.popularAnime,
+            bundle.popularManga,
+            bundle.news,
+        )
+        val anySuccess = results.any { it.isSuccess }
+        val allFailed = results.isNotEmpty() && results.all { it.isFailure }
+
+        val fetchedSeasonal = bundle.seasonal?.getOrNull()?.takeIf { it.isNotEmpty() }
+        val fetchedAiring = bundle.airing?.getOrNull()?.takeIf { it.isNotEmpty() }
+        val fetchedUpcoming = bundle.upcoming?.getOrNull()?.takeIf { it.isNotEmpty() }
+        val fetchedPopularAnime = bundle.popularAnime?.getOrNull()?.takeIf { it.isNotEmpty() }
+        val fetchedPopularManga = bundle.popularManga?.getOrNull()?.takeIf { it.isNotEmpty() }
+        val fetchedNews = bundle.news?.getOrNull()?.takeIf { it.isNotEmpty() }
 
         remoteState.value = current.copy(
-            seasonalAnime = fetchedAnime ?: current.seasonalAnime,
-            popularManga = fetchedManga ?: current.popularManga,
+            newsItems = fetchedNews ?: current.newsItems,
+            seasonalAnime = fetchedSeasonal ?: current.seasonalAnime,
+            airingAnime = fetchedAiring ?: current.airingAnime,
+            upcomingAnime = fetchedUpcoming ?: current.upcomingAnime,
+            popularAnime = fetchedPopularAnime ?: current.popularAnime,
+            popularManga = fetchedPopularManga ?: current.popularManga,
             isOffline = when {
                 anySuccess -> false
                 markOfflineOnFailure && allFailed -> true
@@ -344,38 +559,77 @@ class HomeViewModel @Inject constructor(
 
         // Best-effort enrichment for non-library catalog cards on Home.
         val knownEnrichments = uiState.value.enrichmentsByKey
-        fetchedAnime?.map { it.malId }
-            ?.filter { (it to MediaType.ANIME) !in knownEnrichments }
-            ?.distinct()
-            ?.take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { missing ->
-                viewModelScope.launch {
-                    try {
-                        syncCoordinator.enrichMediaIds(missing, MediaType.ANIME)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Best-effort enrichment.
-                    }
+        val missingAnimeIds = buildList {
+            fetchedAiring?.forEach { add(it.malId) }
+            fetchedSeasonal?.forEach { add(it.malId) }
+            fetchedUpcoming?.forEach { add(it.malId) }
+            fetchedPopularAnime?.forEach { add(it.malId) }
+        }
+            .asSequence()
+            .distinct()
+            .filter { (it to MediaType.ANIME) !in knownEnrichments }
+            .take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
+            .toList()
+
+        if (missingAnimeIds.isNotEmpty()) {
+            viewModelScope.launch {
+                try {
+                    syncCoordinator.enrichMediaIds(missingAnimeIds, MediaType.ANIME)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort enrichment.
                 }
             }
-        fetchedManga?.map { it.malId }
+        }
+
+        val missingMangaIds = fetchedPopularManga
+            ?.asSequence()
+            ?.map { it.malId }
+            ?.distinct()
             ?.filter { (it to MediaType.MANGA) !in knownEnrichments }
-            ?.distinct()
             ?.take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { missing ->
-                viewModelScope.launch {
-                    try {
-                        syncCoordinator.enrichMediaIds(missing, MediaType.MANGA)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Best-effort enrichment.
-                    }
+            ?.toList()
+            .orEmpty()
+
+        if (missingMangaIds.isNotEmpty()) {
+            viewModelScope.launch {
+                try {
+                    syncCoordinator.enrichMediaIds(missingMangaIds, MediaType.MANGA)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort enrichment.
                 }
             }
+        }
+    }
+
+    private fun prefetchHeroTrailers() {
+        val candidateIds = uiState.value.heroItems
+            .asSequence()
+            .filter { it.mediaType == MediaType.ANIME }
+            .map { it.malId }
+            .distinct()
+            .take(HERO_TRAILER_PREFETCH_COUNT)
+            .filter { it !in trailerCache.value }
+            .toList()
+
+        if (candidateIds.isEmpty()) return
+        trailersPrefetched = true
+
+        viewModelScope.launch {
+            candidateIds.forEach { malId ->
+                if (malId in trailerCache.value) return@forEach
+                val result = runCatchingNonCancel {
+                    jikanApiClient.fetchVideos(malId)
+                }
+                result.getOrNull()?.let { videos ->
+                    val info = extractTrailerInfo(videos)
+                    trailerCache.value = trailerCache.value + (malId to info)
+                }
+            }
+        }
     }
 
     private fun buildHeroItems(
@@ -383,6 +637,7 @@ class HomeViewModel @Inject constructor(
         libraryItems: List<LibraryItem>,
         libraryByKey: Map<Pair<Int, MediaType>, LibraryItem>,
         allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
+        trailerInfoByMalId: Map<Int, HeroTrailerInfo>,
         titleLanguage: TitleLanguage,
     ): List<HeroBannerItem> {
         val candidates = mutableListOf<MediaItem>()
@@ -415,6 +670,7 @@ class HomeViewModel @Inject constructor(
             val libraryMatch = libraryByKey[media.malId to media.mediaType]
             val enrichment = libraryMatch?.enrichment ?: allEnrichments[media.malId to media.mediaType]
             val entry = libraryMatch?.entry
+            val trailer = trailerInfoByMalId[media.malId]
             HeroBannerItem(
                 malId = media.malId,
                 mediaType = media.mediaType,
@@ -430,36 +686,88 @@ class HomeViewModel @Inject constructor(
                 status = entry?.status,
                 progress = entry?.progress ?: 0,
                 totalUnits = media.totalUnits,
+                trailerYoutubeId = trailer?.youtubeId,
+                trailerUrl = trailer?.watchUrl,
             )
         }
     }
 
-    private fun resolveTitle(malId: Int, type: MediaType): String {
-        val state = uiState.value
-        val lang = state.titleLanguage
-        state.continueItems.firstOrNull { it.media.malId == malId && it.media.mediaType == type }
-            ?.let { return it.media.displayTitle(lang) }
-        state.airingItems.firstOrNull { it.media.malId == malId && it.media.mediaType == type }
-            ?.let { return it.media.displayTitle(lang) }
-        state.heroItems.firstOrNull { it.malId == malId && it.mediaType == type }
-            ?.let { return it.title }
-        return if (type == MediaType.ANIME) "Anime #$malId" else "Manga #$malId"
-    }
-
-    private fun findMediaItem(malId: Int, type: MediaType, state: HomeUiState): MediaItem? {
-        return when (type) {
-            MediaType.ANIME -> state.topSeasonalItems.firstOrNull { it.malId == malId }
-                ?: state.continueItems.firstOrNull { it.media.malId == malId && it.media.mediaType == type }?.media
-                ?: state.airingItems.firstOrNull { it.media.malId == malId && it.media.mediaType == type }?.media
-            MediaType.MANGA -> state.popularMangaItems.firstOrNull { it.malId == malId }
-                ?: state.continueItems.firstOrNull { it.media.malId == malId && it.media.mediaType == type }?.media
-        }
-    }
+    private data class CatalogFetchBundle(
+        val seasonal: Result<List<MediaItem>>?,
+        val airing: Result<List<MediaItem>>?,
+        val upcoming: Result<List<MediaItem>>?,
+        val popularAnime: Result<List<MediaItem>>?,
+        val popularManga: Result<List<MediaItem>>?,
+        val news: Result<List<NewsArticle>>?,
+    )
 
     companion object {
         private const val MAX_HERO_ITEMS = 6
+        private const val HERO_TRAILER_PREFETCH_COUNT = 3
         private const val RAIL_LIMIT = 18
-        private const val POPULAR_RANKING = "bypopularity"
+        private const val NEWS_LIMIT = 15
+        const val AIRING_RANKING = "airing"
+        const val POPULAR_RANKING = "bypopularity"
+        const val UPCOMING_RANKING = "upcoming"
+
+        private fun computeEnabledSections(prefs: AppPreferences): Set<HomeSection> =
+            HomeSection.entries.filter { prefs.isHomeSectionEnabled(it) }.toSet()
+
+        private fun requiredGroupsFor(enabledSections: Set<HomeSection>): Set<HomeCatalogGroup> =
+            buildSet {
+                if (HomeSection.THIS_SEASON in enabledSections || HomeSection.HERO in enabledSections) {
+                    add(HomeCatalogGroup.SEASONAL)
+                }
+                if (HomeSection.AIRING_THIS_WEEK in enabledSections) {
+                    add(HomeCatalogGroup.AIRING)
+                }
+                if (HomeSection.UPCOMING_ANIME in enabledSections) {
+                    add(HomeCatalogGroup.UPCOMING)
+                }
+                if (HomeSection.POPULAR_ANIME in enabledSections) {
+                    add(HomeCatalogGroup.POPULAR_ANIME)
+                }
+                if (HomeSection.POPULAR_MANGA in enabledSections) {
+                    add(HomeCatalogGroup.POPULAR_MANGA)
+                }
+                if (HomeSection.NEWS in enabledSections) {
+                    add(HomeCatalogGroup.NEWS)
+                }
+            }
+
+        private suspend fun <T> runCatchingNonCancel(block: suspend () -> Result<T>): Result<T> =
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+
+        private fun preferredTrailerUrl(youtubeId: String?, watchUrl: String?): String? {
+            val cleanId = youtubeId?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanId != null) {
+                return "https://www.youtube.com/watch?v=$cleanId"
+            }
+            return watchUrl?.trim()?.takeIf { it.isNotEmpty() }
+        }
+
+        private fun extractTrailerInfo(videos: List<MediaVideo>): HeroTrailerInfo {
+            val preferredWithId = videos.firstOrNull {
+                it.kind.equals("Trailer", ignoreCase = true) && !it.youtubeId.isNullOrBlank()
+            } ?: videos.firstOrNull { !it.youtubeId.isNullOrBlank() }
+
+            val fallbackWithUrl = preferredWithId
+                ?: videos.firstOrNull {
+                    it.kind.equals("Trailer", ignoreCase = true) && !it.watchUrl.isNullOrBlank()
+                }
+                ?: videos.firstOrNull { !it.watchUrl.isNullOrBlank() }
+
+            return HeroTrailerInfo(
+                youtubeId = preferredWithId?.youtubeId?.takeIf { it.isNotBlank() },
+                watchUrl = fallbackWithUrl?.watchUrl?.takeIf { it.isNotBlank() },
+            )
+        }
 
         private fun formatSeasonLabel(season: String?, year: Int?): String? {
             val cleanSeason = season?.trim()?.takeIf { it.isNotEmpty() }

@@ -55,7 +55,7 @@ object SeedFixtures {
     )
 
     private val mangaSeedData = listOf(
-        SeedRow(2, "Berserk", "Berserk", "ベルセルク", "MANGA", "currently_publishing", null, null, 9.47f, 1, 1989, null, listOf("Kentaro Miura"), setOf("Action", "Adventure", "Drama", "Fantasy"), ListStatus.CURRENT, 376, 42, 0xFFB71C1C.toInt(), true, null),
+        SeedRow(2, "Berserk", "Berserk", "ベルセルク", "MANGA", "currently_publishing", null, null, 9.47f, 1, 1989, null, listOf("Kentaro Miura"), setOf("Action", "Adventure", "Drama", "Fantasy"), ListStatus.CURRENT, 376, 10, 0xFFB71C1C.toInt(), true, null),
         SeedRow(1706, "JoJo no Kimyou na Bouken Part 7", "Steel Ball Run", "ジョジョの奇妙な冒険 Part7", "MANGA", "finished", 95, null, 9.30f, 2, 2004, null, listOf("Hirohiko Araki"), setOf("Action", "Adventure", "Mystery"), ListStatus.COMPLETED, 95, 10, 0xFF00ACC1.toInt(), true, null),
         SeedRow(656, "Vagabond", "Vagabond", "バガボンド", "MANGA", "on_hiatus", 327, null, 9.24f, 3, 1998, null, listOf("Takehiko Inoue"), setOf("Action", "Adventure", "Historical"), ListStatus.PAUSED, 184, 9, 0xFF5D4037.toInt(), true, null),
         SeedRow(13, "One Piece", "One Piece", "ONE PIECE", "MANGA", "currently_publishing", null, null, 9.22f, 4, 1997, null, listOf("Eiichiro Oda"), setOf("Action", "Adventure", "Fantasy"), ListStatus.CURRENT, 1131, 9, 0xFF1E88E5.toInt(), true, null),

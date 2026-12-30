@@ -63,7 +63,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -78,7 +77,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.rememberBottomSheetState
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -611,7 +609,7 @@ private fun LibraryTopSection(
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LibraryPosterGridCard(
+internal fun LibraryPosterGridCard(
     item: LibraryItem,
     titleLanguage: TitleLanguage,
     showDubBadge: Boolean,
@@ -840,7 +838,7 @@ private fun LibraryPosterGridCard(
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LibrarySegmentedListRow(
+internal fun LibrarySegmentedListRow(
     item: LibraryItem,
     index: Int,
     count: Int,
@@ -963,6 +961,21 @@ private fun LibrarySegmentedListRow(
                         style = MaterialTheme.typography.labelSmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (isManga) {
+                        Surface(
+                            onClick = { useVolumeMode = !useVolumeMode },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ) {
+                            Text(
+                                text = if (useVolumeMode) "Vol" else "Ch",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                     if (showDubBadge &&
                         item.media.mediaType == MediaType.ANIME &&
                         (dubStatus == DubStatus.DUBBED || dubStatus == DubStatus.PARTIAL_DUB)
@@ -1002,52 +1015,28 @@ private fun LibrarySegmentedListRow(
                 )
             }
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            val isCompleted = item.entry.status == ListStatus.COMPLETED
+            val plusInteraction = remember { MutableInteractionSource() }
+            Surface(
+                onClick = if (isManga && useVolumeMode) onPlusOneVolume else onPlusOne,
+                interactionSource = plusInteraction,
+                shape = CircleShape,
+                color = if (isCompleted) {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                } else {
+                    statusTone.copy(alpha = 0.14f)
+                },
+                contentColor = statusTone,
+                modifier = Modifier
+                    .size(44.dp)
+                    .expressiveSquish(plusInteraction, 0.9f),
             ) {
-                val isCompleted = item.entry.status == ListStatus.COMPLETED
-                val cookieInteraction = remember { MutableInteractionSource() }
-                Surface(
-                    onClick = if (isManga && useVolumeMode) onPlusOneVolume else onPlusOne,
-                    interactionSource = cookieInteraction,
-                    shape = if (isCompleted) CircleShape else MaterialShapes.Cookie9Sided.toShape(),
-                    color = if (isCompleted) {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    },
-                    contentColor = if (isCompleted) {
-                        statusTone
-                    } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .expressiveSquish(cookieInteraction, 0.9f),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.library_plus_one),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-                if (isManga) {
-                    Surface(
-                        onClick = { useVolumeMode = !useVolumeMode },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    ) {
-                        Text(
-                            text = if (useVolumeMode) "Vol" else "Ch",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        )
-                    }
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.library_plus_one),
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }
@@ -1172,7 +1161,7 @@ private fun LibraryQuickEditSheet(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("Details", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.library_quick_details), fontWeight = FontWeight.Bold)
                 }
             }
 

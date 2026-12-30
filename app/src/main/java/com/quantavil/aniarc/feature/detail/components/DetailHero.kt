@@ -1,0 +1,769 @@
+package com.quantavil.aniarc.feature.detail.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import java.util.Locale
+import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.designsystem.components.AiringCountdownPill
+import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
+import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
+import com.quantavil.aniarc.core.designsystem.components.MeltingArtwork
+import com.quantavil.aniarc.core.designsystem.components.formatScore
+import com.quantavil.aniarc.core.designsystem.components.onArtwork
+import com.quantavil.aniarc.core.designsystem.components.pressScale
+import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
+import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
+import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
+import com.quantavil.aniarc.core.designsystem.theme.tabular
+import com.quantavil.aniarc.core.domain.model.AiringEnrichment
+import com.quantavil.aniarc.core.domain.model.DubStatus
+import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.UserEntry
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DetailHeroHeader(
+    media: MediaItem,
+    enrichment: AiringEnrichment?,
+    displayTitle: String,
+    effectiveTitleLanguage: TitleLanguage,
+    dubStatus: DubStatus,
+    showDubBadge: Boolean,
+    heroHeight: Dp,
+    wide: Boolean,
+    parallaxOffsetProvider: () -> Float,
+    onCycleTitleLanguage: () -> Unit,
+    onOpenTitleLanguagePicker: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val heroImage = enrichment?.hdCoverUrl ?: media.posterUrl ?: enrichment?.bannerUrl
+    val epSuffix = stringResource(R.string.detail_facts_ep_suffix)
+    val chSuffix = stringResource(R.string.detail_facts_ch_suffix)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(heroHeight),
+    ) {
+        MeltingArtwork(
+            modifier = Modifier.fillMaxSize(),
+            meltFrom = if (wide) 0.36f else 0.44f,
+        ) {
+            MediaArtwork(
+                malId = media.malId,
+                imageUrl = heroImage,
+                contentDescription = displayTitle,
+                coverAccentHex = enrichment?.coverAccentHex,
+                isHero = true,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationY = parallaxOffsetProvider()
+                    },
+            )
+        }
+
+        Column(
+            horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally,
+            modifier = Modifier
+                .align(if (wide) Alignment.BottomStart else Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+        ) {
+            Text(
+                text = displayTitle,
+                style = if (wide) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.Black,
+                color = onArtwork,
+                textAlign = if (wide) TextAlign.Start else TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onCycleTitleLanguage,
+                ),
+            )
+
+            val factsLine = remember(media, epSuffix, chSuffix) {
+                buildList {
+                    media.meanScore?.takeIf { it > 0f }?.let { add("★ ${formatScore(it)}") }
+                    media.releaseYear?.let { add(it.toString()) }
+                    media.format.takeIf { it.isNotBlank() }?.let { add(it.uppercase(Locale.US)) }
+                    val unitSuffix = if (media.mediaType == MediaType.ANIME) epSuffix else chSuffix
+                    media.totalUnits?.let { add("$it $unitSuffix") }
+                }.joinToString("  ·  ")
+            }
+            if (factsLine.isNotEmpty()) {
+                Text(
+                    text = factsLine,
+                    style = MaterialTheme.typography.labelLarge.tabular(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = onArtwork.copy(alpha = 0.88f),
+                    textAlign = if (wide) TextAlign.Start else TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
+
+            val showDub = showDubBadge &&
+                media.mediaType == MediaType.ANIME &&
+                dubStatus != DubStatus.UNKNOWN
+            val showAiring = enrichment?.nextEpisodeNumber != null &&
+                enrichment.nextAiringAtEpochSec != null
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(
+                    space = 8.dp,
+                    alignment = if (wide) Alignment.Start else Alignment.CenterHorizontally,
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 10.dp),
+            ) {
+                if (showDub) {
+                    DubStatusPill(
+                        dubStatus = dubStatus,
+                        onScrim = true,
+                    )
+                }
+                TitleLanguagePill(
+                    language = effectiveTitleLanguage,
+                    onClick = onOpenTitleLanguagePicker,
+                )
+                if (showAiring) {
+                    AiringCountdownPill(
+                        nextEpisodeNumber = enrichment.nextEpisodeNumber,
+                        nextAiringAtEpochSec = enrichment.nextAiringAtEpochSec,
+                        onScrim = true,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DetailTopOverlayBar(
+    title: String,
+    showBackground: Boolean,
+    onBack: () -> Unit,
+    onShare: () -> Unit,
+    onOpenInMal: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val barBg by animateColorAsState(
+        targetValue = if (showBackground) {
+            MaterialTheme.colorScheme.background
+        } else {
+            Color.Transparent
+        },
+        animationSpec = ExpressiveMotion.fastEffectsSpec(),
+        label = "detailTopBarBg",
+    )
+    val buttonContainer by animateColorAsState(
+        targetValue = if (showBackground) {
+            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+        } else {
+            HeroScrimEnd.copy(alpha = 0.52f)
+        },
+        animationSpec = ExpressiveMotion.fastEffectsSpec(),
+        label = "detailTopBarBtnBg",
+    )
+    val buttonContent by animateColorAsState(
+        targetValue = if (showBackground) MaterialTheme.colorScheme.onBackground else OnScrimColor,
+        animationSpec = ExpressiveMotion.fastEffectsSpec(),
+        label = "detailTopBarBtnFg",
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .background(barBg)
+            .windowInsetsPadding(
+                WindowInsets.statusBars
+                    .union(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)),
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        IconButton(
+            onClick = onBack,
+            colors = IconButtonDefaults.iconButtonColors(
+                containerColor = buttonContainer,
+                contentColor = buttonContent,
+            ),
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = stringResource(R.string.action_back),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showBackground && title.isNotBlank(),
+            enter = fadeIn(ExpressiveMotion.finiteEffectsSpec()),
+            exit = fadeOut(ExpressiveMotion.finiteEffectsSpec()),
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (!showBackground || title.isBlank()) {
+            Spacer(modifier = Modifier.weight(1f))
+        }
+
+        Box {
+            IconButton(
+                onClick = { menuExpanded = true },
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = buttonContainer,
+                    contentColor = buttonContent,
+                ),
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = stringResource(R.string.detail_more_options),
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.detail_share)) },
+                    leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        onShare()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.detail_open_in_mal)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        onOpenInMal()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DubStatusPill(
+    dubStatus: DubStatus,
+    onScrim: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val (labelRes, icon) = when (dubStatus) {
+        DubStatus.DUBBED -> R.string.detail_dub_sub_and_dub to Icons.Rounded.RecordVoiceOver
+        DubStatus.PARTIAL_DUB -> R.string.detail_dub_partial to Icons.Rounded.Headphones
+        DubStatus.SUB_ONLY -> R.string.detail_dub_sub_only to Icons.Rounded.Subtitles
+        DubStatus.UNKNOWN -> return
+    }
+    val container = if (onScrim) {
+        when (dubStatus) {
+            DubStatus.DUBBED -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+            DubStatus.PARTIAL_DUB -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
+            else -> HeroScrimEnd.copy(alpha = 0.56f)
+        }
+    } else {
+        MaterialTheme.colorScheme.secondaryContainer
+    }
+    val content = if (onScrim) {
+        when (dubStatus) {
+            DubStatus.DUBBED -> MaterialTheme.colorScheme.onPrimaryContainer
+            DubStatus.PARTIAL_DUB -> MaterialTheme.colorScheme.onSecondaryContainer
+            else -> OnScrimColor
+        }
+    } else {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    }
+
+    Surface(
+        shape = AniArcShapeTokens.Pill,
+        color = container,
+        contentColor = content,
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = stringResource(labelRes),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun TitleLanguagePill(
+    language: TitleLanguage,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(
+        when (language) {
+            TitleLanguage.ENGLISH -> R.string.detail_lang_short_en
+            TitleLanguage.ROMAJI -> R.string.detail_lang_short_romaji
+            TitleLanguage.NATIVE -> R.string.detail_lang_short_jp
+        },
+    )
+    val cd = stringResource(R.string.detail_lang_switch_cd)
+    Surface(
+        shape = AniArcShapeTokens.Pill,
+        color = HeroScrimEnd.copy(alpha = 0.56f),
+        contentColor = OnScrimColor,
+        border = BorderStroke(1.dp, OnScrimColor.copy(alpha = 0.24f)),
+        modifier = modifier
+            .clip(AniArcShapeTokens.Pill)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = cd },
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Translate,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun DetailActionStack(
+    media: MediaItem,
+    entry: UserEntry?,
+    onAddCurrent: () -> Unit,
+    onAddPlanning: () -> Unit,
+    onIncrement: () -> Unit,
+    onDecrement: () -> Unit,
+    onEditClick: () -> Unit,
+    onShare: () -> Unit,
+    onOpenInMal: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = LocalHapticFeedback.current
+    val buttonHeight = 58.dp
+    val canIncrement = entry != null && (media.totalUnits == null || entry.progress < media.totalUnits)
+    val unknownTotal = stringResource(R.string.detail_unknown_total)
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier,
+    ) {
+        if (entry == null) {
+            Button(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onAddCurrent()
+                },
+                shapes = ButtonDefaults.shapesFor(buttonHeight),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = buttonHeight),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(
+                        if (media.mediaType == MediaType.ANIME) {
+                            R.string.detail_action_start_watching
+                        } else {
+                            R.string.detail_action_start_reading
+                        },
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                DetailCircleAction(
+                    icon = Icons.Rounded.BookmarkAdd,
+                    label = stringResource(R.string.detail_action_plan),
+                    onClick = onAddPlanning,
+                )
+                DetailCircleAction(
+                    icon = Icons.Rounded.Share,
+                    label = stringResource(R.string.detail_share),
+                    onClick = onShare,
+                )
+                DetailCircleAction(
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    label = stringResource(R.string.detail_action_mal),
+                    onClick = onOpenInMal,
+                )
+            }
+        } else {
+            val totalLabel = media.totalUnits?.toString() ?: unknownTotal
+            val primaryText = when {
+                canIncrement -> stringResource(
+                    if (media.mediaType == MediaType.ANIME) {
+                        R.string.detail_action_mark_ep
+                    } else {
+                        R.string.detail_action_mark_ch
+                    },
+                    entry.progress + 1,
+                    entry.progress,
+                    totalLabel,
+                )
+                else -> stringResource(
+                    R.string.detail_action_completed_progress,
+                    entry.progress,
+                    media.totalUnits ?: entry.progress,
+                )
+            }
+            Button(
+                onClick = {
+                    if (canIncrement) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onIncrement()
+                    } else {
+                        onEditClick()
+                    }
+                },
+                shapes = ButtonDefaults.shapesFor(buttonHeight),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = buttonHeight)
+                    .testTag("detail_fab_plus_one"),
+            ) {
+                Icon(
+                    imageVector = if (canIncrement) Icons.Rounded.Add else Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = primaryText,
+                    style = MaterialTheme.typography.titleMedium.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                DetailCircleAction(
+                    icon = Icons.Rounded.Remove,
+                    label = stringResource(R.string.detail_action_minus_one),
+                    enabled = entry.progress > 0,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onDecrement()
+                    },
+                )
+                DetailCircleAction(
+                    icon = Icons.Rounded.Star,
+                    label = if (entry.score > 0) {
+                        stringResource(R.string.detail_action_score_short, entry.score)
+                    } else {
+                        stringResource(R.string.detail_action_rate)
+                    },
+                    onClick = onEditClick,
+                )
+                DetailCircleAction(
+                    icon = Icons.Rounded.Edit,
+                    label = stringResource(R.string.detail_action_edit),
+                    onClick = onEditClick,
+                    modifier = Modifier.testTag("detail_fab_edit"),
+                )
+                DetailCircleAction(
+                    icon = Icons.Rounded.Share,
+                    label = stringResource(R.string.detail_share),
+                    onClick = onShare,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DetailCircleAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .pressScale(interaction, targetScale = 0.92f)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(
+                alpha = if (enabled) 0.9f else 0.42f,
+            ),
+            contentColor = MaterialTheme.colorScheme.onSurface.copy(
+                alpha = if (enabled) 1f else 0.45f,
+            ),
+            modifier = Modifier.size(56.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.tabular(),
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                alpha = if (enabled) 1f else 0.45f,
+            ),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+internal fun FloatingQuickTrackPill(
+    visible: Boolean,
+    media: MediaItem,
+    entry: UserEntry?,
+    onAddCurrent: () -> Unit,
+    onIncrement: () -> Unit,
+    onEditClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = LocalHapticFeedback.current
+    val canIncrement = entry != null && (media.totalUnits == null || entry.progress < media.totalUnits)
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(ExpressiveMotion.finiteEffectsSpec()) +
+            scaleIn(initialScale = 0.88f, animationSpec = ExpressiveMotion.finiteEffectsSpec()) +
+            slideInVertically(initialOffsetY = { it / 2 }, animationSpec = ExpressiveMotion.finiteSpatialSpec()),
+        exit = fadeOut(ExpressiveMotion.finiteEffectsSpec()) +
+            scaleOut(targetScale = 0.92f, animationSpec = ExpressiveMotion.finiteEffectsSpec()) +
+            slideOutVertically(targetOffsetY = { it / 2 }, animationSpec = ExpressiveMotion.finiteSpatialSpec()),
+        modifier = modifier,
+    ) {
+        Surface(
+            shape = AniArcShapeTokens.Pill,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            shadowElevation = 6.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.height(50.dp),
+            ) {
+                if (entry == null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(AniArcShapeTokens.Pill)
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onAddCurrent()
+                            }
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.detail_action_start_short),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                } else {
+                    if (canIncrement) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(AniArcShapeTokens.Pill)
+                                .clickable {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onIncrement()
+                                }
+                                .padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.detail_action_plus_one),
+                                style = MaterialTheme.typography.labelLarge.tabular(),
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        VerticalDivider(
+                            modifier = Modifier.height(22.dp),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f),
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier
+                            .clip(AniArcShapeTokens.Pill)
+                            .clickable(onClick = onEditClick)
+                            .padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = stringResource(R.string.detail_action_edit),
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.detail_action_edit),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

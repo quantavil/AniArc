@@ -11,6 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
+import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
@@ -47,6 +48,7 @@ class PreferencesRepositoryImpl @Inject constructor(
         val AIRING_NOTIFICATIONS = booleanPreferencesKey("airing_notifications")
         val LAST_LIBRARY_MEDIA_TYPE = stringPreferencesKey("last_library_media_type")
         val LIBRARY_GRID_MODE = booleanPreferencesKey("library_grid_mode")
+        val DISABLED_HOME_SECTIONS = stringPreferencesKey("disabled_home_sections")
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
         val IS_SIGNED_IN = booleanPreferencesKey("is_signed_in")
         val USE_DEMO_MODE = booleanPreferencesKey("use_demo_mode")
@@ -70,6 +72,9 @@ class PreferencesRepositoryImpl @Inject constructor(
             airingNotifications = prefs[Keys.AIRING_NOTIFICATIONS] ?: true,
             lastLibraryMediaType = prefs[Keys.LAST_LIBRARY_MEDIA_TYPE]?.let { runCatching { MediaType.valueOf(it) }.getOrNull() } ?: MediaType.ANIME,
             libraryGridMode = prefs[Keys.LIBRARY_GRID_MODE] ?: true,
+            disabledHomeSections = prefs[Keys.DISABLED_HOME_SECTIONS]?.let { raw ->
+                runCatching { json.decodeFromString<Set<String>>(raw) }.getOrDefault(emptySet())
+            } ?: emptySet(),
             recentSearches = prefs[Keys.RECENT_SEARCHES]?.let { raw ->
                 runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
             } ?: emptyList(),
@@ -133,6 +138,16 @@ class PreferencesRepositoryImpl @Inject constructor(
         context.aniArcPrefsDataStore.edit { it[Keys.LIBRARY_GRID_MODE] = gridMode }
     }
 
+    override suspend fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean) {
+        context.aniArcPrefsDataStore.edit { prefs ->
+            val current = prefs[Keys.DISABLED_HOME_SECTIONS]?.let { raw ->
+                runCatching { json.decodeFromString<Set<String>>(raw) }.getOrDefault(emptySet())
+            } ?: emptySet()
+            val updated = if (enabled) current - section.name else current + section.name
+            prefs[Keys.DISABLED_HOME_SECTIONS] = json.encodeToString(updated)
+        }
+    }
+
     override suspend fun addRecentSearch(query: String) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
@@ -186,6 +201,7 @@ class PreferencesRepositoryImpl @Inject constructor(
             prefs[Keys.AIRING_NOTIFICATIONS] = imported.airingNotifications
             prefs[Keys.LAST_LIBRARY_MEDIA_TYPE] = imported.lastLibraryMediaType.name
             prefs[Keys.LIBRARY_GRID_MODE] = imported.libraryGridMode
+            prefs[Keys.DISABLED_HOME_SECTIONS] = json.encodeToString(imported.disabledHomeSections)
             prefs[Keys.RECENT_SEARCHES] = json.encodeToString(imported.recentSearches.take(8))
         }
     }

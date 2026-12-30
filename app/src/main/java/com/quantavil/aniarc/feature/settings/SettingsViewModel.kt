@@ -11,6 +11,7 @@ import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
+import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
@@ -266,6 +267,12 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             preferencesRepository.setAiringNotifications(enabled)
             workManagerSyncScheduler.scheduleAiringNotifications(enabled)
+        }
+    }
+
+    fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setHomeSectionEnabled(section, enabled)
         }
     }
 

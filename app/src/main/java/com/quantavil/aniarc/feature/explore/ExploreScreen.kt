@@ -1,9 +1,5 @@
 package com.quantavil.aniarc.feature.explore
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -27,8 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -107,17 +101,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.components.ConnectedChoiceGroup
-import com.quantavil.aniarc.core.designsystem.components.ExpressiveChoicePills
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
-import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveSearchField
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
-import com.quantavil.aniarc.core.designsystem.components.MediaRailSkeleton
-import com.quantavil.aniarc.core.designsystem.components.RankedPosterCard
-import com.quantavil.aniarc.core.designsystem.components.SectionHeader
 import com.quantavil.aniarc.core.designsystem.components.SeedColorTheme
-import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.components.expressiveSquish
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
 import com.quantavil.aniarc.core.designsystem.components.statusColor
@@ -396,112 +384,6 @@ fun ExploreScreen(
                     }
                 }
 
-                // Cinematic Artwork-Backed Rankings Section (OpenStream RankedPosterCard numerals!)
-                item(key = "rankings") {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(top = 24.dp),
-                    ) {
-                        SectionHeader(
-                            title = stringResource(
-                                if (uiState.mediaType == MediaType.ANIME) {
-                                    R.string.explore_rankings_anime_title
-                                } else {
-                                    R.string.explore_rankings_manga_title
-                                },
-                            ),
-                            onActionClick = if (uiState.mediaType == MediaType.ANIME) {
-                                { onOpenSeasonalChart(uiState.seasonalYear, uiState.seasonalSeason) }
-                            } else {
-                                null
-                            },
-                        )
-
-                        ExpressiveChoicePills(
-                            options = ExploreViewModel.rankingIdsFor(uiState.mediaType),
-                            selected = uiState.selectedRanking,
-                            label = { id -> rankingLabel(id, uiState.mediaType) },
-                            onSelect = viewModel::selectRanking,
-                        )
-
-                        if (uiState.rankingError != null && uiState.rankingItems.isNotEmpty()) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.explore_rankings_error),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                FilledTonalButton(onClick = viewModel::retryRankings) {
-                                    Text(stringResource(R.string.explore_retry))
-                                }
-                            }
-                        }
-
-                        val fade = ExpressiveMotion.finiteEffectsSpec()
-                        AnimatedContent(
-                            targetState = Triple(uiState.isLoadingRankings, uiState.rankingError, uiState.rankingItems),
-                            transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
-                            label = "exploreRankingsContent",
-                        ) { (isLoading, error, items) ->
-                            when {
-                                isLoading && items.isEmpty() -> {
-                                    MediaRailSkeleton(cardWidth = 132.dp)
-                                }
-
-                                error != null && items.isEmpty() -> {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.explore_rankings_error),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        FilledTonalButton(onClick = viewModel::retryRankings) {
-                                            Text(stringResource(R.string.explore_retry))
-                                        }
-                                    }
-                                }
-
-                                items.isNotEmpty() -> {
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                    ) {
-                                        itemsIndexed(
-                                            items = items.take(12),
-                                            key = { _, item -> "rank_${item.mediaType}_${item.malId}" },
-                                        ) { index, item ->
-                                            val enrichment = uiState.enrichmentFor(item)
-                                            RankedPosterCard(
-                                                rank = index + 1,
-                                                malId = item.malId,
-                                                title = item.displayTitle(uiState.titleLanguage),
-                                                posterUrl = enrichment?.hdCoverUrl ?: item.posterUrl,
-                                                coverAccentHex = enrichment?.coverAccentHex,
-                                                posterWidth = 132.dp,
-                                                onClick = { onOpenDetail(item.malId, item.mediaType) },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
                 // OpenStream GenreWall — full-width Seasonal Hero + asymmetric alternating candy bento tiles
                 item(key = "genre_wall") {
                     val topSeasonal = uiState.seasonalItems.firstOrNull()
@@ -512,8 +394,8 @@ fun ExploreScreen(
                             ?: it.posterUrl
                     }
                     val seasonalLabel = seasonLabel(uiState.seasonalSeason, uiState.seasonalYear)
-                    val artPool = remember(uiState.rankingItems, uiState.enrichmentsMap) {
-                        uiState.rankingItems.mapNotNull { item ->
+                    val artPool = remember(uiState.seasonalItems, uiState.enrichmentsMap) {
+                        uiState.seasonalItems.mapNotNull { item ->
                             val enrich = uiState.enrichmentFor(item)
                             enrich?.bannerUrl ?: enrich?.hdCoverUrl ?: item.posterUrl
                         }
@@ -856,15 +738,26 @@ private fun ExploreTopResultCard(
                 if (entry != null) {
                     Surface(
                         shape = CircleShape,
-                        color = statusColor(entry.status).copy(alpha = 0.92f),
+                        color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.78f),
                     ) {
-                        Text(
-                            text = formatStatusLabel(entry.status, item.mediaType),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.Black,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        )
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(statusColor(entry.status)),
+                            )
+                            Text(
+                                text = formatStatusLabel(entry.status, item.mediaType),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = OnScrimColor,
+                            )
+                        }
                     }
                 } else {
                     Button(
@@ -1007,19 +900,6 @@ private fun ExploreResultRow(
             }
         }
     }
-}
-
-@Composable
-private fun rankingLabel(id: String, type: MediaType): String = when (id) {
-    ExploreViewModel.RANKING_AIRING -> stringResource(R.string.explore_ranking_airing_anime)
-    ExploreViewModel.RANKING_UPCOMING -> stringResource(R.string.explore_ranking_upcoming_anime)
-    ExploreViewModel.RANKING_ALL -> stringResource(R.string.explore_ranking_all_anime)
-    ExploreViewModel.RANKING_MANGA -> stringResource(R.string.explore_ranking_airing_manga)
-    ExploreViewModel.RANKING_NOVELS -> stringResource(R.string.explore_ranking_upcoming_manga)
-    ExploreViewModel.RANKING_MANHWA -> stringResource(R.string.explore_ranking_all_manga)
-    else -> stringResource(
-        if (type == MediaType.ANIME) R.string.explore_ranking_popular_anime else R.string.explore_ranking_popular_manga,
-    )
 }
 
 @Composable

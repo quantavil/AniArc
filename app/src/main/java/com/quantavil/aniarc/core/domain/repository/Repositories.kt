@@ -5,6 +5,7 @@ import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.BackupRestoreSummary
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
+import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaDetail
@@ -88,6 +89,7 @@ interface PreferencesRepository {
     suspend fun setAiringNotifications(enabled: Boolean)
     suspend fun setLastLibraryMediaType(type: MediaType)
     suspend fun setLibraryGridMode(gridMode: Boolean)
+    suspend fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean)
     suspend fun addRecentSearch(query: String)
     suspend fun removeRecentSearch(query: String)
     suspend fun clearRecentSearches()

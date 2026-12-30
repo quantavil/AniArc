@@ -36,23 +36,30 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Upcoming
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -108,6 +115,7 @@ import com.quantavil.aniarc.core.designsystem.components.groupedPageBackground
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
+import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 
@@ -335,7 +343,7 @@ fun SettingsScreen(
 
             // Integrations group (AniList coming soon)
             item(key = "group_trackers") {
-                ExpressiveSettingsGroup(title = "Trackers") {
+                ExpressiveSettingsGroup(title = stringResource(R.string.settings_section_trackers)) {
                     SettingsNavRow(
                         index = 0,
                         count = 1,
@@ -416,6 +424,63 @@ fun SettingsScreen(
                         },
                         onSelect = viewModel::setTitleLanguage,
                     )
+                }
+            }
+
+            // Home Feed customization group
+            item(key = "group_home_feed") {
+                val homeSections = HomeSection.entries
+                ExpressiveSettingsGroup(title = stringResource(R.string.settings_section_home_feed)) {
+                    homeSections.forEachIndexed { index, section ->
+                        val (icon, titleRes, subtitleRes) = when (section) {
+                            HomeSection.HERO -> Triple(
+                                Icons.Rounded.ViewCarousel,
+                                R.string.settings_home_hero,
+                                R.string.settings_home_hero_subtitle,
+                            )
+                            HomeSection.NEWS -> Triple(
+                                Icons.Rounded.Newspaper,
+                                R.string.settings_home_news,
+                                R.string.settings_home_news_subtitle,
+                            )
+                            HomeSection.THIS_SEASON -> Triple(
+                                Icons.Rounded.CalendarMonth,
+                                R.string.settings_home_this_season,
+                                R.string.settings_home_this_season_subtitle,
+                            )
+                            HomeSection.AIRING_THIS_WEEK -> Triple(
+                                Icons.Rounded.Schedule,
+                                R.string.settings_home_airing_this_week,
+                                R.string.settings_home_airing_this_week_subtitle,
+                            )
+                            HomeSection.UPCOMING_ANIME -> Triple(
+                                Icons.Rounded.Upcoming,
+                                R.string.settings_home_upcoming_anime,
+                                R.string.settings_home_upcoming_anime_subtitle,
+                            )
+                            HomeSection.POPULAR_ANIME -> Triple(
+                                Icons.Rounded.LocalFireDepartment,
+                                R.string.settings_home_popular_anime,
+                                R.string.settings_home_popular_anime_subtitle,
+                            )
+                            HomeSection.POPULAR_MANGA -> Triple(
+                                Icons.AutoMirrored.Rounded.MenuBook,
+                                R.string.settings_home_popular_manga,
+                                R.string.settings_home_popular_manga_subtitle,
+                            )
+                        }
+                        SettingsSwitchRow(
+                            index = index,
+                            count = homeSections.size,
+                            icon = icon,
+                            title = stringResource(titleRes),
+                            supporting = stringResource(subtitleRes),
+                            checked = prefs.isHomeSectionEnabled(section),
+                            onCheckedChange = { enabled ->
+                                viewModel.setHomeSectionEnabled(section, enabled)
+                            },
+                        )
+                    }
                 }
             }
 

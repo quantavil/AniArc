@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -31,21 +32,40 @@ import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.StatusCompletedColor
+import com.quantavil.aniarc.core.designsystem.theme.StatusCompletedLightColor
 import com.quantavil.aniarc.core.designsystem.theme.StatusCurrentColor
+import com.quantavil.aniarc.core.designsystem.theme.StatusCurrentLightColor
 import com.quantavil.aniarc.core.designsystem.theme.StatusDroppedColor
+import com.quantavil.aniarc.core.designsystem.theme.StatusDroppedLightColor
 import com.quantavil.aniarc.core.designsystem.theme.StatusPausedColor
+import com.quantavil.aniarc.core.designsystem.theme.StatusPausedLightColor
 import com.quantavil.aniarc.core.designsystem.theme.StatusPlanningColor
+import com.quantavil.aniarc.core.designsystem.theme.StatusPlanningLightColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
 import java.util.Locale
 
-fun statusColor(status: ListStatus): Color = when (status) {
-    ListStatus.CURRENT -> StatusCurrentColor
-    ListStatus.PLANNING -> StatusPlanningColor
-    ListStatus.COMPLETED -> StatusCompletedColor
-    ListStatus.PAUSED -> StatusPausedColor
-    ListStatus.DROPPED -> StatusDroppedColor
+@Composable
+fun statusColor(status: ListStatus): Color {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return if (isDark) {
+        when (status) {
+            ListStatus.CURRENT -> StatusCurrentColor
+            ListStatus.PLANNING -> StatusPlanningColor
+            ListStatus.COMPLETED -> StatusCompletedColor
+            ListStatus.PAUSED -> StatusPausedColor
+            ListStatus.DROPPED -> StatusDroppedColor
+        }
+    } else {
+        when (status) {
+            ListStatus.CURRENT -> StatusCurrentLightColor
+            ListStatus.PLANNING -> StatusPlanningLightColor
+            ListStatus.COMPLETED -> StatusCompletedLightColor
+            ListStatus.PAUSED -> StatusPausedLightColor
+            ListStatus.DROPPED -> StatusDroppedLightColor
+        }
+    }
 }
 
 fun formatStatusLabel(status: ListStatus, type: MediaType): String = when (status) {

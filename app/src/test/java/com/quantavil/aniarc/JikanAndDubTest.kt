@@ -20,8 +20,10 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class JikanAndDubTest {
     private val testJson = Json {
@@ -46,7 +48,8 @@ class JikanAndDubTest {
     @Test
     fun fetchReviews_parsesFieldsTagsSpoilerAndHelpfulVotes() = runTest {
         val engine = MockEngine { request ->
-            assertTrue(request.url.encodedPath.endsWith("/v4/anime/52991/reviews"))
+            assertEquals("api.tenrai.org", request.url.host)
+            assertTrue(request.url.encodedPath.endsWith("/v1/anime/52991/reviews"))
             assertEquals("true", request.url.parameters["spoiler"])
             respond(
                 content = """
@@ -217,7 +220,8 @@ class JikanAndDubTest {
                           {
                             "title": "PV 1",
                             "trailer": {
-                              "url": "https://youtu.be/abc",
+                              "youtube_id": "Iwr1aLEDpe4",
+                              "url": "https://www.youtube.com/watch?v=Iwr1aLEDpe4",
                               "images": { "maximum_image_url": "https://img.example/pv1.jpg" }
                             }
                           }
@@ -226,7 +230,7 @@ class JikanAndDubTest {
                           {
                             "title": "OP MV",
                             "video": {
-                              "url": "https://youtu.be/mv",
+                              "url": "https://youtu.be/OIBODIPC_8Y",
                               "images": { "large_image_url": "https://img.example/mv.jpg" }
                             }
                           }
@@ -264,7 +268,9 @@ class JikanAndDubTest {
         val videos = api.fetchVideos(52991).getOrThrow()
         assertEquals(2, videos.size)
         assertEquals("Trailer", videos[0].kind)
+        assertEquals("Iwr1aLEDpe4", videos[0].youtubeId)
         assertEquals("Music Video", videos[1].kind)
+        assertEquals("OIBODIPC_8Y", videos[1].youtubeId)
 
         val themes = api.fetchThemes(52991).getOrThrow()
         assertEquals(1, themes.openings.size)
@@ -322,6 +328,123 @@ class JikanAndDubTest {
         assertEquals(2, attempts)
         assertEquals(listOf("Track 1"), result.getOrThrow().openings)
         assertTrue(recordedDelays.any { it == 1_000L })
+    }
+
+    @Test
+    fun getWithRetry_failsOverFromPrimaryToFallbackOnServerErrorAndNetworkError() = runTest {
+        val requestedHosts = mutableListOf<String>()
+        val serverErrorEngine = MockEngine { request ->
+            requestedHosts.add("${request.url.host}${request.url.encodedPath}")
+            if (request.url.host == "api.tenrai.org") {
+                respond(
+                    content = """{"error":"upstream down"}""",
+                    status = HttpStatusCode.BadGateway,
+                )
+            } else {
+                respond(
+                    content = """{"data":{"openings":["Fallback OP"],"endings":[]}}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+            }
+        }
+
+        val apiServerError = JikanApiClient(createClient(serverErrorEngine), createNoOpLimiter())
+        val serverFallbackResult = apiServerError.fetchThemes(52991)
+        assertTrue(serverFallbackResult.isSuccess)
+        assertEquals(listOf("Fallback OP"), serverFallbackResult.getOrThrow().openings)
+        assertEquals(
+            listOf("api.tenrai.org/v1/anime/52991/themes", "api.jikan.moe/v4/anime/52991/themes"),
+            requestedHosts,
+        )
+
+        val networkErrorHosts = mutableListOf<String>()
+        val networkErrorEngine = MockEngine { request ->
+            networkErrorHosts.add(request.url.host)
+            if (request.url.host == "api.tenrai.org") {
+                throw IOException("timeout")
+            }
+            respond(
+                content = """{"data":{"openings":["Recovered OP"],"endings":[]}}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        val apiNetworkError = JikanApiClient(createClient(networkErrorEngine), createNoOpLimiter())
+        val networkFallbackResult = apiNetworkError.fetchThemes(52991)
+        assertTrue(networkFallbackResult.isSuccess)
+        assertEquals(listOf("Recovered OP"), networkFallbackResult.getOrThrow().openings)
+        assertEquals(listOf("api.tenrai.org", "api.jikan.moe"), networkErrorHosts)
+    }
+
+    @Test
+    fun getWithRetry_failsOverToFallbackAfterPrimary429RetryExhausted() = runTest {
+        val requests = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            requests.add(request.url.host)
+            if (request.url.host == "api.tenrai.org") {
+                respond(
+                    content = """{"status":429}""",
+                    status = HttpStatusCode.TooManyRequests,
+                    headers = headersOf(HttpHeaders.RetryAfter, "1"),
+                )
+            } else {
+                respond(
+                    content = """{"data":{"openings":["Fallback After 429"],"endings":[]}}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+            }
+        }
+
+        var nowMs = 0L
+        val limiter = TokenBucketRateLimiter(
+            capacity = 10,
+            refillWindowMs = 1_000L,
+            clockMs = { nowMs },
+            delayFn = { ms -> nowMs += ms },
+        )
+        val api = JikanApiClient(
+            httpClient = createClient(engine),
+            rateLimiter = limiter,
+            baseUrl = JikanApiClient.DEFAULT_BASE_URL,
+            fallbackBaseUrl = JikanApiClient.FALLBACK_BASE_URL,
+            clockMs = { nowMs },
+            delayFn = { ms -> nowMs += ms },
+        )
+
+        val result = api.fetchThemes(52991)
+        assertTrue(result.isSuccess)
+        assertEquals(listOf("Fallback After 429"), result.getOrThrow().openings)
+        assertEquals(listOf("api.tenrai.org", "api.tenrai.org", "api.jikan.moe"), requests)
+    }
+
+    @Test
+    fun extractYoutubeId_handlesDirectAndCommonUrlFormats() {
+        assertEquals(
+            "Iwr1aLEDpe4",
+            JikanApiClient.extractYoutubeId("Iwr1aLEDpe4", null, null),
+        )
+        assertEquals(
+            "OIBODIPC_8Y",
+            JikanApiClient.extractYoutubeId(null, "https://youtu.be/OIBODIPC_8Y?si=abc", null),
+        )
+        assertEquals(
+            "abc123DEF_9",
+            JikanApiClient.extractYoutubeId(null, "https://www.youtube.com/watch?feature=share&v=abc123DEF_9&t=10", null),
+        )
+        assertEquals(
+            "xyz987UVW-1",
+            JikanApiClient.extractYoutubeId(null, null, "https://www.youtube-nocookie.com/embed/xyz987UVW-1?enablejsapi=1"),
+        )
+        assertEquals(
+            "shortID1234",
+            JikanApiClient.extractYoutubeId(null, "https://www.youtube.com/shorts/shortID1234", null),
+        )
+        assertNull(
+            JikanApiClient.extractYoutubeId("bad/id", "https://myanimelist.net/anime/52991", null),
+        )
     }
 
     @Test

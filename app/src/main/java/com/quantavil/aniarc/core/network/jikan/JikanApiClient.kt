@@ -8,6 +8,7 @@ import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
+import com.quantavil.aniarc.core.domain.model.ReviewReactions
 import com.quantavil.aniarc.core.domain.model.ScoreDistributionBucket
 import com.quantavil.aniarc.core.domain.model.VoiceActorCredit
 import com.quantavil.aniarc.core.network.anilist.TokenBucketRateLimiter
@@ -20,26 +21,34 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.coroutineContext
 
 /**
- * Lightweight client for Jikan v4 supplemental detail endpoints (reviews, characters,
+ * Lightweight client for Jikan v4-compatible supplemental detail endpoints (reviews, characters,
  * score statistics, videos, themes, external links).
  *
- * Applies a token-bucket rate limiter staying comfortably under Jikan's 3 req/s and 60 req/min
- * caps, retries once on HTTP 429, and caches responses in memory for 15 minutes per
- * `(endpoint, type, malId)` key so tab switches on the Detail screen are instantaneous.
+ * Uses Tenrai (`https://api.tenrai.org/v1`) as the primary endpoint with automatic failover to
+ * Jikan (`https://api.jikan.moe/v4`) on timeout, network error, 5xx, 404, or 429 after retry.
+ * Applies a token-bucket rate limiter, retries once on HTTP 429 per host, and caches responses
+ * in memory for 15 minutes per `(endpoint, type, malId)` key so tab switches are instantaneous.
  */
 @Singleton
 class JikanApiClient internal constructor(
     private val httpClient: HttpClient,
     private val rateLimiter: TokenBucketRateLimiter,
     private val baseUrl: String,
+    private val fallbackBaseUrl: String? = FALLBACK_BASE_URL,
     private val clockMs: () -> Long,
     private val delayFn: suspend (Long) -> Unit,
 ) {
@@ -55,6 +64,7 @@ class JikanApiClient internal constructor(
             delayFn = { ms -> delay(ms) },
         ),
         baseUrl = DEFAULT_BASE_URL,
+        fallbackBaseUrl = FALLBACK_BASE_URL,
         clockMs = { System.currentTimeMillis() },
         delayFn = { ms -> delay(ms) },
     )
@@ -63,10 +73,12 @@ class JikanApiClient internal constructor(
         httpClient: HttpClient,
         rateLimiter: TokenBucketRateLimiter,
         baseUrl: String = DEFAULT_BASE_URL,
+        fallbackBaseUrl: String? = FALLBACK_BASE_URL,
     ) : this(
         httpClient = httpClient,
         rateLimiter = rateLimiter,
         baseUrl = baseUrl,
+        fallbackBaseUrl = fallbackBaseUrl,
         clockMs = { System.currentTimeMillis() },
         delayFn = { ms -> delay(ms) },
     )
@@ -105,6 +117,17 @@ class JikanApiClient internal constructor(
                     helpfulCount = (review.reactions?.overall ?: 0).coerceAtLeast(0),
                     episodesWatched = review.episodesWatched?.takeIf { it >= 0 },
                     url = review.url?.takeIf { it.isNotBlank() },
+                    reactions = review.reactions?.let { r ->
+                        ReviewReactions(
+                            nice = (r.nice ?: 0).coerceAtLeast(0),
+                            loveIt = (r.loveIt ?: 0).coerceAtLeast(0),
+                            funny = (r.funny ?: 0).coerceAtLeast(0),
+                            confusing = (r.confusing ?: 0).coerceAtLeast(0),
+                            informative = (r.informative ?: 0).coerceAtLeast(0),
+                            wellWritten = (r.wellWritten ?: 0).coerceAtLeast(0),
+                            creative = (r.creative ?: 0).coerceAtLeast(0),
+                        )
+                    } ?: ReviewReactions(),
                 )
             }
         }
@@ -208,11 +231,19 @@ class JikanApiClient internal constructor(
                 }
                 val watchUrl = promo.trailer?.url?.takeIf { it.isNotBlank() }
                     ?: promo.trailer?.embedUrl?.takeIf { it.isNotBlank() }
+                val youtubeId = extractYoutubeId(
+                    youtubeId = promo.trailer?.youtubeId,
+                    url = promo.trailer?.url,
+                    embedUrl = promo.trailer?.embedUrl,
+                )
                 MediaVideo(
                     title = title,
                     thumbnailUrl = thumbnail,
                     watchUrl = watchUrl,
                     kind = "Trailer",
+                    youtubeId = youtubeId,
+                    durationIso = promo.trailer?.duration?.takeIf { it.isNotBlank() },
+                    views = promo.trailer?.views?.takeIf { it >= 0L },
                 )
             }
             val musicVideos = data.musicVideos.mapNotNull { mv ->
@@ -226,14 +257,34 @@ class JikanApiClient internal constructor(
                 }
                 val watchUrl = mv.video?.url?.takeIf { it.isNotBlank() }
                     ?: mv.video?.embedUrl?.takeIf { it.isNotBlank() }
+                val youtubeId = extractYoutubeId(
+                    youtubeId = mv.video?.youtubeId,
+                    url = mv.video?.url,
+                    embedUrl = mv.video?.embedUrl,
+                )
                 MediaVideo(
                     title = title,
                     thumbnailUrl = thumbnail,
                     watchUrl = watchUrl,
                     kind = "Music Video",
+                    youtubeId = youtubeId,
+                    durationIso = mv.video?.duration?.takeIf { it.isNotBlank() },
+                    views = mv.video?.views?.takeIf { it >= 0L },
                 )
             }
-            promos + musicVideos
+            val episodes = data.episodes.mapNotNull { ep ->
+                val epTitle = listOfNotNull(
+                    ep.episode?.trim()?.takeIf { it.isNotEmpty() },
+                    ep.title?.trim()?.takeIf { it.isNotEmpty() },
+                ).joinToString(" • ").ifBlank { return@mapNotNull null }
+                MediaVideo(
+                    title = epTitle,
+                    thumbnailUrl = ep.images?.bestUrl(),
+                    watchUrl = ep.url?.takeIf { it.isNotBlank() },
+                    kind = "Episode",
+                )
+            }
+            promos + musicVideos + episodes
         }
 
     suspend fun fetchThemes(malId: Int): Result<MediaThemeSongs> =
@@ -292,7 +343,41 @@ class JikanApiClient internal constructor(
         path: String,
         queryParams: Map<String, String> = emptyMap(),
     ): T {
-        val url = "${baseUrl.trimEnd('/')}/${path.trimStart('/')}"
+        val normalizedPrimary = baseUrl.trimEnd('/')
+        val candidates = buildList {
+            add(normalizedPrimary)
+            fallbackBaseUrl
+                ?.trimEnd('/')
+                ?.takeIf { it.isNotEmpty() && !it.equals(normalizedPrimary, ignoreCase = true) }
+                ?.let(::add)
+        }
+
+        var lastError: Throwable? = null
+        for (candidateBase in candidates) {
+            try {
+                return fetchFromBase(candidateBase, path, queryParams)
+            } catch (timeout: TimeoutCancellationException) {
+                if (!coroutineContext.isActive) throw timeout
+                lastError = timeout
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                lastError = t
+            }
+        }
+
+        throw lastError ?: JikanApiException(
+            statusCode = 0,
+            message = "Jikan request failed with no available endpoint for $path",
+        )
+    }
+
+    private suspend inline fun <reified T> fetchFromBase(
+        targetBaseUrl: String,
+        path: String,
+        queryParams: Map<String, String>,
+    ): T {
+        val url = "${targetBaseUrl.trimEnd('/')}/${path.trimStart('/')}"
         rateLimiter.acquire()
         var response = executeGet(url, queryParams)
 
@@ -311,15 +396,23 @@ class JikanApiClient internal constructor(
             )
         }
 
-        return response.body()
+        return withContext(Dispatchers.IO) {
+            withTimeout(REQUEST_TIMEOUT_MS) {
+                response.body()
+            }
+        }
     }
 
     private suspend fun executeGet(
         url: String,
         queryParams: Map<String, String>,
-    ): HttpResponse = httpClient.get(url) {
-        queryParams.forEach { (key, value) ->
-            parameter(key, value)
+    ): HttpResponse = withContext(Dispatchers.IO) {
+        withTimeout(REQUEST_TIMEOUT_MS) {
+            httpClient.get(url) {
+                queryParams.forEach { (key, value) ->
+                    parameter(key, value)
+                }
+            }
         }
     }
 
@@ -335,13 +428,42 @@ class JikanApiClient internal constructor(
     }
 
     companion object {
-        const val DEFAULT_BASE_URL = "https://api.jikan.moe/v4"
+        const val DEFAULT_BASE_URL = "https://api.tenrai.org/v1"
+        const val FALLBACK_BASE_URL = "https://api.jikan.moe/v4"
+        const val REQUEST_TIMEOUT_MS = 10_000L
         const val DEFAULT_RATE_CAPACITY = 2
         const val DEFAULT_RATE_WINDOW_MS = 1_100L
         const val CACHE_TTL_MS = 15L * 60L * 1_000L
         const val DEFAULT_RETRY_AFTER_MS = 1_200L
         const val MAX_RETRY_AFTER_MS = 10_000L
-        const val MAX_CHARACTERS = 24
+        const val MAX_CHARACTERS = 40
+
+        private val YOUTUBE_ID_REGEX = Regex("^[A-Za-z0-9_-]{6,20}$")
+        private val YOUTUBE_URL_PATTERNS = listOf(
+            Regex("""(?:youtu\.be/|youtube(?:-nocookie)?\.com/(?:embed|shorts|live|v)/)([A-Za-z0-9_-]{6,20})""", RegexOption.IGNORE_CASE),
+            Regex("""[?&]v=([A-Za-z0-9_-]{6,20})""", RegexOption.IGNORE_CASE),
+        )
+
+        fun extractYoutubeId(
+            youtubeId: String?,
+            url: String?,
+            embedUrl: String?,
+        ): String? {
+            val direct = youtubeId?.trim()?.takeIf { YOUTUBE_ID_REGEX.matches(it) }
+            if (direct != null) return direct
+
+            for (candidate in listOfNotNull(url, embedUrl)) {
+                val trimmed = candidate.trim()
+                if (trimmed.isEmpty()) continue
+                for (pattern in YOUTUBE_URL_PATTERNS) {
+                    val match = pattern.find(trimmed)?.groupValues?.getOrNull(1)
+                    if (match != null && YOUTUBE_ID_REGEX.matches(match)) {
+                        return match
+                    }
+                }
+            }
+            return null
+        }
     }
 }
 

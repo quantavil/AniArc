@@ -22,9 +22,10 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -45,20 +46,25 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
+import java.util.Locale
 import kotlin.math.abs
 
 @Immutable
@@ -77,9 +83,13 @@ data class HeroBannerItem(
     val status: ListStatus? = null,
     val progress: Int = 0,
     val totalUnits: Int? = null,
+    val trailerYoutubeId: String? = null,
+    val trailerUrl: String? = null,
 )
 
-/** OpenStream-matched dramatic hero height: dominates phone portrait screens cleanly. */
+fun heroSlideKey(malId: Int, mediaType: MediaType): String = "${mediaType}_$malId"
+
+/** Dramatic portrait hero height matching AniArc's full-bleed editorial layout. */
 val heroBannerHeight: Dp
     @Composable get() {
         val density = LocalDensity.current
@@ -94,19 +104,19 @@ val heroBannerHeight: Dp
     }
 
 /**
- * Full-bleed edge-to-edge hero carousel modeled directly on OpenStream:
- * tall vertical artwork melting into the active slide's dynamic color glow,
- * centered bold title, crisp metadata line, 56.dp expressive ArtworkTheme pills,
- * and a continuous drawBehind morphing page indicator.
+ * Full-bleed edge-to-edge hero carousel with tall artwork melting into the active slide's
+ * dynamic color glow, centered bold title, metadata line, expressive Trailer + Details pills,
+ * and morphing page indicators.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HeroBannerCarousel(
     items: List<HeroBannerItem>,
     onDetailsClick: (HeroBannerItem) -> Unit,
-    onQuickActionClick: (HeroBannerItem) -> Unit,
+    onTrailerClick: (HeroBannerItem) -> Unit,
     modifier: Modifier = Modifier,
     pagerState: PagerState = rememberPagerState(pageCount = { items.size }),
+    loadingTrailerMalId: Int? = null,
     scrolled: () -> Float = { 0f },
     contentPadding: PaddingValues = PaddingValues(horizontal = 0.dp),
     pageSpacing: Dp = 0.dp,
@@ -128,10 +138,11 @@ fun HeroBannerCarousel(
             state = pagerState,
             contentPadding = contentPadding,
             pageSpacing = pageSpacing,
-            key = { "${items[it].mediaType}_${items[it].malId}" },
+            key = { heroSlideKey(items[it].malId, items[it].mediaType) },
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             val item = items[page]
+            val isTrailerLoading = loadingTrailerMalId == item.malId
             val drift: () -> Float = {
                 (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
             }
@@ -143,20 +154,10 @@ fun HeroBannerCarousel(
             val facts = remember(item) {
                 buildList {
                     item.meanScore?.takeIf { it > 0f }?.let { add(formatScore(it)) }
-                    item.format?.takeIf { it.isNotBlank() }?.let(::add)
+                    item.format?.takeIf { it.isNotBlank() }?.let { add(it.uppercase(Locale.US)) }
                     item.seasonLabel?.takeIf { it.isNotBlank() }?.let(::add)
                     formatAiringCountdown(item.nextEpisodeNumber, item.nextAiringAtEpochSec)?.let(::add)
                 }.joinToString("  ·  ")
-            }
-            val isTracking = item.status != null
-            val isCompleted = item.status == ListStatus.COMPLETED ||
-                (item.totalUnits != null && item.totalUnits > 0 && item.progress >= item.totalUnits)
-            val canIncrement = isTracking && !isCompleted
-            val primaryLabel = when {
-                canIncrement && item.mediaType == MediaType.ANIME -> "Ep ${item.progress + 1}"
-                canIncrement && item.mediaType == MediaType.MANGA -> "Ch ${item.progress + 1}"
-                isCompleted -> "Details"
-                else -> "Add"
             }
 
             ArtworkTheme(accentHex = item.coverAccentHex) {
@@ -243,35 +244,47 @@ fun HeroBannerCarousel(
                             modifier = Modifier.padding(top = 18.dp),
                         ) {
                             val buttonHeight = 56.dp
+                            val loadingLabel = stringResource(R.string.home_cd_trailer_loading)
                             Button(
                                 onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (isCompleted) {
-                                        onDetailsClick(item)
-                                    } else {
-                                        onQuickActionClick(item)
+                                    if (!isTrailerLoading) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onTrailerClick(item)
                                     }
                                 },
                                 shapes = ButtonDefaults.shapesFor(buttonHeight),
                                 contentPadding = ButtonDefaults.contentPaddingFor(
                                     buttonHeight,
-                                    hasStartIcon = !isCompleted,
+                                    hasStartIcon = true,
                                 ),
                                 modifier = Modifier
                                     .heightIn(min = buttonHeight)
-                                    .widthIn(min = 148.dp),
+                                    .widthIn(min = 148.dp)
+                                    .then(
+                                        if (isTrailerLoading) {
+                                            Modifier.semantics { contentDescription = loadingLabel }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                             ) {
-                                if (!isCompleted) {
+                                if (isTrailerLoading) {
+                                    CircularProgressIndicator(
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        strokeWidth = 2.5.dp,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                } else {
                                     Icon(
-                                        imageVector = Icons.Rounded.Add,
+                                        imageVector = Icons.Rounded.PlayArrow,
                                         contentDescription = null,
                                         modifier = Modifier.size(22.dp),
                                     )
-                                    Spacer(Modifier.width(8.dp))
                                 }
+                                Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = primaryLabel,
-                                    style = MaterialTheme.typography.titleMedium.tabular(),
+                                    text = stringResource(R.string.home_hero_trailer),
+                                    style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1,
                                 )
                             }
@@ -283,7 +296,9 @@ fun HeroBannerCarousel(
                                     buttonHeight,
                                     hasStartIcon = true,
                                 ),
-                                modifier = Modifier.heightIn(min = buttonHeight),
+                                modifier = Modifier
+                                    .heightIn(min = buttonHeight)
+                                    .widthIn(min = 132.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Info,
@@ -292,7 +307,7 @@ fun HeroBannerCarousel(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = "About",
+                                    text = stringResource(R.string.home_hero_details),
                                     style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1,
                                 )

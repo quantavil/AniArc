@@ -8,6 +8,7 @@ import com.quantavil.aniarc.core.database.MediaRepositoryImpl
 import com.quantavil.aniarc.core.database.entity.MediaEntity
 import com.quantavil.aniarc.core.database.entity.UserEntryEntity
 import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
@@ -212,6 +213,10 @@ class MediaRepositorySyncTest {
         override suspend fun setAutoStartDate(enabled: Boolean) { flow.value = flow.value.copy(autoStartDate = enabled) }
         override suspend fun setAutoComplete(enabled: Boolean) { flow.value = flow.value.copy(autoComplete = enabled) }
         override suspend fun setAiringNotifications(enabled: Boolean) { flow.value = flow.value.copy(airingNotifications = enabled) }
+        override suspend fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean) {
+            val updated = if (enabled) flow.value.disabledHomeSections - section.name else flow.value.disabledHomeSections + section.name
+            flow.value = flow.value.copy(disabledHomeSections = updated)
+        }
         override suspend fun setLastLibraryMediaType(type: MediaType) { flow.value = flow.value.copy(lastLibraryMediaType = type) }
         override suspend fun setLibraryGridMode(gridMode: Boolean) { flow.value = flow.value.copy(libraryGridMode = gridMode) }
         override suspend fun addRecentSearch(query: String) {}

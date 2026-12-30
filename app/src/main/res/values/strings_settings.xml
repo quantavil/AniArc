@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Settings</string>
+    <string name="settings_section_trackers">Trackers</string>
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_section_language">Title Language</string>
     <string name="settings_section_tracking">Tracking &amp; Notifications</string>
@@ -39,6 +40,22 @@
     <string name="settings_lang_preview_english">Displays e.g. Attack on Titan</string>
     <string name="settings_lang_preview_romaji">Displays e.g. Shingeki no Kyojin</string>
     <string name="settings_lang_preview_native">Displays e.g. 進撃の巨人</string>
+
+    <string name="settings_section_home_feed">Home Feed</string>
+    <string name="settings_home_hero">Featured Hero Banner</string>
+    <string name="settings_home_hero_subtitle">Spotlight carousel at the top of Home</string>
+    <string name="settings_home_news">News</string>
+    <string name="settings_home_news_subtitle">Latest anime and manga headlines from MyAnimeList</string>
+    <string name="settings_home_this_season">This Season</string>
+    <string name="settings_home_this_season_subtitle">Currently airing seasonal anime rail</string>
+    <string name="settings_home_airing_this_week">Airing This Week</string>
+    <string name="settings_home_airing_this_week_subtitle">Upcoming episode countdowns for your list</string>
+    <string name="settings_home_upcoming_anime">Upcoming Anime</string>
+    <string name="settings_home_upcoming_anime_subtitle">Anticipated titles premiering next season</string>
+    <string name="settings_home_popular_anime">Popular Anime</string>
+    <string name="settings_home_popular_anime_subtitle">Top popular anime rankings rail</string>
+    <string name="settings_home_popular_manga">Popular Manga</string>
+    <string name="settings_home_popular_manga_subtitle">Top popular manga rankings rail</string>
 
     <string name="settings_section_dub">Dub / Sub Badges</string>
     <string name="settings_show_dub_badge">Show Dub Badges</string>

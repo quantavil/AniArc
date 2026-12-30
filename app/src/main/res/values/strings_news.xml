@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="news_action_open_original">Open original</string>
+    <string name="news_action_share">Share article</string>
+    <string name="news_action_read_full">Read full article</string>
+    <string name="news_action_open_mal">Open on MyAnimeList</string>
+    <string name="news_action_watch_youtube">Watch on YouTube</string>
+    <string name="news_byline">by %1$s</string>
+    <plurals name="news_comments_count">
+        <item quantity="one">%1$s comment</item>
+        <item quantity="other">%1$s comments</item>
+    </plurals>
+    <string name="news_mentioned_titles">Mentioned Titles</string>
+    <string name="news_fallback_notice">Showing the feed summary. The full article body could not be loaded in-app.</string>
+    <string name="news_media_anime">Anime</string>
+    <string name="news_media_manga">Manga</string>
+    <string name="news_video_thumbnail_cd">YouTube video thumbnail</string>
+    <string name="news_article_image_cd">Article image</string>
+    <string name="news_hero_image_cd">Article cover image</string>
+</resources>

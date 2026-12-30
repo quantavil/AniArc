@@ -26,13 +26,32 @@
     <string name="explore_rankings_manga_title">Top Manga</string>
     <string name="explore_ranking_airing_anime">Top Airing</string>
     <string name="explore_ranking_upcoming_anime">Top Upcoming</string>
-    <string name="explore_ranking_all_anime">Top All-Time</string>
+    <string name="explore_ranking_all_anime">All Anime</string>
+    <string name="explore_ranking_tv">Top TV</string>
+    <string name="explore_ranking_movie">Top Movies</string>
+    <string name="explore_ranking_ova">Top OVAs</string>
+    <string name="explore_ranking_special">Top Specials</string>
     <string name="explore_ranking_popular_anime">Most Popular</string>
-    <string name="explore_ranking_airing_manga">Top Manga</string>
-    <string name="explore_ranking_upcoming_manga">Light Novels</string>
-    <string name="explore_ranking_all_manga">Manhwa</string>
+    <string name="explore_ranking_favorite_anime">Most Favorited</string>
+    <string name="explore_ranking_top_manga">Top Manga</string>
+    <string name="explore_ranking_all_manga">All Manga</string>
+    <string name="explore_ranking_oneshots">One-Shots</string>
+    <string name="explore_ranking_doujin">Doujinshi</string>
+    <string name="explore_ranking_novels">Novels</string>
+    <string name="explore_ranking_manhwa">Manhwa</string>
+    <string name="explore_ranking_manhua">Manhua</string>
     <string name="explore_ranking_popular_manga">Most Popular</string>
-    <string name="explore_rankings_error">Could not load rankings. Pull or tap retry.</string>
+    <string name="explore_ranking_favorite_manga">Most Favorited</string>
+    <string name="explore_rankings_error">Could not load rankings. Tap retry to try again.</string>
+    <string name="rankings_back_cd">Back</string>
+    <string name="rankings_subtitle_loading">Loading rankings…</string>
+    <plurals name="rankings_subtitle_count">
+        <item quantity="one">%1$s • %2$d title</item>
+        <item quantity="other">%1$s • %2$d titles</item>
+    </plurals>
+    <string name="rankings_empty_title">No rankings available</string>
+    <string name="rankings_empty_body">Try another ranking category or switch between Anime and Manga.</string>
+    <string name="rankings_error_title">Could not load rankings</string>
 
     <string name="explore_categories_title">Browse Categories</string>
     <string name="explore_category_action">Action</string>

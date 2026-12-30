@@ -28,4 +28,18 @@ sealed interface AppRoute : NavKey {
 
     @Serializable
     data class SeasonalChart(val year: Int, val season: String) : AppRoute
+
+    @Serializable
+    data class Rankings(val mediaType: MediaType, val initialRanking: String) : AppRoute
+
+    @Serializable
+    data class NewsArticle(
+        val url: String,
+        val title: String,
+        val summary: String,
+        val imageUrl: String? = null,
+        val publishedAt: String? = null,
+        val category: String = "",
+        val source: String = "MyAnimeList",
+    ) : AppRoute
 }

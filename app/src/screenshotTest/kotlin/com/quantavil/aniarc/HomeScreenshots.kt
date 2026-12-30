@@ -1,0 +1,147 @@
+package com.quantavil.aniarc
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.tooling.preview.Preview
+import com.android.tools.screenshot.PreviewTest
+import com.quantavil.aniarc.core.designsystem.components.HeroBannerItem
+import com.quantavil.aniarc.core.designsystem.theme.AniArcTheme
+import com.quantavil.aniarc.core.domain.fake.FakeDetailExtras
+import com.quantavil.aniarc.core.domain.fake.SeedFixtures
+import com.quantavil.aniarc.core.domain.model.HomeSection
+import com.quantavil.aniarc.core.domain.model.LibraryItem
+import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.feature.home.HomeScreenContent
+import com.quantavil.aniarc.feature.home.HomeUiState
+
+private fun buildHomeFixtureState(): HomeUiState {
+    val allMedia = SeedFixtures.seedMediaItems()
+    val allEntries = SeedFixtures.seedUserEntries()
+    val allEnrichments = SeedFixtures.seedEnrichments()
+    val entriesByAnime = allEntries.filter { it.mediaType == MediaType.ANIME }.associateBy { it.malId }
+    val entriesByManga = allEntries.filter { it.mediaType == MediaType.MANGA }.associateBy { it.malId }
+    val enrichByKey = allEnrichments.associateBy { it.malId to it.mediaType }
+
+    val libraryItems = allMedia.mapNotNull { media ->
+        val entry = when (media.mediaType) {
+            MediaType.ANIME -> entriesByAnime[media.malId]
+            MediaType.MANGA -> entriesByManga[media.malId]
+        } ?: return@mapNotNull null
+        LibraryItem(
+            media = media,
+            entry = entry,
+            enrichment = enrichByKey[media.malId to media.mediaType],
+        )
+    }
+
+    val animeMedia = allMedia.filter { it.mediaType == MediaType.ANIME }
+    val mangaMedia = allMedia.filter { it.mediaType == MediaType.MANGA }
+    val airingCatalogItems = animeMedia
+        .filter { enrichByKey[it.malId to MediaType.ANIME]?.nextEpisodeNumber != null }
+        .ifEmpty { animeMedia.filter { it.airingStatus == "currently_airing" } }
+        .take(5)
+    val upcomingAnimeItems = animeMedia
+        .filter { it.airingStatus == "not_yet_aired" }
+        .ifEmpty { animeMedia.reversed() }
+        .take(8)
+    val popularAnimeItems = animeMedia
+        .sortedWith(
+            compareBy<MediaItem> { it.popularity ?: Int.MAX_VALUE }
+                .thenByDescending { it.meanScore ?: 0f },
+        )
+        .take(10)
+
+    val heroItems = animeMedia
+        .filter { enrichByKey[it.malId to MediaType.ANIME]?.coverAccentHex != null }
+        .take(5)
+        .map { media ->
+            val enrich = enrichByKey[media.malId to MediaType.ANIME]
+            val entry = entriesByAnime[media.malId]
+            HeroBannerItem(
+                malId = media.malId,
+                mediaType = MediaType.ANIME,
+                title = media.displayTitle(TitleLanguage.ENGLISH),
+                bannerUrl = enrich?.bannerUrl,
+                posterUrl = enrich?.hdCoverUrl ?: media.posterUrl,
+                coverAccentHex = enrich?.coverAccentHex,
+                meanScore = media.meanScore,
+                format = media.format,
+                seasonLabel = listOfNotNull(
+                    media.season?.replaceFirstChar(Char::uppercaseChar),
+                    media.releaseYear?.toString(),
+                ).joinToString(" ").ifBlank { null },
+                nextEpisodeNumber = enrich?.nextEpisodeNumber,
+                nextAiringAtEpochSec = enrich?.nextAiringAtEpochSec,
+                status = entry?.status,
+                progress = entry?.progress ?: 0,
+                totalUnits = media.totalUnits,
+            )
+        }
+
+    return HomeUiState(
+        isLoading = false,
+        isRefreshing = false,
+        isOffline = false,
+        pendingSyncCount = 2,
+        titleLanguage = TitleLanguage.ENGLISH,
+        heroItems = heroItems,
+        newsItems = FakeDetailExtras.newsArticles(),
+        airingCatalogItems = airingCatalogItems,
+        topSeasonalItems = animeMedia.sortedByDescending { it.meanScore ?: 0f }.take(10),
+        upcomingAnimeItems = upcomingAnimeItems,
+        popularAnimeItems = popularAnimeItems,
+        popularMangaItems = mangaMedia.sortedByDescending { it.meanScore ?: 0f }.take(8),
+        enabledSections = HomeSection.entries.toSet(),
+        entriesByAnimeId = entriesByAnime,
+        entriesByMangaId = entriesByManga,
+        enrichmentsByKey = enrichByKey,
+        username = "Quantavil",
+        avatarUrl = null,
+    )
+}
+
+@Composable
+private fun HomePreview(
+    darkTheme: Boolean,
+    oledBlack: Boolean,
+) {
+    AniArcTheme(
+        darkTheme = darkTheme,
+        dynamicColor = false,
+        oledBlack = oledBlack,
+    ) {
+        HomeScreenContent(
+            uiState = buildHomeFixtureState(),
+            onRefresh = {},
+            onOpenDetail = { _, _ -> },
+            onOpenSettings = {},
+            onOpenExplore = {},
+            onOpenSeasonalChart = { _, _ -> },
+            onOpenRankings = { _, _ -> },
+            onOpenNews = {},
+            onTrailerClick = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "home_dark", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+fun HomeDarkPreview() {
+    HomePreview(darkTheme = true, oledBlack = false)
+}
+
+@PreviewTest
+@Preview(name = "home_oled", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+fun HomeOledPreview() {
+    HomePreview(darkTheme = true, oledBlack = true)
+}
+
+@PreviewTest
+@Preview(name = "home_full_dark", showBackground = true, widthDp = 412, heightDp = 2900)
+@Composable
+fun HomeFullDarkPreview() {
+    HomePreview(darkTheme = true, oledBlack = false)
+}

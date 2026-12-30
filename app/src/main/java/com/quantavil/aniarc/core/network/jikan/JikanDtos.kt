@@ -55,6 +55,13 @@ data class JikanReviewDto(
 @Serializable
 data class JikanReviewReactionsDto(
     val overall: Int? = null,
+    val nice: Int? = null,
+    @SerialName("love_it") val loveIt: Int? = null,
+    val funny: Int? = null,
+    val confusing: Int? = null,
+    val informative: Int? = null,
+    @SerialName("well_written") val wellWritten: Int? = null,
+    val creative: Int? = null,
 )
 
 @Serializable
@@ -147,9 +154,12 @@ data class JikanPromoDto(
 
 @Serializable
 data class JikanTrailerDto(
+    @SerialName("youtube_id") val youtubeId: String? = null,
     val url: String? = null,
     @SerialName("embed_url") val embedUrl: String? = null,
     val images: JikanImageSetDto? = null,
+    val duration: String? = null,
+    val views: Long? = null,
 )
 
 @Serializable
@@ -160,6 +170,7 @@ data class JikanMusicVideoDto(
 
 @Serializable
 data class JikanEpisodeVideoDto(
+    val episode: String? = null,
     val title: String? = null,
     val url: String? = null,
     val images: JikanImagesDto? = null,

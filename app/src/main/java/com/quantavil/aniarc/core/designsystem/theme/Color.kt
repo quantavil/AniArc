@@ -71,11 +71,19 @@ val OledInverseSurface = Color(0xFFEAE6F0)
 val OledInverseOnSurface = Color(0xFF1C1B20)
 
 // Status semantic colors (used for status bars, dots, and stats histograms)
+// Dark-surface vibrant variants
 val StatusCurrentColor = Color(0xFF4ADE80)
 val StatusPlanningColor = Color(0xFF60A5FA)
 val StatusCompletedColor = Color(0xFFA78BFA)
 val StatusPausedColor = Color(0xFFFBBF24)
 val StatusDroppedColor = Color(0xFFF87171)
+
+// Light-surface WCAG AA accessible variants (>= 4.5:1 on white/light cards)
+val StatusCurrentLightColor = Color(0xFF15803D)
+val StatusPlanningLightColor = Color(0xFF1D4ED8)
+val StatusCompletedLightColor = Color(0xFF6D28D9)
+val StatusPausedLightColor = Color(0xFFB45309)
+val StatusDroppedLightColor = Color(0xFFB91C1C)
 
 // Scrim & hero overlay colors
 val HeroScrimStart = Color(0x00000000)

@@ -5,6 +5,11 @@
     <string name="stats_scope_manga">Manga</string>
     <string name="stats_scope_overview">Overview</string>
     <string name="stats_section_status">Status Breakdown</string>
+    <string name="stats_status_active">Active</string>
+    <string name="stats_status_planned">Planned</string>
+    <string name="stats_status_completed">Completed</string>
+    <string name="stats_status_on_hold">On Hold</string>
+    <string name="stats_status_dropped">Dropped</string>
     <string name="stats_section_scores">Score Distribution</string>
     <string name="stats_section_genres">Top Genres</string>
     <string name="stats_section_top_titles">Top rated titles</string>

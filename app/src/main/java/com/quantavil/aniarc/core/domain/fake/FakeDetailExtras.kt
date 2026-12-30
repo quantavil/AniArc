@@ -10,6 +10,11 @@ import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
+import com.quantavil.aniarc.core.domain.model.NewsArticle
+import com.quantavil.aniarc.core.domain.model.NewsArticleDetail
+import com.quantavil.aniarc.core.domain.model.NewsBodyBlock
+import com.quantavil.aniarc.core.domain.model.NewsInlineLink
+import com.quantavil.aniarc.core.domain.model.NewsRelatedMedia
 import com.quantavil.aniarc.core.domain.model.ScoreDistributionBucket
 import com.quantavil.aniarc.core.domain.model.VoiceActorCredit
 
@@ -343,5 +348,101 @@ object FakeDetailExtras {
             }
             add(ExternalMediaLink("Wikipedia", "https://en.wikipedia.org/"))
         }
+    }
+
+    fun newsArticles(): List<NewsArticle> = listOf(
+        NewsArticle(
+            id = "demo-news-1",
+            title = "Frieren: Beyond Journey's End Season 2 Reveals Main Visual & Premiere Window",
+            summary = "Madhouse returns for the next northern expedition arc with returning leads and a newly previewed orchestral score.",
+            imageUrl = null,
+            url = "https://myanimelist.net/news",
+            publishedAt = "2h ago",
+            category = "Sequel",
+            source = "MyAnimeList",
+        ),
+        NewsArticle(
+            id = "demo-news-2",
+            title = "Original Sci-Fi Thriller Unveils Full-Length Official Trailer",
+            summary = "The teaser introduces the main cast, opening theme preview, and a dual-cour broadcast schedule ahead of launch.",
+            imageUrl = null,
+            url = "https://myanimelist.net/news",
+            publishedAt = "5h ago",
+            category = "Trailer",
+            source = "MyAnimeList",
+        ),
+        NewsArticle(
+            id = "demo-news-3",
+            title = "Award-Winning Mystery Manga Announces TV Anime Adaptation",
+            summary = "The publisher confirmed the adaptation alongside commemorative illustrations from the original creator and character designer.",
+            imageUrl = null,
+            url = "https://myanimelist.net/news",
+            publishedAt = "1d ago",
+            category = "Anime",
+            source = "MyAnimeList",
+        ),
+        NewsArticle(
+            id = "demo-news-4",
+            title = "Theatrical Feature Film Sets International Screening Dates",
+            summary = "Following a strong domestic opening weekend, distributors detailed subtitled and dubbed cinema rollouts.",
+            imageUrl = null,
+            url = "https://myanimelist.net/news",
+            publishedAt = "2d ago",
+            category = "Movie",
+            source = "MyAnimeList",
+        ),
+        NewsArticle(
+            id = "demo-news-5",
+            title = "Historical Fantasy Light Novel Reaches 10 Million Copies in Print",
+            summary = "A new bonus volume and short-story booklet were unveiled to celebrate the series milestone.",
+            imageUrl = null,
+            url = "https://myanimelist.net/news",
+            publishedAt = "3d ago",
+            category = "Manga",
+            source = "MyAnimeList",
+        ),
+    )
+
+    fun demoArticleDetail(
+        url: String,
+        title: String,
+        summary: String,
+        imageUrl: String?,
+        publishedAt: String?,
+    ): NewsArticleDetail {
+        val linkLabel = "Sousou no Frieren"
+        val secondParagraph = "In this demo preview, inline references such as $linkLabel open directly inside AniArc's native detail screen."
+        val linkStart = secondParagraph.indexOf(linkLabel)
+        return NewsArticleDetail(
+            url = url,
+            title = title,
+            author = "AniArc Demo Desk",
+            publishedLabel = publishedAt ?: "Demo preview",
+            commentsCount = 42,
+            heroImageUrl = imageUrl,
+            blocks = listOf(
+                NewsBodyBlock.Paragraph(text = summary),
+                NewsBodyBlock.Paragraph(
+                    text = secondParagraph,
+                    links = listOf(
+                        NewsInlineLink(
+                            label = linkLabel,
+                            url = "https://myanimelist.net/anime/52991/Sousou_no_Frieren",
+                            start = linkStart,
+                            end = linkStart + linkLabel.length,
+                            malId = 52991,
+                            mediaType = MediaType.ANIME,
+                        ),
+                    ),
+                ),
+            ),
+            relatedMedia = listOf(
+                NewsRelatedMedia(
+                    malId = 52991,
+                    mediaType = MediaType.ANIME,
+                    title = linkLabel,
+                ),
+            ),
+        )
     }
 }

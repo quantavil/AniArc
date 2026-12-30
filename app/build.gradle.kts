@@ -74,6 +74,17 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        screenshotTests.create("screenshotTest") {
+            engineVersion = libs.versions.screenshotValidation.get()
+            targetVariants.add("debug")
+            dependencies {
+                implementation(libs.androidx.compose.ui.tooling)
+                implementation(libs.screenshot.validation.api)
+            }
+        }
+    }
+
     ksp {
         arg("room.schemaLocation", "$projectDir/schemas")
     }
@@ -157,4 +168,24 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(libs.androidx.work.testing)
+}
+
+val syncScreenshots = tasks.register<Copy>("syncScreenshots") {
+    group = "verification"
+    description = "Copies rendered Compose screenshot baselines into root screenshots/ for easy review and annotation."
+    from(layout.projectDirectory.dir("src/screenshotTestDefaultDebug/reference")) {
+        include("**/*.png")
+        eachFile {
+            val hashSuffix = Regex("_[0-9a-f]{8}_\\d+\\.png$")
+            val cleaned = name.replace(hashSuffix, ".png")
+            val friendly = Regex("^[^_]+Preview_(.+)$").matchEntire(cleaned)?.groupValues?.get(1) ?: cleaned
+            path = friendly
+        }
+        includeEmptyDirs = false
+    }
+    into(rootProject.layout.projectDirectory.dir("screenshots"))
+}
+
+tasks.matching { it.name == "updateDebugScreenshotTestDefaultTestSuite" }.configureEach {
+    finalizedBy(syncScreenshots)
 }

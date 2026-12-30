@@ -56,6 +56,21 @@ data class DubIndex(
 }
 
 @Immutable
+data class ReviewReactions(
+    val nice: Int = 0,
+    val loveIt: Int = 0,
+    val funny: Int = 0,
+    val confusing: Int = 0,
+    val informative: Int = 0,
+    val wellWritten: Int = 0,
+    val creative: Int = 0,
+) {
+    val hasAny: Boolean
+        get() = nice > 0 || loveIt > 0 || funny > 0 || confusing > 0 ||
+            informative > 0 || wellWritten > 0 || creative > 0
+}
+
+@Immutable
 data class MediaReview(
     val malId: Int,
     val username: String,
@@ -69,6 +84,7 @@ data class MediaReview(
     val helpfulCount: Int,
     val episodesWatched: Int?,
     val url: String?,
+    val reactions: ReviewReactions = ReviewReactions(),
 )
 
 @Immutable
@@ -95,6 +111,9 @@ data class MediaVideo(
     val thumbnailUrl: String?,
     val watchUrl: String?,
     val kind: String,
+    val youtubeId: String? = null,
+    val durationIso: String? = null,
+    val views: Long? = null,
 )
 
 @Immutable
@@ -125,4 +144,66 @@ data class MediaScoreStats(
 data class ExternalMediaLink(
     val name: String,
     val url: String,
+)
+
+@Immutable
+data class NewsArticle(
+    val id: String,
+    val title: String,
+    val summary: String,
+    val imageUrl: String?,
+    val url: String,
+    val publishedAt: String?,
+    val category: String,
+    val source: String = "MyAnimeList",
+)
+
+@Immutable
+sealed interface NewsBodyBlock {
+    @Immutable
+    data class Paragraph(
+        val text: String,
+        val links: List<NewsInlineLink> = emptyList(),
+    ) : NewsBodyBlock
+
+    @Immutable
+    data class Image(
+        val url: String,
+        val caption: String? = null,
+    ) : NewsBodyBlock
+
+    @Immutable
+    data class Video(
+        val youtubeId: String,
+        val watchUrl: String,
+    ) : NewsBodyBlock
+}
+
+@Immutable
+data class NewsInlineLink(
+    val label: String,
+    val url: String,
+    val start: Int,
+    val end: Int,
+    val malId: Int? = null,
+    val mediaType: MediaType? = null,
+)
+
+@Immutable
+data class NewsRelatedMedia(
+    val malId: Int,
+    val mediaType: MediaType,
+    val title: String,
+)
+
+@Immutable
+data class NewsArticleDetail(
+    val url: String,
+    val title: String? = null,
+    val author: String? = null,
+    val publishedLabel: String? = null,
+    val commentsCount: Int? = null,
+    val heroImageUrl: String? = null,
+    val blocks: List<NewsBodyBlock> = emptyList(),
+    val relatedMedia: List<NewsRelatedMedia> = emptyList(),
 )

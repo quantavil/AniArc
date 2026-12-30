@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quantavil.aniarc.core.domain.fake.FakeDetailExtras
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
+import com.quantavil.aniarc.core.domain.model.DubConfidence
+import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.DubStatus
 import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
 import com.quantavil.aniarc.core.domain.model.ListStatus
@@ -29,6 +31,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +46,25 @@ enum class DetailTab {
     REVIEWS,
     CHARACTERS,
     MEDIA_STATS,
+}
+
+enum class ReviewSort {
+    HELPFUL,
+    NEWEST,
+    HIGHEST_SCORE,
+    LOWEST_SCORE,
+}
+
+enum class CharacterRoleFilter {
+    ALL,
+    MAIN,
+    SUPPORTING,
+}
+
+enum class VaLanguageFilter {
+    JP,
+    EN,
+    BOTH,
 }
 
 @Immutable
@@ -65,21 +87,37 @@ data class DetailUiState(
     val useDemoMode: Boolean = false,
     val selectedTab: DetailTab = DetailTab.OVERVIEW,
     val dubStatus: DubStatus = DubStatus.UNKNOWN,
+    // Reviews
     val reviews: List<MediaReview> = emptyList(),
     val isReviewsLoading: Boolean = false,
     val reviewsError: String? = null,
     val reviewsLoaded: Boolean = false,
+    // Characters
     val characters: List<MediaCharacter> = emptyList(),
     val isCharactersLoading: Boolean = false,
     val charactersError: String? = null,
     val charactersLoaded: Boolean = false,
+    // Score stats
     val scoreStats: MediaScoreStats? = null,
+    val isScoreStatsLoading: Boolean = false,
+    val scoreStatsError: String? = null,
+    val scoreStatsLoaded: Boolean = false,
+    // Videos
     val videos: List<MediaVideo> = emptyList(),
+    val isVideosLoading: Boolean = false,
+    val videosError: String? = null,
+    val videosLoaded: Boolean = false,
+    // Themes
     val themes: MediaThemeSongs? = null,
+    val isThemesLoading: Boolean = false,
+    val themesError: String? = null,
+    val themesLoaded: Boolean = false,
+    // External links
     val externalLinks: List<ExternalMediaLink> = emptyList(),
-    val isMediaStatsLoading: Boolean = false,
-    val mediaStatsError: String? = null,
-    val mediaStatsLoaded: Boolean = false,
+    val isExternalLinksLoading: Boolean = false,
+    val externalLinksError: String? = null,
+    val externalLinksLoaded: Boolean = false,
+    // Local UI state
     val isEditorOpen: Boolean = false,
     val isDeleteDialogOpen: Boolean = false,
     val isSynopsisExpanded: Boolean = false,
@@ -87,6 +125,15 @@ data class DetailUiState(
 ) {
     val effectiveTitleLanguage: TitleLanguage
         get() = activeTitleOverride ?: titleLanguage
+
+    val isMediaStatsLoading: Boolean
+        get() = isScoreStatsLoading || isVideosLoading || isThemesLoading || isExternalLinksLoading
+
+    val mediaStatsLoaded: Boolean
+        get() = scoreStatsLoaded && videosLoaded && themesLoaded && externalLinksLoaded
+
+    val mediaStatsError: String?
+        get() = scoreStatsError ?: videosError ?: themesError ?: externalLinksError
 }
 
 sealed interface DetailEvent {
@@ -117,26 +164,33 @@ class DetailViewModel @Inject constructor(
     val events: Flow<DetailEvent> = _events.receiveAsFlow()
 
     private var currentKey: DetailKey? = null
+    private var hasSeenPreferences: Boolean = false
+    private var hasStartedInitialSupplemental: Boolean = false
     private var observationJob: Job? = null
     private var detailFetchJob: Job? = null
     private var dubJob: Job? = null
+    private var supplementalWaveJob: Job? = null
     private var reviewsJob: Job? = null
     private var charactersJob: Job? = null
-    private var mediaStatsJob: Job? = null
-    private var dubRequestedKey: Triple<DetailKey, com.quantavil.aniarc.core.domain.model.DubLanguage, com.quantavil.aniarc.core.domain.model.DubConfidence>? = null
+    private var mediaStatsWaveJob: Job? = null
+    private var scoreStatsJob: Job? = null
+    private var videosJob: Job? = null
+    private var themesJob: Job? = null
+    private var externalLinksJob: Job? = null
+    private var dubRequestedKey: Triple<DetailKey, DubLanguage, DubConfidence>? = null
 
     fun load(malId: Int, mediaType: MediaType) {
         val requestedKey = DetailKey(malId, mediaType)
         if (currentKey == requestedKey) return
         currentKey = requestedKey
+        hasSeenPreferences = false
+        hasStartedInitialSupplemental = false
         dubRequestedKey = null
 
         observationJob?.cancel()
         detailFetchJob?.cancel()
         dubJob?.cancel()
-        reviewsJob?.cancel()
-        charactersJob?.cancel()
-        mediaStatsJob?.cancel()
+        cancelSupplementalJobs()
 
         _uiState.update {
             DetailUiState(
@@ -151,9 +205,11 @@ class DetailViewModel @Inject constructor(
         observationJob = viewModelScope.launch {
             launch {
                 preferencesRepository.preferences.collect { prefs ->
-                    val demoChanged = _uiState.value.useDemoMode != prefs.useDemoMode
+                    val demoChanged = hasSeenPreferences && _uiState.value.useDemoMode != prefs.useDemoMode
+                    hasSeenPreferences = true
+
                     _uiState.update { state ->
-                        state.copy(
+                        val base = state.copy(
                             titleLanguage = prefs.titleLanguage,
                             perTitleAccentEnabled = prefs.perTitleAccent,
                             showDubBadge = prefs.showDubBadge,
@@ -166,7 +222,47 @@ class DetailViewModel @Inject constructor(
                                 state.dubStatus
                             },
                         )
+                        if (demoChanged) {
+                            base.copy(
+                                reviews = emptyList(),
+                                isReviewsLoading = false,
+                                reviewsError = null,
+                                reviewsLoaded = false,
+                                characters = emptyList(),
+                                isCharactersLoading = false,
+                                charactersError = null,
+                                charactersLoaded = false,
+                                scoreStats = null,
+                                isScoreStatsLoading = false,
+                                scoreStatsError = null,
+                                scoreStatsLoaded = false,
+                                videos = emptyList(),
+                                isVideosLoading = false,
+                                videosError = null,
+                                videosLoaded = false,
+                                themes = null,
+                                isThemesLoading = false,
+                                themesError = null,
+                                themesLoaded = false,
+                                externalLinks = emptyList(),
+                                isExternalLinksLoading = false,
+                                externalLinksError = null,
+                                externalLinksLoaded = false,
+                            )
+                        } else {
+                            base
+                        }
                     }
+
+                    if (demoChanged) {
+                        cancelSupplementalJobs()
+                        hasStartedInitialSupplemental = true
+                        startProgressiveSupplementalLoad(requestedKey)
+                    } else if (!hasStartedInitialSupplemental) {
+                        hasStartedInitialSupplemental = true
+                        startProgressiveSupplementalLoad(requestedKey)
+                    }
+
                     val desiredDubKey = Triple(requestedKey, prefs.dubLanguage, prefs.dubConfidence)
                     if (!prefs.useDemoMode && prefs.showDubBadge && mediaType == MediaType.ANIME && dubRequestedKey != desiredDubKey) {
                         dubRequestedKey = desiredDubKey
@@ -238,13 +334,202 @@ class DetailViewModel @Inject constructor(
         fetchRemoteDetail(requestedKey)
     }
 
+    private fun cancelSupplementalJobs() {
+        supplementalWaveJob?.cancel()
+        reviewsJob?.cancel()
+        charactersJob?.cancel()
+        mediaStatsWaveJob?.cancel()
+        scoreStatsJob?.cancel()
+        videosJob?.cancel()
+        themesJob?.cancel()
+        externalLinksJob?.cancel()
+    }
+
     fun selectTab(tab: DetailTab) {
-        _uiState.update { it.copy(selectedTab = tab) }
-        when (tab) {
-            DetailTab.OVERVIEW -> Unit
-            DetailTab.REVIEWS -> loadReviewsIfNeeded(force = false)
-            DetailTab.CHARACTERS -> loadCharactersIfNeeded(force = false)
-            DetailTab.MEDIA_STATS -> loadMediaStatsIfNeeded(force = false)
+        if (_uiState.value.selectedTab != tab) {
+            _uiState.update { it.copy(selectedTab = tab) }
+        }
+    }
+
+    private fun startProgressiveSupplementalLoad(key: DetailKey) {
+        val snapshot = _uiState.value
+        val isAnime = key.mediaType == MediaType.ANIME
+
+        if (snapshot.useDemoMode) {
+            _uiState.update {
+                it.copy(
+                    reviews = FakeDetailExtras.reviewsFor(key.malId, key.mediaType),
+                    isReviewsLoading = false,
+                    reviewsError = null,
+                    reviewsLoaded = true,
+                    characters = FakeDetailExtras.charactersFor(key.malId, key.mediaType),
+                    isCharactersLoading = false,
+                    charactersError = null,
+                    charactersLoaded = true,
+                    scoreStats = FakeDetailExtras.scoreStatsFor(key.malId, key.mediaType),
+                    isScoreStatsLoading = false,
+                    scoreStatsError = null,
+                    scoreStatsLoaded = true,
+                    videos = if (isAnime) FakeDetailExtras.videosFor(key.malId, key.mediaType) else emptyList(),
+                    isVideosLoading = false,
+                    videosError = null,
+                    videosLoaded = true,
+                    themes = if (isAnime) FakeDetailExtras.themesFor(key.malId, key.mediaType) else null,
+                    isThemesLoading = false,
+                    themesError = null,
+                    themesLoaded = true,
+                    externalLinks = FakeDetailExtras.externalLinksFor(key.malId, key.mediaType),
+                    isExternalLinksLoading = false,
+                    externalLinksError = null,
+                    externalLinksLoaded = true,
+                )
+            }
+            return
+        }
+
+        val needReviews = !snapshot.reviewsLoaded && !snapshot.isReviewsLoading
+        val needCharacters = !snapshot.charactersLoaded && !snapshot.isCharactersLoading
+        val needScores = !snapshot.scoreStatsLoaded && !snapshot.isScoreStatsLoading
+        val needVideos = isAnime && !snapshot.videosLoaded && !snapshot.isVideosLoading
+        val needThemes = isAnime && !snapshot.themesLoaded && !snapshot.isThemesLoading
+        val needLinks = !snapshot.externalLinksLoaded && !snapshot.isExternalLinksLoading
+
+        if (!isAnime) {
+            _uiState.update {
+                it.copy(
+                    videos = emptyList(),
+                    isVideosLoading = false,
+                    videosError = null,
+                    videosLoaded = true,
+                    themes = null,
+                    isThemesLoading = false,
+                    themesError = null,
+                    themesLoaded = true,
+                )
+            }
+        }
+
+        if (!needReviews && !needCharacters && !needScores && !needVideos && !needThemes && !needLinks) return
+
+        // Mark queued sections loading upfront so fast-scrolling users see skeletons instead of empty states.
+        _uiState.update { state ->
+            state.copy(
+                isReviewsLoading = state.isReviewsLoading || needReviews,
+                reviewsError = if (needReviews) null else state.reviewsError,
+                isCharactersLoading = state.isCharactersLoading || needCharacters,
+                charactersError = if (needCharacters) null else state.charactersError,
+                isScoreStatsLoading = state.isScoreStatsLoading || needScores,
+                scoreStatsError = if (needScores) null else state.scoreStatsError,
+                isVideosLoading = state.isVideosLoading || needVideos,
+                videosError = if (needVideos) null else state.videosError,
+                isThemesLoading = state.isThemesLoading || needThemes,
+                themesError = if (needThemes) null else state.themesError,
+                isExternalLinksLoading = state.isExternalLinksLoading || needLinks,
+                externalLinksError = if (needLinks) null else state.externalLinksError,
+            )
+        }
+
+        supplementalWaveJob?.cancel()
+        supplementalWaveJob = viewModelScope.launch {
+            try {
+                // Wave 1 (2 concurrent requests matching JikanApiClient's 2-token limiter): Reviews + Characters.
+                if (needReviews || needCharacters) {
+                    coroutineScope {
+                        val r = if (needReviews) async { fetchReviewsSection(key) } else null
+                        val c = if (needCharacters) async { fetchCharactersSection(key) } else null
+                        r?.await()
+                        c?.await()
+                    }
+                    delay(120L)
+                }
+                // Wave 2: Score distribution + Videos (anime only).
+                if (needScores || needVideos) {
+                    coroutineScope {
+                        val s = if (needScores) async { fetchScoreStatsSection(key) } else null
+                        val v = if (needVideos) async { fetchVideosSection(key) } else null
+                        s?.await()
+                        v?.await()
+                    }
+                    delay(120L)
+                }
+                // Wave 3: Theme songs (anime only) + External links.
+                if (needThemes || needLinks) {
+                    coroutineScope {
+                        val t = if (needThemes) async { fetchThemesSection(key) } else null
+                        val l = if (needLinks) async { fetchExternalLinksSection(key) } else null
+                        t?.await()
+                        l?.await()
+                    }
+                }
+            } catch (ce: CancellationException) {
+                _uiState.update { state ->
+                    state.copy(
+                        isReviewsLoading = false,
+                        isCharactersLoading = false,
+                        isScoreStatsLoading = false,
+                        isVideosLoading = false,
+                        isThemesLoading = false,
+                        isExternalLinksLoading = false,
+                    )
+                }
+                throw ce
+            }
+        }
+    }
+
+    private suspend fun fetchReviewsSection(key: DetailKey) {
+        _uiState.update { it.copy(isReviewsLoading = true, reviewsError = null) }
+        try {
+            jikanApiClient.fetchReviews(key.malId, key.mediaType)
+                .onSuccess { list ->
+                    _uiState.update {
+                        it.copy(
+                            reviews = list,
+                            isReviewsLoading = false,
+                            reviewsError = null,
+                            reviewsLoaded = true,
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            isReviewsLoading = false,
+                            reviewsError = throwable.message ?: "Unable to load reviews",
+                        )
+                    }
+                }
+        } catch (ce: CancellationException) {
+            _uiState.update { it.copy(isReviewsLoading = false) }
+            throw ce
+        }
+    }
+
+    private suspend fun fetchCharactersSection(key: DetailKey) {
+        _uiState.update { it.copy(isCharactersLoading = true, charactersError = null) }
+        try {
+            jikanApiClient.fetchCharacters(key.malId, key.mediaType)
+                .onSuccess { list ->
+                    _uiState.update {
+                        it.copy(
+                            characters = list,
+                            isCharactersLoading = false,
+                            charactersError = null,
+                            charactersLoaded = true,
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            isCharactersLoading = false,
+                            charactersError = throwable.message ?: "Unable to load characters",
+                        )
+                    }
+                }
+        } catch (ce: CancellationException) {
+            _uiState.update { it.copy(isCharactersLoading = false) }
+            throw ce
         }
     }
 
@@ -257,7 +542,93 @@ class DetailViewModel @Inject constructor(
     }
 
     fun retryMediaStats() {
-        loadMediaStatsIfNeeded(force = true)
+        loadMediaStatsIfNeeded(onlyFailed = true)
+    }
+
+    fun retryScoreStats() {
+        val key = currentKey ?: return
+        val snapshot = _uiState.value
+        if (snapshot.isScoreStatsLoading) return
+        scoreStatsJob?.cancel()
+        if (snapshot.useDemoMode) {
+            _uiState.update {
+                it.copy(
+                    scoreStats = FakeDetailExtras.scoreStatsFor(key.malId, key.mediaType),
+                    isScoreStatsLoading = false,
+                    scoreStatsError = null,
+                    scoreStatsLoaded = true,
+                )
+            }
+            return
+        }
+        scoreStatsJob = viewModelScope.launch {
+            fetchScoreStatsSection(key)
+        }
+    }
+
+    fun retryVideos() {
+        val key = currentKey ?: return
+        if (key.mediaType != MediaType.ANIME) return
+        val snapshot = _uiState.value
+        if (snapshot.isVideosLoading) return
+        videosJob?.cancel()
+        if (snapshot.useDemoMode) {
+            _uiState.update {
+                it.copy(
+                    videos = FakeDetailExtras.videosFor(key.malId, key.mediaType),
+                    isVideosLoading = false,
+                    videosError = null,
+                    videosLoaded = true,
+                )
+            }
+            return
+        }
+        videosJob = viewModelScope.launch {
+            fetchVideosSection(key)
+        }
+    }
+
+    fun retryThemes() {
+        val key = currentKey ?: return
+        if (key.mediaType != MediaType.ANIME) return
+        val snapshot = _uiState.value
+        if (snapshot.isThemesLoading) return
+        themesJob?.cancel()
+        if (snapshot.useDemoMode) {
+            _uiState.update {
+                it.copy(
+                    themes = FakeDetailExtras.themesFor(key.malId, key.mediaType),
+                    isThemesLoading = false,
+                    themesError = null,
+                    themesLoaded = true,
+                )
+            }
+            return
+        }
+        themesJob = viewModelScope.launch {
+            fetchThemesSection(key)
+        }
+    }
+
+    fun retryExternalLinks() {
+        val key = currentKey ?: return
+        val snapshot = _uiState.value
+        if (snapshot.isExternalLinksLoading) return
+        externalLinksJob?.cancel()
+        if (snapshot.useDemoMode) {
+            _uiState.update {
+                it.copy(
+                    externalLinks = FakeDetailExtras.externalLinksFor(key.malId, key.mediaType),
+                    isExternalLinksLoading = false,
+                    externalLinksError = null,
+                    externalLinksLoaded = true,
+                )
+            }
+            return
+        }
+        externalLinksJob = viewModelScope.launch {
+            fetchExternalLinksSection(key)
+        }
     }
 
     private fun loadReviewsIfNeeded(force: Boolean) {
@@ -278,31 +649,8 @@ class DetailViewModel @Inject constructor(
             return
         }
 
-        _uiState.update { it.copy(isReviewsLoading = true, reviewsError = null) }
         reviewsJob = viewModelScope.launch {
-            try {
-                jikanApiClient.fetchReviews(key.malId, key.mediaType)
-                    .onSuccess { list ->
-                        _uiState.update {
-                            it.copy(
-                                reviews = list,
-                                isReviewsLoading = false,
-                                reviewsError = null,
-                                reviewsLoaded = true,
-                            )
-                        }
-                    }
-                    .onFailure { throwable ->
-                        _uiState.update {
-                            it.copy(
-                                isReviewsLoading = false,
-                                reviewsError = throwable.message ?: "Unable to load reviews",
-                            )
-                        }
-                    }
-            } catch (ce: CancellationException) {
-                throw ce
-            }
+            fetchReviewsSection(key)
         }
     }
 
@@ -324,110 +672,202 @@ class DetailViewModel @Inject constructor(
             return
         }
 
-        _uiState.update { it.copy(isCharactersLoading = true, charactersError = null) }
         charactersJob = viewModelScope.launch {
+            fetchCharactersSection(key)
+        }
+    }
+
+    private fun loadMediaStatsIfNeeded(onlyFailed: Boolean) {
+        val key = currentKey ?: return
+        val snapshot = _uiState.value
+        val isAnime = key.mediaType == MediaType.ANIME
+
+        if (snapshot.useDemoMode) {
+            _uiState.update {
+                it.copy(
+                    scoreStats = FakeDetailExtras.scoreStatsFor(key.malId, key.mediaType),
+                    isScoreStatsLoading = false,
+                    scoreStatsError = null,
+                    scoreStatsLoaded = true,
+                    videos = if (isAnime) FakeDetailExtras.videosFor(key.malId, key.mediaType) else emptyList(),
+                    isVideosLoading = false,
+                    videosError = null,
+                    videosLoaded = true,
+                    themes = if (isAnime) FakeDetailExtras.themesFor(key.malId, key.mediaType) else null,
+                    isThemesLoading = false,
+                    themesError = null,
+                    themesLoaded = true,
+                    externalLinks = FakeDetailExtras.externalLinksFor(key.malId, key.mediaType),
+                    isExternalLinksLoading = false,
+                    externalLinksError = null,
+                    externalLinksLoaded = true,
+                )
+            }
+            return
+        }
+
+        val needScores = !snapshot.scoreStatsLoaded && !snapshot.isScoreStatsLoading &&
+            (!onlyFailed || snapshot.scoreStatsError != null || !snapshot.scoreStatsLoaded)
+        val needVideos = isAnime && !snapshot.videosLoaded && !snapshot.isVideosLoading &&
+            (!onlyFailed || snapshot.videosError != null || !snapshot.videosLoaded)
+        val needThemes = isAnime && !snapshot.themesLoaded && !snapshot.isThemesLoading &&
+            (!onlyFailed || snapshot.themesError != null || !snapshot.themesLoaded)
+        val needLinks = !snapshot.externalLinksLoaded && !snapshot.isExternalLinksLoading &&
+            (!onlyFailed || snapshot.externalLinksError != null || !snapshot.externalLinksLoaded)
+
+        if (!isAnime) {
+            _uiState.update {
+                it.copy(
+                    videos = emptyList(),
+                    isVideosLoading = false,
+                    videosError = null,
+                    videosLoaded = true,
+                    themes = null,
+                    isThemesLoading = false,
+                    themesError = null,
+                    themesLoaded = true,
+                )
+            }
+        }
+
+        if (!needScores && !needVideos && !needThemes && !needLinks) return
+
+        mediaStatsWaveJob?.cancel()
+        mediaStatsWaveJob = viewModelScope.launch {
             try {
-                jikanApiClient.fetchCharacters(key.malId, key.mediaType)
-                    .onSuccess { list ->
-                        _uiState.update {
-                            it.copy(
-                                characters = list,
-                                isCharactersLoading = false,
-                                charactersError = null,
-                                charactersLoaded = true,
-                            )
-                        }
+                // Wave 1 (max 2 concurrent requests for the 2-token limiter)
+                if (needScores || needVideos) {
+                    coroutineScope {
+                        val s = if (needScores) async { fetchScoreStatsSection(key) } else null
+                        val v = if (needVideos) async { fetchVideosSection(key) } else null
+                        s?.await()
+                        v?.await()
                     }
-                    .onFailure { throwable ->
-                        _uiState.update {
-                            it.copy(
-                                isCharactersLoading = false,
-                                charactersError = throwable.message ?: "Unable to load characters",
-                            )
-                        }
+                }
+                // Wave 2 (max 2 concurrent requests)
+                if (needThemes || needLinks) {
+                    coroutineScope {
+                        val t = if (needThemes) async { fetchThemesSection(key) } else null
+                        val l = if (needLinks) async { fetchExternalLinksSection(key) } else null
+                        t?.await()
+                        l?.await()
                     }
+                }
             } catch (ce: CancellationException) {
                 throw ce
             }
         }
     }
 
-    private fun loadMediaStatsIfNeeded(force: Boolean) {
-        val key = currentKey ?: return
-        val snapshot = _uiState.value
-        if (!force && (snapshot.mediaStatsLoaded || snapshot.isMediaStatsLoading)) return
-
-        mediaStatsJob?.cancel()
-        if (snapshot.useDemoMode) {
-            _uiState.update {
-                it.copy(
-                    scoreStats = FakeDetailExtras.scoreStatsFor(key.malId, key.mediaType),
-                    videos = if (key.mediaType == MediaType.ANIME) {
-                        FakeDetailExtras.videosFor(key.malId, key.mediaType)
-                    } else {
-                        emptyList()
-                    },
-                    themes = if (key.mediaType == MediaType.ANIME) {
-                        FakeDetailExtras.themesFor(key.malId, key.mediaType)
-                    } else {
-                        null
-                    },
-                    externalLinks = FakeDetailExtras.externalLinksFor(key.malId, key.mediaType),
-                    isMediaStatsLoading = false,
-                    mediaStatsError = null,
-                    mediaStatsLoaded = true,
-                )
-            }
-            return
-        }
-
-        _uiState.update { it.copy(isMediaStatsLoading = true, mediaStatsError = null) }
-        mediaStatsJob = viewModelScope.launch {
-            try {
-                coroutineScope {
-                    val statsDeferred = async { jikanApiClient.fetchScoreStats(key.malId, key.mediaType) }
-                    val videosDeferred = if (key.mediaType == MediaType.ANIME) {
-                        async { jikanApiClient.fetchVideos(key.malId) }
-                    } else {
-                        null
-                    }
-                    val themesDeferred = if (key.mediaType == MediaType.ANIME) {
-                        async { jikanApiClient.fetchThemes(key.malId) }
-                    } else {
-                        null
-                    }
-                    val linksDeferred = async { jikanApiClient.fetchExternalLinks(key.malId, key.mediaType) }
-
-                    val statsResult = statsDeferred.await()
-                    val videosResult = videosDeferred?.await()
-                    val themesResult = themesDeferred?.await()
-                    val linksResult = linksDeferred.await()
-
-                    val anySuccess = statsResult.isSuccess ||
-                        videosResult?.isSuccess == true ||
-                        themesResult?.isSuccess == true ||
-                        linksResult.isSuccess
-
-                    val firstError = statsResult.exceptionOrNull()?.message
-                        ?: videosResult?.exceptionOrNull()?.message
-                        ?: themesResult?.exceptionOrNull()?.message
-                        ?: linksResult.exceptionOrNull()?.message
-
-                    _uiState.update { state ->
-                        state.copy(
-                            scoreStats = statsResult.getOrNull() ?: state.scoreStats,
-                            videos = videosResult?.getOrNull() ?: state.videos,
-                            themes = themesResult?.getOrNull() ?: state.themes,
-                            externalLinks = linksResult.getOrNull() ?: state.externalLinks,
-                            isMediaStatsLoading = false,
-                            mediaStatsError = if (anySuccess) null else (firstError ?: "Unable to load stats and media"),
-                            mediaStatsLoaded = anySuccess,
+    private suspend fun fetchScoreStatsSection(key: DetailKey) {
+        _uiState.update { it.copy(isScoreStatsLoading = true, scoreStatsError = null) }
+        try {
+            jikanApiClient.fetchScoreStats(key.malId, key.mediaType)
+                .onSuccess { stats ->
+                    _uiState.update {
+                        it.copy(
+                            scoreStats = stats,
+                            isScoreStatsLoading = false,
+                            scoreStatsError = null,
+                            scoreStatsLoaded = true,
                         )
                     }
                 }
-            } catch (ce: CancellationException) {
-                throw ce
-            }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            isScoreStatsLoading = false,
+                            scoreStatsError = throwable.message ?: "Unable to load score distribution",
+                        )
+                    }
+                }
+        } catch (ce: CancellationException) {
+            _uiState.update { it.copy(isScoreStatsLoading = false) }
+            throw ce
+        }
+    }
+
+    private suspend fun fetchVideosSection(key: DetailKey) {
+        _uiState.update { it.copy(isVideosLoading = true, videosError = null) }
+        try {
+            jikanApiClient.fetchVideos(key.malId)
+                .onSuccess { videos ->
+                    _uiState.update {
+                        it.copy(
+                            videos = videos,
+                            isVideosLoading = false,
+                            videosError = null,
+                            videosLoaded = true,
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            isVideosLoading = false,
+                            videosError = throwable.message ?: "Unable to load videos",
+                        )
+                    }
+                }
+        } catch (ce: CancellationException) {
+            _uiState.update { it.copy(isVideosLoading = false) }
+            throw ce
+        }
+    }
+
+    private suspend fun fetchThemesSection(key: DetailKey) {
+        _uiState.update { it.copy(isThemesLoading = true, themesError = null) }
+        try {
+            jikanApiClient.fetchThemes(key.malId)
+                .onSuccess { themes ->
+                    _uiState.update {
+                        it.copy(
+                            themes = themes,
+                            isThemesLoading = false,
+                            themesError = null,
+                            themesLoaded = true,
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            isThemesLoading = false,
+                            themesError = throwable.message ?: "Unable to load theme songs",
+                        )
+                    }
+                }
+        } catch (ce: CancellationException) {
+            _uiState.update { it.copy(isThemesLoading = false) }
+            throw ce
+        }
+    }
+
+    private suspend fun fetchExternalLinksSection(key: DetailKey) {
+        _uiState.update { it.copy(isExternalLinksLoading = true, externalLinksError = null) }
+        try {
+            jikanApiClient.fetchExternalLinks(key.malId, key.mediaType)
+                .onSuccess { links ->
+                    _uiState.update {
+                        it.copy(
+                            externalLinks = links,
+                            isExternalLinksLoading = false,
+                            externalLinksError = null,
+                            externalLinksLoaded = true,
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            isExternalLinksLoading = false,
+                            externalLinksError = throwable.message ?: "Unable to load external links",
+                        )
+                    }
+                }
+        } catch (ce: CancellationException) {
+            _uiState.update { it.copy(isExternalLinksLoading = false) }
+            throw ce
         }
     }
 
