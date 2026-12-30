@@ -30,6 +30,7 @@ On low-memory machines, run Gradle with the daemon disabled and a bounded heap, 
 ./gradlew lintDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 
 # Formatting & static analysis (auto-run locally via .githooks/pre-commit on .kt/.kts commits)
+# Run separately from :app:updateDebugScreenshotTestDefaultTestSuite (Gradle flags implicit deps if combined)
 ./gradlew :app:spotlessCheck :app:detekt --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 ./gradlew :app:spotlessApply --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 
@@ -68,8 +69,8 @@ app/src/main/java/com/quantavil/aniarc/
 │   │   ├── anilist/       # AniList GraphQL enrichment (idMal_in batching) + TokenBucketRateLimiter
 │   │   ├── dub/           # MyDubList JSON client (6h disk cache, O(1) lookup)
 │   │   ├── github/        # GitHub Releases update checker
-│   │   ├── jikan/         # Tenrai primary / Jikan v4 fallback (reviews, chars/VAs, stats, videos, themes, links, top ONAs)
-│   │   └── mal/           # MAL API v2 OAuth2 PKCE (plain), DTOs, mappers, news RSS/HTML reader, MalTrackerRepository
+│   │   ├── jikan/         # Tenrai primary / Jikan v4 fallback (reviews, chars/VAs, stats, videos, themes, links, top ONAs, entity profiles via JikanEntityMappers)
+│   │   └── mal/           # MAL API v2 OAuth2 PKCE (plain), DTOs, mappers, news RSS/HTML reader (MalNewsArticleParser), MalTrackerRepository
 │   ├── security/          # Tink AEAD (self-healing, IO dispatcher) + DataStore encrypted token storage
 │   └── sync/              # WorkManager retry sync (KEEP, retry cap, SYNC_FAILED) & airing notification workers
 ├── feature/
@@ -78,7 +79,7 @@ app/src/main/java/com/quantavil/aniarc/
 │   ├── explore/           # Omnibox-style search, RankingCategories, RankingsViewModel/Screen, SeasonalChartScreen, QuickAddSnackbarEffect
 │   ├── home/              # HomeContract, HomeHeroBuilder, HomeCatalogLoader, HomeViewModel, HomeScreen, HomeHeroGlow, HomeOverlayTopBar, HomeRails, HomeEmptyStates
 │   ├── library/           # LibraryScreen, LibraryTopSection, LibraryPosterGridCard, LibrarySegmentedListRow, LibraryQuickEditSheet, SinglePassFilter
-│   ├── news/              # Native MAL News article reader screen & ViewModel (Jsoup + cache4k)
+│   ├── news/              # Native MAL News article reader (Jsoup + cache4k) & in-app MAL entity screens (MalEntityScreen/MalEntityViewModel)
 │   ├── settings/          # Appearance, content & feed, HomeFeedSettingsScreen (drag reorder for 23 sections), backup/restore, updater
 │   └── stats/             # StatsScreen, StatsKpiGrid, StatsStatusAndScoreCards, StatsTasteInsights, StatsBreakdownCards, Radar/Donut/Timeline/ranked charts
 ├── navigation/            # AppRoutes (Navigation 3, persistent MainTabs), AppNavDisplay, AppDock
@@ -108,9 +109,11 @@ app/src/main/java/com/quantavil/aniarc/
    - **No cold-start or tab-switch flashes:** Read initial preferences synchronously from `PreferencesRepository.currentPreferences` (eager `StateFlow<AppPreferences?>`) when constructing ViewModel `initialValue`s. Keep `AppRoute.MainTabs` as the root entry so switching tabs preserves `Home`/`Library`/`Explore`/`Stats` ViewModels and scroll state. Use an explicit `isLoading` skeleton on data-backed screens (never render empty-state logos before Room emits). Run heavy `combine`/sort/stats derivations on `Dispatchers.Default`.
    - **Caches & HTML parsing:** Use `cache4k` (with `clockMsToTimeSource` for deterministic tests) for bounded TTL caches and `Jsoup` for HTML/entity parsing instead of hand-rolled regexes or unbounded `HashMap` caches.
    - **Test naming:** Name test files after the component or domain under test (e.g., `StatsCalculatorTest.kt`, `ExploreViewModelTest.kt`), never after sprints, weeks, priorities, or audit labels.
-7. **Library & Home conventions:**
-   - Library status tab order: `CURRENT`, `PLANNING`, `COMPLETED`, `PAUSED`, `DROPPED`, `null` (`All` last). Default filter is `ListStatus.CURRENT`.
+7. **Library, Detail & Home conventions:**
+   - Library status tab order: `CURRENT`, `PLANNING`, `COMPLETED`, `PAUSED`, `DROPPED`, `null` (`All` last). Default filter is `ListStatus.CURRENT`. Active status tabs use semantic `statusColor(status)` tints.
    - Library grid cards use the AniDash-style bottom stepper (`- 9/12 +`); list rows use a vertical stacked `-`/`+` pill (supporting chapters & volumes) with prominent `ScoreBadge` + `UserScoreBadge` pills below the title.
+   - Discovery poster cards (Home, Seasonal, Recommendations) stay consistent with `ScoreBadge` top-left, quiet `libraryStatusDot` top-right (if in library), and no top-right `+` button or bottom status label.
+   - Detail & Entry Editor keep `testTag`s `detail_fab_plus_one`, `detail_fab_edit`, `editor_delete_btn`, and `editor_save_btn`; follow the hero/action-bar/editor anatomy in [DESIGN.md](DESIGN.md).
    - Home Feed exposes 23 reorderable/toggleable sections (13 ranking subsections disabled by default and lazy-fetched when enabled). Ordering uses `sh.calvin.reorderable` with a far-left `DragIndicator` handle, optimistic pending-order/disabled guards, and TalkBack `customActions` for accessibility.
 8. **Resources:** Keep strings in the feature-scoped files (`strings_auth.xml`, `strings_detail.xml`, `strings_explore.xml`, `strings_home.xml`, `strings_library.xml`, `strings_news.xml`, `strings_settings.xml`, `strings_stats.xml`, `strings.xml`) and prune unused entries.
 9. **Communication:** Keep responses concise, direct, and free of emojis. Verify APIs and versions in `gradle/libs.versions.toml` instead of assuming.

@@ -46,6 +46,20 @@ Every anime/manga card uses the shared badge components (`ScoreBadge`, `UserScor
 
 - **Progress bars on media cards must always be flat** (`LinearProgressIndicator` with `StrokeCap.Butt`, `gapSize = 0.dp`, `drawStopIndicator = {}`), never wavy/squiggly.
 - Omit `ScoreBadge` cleanly when `meanScore == null || meanScore <= 0f` (e.g., unreleased upcoming anime).
+- Library status filter tabs use subtle semantic `statusColor(status)` tints when selected so `Watching`, `Plan to Watch`, `Completed`, `On Hold`, and `Dropped` are scannable at a glance.
+
+## Detail Screen & Entry Editor
+
+- **Hero:** Tall (`56%`) parallax banner with no hero progress bar. Place `TitleLanguagePill` (`EN`/`Romaji`/`JP`) inside the hero pills row; the top-right corner holds only the overflow menu (`⋮`).
+- **Action Bar (in library):** Single-row hairline-divided split primary pill `[− | + Ep X · Y/Z]` paired with a circular `52.dp` pencil Edit button (`Share` lives in the `⋮` overflow menu).
+- **Overview Body:** Open 4-up hairline stat strip (`Rank`, `Popular`, `Members`, `Per Ep`/`Volumes`) followed by compact hairline spec rows and a 16:9 featured trailer banner card.
+- **Entry Editor Sheet:**
+  - **Header:** Melted 16:9 banner (`136.dp`, falling back to poster/procedural art) fading directly into `surfaceContainerLow`, with overlay drag handle, close button, title, and semantic progress subtitle.
+  - **Status:** Single-row horizontally scrollable soft-tinted pills resolved via `statusColor(status)` — **no dots** and no leading check icons.
+  - **Progress:** Flat hairline-divided Fill-Meter pill `[ − | X / Y | + ]` with proportional soft cover-accent fill (no harsh vertical edge stroke); tapping the center count opens inline numeric entry (used for episodes, chapters, and manga volumes).
+  - **Score:** Sleek `6.dp` dotless rounded track `Slider` with circular `20.dp` `primary` thumb bordered in `surfaceContainer` and a live descriptor word (`Unrated`..`Masterpiece`).
+  - **Dates & Notes (all expanded):** Side-by-side inline `Start`/`Finish` date cards (`YYYY-MM-DD`, `Today` toggle, clear button, and Material 3 `DatePickerDialog` trigger), compact `−  0  +` rewatch/reread stepper, and Personal Notes field.
+  - **Sticky Footer:** `48.dp` error-tinted circular Trash button beside the wide primary `Save` pill.
 
 ## Layout & Navigation
 
@@ -71,3 +85,5 @@ Every anime/manga card uses the shared badge components (`ScoreBadge`, `UserScor
 - Do **not** dump every preference switch onto the top-level Settings screen; route multi-row editors (like Home Feed) to dedicated sub-screens.
 - Do **not** use modal popup walls or ask users to "restart to see changes" — all preferences react live via `StateFlow`.
 - Do **not** display permanently visible recent-search chip clutter on the idle Explore screen.
+- Do **not** place the title language pill (`EN`/`Romaji`/`JP`) in the Detail hero top-right corner or add corner `+` buttons / bottom status labels to discovery poster cards.
+- Do **not** add colored dots or leading check icons to Entry Editor status pills, or step dots to the Entry Editor rating slider track.
