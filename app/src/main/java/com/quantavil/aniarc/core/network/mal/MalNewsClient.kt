@@ -1,8 +1,8 @@
 package com.quantavil.aniarc.core.network.mal
 
-import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.common.clockMsToTimeSource
 import com.quantavil.aniarc.core.common.isSafeHttpUrl
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.di.BaseHttpClient
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.NewsArticle
@@ -22,11 +22,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
-import org.jsoup.nodes.Node as JsoupNode
 import org.jsoup.nodes.TextNode
 import org.jsoup.parser.Parser
-import org.w3c.dom.Element as XmlElement
-import org.w3c.dom.Node as XmlNode
 import org.xml.sax.InputSource
 import java.io.StringReader
 import java.time.Duration
@@ -39,6 +36,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.time.Duration.Companion.milliseconds
+import org.jsoup.nodes.Node as JsoupNode
+import org.w3c.dom.Element as XmlElement
+import org.w3c.dom.Node as XmlNode
 
 /**
  * Fetches and parses the MyAnimeList news RSS feed (`https://myanimelist.net/rss/news.xml`)
@@ -298,6 +298,7 @@ class MalNewsClient internal constructor(
                     val node: JsoupNode = nodes[idx]
                     when (node) {
                         is TextNode -> appendPlainText(node.text())
+
                         is Element -> {
                             when (val tag = node.tagName().lowercase(Locale.ROOT)) {
                                 "br" -> {
@@ -319,8 +320,11 @@ class MalNewsClient internal constructor(
                                 }
 
                                 "img" -> handleImage(node)
+
                                 "iframe" -> handleIframe(node)
+
                                 "a" -> appendAnchor(node)
+
                                 "p", "div", "blockquote" -> {
                                     flushParagraph()
                                     walkChildren(node)
@@ -362,6 +366,7 @@ class MalNewsClient internal constructor(
         while (current != null) {
             when (current) {
                 is TextNode -> sb.append(current.text())
+
                 is Element -> {
                     if (current.tagName().equals("br", ignoreCase = true) ||
                         current.tagName().equals("a", ignoreCase = true)
@@ -539,8 +544,7 @@ class MalNewsClient internal constructor(
             return if (keptParams.isEmpty()) base else "$base?${keptParams.joinToString("&")}"
         }
 
-        private fun normalizeWhitespace(raw: String): String =
-            WHITESPACE_REGEX.replace(raw.replace('\u00A0', ' '), " ").trim()
+        private fun normalizeWhitespace(raw: String): String = WHITESPACE_REGEX.replace(raw.replace('\u00A0', ' '), " ").trim()
 
         internal fun cleanText(raw: String): String {
             if (raw.isBlank()) return ""

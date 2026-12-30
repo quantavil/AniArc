@@ -13,6 +13,9 @@ import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.sync.SyncCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -91,11 +94,11 @@ class DetailViewModel @Inject constructor(
                         )
                         if (demoChanged) {
                             base.copy(
-                                reviews = emptyList(),
+                                reviews = persistentListOf(),
                                 isReviewsLoading = false,
                                 reviewsError = null,
                                 reviewsLoaded = false,
-                                characters = emptyList(),
+                                characters = persistentListOf(),
                                 isCharactersLoading = false,
                                 charactersError = null,
                                 charactersLoaded = false,
@@ -103,7 +106,7 @@ class DetailViewModel @Inject constructor(
                                 isScoreStatsLoading = false,
                                 scoreStatsError = null,
                                 scoreStatsLoaded = false,
-                                videos = emptyList(),
+                                videos = persistentListOf(),
                                 isVideosLoading = false,
                                 videosError = null,
                                 videosLoaded = false,
@@ -111,7 +114,7 @@ class DetailViewModel @Inject constructor(
                                 isThemesLoading = false,
                                 themesError = null,
                                 themesLoaded = false,
-                                externalLinks = emptyList(),
+                                externalLinks = persistentListOf(),
                                 isExternalLinksLoading = false,
                                 externalLinksError = null,
                                 externalLinksLoaded = false,
@@ -168,7 +171,7 @@ class DetailViewModel @Inject constructor(
             }
             launch {
                 mediaRepository.observeRelations(malId, mediaType).collect { relations ->
-                    _uiState.update { state -> state.copy(relations = relations) }
+                    _uiState.update { state -> state.copy(relations = relations.toImmutableList()) }
                 }
             }
             launch {
@@ -194,7 +197,7 @@ class DetailViewModel @Inject constructor(
                 }
                     .distinctUntilChanged()
                     .collect { filteredMap ->
-                        _uiState.update { state -> state.copy(enrichmentsMap = filteredMap) }
+                        _uiState.update { state -> state.copy(enrichmentsMap = filteredMap.toImmutableMap()) }
                     }
             }
         }
@@ -263,8 +266,8 @@ class DetailViewModel @Inject constructor(
                             val hasArt = !e.hdCoverUrl.isNullOrBlank() || !e.bannerUrl.isNullOrBlank()
                             if (hasArt) e.fetchedAtEpochMs.coerceAtLeast(1L) else 0L
                         },
-                        relations = if (detail.relations.isNotEmpty()) detail.relations else state.relations,
-                        recommendations = detail.recommendations,
+                        relations = if (detail.relations.isNotEmpty()) detail.relations.toImmutableList() else state.relations,
+                        recommendations = detail.recommendations.toImmutableList(),
                         broadcastInfo = detail.broadcastInfo,
                         sourceMaterial = detail.sourceMaterial,
                         serialization = detail.serialization,

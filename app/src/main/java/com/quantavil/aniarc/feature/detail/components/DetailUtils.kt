@@ -1,6 +1,12 @@
 package com.quantavil.aniarc.feature.detail.components
 
 import android.content.Context
+import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
+import com.quantavil.aniarc.core.domain.model.MediaType
+import java.net.URLEncoder
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import com.quantavil.aniarc.core.common.buildYouTubeWatchUrl as commonBuildYouTubeWatchUrl
 import com.quantavil.aniarc.core.common.copyToClipboard as commonCopyToClipboard
 import com.quantavil.aniarc.core.common.formatCompactCount as commonFormatCompactCount
@@ -12,12 +18,6 @@ import com.quantavil.aniarc.core.common.openYoutubeVideo as commonOpenYoutubeVid
 import com.quantavil.aniarc.core.common.sanitizeYoutubeId as commonSanitizeYoutubeId
 import com.quantavil.aniarc.core.common.shareMedia as commonShareMedia
 import com.quantavil.aniarc.core.common.shareText as commonShareText
-import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
-import com.quantavil.aniarc.core.domain.model.MediaType
-import java.net.URLEncoder
-import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 internal enum class ExternalLinkCategory {
     STREAMING,
@@ -25,14 +25,11 @@ internal enum class ExternalLinkCategory {
     COMMUNITY,
 }
 
-internal fun openUrlSafely(context: Context, url: String) =
-    commonOpenUrlSafely(context, url)
+internal fun openUrlSafely(context: Context, url: String) = commonOpenUrlSafely(context, url)
 
-internal fun isYoutubeUrl(url: String): Boolean =
-    commonIsYoutubeUrl(url)
+internal fun isYoutubeUrl(url: String): Boolean = commonIsYoutubeUrl(url)
 
-internal fun openYoutubeUrl(context: Context, url: String) =
-    commonOpenYoutubeUrl(context, url)
+internal fun openYoutubeUrl(context: Context, url: String) = commonOpenYoutubeUrl(context, url)
 
 internal fun openYoutubeVideo(
     context: Context,
@@ -40,14 +37,11 @@ internal fun openYoutubeVideo(
     watchUrl: String?,
 ) = commonOpenYoutubeVideo(context, youtubeId, watchUrl)
 
-internal fun shareText(context: Context, title: String, text: String) =
-    commonShareText(context, title, text)
+internal fun shareText(context: Context, title: String, text: String) = commonShareText(context, title, text)
 
-internal fun shareMedia(context: Context, title: String, url: String) =
-    commonShareMedia(context, title, url)
+internal fun shareMedia(context: Context, title: String, url: String) = commonShareMedia(context, title, url)
 
-internal fun copyToClipboard(context: Context, label: String, text: String): Boolean =
-    commonCopyToClipboard(context, label, text)
+internal fun copyToClipboard(context: Context, label: String, text: String): Boolean = commonCopyToClipboard(context, label, text)
 
 internal fun formatCompactCount(value: Int): String = commonFormatCompactCount(value)
 
@@ -139,19 +133,15 @@ internal fun buildMalCastUrl(mediaType: MediaType, malId: Int): String {
     return "https://myanimelist.net/$segment/$malId/characters"
 }
 
-internal fun buildMalCharacterUrl(malId: Int): String =
-    "https://myanimelist.net/character/$malId"
+internal fun buildMalCharacterUrl(malId: Int): String = "https://myanimelist.net/character/$malId"
 
-internal fun buildMalPersonUrl(malId: Int): String =
-    "https://myanimelist.net/people/$malId"
+internal fun buildMalPersonUrl(malId: Int): String = "https://myanimelist.net/people/$malId"
 
 internal fun buildYouTubeSearchUrl(query: String): String {
     val encoded = URLEncoder.encode(query, Charsets.UTF_8.name())
     return "https://www.youtube.com/results?search_query=$encoded"
 }
 
-internal fun buildYouTubeWatchUrl(youtubeId: String): String =
-    commonBuildYouTubeWatchUrl(youtubeId)
+internal fun buildYouTubeWatchUrl(youtubeId: String): String = commonBuildYouTubeWatchUrl(youtubeId)
 
-internal fun sanitizeYoutubeId(youtubeId: String?): String? =
-    commonSanitizeYoutubeId(youtubeId)
+internal fun sanitizeYoutubeId(youtubeId: String?): String? = commonSanitizeYoutubeId(youtubeId)

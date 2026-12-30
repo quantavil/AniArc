@@ -1,8 +1,8 @@
 package com.quantavil.aniarc.core.network.github
 
 import com.quantavil.aniarc.BuildConfig
-import com.quantavil.aniarc.core.di.BaseHttpClient
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
+import com.quantavil.aniarc.core.di.BaseHttpClient
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header

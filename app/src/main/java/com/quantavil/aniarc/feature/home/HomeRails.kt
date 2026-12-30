@@ -281,11 +281,10 @@ internal fun DiscoveryPosterCard(
     )
 }
 
-internal fun formatAiringMeta(media: MediaItem): String? =
-    buildList {
-        media.format.takeIf { it.isNotBlank() }?.let { add(it.uppercase(Locale.US)) }
-        media.memberCount?.takeIf { it > 0 }?.let { add(formatCompactCount(it)) }
-    }.joinToString("  ·  ").ifBlank { null }
+internal fun formatAiringMeta(media: MediaItem): String? = buildList {
+    media.format.takeIf { it.isNotBlank() }?.let { add(it.uppercase(Locale.US)) }
+    media.memberCount?.takeIf { it > 0 }?.let { add(formatCompactCount(it)) }
+}.joinToString("  ·  ").ifBlank { null }
 
 internal data class ExtraRankingRailMeta(
     val titleRes: Int,
@@ -301,78 +300,91 @@ internal fun extraRankingRailMeta(section: HomeSection): ExtraRankingRailMeta? =
         MediaType.ANIME,
         HomeViewModel.TV_RANKING,
     )
+
     HomeSection.TOP_MOVIES -> ExtraRankingRailMeta(
         R.string.home_top_movies_title,
         R.string.home_top_movies_subtitle,
         MediaType.ANIME,
         HomeViewModel.MOVIE_RANKING,
     )
+
     HomeSection.TOP_OVAS -> ExtraRankingRailMeta(
         R.string.home_top_ovas_title,
         R.string.home_top_ovas_subtitle,
         MediaType.ANIME,
         HomeViewModel.OVA_RANKING,
     )
+
     HomeSection.TOP_ONAS -> ExtraRankingRailMeta(
         R.string.home_top_onas_title,
         R.string.home_top_onas_subtitle,
         MediaType.ANIME,
         HomeViewModel.ONA_RANKING,
     )
+
     HomeSection.TOP_SPECIALS -> ExtraRankingRailMeta(
         R.string.home_top_specials_title,
         R.string.home_top_specials_subtitle,
         MediaType.ANIME,
         HomeViewModel.SPECIAL_RANKING,
     )
+
     HomeSection.MOST_FAVORITED_ANIME -> ExtraRankingRailMeta(
         R.string.home_favorited_anime_title,
         R.string.home_favorited_anime_subtitle,
         MediaType.ANIME,
         HomeViewModel.FAVORITE_RANKING,
     )
+
     HomeSection.TOP_ONESHOTS -> ExtraRankingRailMeta(
         R.string.home_top_oneshots_title,
         R.string.home_top_oneshots_subtitle,
         MediaType.MANGA,
         HomeViewModel.ONESHOTS_RANKING,
     )
+
     HomeSection.TOP_DOUJINSHI -> ExtraRankingRailMeta(
         R.string.home_top_doujinshi_title,
         R.string.home_top_doujinshi_subtitle,
         MediaType.MANGA,
         HomeViewModel.DOUJIN_RANKING,
     )
+
     HomeSection.TOP_LIGHT_NOVELS -> ExtraRankingRailMeta(
         R.string.home_top_light_novels_title,
         R.string.home_top_light_novels_subtitle,
         MediaType.MANGA,
         HomeViewModel.LIGHTNOVELS_RANKING,
     )
+
     HomeSection.TOP_NOVELS -> ExtraRankingRailMeta(
         R.string.home_top_novels_title,
         R.string.home_top_novels_subtitle,
         MediaType.MANGA,
         HomeViewModel.NOVELS_RANKING,
     )
+
     HomeSection.TOP_MANHWA -> ExtraRankingRailMeta(
         R.string.home_top_manhwa_title,
         R.string.home_top_manhwa_subtitle,
         MediaType.MANGA,
         HomeViewModel.MANHWA_RANKING,
     )
+
     HomeSection.TOP_MANHUA -> ExtraRankingRailMeta(
         R.string.home_top_manhua_title,
         R.string.home_top_manhua_subtitle,
         MediaType.MANGA,
         HomeViewModel.MANHUA_RANKING,
     )
+
     HomeSection.MOST_FAVORITED_MANGA -> ExtraRankingRailMeta(
         R.string.home_favorited_manga_title,
         R.string.home_favorited_manga_subtitle,
         MediaType.MANGA,
         HomeViewModel.FAVORITE_RANKING,
     )
+
     else -> null
 }
 

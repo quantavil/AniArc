@@ -184,67 +184,68 @@ class MalAuthManager internal constructor(
         }
     }
 
-    suspend fun refreshToken(staleRefreshToken: String? = null): Result<TokenPair> =
-        refreshMutex.withLock {
-            val stored = tokenStore.readTokens()
-                ?: return@withLock Result.failure(IllegalStateException("No stored refresh token"))
+    suspend fun refreshToken(staleRefreshToken: String? = null): Result<TokenPair> = refreshMutex.withLock {
+        val stored = tokenStore.readTokens()
+            ?: return@withLock Result.failure(IllegalStateException("No stored refresh token"))
 
-            // If another coroutine already refreshed the token while waiting on the mutex, reuse it.
-            if (staleRefreshToken != null && stored.refreshToken != staleRefreshToken) {
-                return@withLock Result.success(stored)
-            }
+        // If another coroutine already refreshed the token while waiting on the mutex, reuse it.
+        if (staleRefreshToken != null && stored.refreshToken != staleRefreshToken) {
+            return@withLock Result.success(stored)
+        }
 
-            val clientId = clientIdProvider()
-            if (clientId.isBlank()) {
-                return@withLock Result.failure(IllegalStateException("MAL_CLIENT_ID is not configured."))
-            }
+        val clientId = clientIdProvider()
+        if (clientId.isBlank()) {
+            return@withLock Result.failure(IllegalStateException("MAL_CLIENT_ID is not configured."))
+        }
 
-            val tokenToUse = staleRefreshToken ?: stored.refreshToken
-            return@withLock try {
-                val response = httpClient.submitForm(
-                    url = TOKEN_URL,
-                    formParameters = Parameters.build {
-                        append("client_id", clientId)
-                        append("grant_type", "refresh_token")
-                        append("refresh_token", tokenToUse)
-                    },
-                )
-                if (!response.status.isSuccess()) {
-                    val body = runCatching { response.bodyAsText() }.getOrDefault("")
-                    val statusCode = response.status.value
-                    val errorMsg = body.ifBlank { response.status.description }
-                    val isTerminalAuthFailure = statusCode == 401 ||
-                        (statusCode == 400 && (
+        val tokenToUse = staleRefreshToken ?: stored.refreshToken
+        return@withLock try {
+            val response = httpClient.submitForm(
+                url = TOKEN_URL,
+                formParameters = Parameters.build {
+                    append("client_id", clientId)
+                    append("grant_type", "refresh_token")
+                    append("refresh_token", tokenToUse)
+                },
+            )
+            if (!response.status.isSuccess()) {
+                val body = runCatching { response.bodyAsText() }.getOrDefault("")
+                val statusCode = response.status.value
+                val errorMsg = body.ifBlank { response.status.description }
+                val isTerminalAuthFailure = statusCode == 401 ||
+                    (
+                        statusCode == 400 && (
                             body.contains("invalid_grant", ignoreCase = true) ||
                                 body.contains("invalid_token", ignoreCase = true)
-                            ))
-                    if (isTerminalAuthFailure) {
-                        tokenStore.clearTokens()
-                        _pendingCallbackUri.value = null
-                        _sessionExpired.tryEmit(Unit)
-                        return@withLock Result.failure(
-                            AuthRequiredException(
-                                message = "MyAnimeList session expired. Please sign in again.",
-                                cause = MalApiException(statusCode, errorMsg),
-                            ),
+                            )
                         )
-                    }
-                    return@withLock Result.failure(MalApiException(statusCode, errorMsg))
+                if (isTerminalAuthFailure) {
+                    tokenStore.clearTokens()
+                    _pendingCallbackUri.value = null
+                    _sessionExpired.tryEmit(Unit)
+                    return@withLock Result.failure(
+                        AuthRequiredException(
+                            message = "MyAnimeList session expired. Please sign in again.",
+                            cause = MalApiException(statusCode, errorMsg),
+                        ),
+                    )
                 }
-                val tokenDto: MalTokenResponse = response.body()
-                val updated = TokenPair(
-                    accessToken = tokenDto.accessToken,
-                    refreshToken = tokenDto.refreshToken,
-                    expiresAtEpochMs = clockMs() + tokenDto.expiresIn * 1000L,
-                )
-                tokenStore.saveTokens(updated)
-                Result.success(updated)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Result.failure(t)
+                return@withLock Result.failure(MalApiException(statusCode, errorMsg))
             }
+            val tokenDto: MalTokenResponse = response.body()
+            val updated = TokenPair(
+                accessToken = tokenDto.accessToken,
+                refreshToken = tokenDto.refreshToken,
+                expiresAtEpochMs = clockMs() + tokenDto.expiresIn * 1000L,
+            )
+            tokenStore.saveTokens(updated)
+            Result.success(updated)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Result.failure(t)
         }
+    }
 
     companion object {
         const val AUTHORIZE_URL = "https://myanimelist.net/v1/oauth2/authorize"
@@ -294,13 +295,11 @@ class MalAuthManager internal constructor(
                 "&state=$encodedState"
         }
 
-        internal fun constantTimeEquals(a: String, b: String): Boolean =
-            MessageDigest.isEqual(
-                a.toByteArray(StandardCharsets.UTF_8),
-                b.toByteArray(StandardCharsets.UTF_8),
-            )
+        internal fun constantTimeEquals(a: String, b: String): Boolean = MessageDigest.isEqual(
+            a.toByteArray(StandardCharsets.UTF_8),
+            b.toByteArray(StandardCharsets.UTF_8),
+        )
 
-        private fun encodeQuery(value: String): String =
-            URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("%7E", "~")
+        private fun encodeQuery(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("%7E", "~")
     }
 }

@@ -118,8 +118,7 @@ fun sanitizeYoutubeId(raw: String?): String? {
     return trimmed.takeIf { validYoutubeIdRegex.matches(it) }
 }
 
-fun buildYouTubeWatchUrl(id: String): String =
-    "https://www.youtube.com/watch?v=$id"
+fun buildYouTubeWatchUrl(id: String): String = "https://www.youtube.com/watch?v=$id"
 
 fun shareText(context: Context, title: String, text: String) {
     val intent = Intent(Intent.ACTION_SEND).apply {

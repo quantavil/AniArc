@@ -887,10 +887,12 @@ private fun ExternalLinksSection(
                                     chipBg = MaterialTheme.colorScheme.primaryContainer
                                     chipFg = MaterialTheme.colorScheme.onPrimaryContainer
                                 }
+
                                 ExternalLinkCategory.OFFICIAL -> {
                                     chipBg = MaterialTheme.colorScheme.secondaryContainer
                                     chipFg = MaterialTheme.colorScheme.onSecondaryContainer
                                 }
+
                                 ExternalLinkCategory.COMMUNITY -> {
                                     chipBg = MaterialTheme.colorScheme.surfaceContainerHigh
                                     chipFg = MaterialTheme.colorScheme.onSurface

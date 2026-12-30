@@ -149,12 +149,14 @@ fun AuthScreen(
             ) { mode ->
                 when (mode) {
                     "sync" -> AuthSyncingContent(uiState = uiState)
+
                     "error" -> AuthErrorContent(
                         errorRes = errorRes ?: R.string.auth_error_token_exchange,
                         canRetrySync = uiState.canRetryInitialSync,
                         onRetry = { viewModel.retry(context) },
                         onDemo = { viewModel.continueWithDemo(demoUsername) },
                     )
+
                     else -> AuthWelcomeHero()
                 }
             }
@@ -358,9 +360,12 @@ private fun AuthSyncingContent(uiState: AuthUiState) {
         ) {
             val label = when {
                 uiState.phase == AuthPhase.PREPARING_DEMO -> stringResource(R.string.auth_syncing_demo)
+
                 uiState.phase == AuthPhase.SYNCING_MAL && uiState.syncStage == MediaType.MANGA ->
                     stringResource(R.string.auth_syncing_manga)
+
                 uiState.phase == AuthPhase.SYNCING_MAL -> stringResource(R.string.auth_syncing_anime)
+
                 else -> stringResource(R.string.auth_syncing_token)
             }
             Text(

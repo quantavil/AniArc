@@ -100,6 +100,7 @@ fun SectionHeader(
 
         when {
             trailingContent != null -> trailingContent()
+
             onActionClick != null -> {
                 Surface(
                     shape = CircleShape,

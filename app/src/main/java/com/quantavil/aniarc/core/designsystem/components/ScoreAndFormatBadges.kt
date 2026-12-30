@@ -91,16 +91,18 @@ fun formatMediaFormatLabel(raw: String): String {
     if (normalized.isEmpty()) return normalized
     return when (normalized.uppercase(Locale.US)) {
         "TV", "OVA", "ONA", "PV", "CM" -> normalized.uppercase(Locale.US)
-        else -> normalized
-            .replace('_', ' ')
-            .lowercase(Locale.US)
-            .split(' ')
-            .filter { it.isNotEmpty() }
-            .joinToString(" ") { word ->
-                word.replaceFirstChar { ch ->
-                    if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString()
+
+        else ->
+            normalized
+                .replace('_', ' ')
+                .lowercase(Locale.US)
+                .split(' ')
+                .filter { it.isNotEmpty() }
+                .joinToString(" ") { word ->
+                    word.replaceFirstChar { ch ->
+                        if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString()
+                    }
                 }
-            }
     }
 }
 

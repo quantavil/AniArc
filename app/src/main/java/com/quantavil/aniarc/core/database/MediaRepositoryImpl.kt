@@ -84,28 +84,27 @@ class MediaRepositoryImpl @Inject constructor(
             .flowOn(Dispatchers.Default)
     }
 
-    override fun observeAiringThisWeek(limit: Int): Flow<List<LibraryItem>> =
-        observeLibrary(MediaType.ANIME).map { items ->
-            val nowSec = System.currentTimeMillis() / 1_000L
-            items.filter { item ->
-                item.media.airingStatus == "currently_airing" ||
-                    (item.enrichment?.nextAiringAtEpochSec ?: 0L) > nowSec
-            }.sortedWith(
-                compareBy<LibraryItem> {
-                    when (it.entry.status) {
-                        ListStatus.CURRENT -> 0
-                        ListStatus.PLANNING -> 1
-                        else -> 2
-                    }
-                }.thenBy {
-                    val airingAt = it.enrichment?.nextAiringAtEpochSec
-                    if (airingAt != null && airingAt > nowSec) 0 else 1
-                }.thenBy {
-                    val airingAt = it.enrichment?.nextAiringAtEpochSec
-                    if (airingAt != null && airingAt > nowSec) airingAt else Long.MAX_VALUE
-                },
-            ).take(limit)
-        }
+    override fun observeAiringThisWeek(limit: Int): Flow<List<LibraryItem>> = observeLibrary(MediaType.ANIME).map { items ->
+        val nowSec = System.currentTimeMillis() / 1_000L
+        items.filter { item ->
+            item.media.airingStatus == "currently_airing" ||
+                (item.enrichment?.nextAiringAtEpochSec ?: 0L) > nowSec
+        }.sortedWith(
+            compareBy<LibraryItem> {
+                when (it.entry.status) {
+                    ListStatus.CURRENT -> 0
+                    ListStatus.PLANNING -> 1
+                    else -> 2
+                }
+            }.thenBy {
+                val airingAt = it.enrichment?.nextAiringAtEpochSec
+                if (airingAt != null && airingAt > nowSec) 0 else 1
+            }.thenBy {
+                val airingAt = it.enrichment?.nextAiringAtEpochSec
+                if (airingAt != null && airingAt > nowSec) airingAt else Long.MAX_VALUE
+            },
+        ).take(limit)
+    }
 
     override fun observeUpcomingAiringCandidates(
         nowEpochSec: Long,
@@ -123,35 +122,27 @@ class MediaRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun observeEntry(malId: Int, type: MediaType): Flow<UserEntry?> =
-        userEntryDao.observeVisibleById(malId, type).map { it?.toDomain() }
+    override fun observeEntry(malId: Int, type: MediaType): Flow<UserEntry?> = userEntryDao.observeVisibleById(malId, type).map { it?.toDomain() }
 
-    override fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?> =
-        mediaDao.observeById(malId, type).map { it?.toDomain() }
+    override fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?> = mediaDao.observeById(malId, type).map { it?.toDomain() }
 
-    override fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?> =
-        enrichmentDao.observeById(malId, type).map { it?.toDomain() }
+    override fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?> = enrichmentDao.observeById(malId, type).map { it?.toDomain() }
 
-    override fun observeAllEnrichmentsMap(): Flow<Map<Pair<Int, MediaType>, AiringEnrichment>> =
-        enrichmentDao.observeAll().map { rows ->
-            rows.associate { (it.malId to it.mediaType) to it.toDomain() }
-        }
+    override fun observeAllEnrichmentsMap(): Flow<Map<Pair<Int, MediaType>, AiringEnrichment>> = enrichmentDao.observeAll().map { rows ->
+        rows.associate { (it.malId to it.mediaType) to it.toDomain() }
+    }
 
-    override fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>> =
-        relationDao.observeForMedia(malId, type).map { list -> list.map { it.toDomain() } }
+    override fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>> = relationDao.observeForMedia(malId, type).map { list -> list.map { it.toDomain() } }
 
-    override fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>> =
-        userEntryDao.observeVisibleByType(type).map { list ->
-            list.associate { it.malId to it.toDomain() }
-        }
+    override fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>> = userEntryDao.observeVisibleByType(type).map { list ->
+        list.associate { it.malId to it.toDomain() }
+    }
 
-    override fun observePendingSyncCount(): Flow<Int> =
-        userEntryDao.observePendingSyncCount()
+    override fun observePendingSyncCount(): Flow<Int> = userEntryDao.observePendingSyncCount()
 
-    override fun observeStats(type: MediaType?): Flow<StatsSnapshot> =
-        observeLibrary(type)
-            .map { StatsCalculator.compute(it) }
-            .flowOn(Dispatchers.Default)
+    override fun observeStats(type: MediaType?): Flow<StatsSnapshot> = observeLibrary(type)
+        .map { StatsCalculator.compute(it) }
+        .flowOn(Dispatchers.Default)
 
     override suspend fun getMediaDetail(malId: Int, type: MediaType): Result<MediaDetail> {
         val remote = trackerRepository.fetchMediaDetail(malId, type)
@@ -378,12 +369,11 @@ class MediaRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun getEntriesSnapshot(type: MediaType?): List<UserEntry> =
-        if (type != null) {
-            userEntryDao.getVisibleByTypeSnapshot(type).map { it.toDomain() }
-        } else {
-            userEntryDao.getVisibleAllSnapshot().map { it.toDomain() }
-        }
+    override suspend fun getEntriesSnapshot(type: MediaType?): List<UserEntry> = if (type != null) {
+        userEntryDao.getVisibleByTypeSnapshot(type).map { it.toDomain() }
+    } else {
+        userEntryDao.getVisibleAllSnapshot().map { it.toDomain() }
+    }
 
     override suspend fun getMediaSnapshot(entries: List<UserEntry>): List<MediaItem> {
         if (entries.isEmpty()) return emptyList()
@@ -499,23 +489,18 @@ class MediaRepositoryImpl @Inject constructor(
 
     override suspend fun syncWithTracker(): Result<Unit> = syncEngine.syncWithTracker()
 
-    override suspend fun searchMedia(query: String, type: MediaType): Result<List<MediaItem>> =
-        trackerRepository.searchMedia(query, type).onSuccess { items -> upsertMediaItems(items) }
+    override suspend fun searchMedia(query: String, type: MediaType): Result<List<MediaItem>> = trackerRepository.searchMedia(query, type).onSuccess { items -> upsertMediaItems(items) }
 
-    override suspend fun fetchSeasonalAnime(year: Int, season: String): Result<List<MediaItem>> =
-        trackerRepository.fetchSeasonalAnime(year, season).onSuccess { items -> upsertMediaItems(items) }
+    override suspend fun fetchSeasonalAnime(year: Int, season: String): Result<List<MediaItem>> = trackerRepository.fetchSeasonalAnime(year, season).onSuccess { items -> upsertMediaItems(items) }
 
-    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> =
-        trackerRepository.fetchSuggestions(limit).onSuccess { items -> upsertMediaItems(items) }
+    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = trackerRepository.fetchSuggestions(limit).onSuccess { items -> upsertMediaItems(items) }
 
-    override suspend fun fetchRankings(type: MediaType, rankingType: String): Result<List<MediaItem>> =
-        trackerRepository.fetchRankings(type, rankingType).onSuccess { items -> upsertMediaItems(items) }
+    override suspend fun fetchRankings(type: MediaType, rankingType: String): Result<List<MediaItem>> = trackerRepository.fetchRankings(type, rankingType).onSuccess { items -> upsertMediaItems(items) }
 
     companion object {
         const val MAX_ENTRY_SYNC_RETRIES = 5
 
-        internal fun shouldDeleteAllSyncedOnEmptyRemote(localSyncedCount: Int): Boolean =
-            MediaMergePolicy.shouldDeleteAllSyncedOnEmptyRemote(localSyncedCount)
+        internal fun shouldDeleteAllSyncedOnEmptyRemote(localSyncedCount: Int): Boolean = MediaMergePolicy.shouldDeleteAllSyncedOnEmptyRemote(localSyncedCount)
 
         internal fun computeNextSyncFailure(
             previousRetryCount: Int,

@@ -14,6 +14,10 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 
 data class DetailKey(
     val malId: Int,
@@ -53,9 +57,9 @@ data class DetailUiState(
     val media: MediaItem? = null,
     val enrichment: AiringEnrichment? = null,
     val entry: UserEntry? = null,
-    val relations: List<MediaRelation> = emptyList(),
-    val recommendations: List<MediaItem> = emptyList(),
-    val enrichmentsMap: Map<Pair<Int, MediaType>, AiringEnrichment> = emptyMap(),
+    val relations: ImmutableList<MediaRelation> = persistentListOf(),
+    val recommendations: ImmutableList<MediaItem> = persistentListOf(),
+    val enrichmentsMap: ImmutableMap<Pair<Int, MediaType>, AiringEnrichment> = persistentMapOf(),
     val broadcastInfo: String? = null,
     val sourceMaterial: String? = null,
     val serialization: String? = null,
@@ -66,12 +70,12 @@ data class DetailUiState(
     val selectedTab: DetailTab = DetailTab.OVERVIEW,
     val dubStatus: DubStatus = DubStatus.UNKNOWN,
     // Reviews
-    val reviews: List<MediaReview> = emptyList(),
+    val reviews: ImmutableList<MediaReview> = persistentListOf(),
     val isReviewsLoading: Boolean = false,
     val reviewsError: String? = null,
     val reviewsLoaded: Boolean = false,
     // Characters
-    val characters: List<MediaCharacter> = emptyList(),
+    val characters: ImmutableList<MediaCharacter> = persistentListOf(),
     val isCharactersLoading: Boolean = false,
     val charactersError: String? = null,
     val charactersLoaded: Boolean = false,
@@ -81,7 +85,7 @@ data class DetailUiState(
     val scoreStatsError: String? = null,
     val scoreStatsLoaded: Boolean = false,
     // Videos
-    val videos: List<MediaVideo> = emptyList(),
+    val videos: ImmutableList<MediaVideo> = persistentListOf(),
     val isVideosLoading: Boolean = false,
     val videosError: String? = null,
     val videosLoaded: Boolean = false,
@@ -91,7 +95,7 @@ data class DetailUiState(
     val themesError: String? = null,
     val themesLoaded: Boolean = false,
     // External links
-    val externalLinks: List<ExternalMediaLink> = emptyList(),
+    val externalLinks: ImmutableList<ExternalMediaLink> = persistentListOf(),
     val isExternalLinksLoading: Boolean = false,
     val externalLinksError: String? = null,
     val externalLinksLoaded: Boolean = false,

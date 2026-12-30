@@ -54,6 +54,7 @@ internal fun GenresBreakdownCard(
             GenreSortMode.COUNT -> genres.sortedWith(
                 compareByDescending<GenreStat> { it.count }.thenByDescending { it.meanScore },
             ).take(7)
+
             GenreSortMode.SCORE -> {
                 val multi = genres.filter { it.ratedCount >= 2 }
                 val source = if (multi.size >= 3) multi else genres.filter { it.meanScore > 0f }

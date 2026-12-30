@@ -1,7 +1,9 @@
 package com.quantavil.aniarc
 
+import com.quantavil.aniarc.core.domain.model.AuthRequiredException
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.PermanentSyncException
 import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.network.mal.AuthCancelledException
@@ -15,6 +17,7 @@ import com.quantavil.aniarc.core.network.mal.MalMappers
 import com.quantavil.aniarc.core.network.mal.MalMediaNodeDto
 import com.quantavil.aniarc.core.network.mal.MalStateMismatchException
 import com.quantavil.aniarc.core.network.mal.MalStudioDto
+import com.quantavil.aniarc.core.network.mal.MalTrackerRepository
 import com.quantavil.aniarc.core.security.PkceSession
 import com.quantavil.aniarc.core.security.TokenPair
 import com.quantavil.aniarc.core.security.TokenStore
@@ -28,9 +31,13 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -291,6 +298,7 @@ class MalMappersAndAuthTest {
                       "paging": {}
                     }
                 """.trimIndent()
+
                 url.contains("offset=1") -> """
                     {
                       "data": [
@@ -299,6 +307,7 @@ class MalMappersAndAuthTest {
                       "paging": { "next": "https://api.myanimelist.net/v2/users/@me/animelist?offset=2" }
                     }
                 """.trimIndent()
+
                 else -> """
                     {
                       "data": [
@@ -532,5 +541,167 @@ class MalMappersAndAuthTest {
         assertTrue(goodResult.isSuccess)
         assertEquals(1, exchangeCalls)
         assertNull("PKCE session must be cleared after successful exchange", tokenStore.readPkceSession())
+    }
+
+    @Test
+    fun malApiClient_pinsPagingHost_andMaps401ToAuthRequired() = runTest {
+        assertTrue(MalApiClient.isPinnedMalApiUrl("https://api.myanimelist.net/v2/users/@me/animelist?offset=1000"))
+        assertFalse(MalApiClient.isPinnedMalApiUrl("http://api.myanimelist.net/v2/users/@me/animelist?offset=1000"))
+        assertFalse(MalApiClient.isPinnedMalApiUrl("https://api.myanimelist.net.evil.com/v2/users/@me/animelist"))
+        assertFalse(MalApiClient.isPinnedMalApiUrl("https://evil.example/next"))
+
+        val pagingClient = MalApiClient.createForTesting(
+            mockHttpClient(
+                MockEngine {
+                    respond(
+                        content = """
+                            {
+                              "data": [],
+                              "paging": { "next": "https://evil.example/steal-token" }
+                            }
+                        """.trimIndent(),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                    )
+                },
+            ),
+        )
+        val pagingFailure = runCatching { pagingClient.fetchFullUserList(MediaType.ANIME) }.exceptionOrNull()
+        assertTrue(pagingFailure is SecurityException)
+
+        val unauthClient = MalApiClient.createForTesting(
+            mockHttpClient(
+                MockEngine {
+                    respond(content = """{"error":"invalid_token"}""", status = HttpStatusCode.Unauthorized)
+                },
+            ),
+        )
+        assertTrue(runCatching { unauthClient.fetchCurrentUser() }.exceptionOrNull() is AuthRequiredException)
+        assertTrue(runCatching { unauthClient.deleteEntry(42, MediaType.ANIME) }.exceptionOrNull() is AuthRequiredException)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun authManager_clearsTokensAndEmitsSessionExpired_onInvalidGrantAnd401() = runTest {
+        for ((status, body) in listOf(
+            HttpStatusCode.BadRequest to """{"error":"invalid_grant","message":"Token revoked"}""",
+            HttpStatusCode.Unauthorized to """{"error":"unauthorized"}""",
+        )) {
+            val tokenStore = InMemoryTokenStore()
+            tokenStore.saveTokens(TokenPair("old-a", "old-r", 1_000L))
+            val manager = MalAuthManager(
+                tokenStore = tokenStore,
+                httpClient = mockHttpClient(
+                    MockEngine {
+                        respond(
+                            content = body,
+                            status = status,
+                            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                        )
+                    },
+                ),
+                clientIdProvider = { "test-client" },
+                redirectUri = "aniarc://auth/callback",
+                clockMs = { 5_000L },
+            )
+            var expiredCount = 0
+            val job = launch(UnconfinedTestDispatcher(testScheduler)) {
+                manager.sessionExpired.collect { expiredCount += 1 }
+            }
+            val result = manager.refreshToken("old-r")
+            advanceUntilIdle()
+            job.cancel()
+
+            assertTrue(result.exceptionOrNull() is AuthRequiredException)
+            assertNull(tokenStore.readTokens())
+            assertEquals(1, expiredCount)
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun authManager_preservesTokensOnTransient503RefreshError() = runTest {
+        val tokenStore = InMemoryTokenStore()
+        tokenStore.saveTokens(TokenPair("old-a", "old-r", 1_000L))
+        val manager = MalAuthManager(
+            tokenStore = tokenStore,
+            httpClient = mockHttpClient(
+                MockEngine {
+                    respond(content = "Service Unavailable", status = HttpStatusCode.ServiceUnavailable)
+                },
+            ),
+            clientIdProvider = { "test-client" },
+            redirectUri = "aniarc://auth/callback",
+            clockMs = { 5_000L },
+        )
+        var expiredCount = 0
+        val job = launch {
+            manager.sessionExpired.collect { expiredCount += 1 }
+        }
+        val result = manager.refreshToken("old-r")
+        advanceUntilIdle()
+        job.cancel()
+
+        assertTrue(result.exceptionOrNull() is MalApiException)
+        assertNotNull(tokenStore.readTokens())
+        assertEquals(0, expiredCount)
+    }
+
+    @Test
+    fun authManager_consumesPkceSessionBeforeExchange_preventingDuplicateUse() = runTest {
+        val tokenStore = InMemoryTokenStore()
+        var exchangeCalls = 0
+        val manager = MalAuthManager(
+            tokenStore = tokenStore,
+            httpClient = mockHttpClient(
+                MockEngine {
+                    exchangeCalls += 1
+                    respond(content = "bad", status = HttpStatusCode.BadGateway)
+                },
+            ),
+            clientIdProvider = { "test-client" },
+            redirectUri = "aniarc://auth/callback",
+            clockMs = { 5_000L },
+        )
+        tokenStore.savePkceSession("verifier-1234567890", "state-1")
+
+        val first = manager.handleCallbackQuery(code = "c1", returnedState = "state-1", error = null)
+        val second = manager.handleCallbackQuery(code = "c1", returnedState = "state-1", error = null)
+
+        assertTrue(first.isFailure)
+        assertTrue(second.isFailure)
+        assertEquals(1, exchangeCalls)
+        assertNull(tokenStore.readPkceSession())
+    }
+
+    @Test
+    fun malTrackerRepository_mapsPermanent4xxToPermanentSyncException() = runTest {
+        for (status in listOf(
+            HttpStatusCode.BadRequest,
+            HttpStatusCode.Forbidden,
+            HttpStatusCode.NotFound,
+            HttpStatusCode.UnprocessableEntity,
+        )) {
+            val repo = MalTrackerRepository(
+                MalApiClient.createForTesting(
+                    mockHttpClient(MockEngine { respond(content = "err", status = status) }),
+                ),
+            )
+            val result = repo.pushEntryUpdate(
+                UserEntry(malId = 1, mediaType = MediaType.ANIME, status = ListStatus.CURRENT),
+            )
+            assertTrue("Expected PermanentSyncException for $status", result.exceptionOrNull() is PermanentSyncException)
+        }
+
+        val serverErrRepo = MalTrackerRepository(
+            MalApiClient.createForTesting(
+                mockHttpClient(MockEngine { respond(content = "err", status = HttpStatusCode.InternalServerError) }),
+            ),
+        )
+        val serverErr = serverErrRepo.pushEntryUpdate(
+            UserEntry(malId = 1, mediaType = MediaType.ANIME, status = ListStatus.CURRENT),
+        ).exceptionOrNull()
+        assertTrue(serverErr is MalApiException)
+        assertFalse(serverErr is PermanentSyncException)
     }
 }

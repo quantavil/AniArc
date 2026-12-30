@@ -39,15 +39,17 @@ class SyncWorker @AssistedInject constructor(
     companion object {
         const val MAX_SYNC_ATTEMPTS = 5
 
-        internal fun classifyResult(result: kotlin.Result<Unit>, runAttemptCount: Int): Result =
-            when {
-                result.isSuccess -> Result.success()
-                result.exceptionOrNull() is AuthRequiredException -> Result.failure()
-                runAttemptCount + 1 >= MAX_SYNC_ATTEMPTS -> {
-                    Timber.w(result.exceptionOrNull(), "SyncWorker reached max attempts (%d)", MAX_SYNC_ATTEMPTS)
-                    Result.failure()
-                }
-                else -> Result.retry()
+        internal fun classifyResult(result: kotlin.Result<Unit>, runAttemptCount: Int): Result = when {
+            result.isSuccess -> Result.success()
+
+            result.exceptionOrNull() is AuthRequiredException -> Result.failure()
+
+            runAttemptCount + 1 >= MAX_SYNC_ATTEMPTS -> {
+                Timber.w(result.exceptionOrNull(), "SyncWorker reached max attempts (%d)", MAX_SYNC_ATTEMPTS)
+                Result.failure()
             }
+
+            else -> Result.retry()
+        }
     }
 }

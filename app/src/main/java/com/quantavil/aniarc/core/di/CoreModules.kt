@@ -56,10 +56,9 @@ annotation class ImageHttpClient
 object DatabaseModule {
     @Provides
     @Singleton
-    fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase =
-        Room.databaseBuilder(context, AppDatabase::class.java, "aniarc.db")
-            .addMigrations(AppDatabase.MIGRATION_1_2)
-            .build()
+    fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "aniarc.db")
+        .addMigrations(AppDatabase.MIGRATION_1_2)
+        .build()
 
     @Provides
     fun provideMediaDao(db: AppDatabase): MediaDao = db.mediaDao()

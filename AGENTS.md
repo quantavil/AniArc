@@ -103,6 +103,7 @@ app/src/main/java/com/quantavil/aniarc/
    - Avoid cross-feature imports; place shared formatters and UI helpers in `core/common/` or `core/designsystem/components/`.
    - **No cold-start or tab-switch flashes:** Read initial preferences synchronously from `PreferencesRepository.currentPreferences` (eager `StateFlow<AppPreferences?>`) when constructing ViewModel `initialValue`s. Keep `AppRoute.MainTabs` as the root entry so switching tabs preserves `Home`/`Library`/`Explore`/`Stats` ViewModels and scroll state. Use an explicit `isLoading` skeleton on data-backed screens (never render empty-state logos before Room emits). Run heavy `combine`/sort/stats derivations on `Dispatchers.Default`.
    - **Caches & HTML parsing:** Use `cache4k` (with `clockMsToTimeSource` for deterministic tests) for bounded TTL caches and `Jsoup` for HTML/entity parsing instead of hand-rolled regexes or unbounded `HashMap` caches.
+   - **Test naming:** Name test files after the component or domain under test (e.g., `StatsCalculatorTest.kt`, `ExploreViewModelTest.kt`), never after sprints, weeks, priorities, or audit labels.
 7. **Library & Home conventions:**
    - Library status tab order: `CURRENT`, `PLANNING`, `COMPLETED`, `PAUSED`, `DROPPED`, `null` (`All` last). Default filter is `ListStatus.CURRENT`.
    - Library grid cards use the AniDash-style bottom stepper (`- 9/12 +`); list rows use a vertical stacked `-`/`+` pill (supporting chapters & volumes) with prominent `ScoreBadge` + `UserScoreBadge` pills below the title.

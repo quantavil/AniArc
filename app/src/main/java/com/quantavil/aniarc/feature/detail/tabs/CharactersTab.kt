@@ -94,9 +94,13 @@ internal fun charactersSectionItemCount(
     roleFilter: CharacterRoleFilter,
 ): Int = when {
     isLoading && charactersCount == 0 -> 1 + 4
+
     error != null && charactersCount == 0 -> 1 + 1
+
     charactersCount == 0 -> 1 + 1
+
     filteredCount == 0 -> 1 + 1
+
     else -> {
         val hasActiveFilter = roleFilter != CharacterRoleFilter.ALL
         val showAll = expanded || hasActiveFilter
@@ -961,7 +965,9 @@ private fun selectVoiceActors(
     if (actors.isEmpty()) return emptyList()
     return when (filter) {
         VaLanguageFilter.JP -> actors.filter { it.language.equals("Japanese", ignoreCase = true) }
+
         VaLanguageFilter.EN -> actors.filter { it.language.equals("English", ignoreCase = true) }
+
         VaLanguageFilter.BOTH -> {
             val jp = actors.filter { it.language.equals("Japanese", ignoreCase = true) }
             val en = actors.filter { it.language.equals("English", ignoreCase = true) }

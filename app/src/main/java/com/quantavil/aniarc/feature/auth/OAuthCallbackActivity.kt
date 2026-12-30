@@ -37,8 +37,7 @@ class OAuthCallbackActivity : ComponentActivity() {
         finish()
     }
 
-    private fun isMatchingCallback(uri: Uri): Boolean =
-        uri.scheme == MalAuthManager.REDIRECT_SCHEME &&
-            uri.host == MalAuthManager.REDIRECT_HOST &&
-            uri.path == MalAuthManager.REDIRECT_PATH
+    private fun isMatchingCallback(uri: Uri): Boolean = uri.scheme == MalAuthManager.REDIRECT_SCHEME &&
+        uri.host == MalAuthManager.REDIRECT_HOST &&
+        uri.path == MalAuthManager.REDIRECT_PATH
 }

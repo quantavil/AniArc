@@ -9,8 +9,7 @@ internal object MediaMergePolicy {
     const val SQLITE_IN_LIMIT = 900
     const val MAX_SYNC_ERROR_LEN = 250
 
-    fun shouldDeleteAllSyncedOnEmptyRemote(localSyncedCount: Int): Boolean =
-        localSyncedCount <= 1
+    fun shouldDeleteAllSyncedOnEmptyRemote(localSyncedCount: Int): Boolean = localSyncedCount <= 1
 
     fun computeNextSyncFailure(
         previousRetryCount: Int,

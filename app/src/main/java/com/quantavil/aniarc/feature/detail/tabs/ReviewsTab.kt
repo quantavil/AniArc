@@ -123,9 +123,13 @@ internal fun reviewsSectionItemCount(
     hasActiveFilter: Boolean,
 ): Int = when {
     isLoading && reviewsCount == 0 -> 1 + 3
+
     error != null && reviewsCount == 0 -> 1 + 1
+
     reviewsCount == 0 -> 1 + 1
+
     filteredCount == 0 -> 1 + 1
+
     else -> {
         val showAll = expanded || hasActiveFilter
         val visible = if (showAll) filteredCount else minOf(filteredCount, INITIAL_REVIEWS_PREVIEW)

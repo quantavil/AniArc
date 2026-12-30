@@ -313,59 +313,57 @@ class BackupManager @Inject constructor(
     }
 
     @OptIn(ExperimentalSerializationApi::class)
-    suspend fun importFromUri(uri: Uri, currentPreferences: AppPreferences): Result<BackupPayload> =
-        withContext(Dispatchers.IO) {
-            runCatchingNonCancel {
-                val reportedSize = queryFileSizeBytes(uri)
-                if (reportedSize != null && reportedSize > MAX_BACKUP_BYTES) {
-                    throw IOException("Backup file exceeds maximum supported size (20 MB)")
-                }
-                val stream = context.contentResolver.openInputStream(uri)
-                    ?: throw IOException("Unable to open backup file for reading")
-                val dto = stream.use { rawInput ->
-                    val limited = LimitedInputStream(rawInput, MAX_BACKUP_BYTES)
-                    val buffered = limited.buffered()
-                    buffered.mark(1)
-                    val firstByte = buffered.read()
-                    if (firstByte == -1) {
-                        throw IOException("Backup file is empty")
-                    }
-                    buffered.reset()
-                    prettyJson.decodeFromStream<BackupDto>(buffered)
-                }
-                if (dto.version !in 1..BackupDto.CURRENT_VERSION) {
-                    throw IOException("Unsupported backup version: ${dto.version}")
-                }
-                BackupPayload(
-                    version = dto.version,
-                    exportedAtEpochMs = dto.exportedAtEpochMs,
-                    preferences = dto.preferences?.toDomain(base = currentPreferences),
-                    media = dto.media.map(BackupMediaDto::toDomain),
-                    enrichments = dto.enrichments.map(BackupEnrichmentDto::toDomain),
-                    entries = dto.entries.map(BackupEntryDto::toDomain),
-                )
+    suspend fun importFromUri(uri: Uri, currentPreferences: AppPreferences): Result<BackupPayload> = withContext(Dispatchers.IO) {
+        runCatchingNonCancel {
+            val reportedSize = queryFileSizeBytes(uri)
+            if (reportedSize != null && reportedSize > MAX_BACKUP_BYTES) {
+                throw IOException("Backup file exceeds maximum supported size (20 MB)")
             }
+            val stream = context.contentResolver.openInputStream(uri)
+                ?: throw IOException("Unable to open backup file for reading")
+            val dto = stream.use { rawInput ->
+                val limited = LimitedInputStream(rawInput, MAX_BACKUP_BYTES)
+                val buffered = limited.buffered()
+                buffered.mark(1)
+                val firstByte = buffered.read()
+                if (firstByte == -1) {
+                    throw IOException("Backup file is empty")
+                }
+                buffered.reset()
+                prettyJson.decodeFromStream<BackupDto>(buffered)
+            }
+            if (dto.version !in 1..BackupDto.CURRENT_VERSION) {
+                throw IOException("Unsupported backup version: ${dto.version}")
+            }
+            BackupPayload(
+                version = dto.version,
+                exportedAtEpochMs = dto.exportedAtEpochMs,
+                preferences = dto.preferences?.toDomain(base = currentPreferences),
+                media = dto.media.map(BackupMediaDto::toDomain),
+                enrichments = dto.enrichments.map(BackupEnrichmentDto::toDomain),
+                entries = dto.entries.map(BackupEntryDto::toDomain),
+            )
         }
+    }
 
-    private fun queryFileSizeBytes(uri: Uri): Long? =
-        try {
-            context.contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.SIZE),
-                null,
-                null,
-                null,
-            )?.use { cursor ->
-                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                if (sizeIndex >= 0 && cursor.moveToFirst() && !cursor.isNull(sizeIndex)) {
-                    cursor.getLong(sizeIndex)
-                } else {
-                    null
-                }
+    private fun queryFileSizeBytes(uri: Uri): Long? = try {
+        context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.SIZE),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (sizeIndex >= 0 && cursor.moveToFirst() && !cursor.isNull(sizeIndex)) {
+                cursor.getLong(sizeIndex)
+            } else {
+                null
             }
-        } catch (_: Exception) {
-            null
         }
+    } catch (_: Exception) {
+        null
+    }
 
     private class LimitedInputStream(
         private val delegate: InputStream,

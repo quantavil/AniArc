@@ -526,7 +526,9 @@ private fun RankedSkeletonRow(
 @Composable
 private fun rankingCategoryLabel(id: String, type: MediaType): String = when (id) {
     RankingCategories.RANKING_AIRING -> stringResource(R.string.explore_ranking_airing_anime)
+
     RankingCategories.RANKING_UPCOMING -> stringResource(R.string.explore_ranking_upcoming_anime)
+
     RankingCategories.RANKING_ALL -> stringResource(
         if (type == MediaType.ANIME) {
             R.string.explore_ranking_all_anime
@@ -534,18 +536,31 @@ private fun rankingCategoryLabel(id: String, type: MediaType): String = when (id
             R.string.explore_ranking_all_manga
         },
     )
+
     RankingCategories.RANKING_TV -> stringResource(R.string.explore_ranking_tv)
+
     RankingCategories.RANKING_MOVIE -> stringResource(R.string.explore_ranking_movie)
+
     RankingCategories.RANKING_OVA -> stringResource(R.string.explore_ranking_ova)
+
     RankingCategories.RANKING_ONA -> stringResource(R.string.explore_ranking_ona)
+
     RankingCategories.RANKING_SPECIAL -> stringResource(R.string.explore_ranking_special)
+
     RankingCategories.RANKING_MANGA -> stringResource(R.string.explore_ranking_top_manga)
+
     RankingCategories.RANKING_ONESHOTS -> stringResource(R.string.explore_ranking_oneshots)
+
     RankingCategories.RANKING_DOUJIN -> stringResource(R.string.explore_ranking_doujin)
+
     RankingCategories.RANKING_LIGHTNOVELS -> stringResource(R.string.explore_ranking_lightnovels)
+
     RankingCategories.RANKING_NOVELS -> stringResource(R.string.explore_ranking_novels)
+
     RankingCategories.RANKING_MANHWA -> stringResource(R.string.explore_ranking_manhwa)
+
     RankingCategories.RANKING_MANHUA -> stringResource(R.string.explore_ranking_manhua)
+
     RankingCategories.RANKING_FAVORITE -> stringResource(
         if (type == MediaType.ANIME) {
             R.string.explore_ranking_favorite_anime
@@ -553,6 +568,7 @@ private fun rankingCategoryLabel(id: String, type: MediaType): String = when (id
             R.string.explore_ranking_favorite_manga
         },
     )
+
     else -> stringResource(
         if (type == MediaType.ANIME) {
             R.string.explore_ranking_popular_anime

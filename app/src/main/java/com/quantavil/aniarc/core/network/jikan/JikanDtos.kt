@@ -17,17 +17,16 @@ data class JikanImagesDto(
     val jpg: JikanImageSetDto? = null,
     val webp: JikanImageSetDto? = null,
 ) {
-    fun bestUrl(): String? =
-        webp?.largeImageUrl?.takeIf { it.isNotBlank() }
-            ?: jpg?.largeImageUrl?.takeIf { it.isNotBlank() }
-            ?: webp?.imageUrl?.takeIf { it.isNotBlank() }
-            ?: jpg?.imageUrl?.takeIf { it.isNotBlank() }
-            ?: webp?.maximumImageUrl?.takeIf { it.isNotBlank() }
-            ?: jpg?.maximumImageUrl?.takeIf { it.isNotBlank() }
-            ?: webp?.mediumImageUrl?.takeIf { it.isNotBlank() }
-            ?: jpg?.mediumImageUrl?.takeIf { it.isNotBlank() }
-            ?: webp?.smallImageUrl?.takeIf { it.isNotBlank() }
-            ?: jpg?.smallImageUrl?.takeIf { it.isNotBlank() }
+    fun bestUrl(): String? = webp?.largeImageUrl?.takeIf { it.isNotBlank() }
+        ?: jpg?.largeImageUrl?.takeIf { it.isNotBlank() }
+        ?: webp?.imageUrl?.takeIf { it.isNotBlank() }
+        ?: jpg?.imageUrl?.takeIf { it.isNotBlank() }
+        ?: webp?.maximumImageUrl?.takeIf { it.isNotBlank() }
+        ?: jpg?.maximumImageUrl?.takeIf { it.isNotBlank() }
+        ?: webp?.mediumImageUrl?.takeIf { it.isNotBlank() }
+        ?: jpg?.mediumImageUrl?.takeIf { it.isNotBlank() }
+        ?: webp?.smallImageUrl?.takeIf { it.isNotBlank() }
+        ?: jpg?.smallImageUrl?.takeIf { it.isNotBlank() }
 }
 
 // --- Reviews ---

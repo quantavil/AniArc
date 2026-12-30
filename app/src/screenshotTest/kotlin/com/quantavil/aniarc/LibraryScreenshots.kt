@@ -41,10 +41,10 @@ private fun pickGridSamples(): List<Pair<LibraryItem, DubStatus>> {
     val items = fixtureItems()
     val byKey = items.associateBy { it.media.malId to it.media.mediaType }
     return listOfNotNull(
-        byKey[57334 to MediaType.ANIME]?.let { it to DubStatus.DUBBED },       // Dandadan (airing, current)
-        byKey[52991 to MediaType.ANIME]?.let { it to DubStatus.DUBBED },       // Frieren (completed)
-        byKey[21 to MediaType.ANIME]?.let { it to DubStatus.PARTIAL_DUB },     // One Piece (ongoing, null total)
-        byKey[30276 to MediaType.ANIME]?.let { it to DubStatus.SUB_ONLY },     // One Punch Man (pending update)
+        byKey[57334 to MediaType.ANIME]?.let { it to DubStatus.DUBBED }, // Dandadan (airing, current)
+        byKey[52991 to MediaType.ANIME]?.let { it to DubStatus.DUBBED }, // Frieren (completed)
+        byKey[21 to MediaType.ANIME]?.let { it to DubStatus.PARTIAL_DUB }, // One Piece (ongoing, null total)
+        byKey[30276 to MediaType.ANIME]?.let { it to DubStatus.SUB_ONLY }, // One Punch Man (pending update)
     )
 }
 

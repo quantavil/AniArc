@@ -213,11 +213,13 @@ fun AppNavDisplay(
             },
             predictivePopTransitionSpec = {
                 (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 0.97f)) togetherWith
-                    (fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 0.94f) +
-                        slideOutOfContainer(
-                            towards = AnimatedContentTransitionScope.SlideDirection.End,
-                            animationSpec = spatialSpring,
-                        ))
+                    (
+                        fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 0.94f) +
+                            slideOutOfContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                                animationSpec = spatialSpring,
+                            )
+                        )
             },
             entryProvider = entryProvider {
                 entry<AppRoute.Auth> {

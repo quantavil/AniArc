@@ -44,11 +44,9 @@ class FakeTrackerRepository @Inject constructor() : TrackerRepository {
         return Result.success(pairs)
     }
 
-    override suspend fun pushEntryUpdate(entry: UserEntry): Result<UserEntry> =
-        Result.success(entry.copy(syncState = SyncState.SYNCED))
+    override suspend fun pushEntryUpdate(entry: UserEntry): Result<UserEntry> = Result.success(entry.copy(syncState = SyncState.SYNCED))
 
-    override suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit> =
-        Result.success(Unit)
+    override suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit> = Result.success(Unit)
 
     override suspend fun searchMedia(
         query: String,
@@ -84,8 +82,7 @@ class FakeTrackerRepository @Inject constructor() : TrackerRepository {
         return Result.success(result)
     }
 
-    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> =
-        Result.success(emptyList())
+    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = Result.success(emptyList())
 
     override suspend fun fetchRankings(
         type: MediaType,
@@ -95,13 +92,19 @@ class FakeTrackerRepository @Inject constructor() : TrackerRepository {
         val filtered = mediaByKey.values.filter { it.mediaType == type }
         val ranked = when (rankingType.lowercase()) {
             "airing" -> filtered.filter { it.airingStatus == "currently_airing" }
+
             "upcoming" -> filtered.filter { it.airingStatus == "not_yet_aired" }
+
             "manga" -> filtered.filter { it.format.equals("manga", ignoreCase = true) }
+
             "novels" -> filtered.filter {
                 it.format.contains("novel", ignoreCase = true)
             }
+
             "manhwa" -> filtered.filter { it.format.equals("manhwa", ignoreCase = true) }
+
             "bypopularity" -> filtered.sortedBy { it.popularity ?: Int.MAX_VALUE }
+
             else -> filtered.sortedByDescending { it.meanScore ?: 0f }
         }.ifEmpty { filtered.sortedByDescending { it.meanScore ?: 0f } }
         return Result.success(ranked.take(limit))

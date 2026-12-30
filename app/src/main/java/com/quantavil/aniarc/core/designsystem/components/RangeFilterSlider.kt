@@ -5,11 +5,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.RangeSliderState
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -20,6 +24,7 @@ import com.quantavil.aniarc.core.designsystem.theme.tabular
  * Reusable dual-handle Material 3 [RangeSlider] wrapper with a crisp header label,
  * tabular formatted readout, and optional min/max bound labels for Library filters.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RangeFilterSlider(
     label: String,
@@ -57,11 +62,26 @@ fun RangeFilterSlider(
             )
         }
 
+        val rangeSliderState = remember(valueRange, steps) {
+            RangeSliderState(
+                value.start,
+                value.endInclusive,
+                steps,
+                valueRange,
+            )
+        }
+        LaunchedEffect(value.start, value.endInclusive) {
+            if (rangeSliderState.startValue != value.start) {
+                rangeSliderState.startValue = value.start
+            }
+            if (rangeSliderState.endValue != value.endInclusive) {
+                rangeSliderState.endValue = value.endInclusive
+            }
+        }
+
         RangeSlider(
-            value = value,
+            state = rangeSliderState,
             onValueChange = onValueChange,
-            valueRange = valueRange,
-            steps = steps,
             enabled = enabled,
             onValueChangeFinished = onValueChangeFinished,
             colors = SliderDefaults.colors(

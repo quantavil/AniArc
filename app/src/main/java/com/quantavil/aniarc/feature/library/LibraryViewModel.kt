@@ -17,6 +17,12 @@ import com.quantavil.aniarc.core.domain.repository.DubRepository
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,10 +50,10 @@ data class LibraryUiState(
     val showDubBadge: Boolean = true,
     val dubIndex: DubIndex = DubIndex(),
     val filter: FilterState = FilterState(status = ListStatus.CURRENT),
-    val filteredItems: List<LibraryItem> = emptyList(),
-    val statusCounts: Map<ListStatus?, Int> = emptyMap(),
-    val availableGenres: List<String> = emptyList(),
-    val availableFormats: List<String> = emptyList(),
+    val filteredItems: ImmutableList<LibraryItem> = persistentListOf(),
+    val statusCounts: ImmutableMap<ListStatus?, Int> = persistentMapOf(),
+    val availableGenres: ImmutableList<String> = persistentListOf(),
+    val availableFormats: ImmutableList<String> = persistentListOf(),
     val isFilterSheetOpen: Boolean = false,
     val draftFilter: FilterState = FilterState(status = ListStatus.CURRENT),
     val draftMatchCount: Int = 0,
@@ -173,10 +179,10 @@ class LibraryViewModel @Inject constructor(
             showDubBadge = prefs.showDubBadge,
             dubIndex = dubIndex,
             filter = filter,
-            filteredItems = filtered,
-            statusCounts = meta.statusCounts,
-            availableGenres = meta.availableGenres,
-            availableFormats = meta.availableFormats,
+            filteredItems = filtered.toImmutableList(),
+            statusCounts = meta.statusCounts.toImmutableMap(),
+            availableGenres = meta.availableGenres.toImmutableList(),
+            availableFormats = meta.availableFormats.toImmutableList(),
             isFilterSheetOpen = isSheetOpen,
             draftFilter = effectiveDraft,
             draftMatchCount = draftCount,

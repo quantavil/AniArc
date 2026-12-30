@@ -3,8 +3,8 @@ package com.quantavil.aniarc
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
-import com.quantavil.aniarc.core.domain.StatsCalculator
 import com.quantavil.aniarc.core.designsystem.theme.AniArcTheme
+import com.quantavil.aniarc.core.domain.StatsCalculator
 import com.quantavil.aniarc.core.domain.fake.SeedFixtures
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -12,6 +12,7 @@ import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.feature.stats.StatsContent
 import com.quantavil.aniarc.feature.stats.StatsUiState
+import kotlinx.collections.immutable.toImmutableList
 
 private fun buildStatsFixture(): StatsUiState {
     val mediaMap = SeedFixtures.seedMediaItems().associateBy { it.malId to it.mediaType }
@@ -29,7 +30,7 @@ private fun buildStatsFixture(): StatsUiState {
     return StatsUiState(
         selectedScope = MediaType.ANIME,
         stats = StatsCalculator.compute(items),
-        topRatedItems = items.filter { it.entry.score > 0 }.sortedByDescending { it.entry.score }.take(10),
+        topRatedItems = items.filter { it.entry.score > 0 }.sortedByDescending { it.entry.score }.take(10).toImmutableList(),
         titleLanguage = TitleLanguage.ENGLISH,
     )
 }

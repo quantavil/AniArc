@@ -43,9 +43,11 @@ class SwitchingTrackerRepository @Inject constructor(
         }
         return when (val tokenResult = tokenStore.readTokenResult()) {
             is TokenReadResult.Valid -> Result.success(malTrackerRepository)
+
             TokenReadResult.Missing -> Result.failure(
                 AuthRequiredException("Please sign in to MyAnimeList to sync."),
             )
+
             is TokenReadResult.Corrupted -> Result.failure(
                 AuthRequiredException(
                     "Stored MyAnimeList credentials could not be decrypted. Please sign in again.",
@@ -62,17 +64,13 @@ class SwitchingTrackerRepository @Inject constructor(
         onFailure = { error -> Result.failure(error) },
     )
 
-    override suspend fun fetchCurrentUser(): Result<UserProfile> =
-        withDelegate { fetchCurrentUser() }
+    override suspend fun fetchCurrentUser(): Result<UserProfile> = withDelegate { fetchCurrentUser() }
 
-    override suspend fun syncFullUserList(type: MediaType): Result<List<Pair<MediaItem, UserEntry>>> =
-        withDelegate { syncFullUserList(type) }
+    override suspend fun syncFullUserList(type: MediaType): Result<List<Pair<MediaItem, UserEntry>>> = withDelegate { syncFullUserList(type) }
 
-    override suspend fun pushEntryUpdate(entry: UserEntry): Result<UserEntry> =
-        withDelegate { pushEntryUpdate(entry) }
+    override suspend fun pushEntryUpdate(entry: UserEntry): Result<UserEntry> = withDelegate { pushEntryUpdate(entry) }
 
-    override suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit> =
-        withDelegate { deleteEntry(malId, type) }
+    override suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit> = withDelegate { deleteEntry(malId, type) }
 
     override suspend fun searchMedia(
         query: String,
@@ -87,8 +85,7 @@ class SwitchingTrackerRepository @Inject constructor(
         limit: Int,
     ): Result<List<MediaItem>> = withDelegate { fetchSeasonalAnime(year, season, limit) }
 
-    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> =
-        withDelegate { fetchSuggestions(limit = limit) }
+    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = withDelegate { fetchSuggestions(limit = limit) }
 
     override suspend fun fetchRankings(
         type: MediaType,
@@ -96,6 +93,5 @@ class SwitchingTrackerRepository @Inject constructor(
         limit: Int,
     ): Result<List<MediaItem>> = withDelegate { fetchRankings(type, rankingType, limit) }
 
-    override suspend fun fetchMediaDetail(malId: Int, type: MediaType): Result<MediaDetail> =
-        withDelegate { fetchMediaDetail(malId, type) }
+    override suspend fun fetchMediaDetail(malId: Int, type: MediaType): Result<MediaDetail> = withDelegate { fetchMediaDetail(malId, type) }
 }

@@ -90,15 +90,18 @@ object MalMappers {
             null
         }
         val studiosOrAuthors = when (type) {
-            MediaType.ANIME -> node.studios
-                .mapNotNull { it.name.trim().takeIf(String::isNotEmpty) }
-            MediaType.MANGA -> node.authors
-                .mapNotNull { edge ->
-                    listOfNotNull(
-                        edge.node.firstName?.trim()?.takeIf(String::isNotEmpty),
-                        edge.node.lastName?.trim()?.takeIf(String::isNotEmpty),
-                    ).joinToString(" ").takeIf(String::isNotEmpty)
-                }
+            MediaType.ANIME ->
+                node.studios
+                    .mapNotNull { it.name.trim().takeIf(String::isNotEmpty) }
+
+            MediaType.MANGA ->
+                node.authors
+                    .mapNotNull { edge ->
+                        listOfNotNull(
+                            edge.node.firstName?.trim()?.takeIf(String::isNotEmpty),
+                            edge.node.lastName?.trim()?.takeIf(String::isNotEmpty),
+                        ).joinToString(" ").takeIf(String::isNotEmpty)
+                    }
         }
         val genres = node.genres
             .mapNotNull { it.name.trim().takeIf(String::isNotEmpty) }

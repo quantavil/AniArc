@@ -25,8 +25,8 @@ import com.quantavil.aniarc.core.domain.model.VoiceActorCredit
 object FakeDetailExtras {
     private val dubbedAnimeIds = setOf(
         52991, // Frieren
-        5114,  // FMA:B
-        9253,  // Steins;Gate
+        5114, // FMA:B
+        9253, // Steins;Gate
         57334, // Dandadan
         54492, // Apothecary Diaries
         38000, // Demon Slayer
@@ -35,22 +35,22 @@ object FakeDetailExtras {
         37521, // Vinland Saga
         44511, // Chainsaw Man
         32281, // Your Name.
-        1535,  // Death Note
-        199,   // Spirited Away
+        1535, // Death Note
+        199, // Spirited Away
         11061, // Hunter x Hunter (2011)
         16498, // Attack on Titan
         52034, // Oshi no Ko
         50265, // Spy x Family
-        20,    // Naruto
+        20, // Naruto
         31964, // My Hero Academia
         22319, // Tokyo Ghoul
         30276, // One Punch Man
-        33,    // Berserk
+        33, // Berserk
         52299, // Solo Leveling
     )
 
     private val partialDubAnimeIds = setOf(
-        21,    // One Piece
+        21, // One Piece
         41467, // Bleach: TYBW
     )
 

@@ -75,7 +75,8 @@ private data class ShimmerModifierElement(
 private class ShimmerModifierNode(
     var baseColor: Color,
     var highlightColor: Color,
-) : Modifier.Node(), DrawModifierNode {
+) : Modifier.Node(),
+    DrawModifierNode {
     private val progress = Animatable(-1f)
     private var animationJob: Job? = null
 

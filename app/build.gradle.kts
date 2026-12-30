@@ -6,23 +6,26 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.spotless)
+    alias(libs.plugins.detekt)
 }
 
-val localProperties = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.exists()) {
-        file.inputStream().use(::load)
+val localProperties =
+    Properties().apply {
+        val file = rootProject.file("local.properties")
+        if (file.exists()) {
+            file.inputStream().use(::load)
+        }
     }
-}
 
-val malClientId: String = listOfNotNull(
-    localProperties.getProperty("MAL_CLIENT_ID"),
-    providers.environmentVariable("MAL_CLIENT_ID").orNull,
-)
-    .firstOrNull { it.isNotBlank() }
-    .orEmpty()
-    .replace("\\", "\\\\")
-    .replace("\"", "\\\"")
+val malClientId: String =
+    listOfNotNull(
+        localProperties.getProperty("MAL_CLIENT_ID"),
+        providers.environmentVariable("MAL_CLIENT_ID").orNull,
+    ).firstOrNull { it.isNotBlank() }
+        .orEmpty()
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
 
 android {
     namespace = "com.quantavil.aniarc"
@@ -182,22 +185,66 @@ dependencies {
     androidTestImplementation(libs.androidx.work.testing)
 }
 
-val syncScreenshots = tasks.register<Copy>("syncScreenshots") {
-    group = "verification"
-    description = "Copies rendered Compose screenshot baselines into root screenshots/ for easy review and annotation."
-    from(layout.projectDirectory.dir("src/screenshotTestDefaultDebug/reference")) {
-        include("**/*.png")
-        eachFile {
-            val hashSuffix = Regex("_[0-9a-f]{8}_\\d+\\.png$")
-            val cleaned = name.replace(hashSuffix, ".png")
-            val friendly = Regex("^[^_]+Preview_(.+)$").matchEntire(cleaned)?.groupValues?.get(1) ?: cleaned
-            path = friendly
+val syncScreenshots =
+    tasks.register<Copy>("syncScreenshots") {
+        group = "verification"
+        description = "Copies rendered Compose screenshot baselines into root screenshots/ for easy review and annotation."
+        from(layout.projectDirectory.dir("src/screenshotTestDefaultDebug/reference")) {
+            include("**/*.png")
+            eachFile {
+                val hashSuffix = Regex("_[0-9a-f]{8}_\\d+\\.png$")
+                val cleaned = name.replace(hashSuffix, ".png")
+                val friendly = Regex("^[^_]+Preview_(.+)$").matchEntire(cleaned)?.groupValues?.get(1) ?: cleaned
+                path = friendly
+            }
+            includeEmptyDirs = false
         }
-        includeEmptyDirs = false
+        into(rootProject.layout.projectDirectory.dir("screenshots"))
     }
-    into(rootProject.layout.projectDirectory.dir("screenshots"))
-}
 
 tasks.matching { it.name == "updateDebugScreenshotTestDefaultTestSuite" }.configureEach {
     finalizedBy(syncScreenshots)
+}
+
+spotless {
+    kotlin {
+        target("src/**/*.kt")
+        ktlint().editorConfigOverride(
+            mapOf(
+                "ktlint_standard_function-naming" to "disabled",
+                "ktlint_standard_max-line-length" to "140",
+                "ktlint_standard_no-wildcard-imports" to "disabled",
+                "ktlint_standard_trailing-comma-on-call-site" to "enabled",
+                "ktlint_standard_trailing-comma-on-declaration-site" to "enabled",
+                "ktlint_standard_filename" to "disabled",
+                "ktlint_standard_backing-property-naming" to "disabled",
+            ),
+        )
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+    kotlinGradle {
+        target("*.kts")
+        ktlint()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+}
+
+detekt {
+    toolVersion = libs.versions.detekt.get()
+    buildUponDefaultConfig = true
+    allRules = false
+    config.setFrom(files(rootProject.file("config/detekt/detekt.yml")))
+    baseline.set(file("detekt-baseline.xml"))
+    source.setFrom(
+        files(
+            "src/main/java",
+            "src/debug/java",
+            "src/release/java",
+            "src/test/java",
+            "src/androidTest/java",
+            "src/screenshotTest/kotlin",
+        ),
+    )
 }

@@ -48,6 +48,5 @@ object RankingCategories {
         RANKING_FAVORITE,
     )
 
-    fun rankingIdsFor(type: MediaType): List<String> =
-        if (type == MediaType.ANIME) ANIME_RANKING_IDS else MANGA_RANKING_IDS
+    fun rankingIdsFor(type: MediaType): List<String> = if (type == MediaType.ANIME) ANIME_RANKING_IDS else MANGA_RANKING_IDS
 }

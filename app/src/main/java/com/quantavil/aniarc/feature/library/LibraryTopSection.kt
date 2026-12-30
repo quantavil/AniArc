@@ -203,16 +203,15 @@ internal fun LibraryTopSection(
     }
 }
 
-private fun Modifier.layoutBleedHorizontal(horizontal: Dp): Modifier =
-    layout { measurable, constraints ->
-        val extra = horizontal.roundToPx() * 2
-        val placeable = measurable.measure(
-            constraints.copy(
-                minWidth = constraints.minWidth + extra,
-                maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth,
-            ),
-        )
-        layout(placeable.width - extra, placeable.height) {
-            placeable.place(-horizontal.roundToPx(), 0)
-        }
+private fun Modifier.layoutBleedHorizontal(horizontal: Dp): Modifier = layout { measurable, constraints ->
+    val extra = horizontal.roundToPx() * 2
+    val placeable = measurable.measure(
+        constraints.copy(
+            minWidth = constraints.minWidth + extra,
+            maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth,
+        ),
+    )
+    layout(placeable.width - extra, placeable.height) {
+        placeable.place(-horizontal.roundToPx(), 0)
     }
+}

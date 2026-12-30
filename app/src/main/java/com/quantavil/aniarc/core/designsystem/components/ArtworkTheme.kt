@@ -58,32 +58,26 @@ object ExpressiveMotion {
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
-    fun <T> effectsSpec(): AnimationSpec<T> =
-        if (reducedMotion()) snap() else MaterialTheme.motionScheme.defaultEffectsSpec()
+    fun <T> effectsSpec(): AnimationSpec<T> = if (reducedMotion()) snap() else MaterialTheme.motionScheme.defaultEffectsSpec()
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
-    fun <T> spatialSpec(): AnimationSpec<T> =
-        if (reducedMotion()) snap() else MaterialTheme.motionScheme.defaultSpatialSpec()
+    fun <T> spatialSpec(): AnimationSpec<T> = if (reducedMotion()) snap() else MaterialTheme.motionScheme.defaultSpatialSpec()
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
-    fun <T> fastEffectsSpec(): AnimationSpec<T> =
-        if (reducedMotion()) snap() else MaterialTheme.motionScheme.fastEffectsSpec()
+    fun <T> fastEffectsSpec(): AnimationSpec<T> = if (reducedMotion()) snap() else MaterialTheme.motionScheme.fastEffectsSpec()
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
-    fun finiteEffectsSpec(): FiniteAnimationSpec<Float> =
-        if (reducedMotion()) snap() else MaterialTheme.motionScheme.defaultEffectsSpec()
+    fun finiteEffectsSpec(): FiniteAnimationSpec<Float> = if (reducedMotion()) snap() else MaterialTheme.motionScheme.defaultEffectsSpec()
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
-    fun finiteSpatialSpec(): FiniteAnimationSpec<IntOffset> =
-        if (reducedMotion()) snap() else MaterialTheme.motionScheme.defaultSpatialSpec()
+    fun finiteSpatialSpec(): FiniteAnimationSpec<IntOffset> = if (reducedMotion()) snap() else MaterialTheme.motionScheme.defaultSpatialSpec()
 
     @Composable
-    fun finiteSizeSpec(): FiniteAnimationSpec<IntSize> =
-        if (reducedMotion()) snap() else spring(stiffness = 500f, dampingRatio = 1f)
+    fun finiteSizeSpec(): FiniteAnimationSpec<IntSize> = if (reducedMotion()) snap() else spring(stiffness = 500f, dampingRatio = 1f)
 }
 
 /** True when the current surface background is dark. */

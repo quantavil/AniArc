@@ -1,0 +1,39 @@
+config:
+  validation: true
+  checkExhaustiveness: false
+
+complexity:
+  CyclomaticComplexMethod:
+    active: true
+    ignoreAnnotated: ['Composable']
+  LongMethod:
+    active: true
+    allowedLines: 120
+    ignoreAnnotated: ['Composable']
+  LongParameterList:
+    active: true
+    ignoreAnnotated: ['Composable']
+  TooManyFunctions:
+    active: false
+
+naming:
+  FunctionNaming:
+    active: true
+    ignoreAnnotated: ['Composable', 'Preview', 'PreviewTest', 'Test']
+  TopLevelPropertyNaming:
+    active: true
+    constantPattern: '[A-Z][_A-Z0-9]*'
+
+style:
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    active: true
+    maxLineLength: 140
+  ReturnCount:
+    active: true
+    max: 6
+    excludeGuardClauses: true
+  UnusedPrivateFunction:
+    active: true
+    ignoreAnnotated: ['Preview', 'PreviewTest']

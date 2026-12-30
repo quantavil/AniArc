@@ -133,10 +133,9 @@ class HomeCatalogLoader @Inject constructor(
         }
     }
 
-    internal suspend fun fetchVideos(malId: Int): Result<List<MediaVideo>> =
-        runCatchingNonCancel {
-            detailExtrasRepository.fetchVideos(malId = malId, mediaType = MediaType.ANIME).getOrThrow()
-        }
+    internal suspend fun fetchVideos(malId: Int): Result<List<MediaVideo>> = runCatchingNonCancel {
+        detailExtrasRepository.fetchVideos(malId = malId, mediaType = MediaType.ANIME).getOrThrow()
+    }
 
     internal companion object {
         const val SUGGESTIONS_LIMIT = 20
@@ -158,39 +157,37 @@ class HomeCatalogLoader @Inject constructor(
             ExtraRankingSpec(HomeSection.MOST_FAVORITED_MANGA, HomeCatalogGroup.MOST_FAVORITED_MANGA, MediaType.MANGA, HomeViewModel.FAVORITE_RANKING),
         )
 
-        fun requiredGroupsFor(enabledSections: Set<HomeSection>): Set<HomeCatalogGroup> =
-            buildSet {
-                if (HomeSection.THIS_SEASON in enabledSections || HomeSection.HERO in enabledSections) {
-                    add(HomeCatalogGroup.SEASONAL)
-                }
-                if (HomeSection.AIRING_THIS_WEEK in enabledSections) add(HomeCatalogGroup.AIRING)
-                if (HomeSection.SUGGESTED_ANIME in enabledSections) add(HomeCatalogGroup.SUGGESTED_ANIME)
-                if (HomeSection.UPCOMING_ANIME in enabledSections) add(HomeCatalogGroup.UPCOMING)
-                if (HomeSection.TOP_ANIME in enabledSections) add(HomeCatalogGroup.TOP_ANIME)
-                if (HomeSection.POPULAR_ANIME in enabledSections) add(HomeCatalogGroup.POPULAR_ANIME)
-                if (HomeSection.TOP_MANGA in enabledSections) add(HomeCatalogGroup.TOP_MANGA)
-                if (HomeSection.POPULAR_MANGA in enabledSections) add(HomeCatalogGroup.POPULAR_MANGA)
-                if (HomeSection.NEWS in enabledSections) add(HomeCatalogGroup.NEWS)
-                EXTRA_RANKING_SPECS.forEach { spec ->
-                    if (spec.section in enabledSections) add(spec.group)
-                }
+        fun requiredGroupsFor(enabledSections: Set<HomeSection>): Set<HomeCatalogGroup> = buildSet {
+            if (HomeSection.THIS_SEASON in enabledSections || HomeSection.HERO in enabledSections) {
+                add(HomeCatalogGroup.SEASONAL)
             }
+            if (HomeSection.AIRING_THIS_WEEK in enabledSections) add(HomeCatalogGroup.AIRING)
+            if (HomeSection.SUGGESTED_ANIME in enabledSections) add(HomeCatalogGroup.SUGGESTED_ANIME)
+            if (HomeSection.UPCOMING_ANIME in enabledSections) add(HomeCatalogGroup.UPCOMING)
+            if (HomeSection.TOP_ANIME in enabledSections) add(HomeCatalogGroup.TOP_ANIME)
+            if (HomeSection.POPULAR_ANIME in enabledSections) add(HomeCatalogGroup.POPULAR_ANIME)
+            if (HomeSection.TOP_MANGA in enabledSections) add(HomeCatalogGroup.TOP_MANGA)
+            if (HomeSection.POPULAR_MANGA in enabledSections) add(HomeCatalogGroup.POPULAR_MANGA)
+            if (HomeSection.NEWS in enabledSections) add(HomeCatalogGroup.NEWS)
+            EXTRA_RANKING_SPECS.forEach { spec ->
+                if (spec.section in enabledSections) add(spec.group)
+            }
+        }
 
-        fun collectSucceededGroups(bundle: CatalogFetchBundle): Set<HomeCatalogGroup> =
-            buildSet {
-                if (bundle.seasonal?.isSuccess == true) add(HomeCatalogGroup.SEASONAL)
-                if (bundle.airing?.isSuccess == true) add(HomeCatalogGroup.AIRING)
-                if (bundle.suggestedAnime?.isSuccess == true) add(HomeCatalogGroup.SUGGESTED_ANIME)
-                if (bundle.upcoming?.isSuccess == true) add(HomeCatalogGroup.UPCOMING)
-                if (bundle.topAnime?.isSuccess == true) add(HomeCatalogGroup.TOP_ANIME)
-                if (bundle.popularAnime?.isSuccess == true) add(HomeCatalogGroup.POPULAR_ANIME)
-                if (bundle.topManga?.isSuccess == true) add(HomeCatalogGroup.TOP_MANGA)
-                if (bundle.popularManga?.isSuccess == true) add(HomeCatalogGroup.POPULAR_MANGA)
-                if (bundle.news?.isSuccess == true) add(HomeCatalogGroup.NEWS)
-                bundle.extraRankings.forEach { (spec, result) ->
-                    if (result.isSuccess) add(spec.group)
-                }
+        fun collectSucceededGroups(bundle: CatalogFetchBundle): Set<HomeCatalogGroup> = buildSet {
+            if (bundle.seasonal?.isSuccess == true) add(HomeCatalogGroup.SEASONAL)
+            if (bundle.airing?.isSuccess == true) add(HomeCatalogGroup.AIRING)
+            if (bundle.suggestedAnime?.isSuccess == true) add(HomeCatalogGroup.SUGGESTED_ANIME)
+            if (bundle.upcoming?.isSuccess == true) add(HomeCatalogGroup.UPCOMING)
+            if (bundle.topAnime?.isSuccess == true) add(HomeCatalogGroup.TOP_ANIME)
+            if (bundle.popularAnime?.isSuccess == true) add(HomeCatalogGroup.POPULAR_ANIME)
+            if (bundle.topManga?.isSuccess == true) add(HomeCatalogGroup.TOP_MANGA)
+            if (bundle.popularManga?.isSuccess == true) add(HomeCatalogGroup.POPULAR_MANGA)
+            if (bundle.news?.isSuccess == true) add(HomeCatalogGroup.NEWS)
+            bundle.extraRankings.forEach { (spec, result) ->
+                if (result.isSuccess) add(spec.group)
             }
+        }
 
         fun mergeCatalogBundle(
             current: HomeRemoteState,

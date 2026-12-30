@@ -473,4 +473,74 @@ class JikanAndDubTest {
         assertEquals(DubStatus.SUB_ONLY, client.statusFor(999999, MediaType.ANIME))
         assertEquals(DubStatus.UNKNOWN, client.statusFor(52991, MediaType.MANGA))
     }
+
+    @Test
+    fun jikanApiClient_skipsEmptyTopOnaCache_honorsForceRefresh_andDoesNotFailoverOn400() = runTest {
+        val requestedHosts = mutableListOf<String>()
+        var topOnaCalls = 0
+        val engine = MockEngine { request ->
+            requestedHosts += "${request.url.host}${request.url.encodedPath}"
+            when {
+                request.url.encodedPath.endsWith("/top/anime") -> {
+                    topOnaCalls += 1
+                    val payload = if (topOnaCalls == 1) {
+                        """{"data":[]}"""
+                    } else {
+                        """{"data":[{"mal_id":42,"title":"ONA Title","type":"ONA"}]}"""
+                    }
+                    respond(
+                        content = payload,
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                    )
+                }
+
+                request.url.encodedPath.endsWith("/reviews") -> {
+                    respond(
+                        content = """{"status":400,"message":"Bad Request"}""",
+                        status = HttpStatusCode.BadRequest,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                    )
+                }
+
+                else -> respond(
+                    content = """{"data":[]}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+            }
+        }
+
+        val client = JikanApiClient(
+            httpClient = createClient(engine),
+            rateLimiter = createNoOpLimiter(),
+            baseUrl = "https://api.tenrai.org/v1",
+            fallbackBaseUrl = "https://api.jikan.moe/v4",
+            clockMs = { 1_000L },
+            delayFn = { },
+            fallbackRateLimiter = createNoOpLimiter(),
+        )
+
+        // First call returns empty list -> must NOT be cached.
+        val firstOna = client.fetchTopOna(limit = 10)
+        assertTrue(firstOna.isSuccess)
+        assertTrue(firstOna.getOrThrow().isEmpty())
+
+        // Second call hits network again and populates.
+        val secondOna = client.fetchTopOna(limit = 10)
+        assertEquals(1, secondOna.getOrThrow().size)
+        assertEquals(2, topOnaCalls)
+
+        // Cached third call reuses result; forceRefresh hits network again.
+        client.fetchTopOna(limit = 10, forceRefresh = false)
+        assertEquals(2, topOnaCalls)
+        client.fetchTopOna(limit = 10, forceRefresh = true)
+        assertEquals(3, topOnaCalls)
+
+        // 400 from primary Tenrai must NOT fail over to Jikan.
+        requestedHosts.clear()
+        val badReq = client.fetchReviews(malId = 52991, type = MediaType.ANIME)
+        assertTrue(badReq.isFailure)
+        assertEquals(listOf("api.tenrai.org/v1/anime/52991/reviews"), requestedHosts)
+    }
 }

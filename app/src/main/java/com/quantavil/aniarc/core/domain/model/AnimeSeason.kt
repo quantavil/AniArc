@@ -12,8 +12,7 @@ data class AnimeSeason(
     val year: Int,
     val season: String,
 ) {
-    fun displayLabel(): String =
-        "${season.replaceFirstChar { it.titlecase(Locale.US) }} $year"
+    fun displayLabel(): String = "${season.replaceFirstChar { it.titlecase(Locale.US) }} $year"
 
     companion object {
         const val WINTER = "winter"

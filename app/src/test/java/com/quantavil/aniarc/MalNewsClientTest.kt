@@ -12,6 +12,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -287,5 +288,14 @@ class MalNewsClientTest {
                 "fh&aacute;na &middot; Pok&eacute;ball &middot; Ni&ntilde;a &middot; &Uuml;ber &middot; Caf&eacute; &amp; &copy;2026",
             ),
         )
+    }
+
+    @Test
+    fun malNewsClient_pinsArticleHostToMyAnimeList() {
+        assertTrue(MalNewsClient.isPinnedMalNewsUrl("https://myanimelist.net/news/12345"))
+        assertTrue(MalNewsClient.isPinnedMalNewsUrl("https://www.myanimelist.net/news/12345"))
+        assertFalse(MalNewsClient.isPinnedMalNewsUrl("http://myanimelist.net/news/12345"))
+        assertFalse(MalNewsClient.isPinnedMalNewsUrl("https://myanimelist.net.evil.example/news/12345"))
+        assertFalse(MalNewsClient.isPinnedMalNewsUrl("https://evil.example/news/12345"))
     }
 }

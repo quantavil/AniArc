@@ -1,11 +1,23 @@
 package com.quantavil.aniarc
 
+import androidx.work.ListenableWorker
 import com.quantavil.aniarc.core.database.MediaRepositoryImpl
+import com.quantavil.aniarc.core.database.entity.MediaEntity
+import com.quantavil.aniarc.core.database.entity.UserEntryEntity
+import com.quantavil.aniarc.core.database.entity.decodeStringList
+import com.quantavil.aniarc.core.database.entity.decodeStringSet
+import com.quantavil.aniarc.core.database.entity.encodeStringCollection
+import com.quantavil.aniarc.core.domain.model.AuthRequiredException
+import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.PermanentSyncException
+import com.quantavil.aniarc.core.domain.model.SyncState
+import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.network.anilist.AniListEnrichmentClient
 import com.quantavil.aniarc.core.network.anilist.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.network.github.ReleaseUpdaterClient
+import com.quantavil.aniarc.core.sync.SyncWorker
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -281,5 +293,112 @@ class EnrichmentAndSyncTest {
 
         val result = enrichmentClient.fetchEnrichments(ids, MediaType.ANIME)
         assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun syncWorker_classifyResult_stopsOnAuthAndMaxAttempts() {
+        assertEquals(ListenableWorker.Result.success(), SyncWorker.classifyResult(Result.success(Unit), 0))
+        assertEquals(
+            ListenableWorker.Result.failure(),
+            SyncWorker.classifyResult(Result.failure(AuthRequiredException()), 0),
+        )
+        assertEquals(
+            ListenableWorker.Result.retry(),
+            SyncWorker.classifyResult(Result.failure(IllegalStateException("timeout")), 0),
+        )
+        assertEquals(
+            ListenableWorker.Result.failure(),
+            SyncWorker.classifyResult(
+                Result.failure(IllegalStateException("timeout")),
+                SyncWorker.MAX_SYNC_ATTEMPTS - 1,
+            ),
+        )
+    }
+
+    @Test
+    fun mediaRepositoryPolicies_deadLetterAndEmptyRemoteGuardAndEntityRoundTrip() {
+        assertTrue(MediaRepositoryImpl.shouldDeleteAllSyncedOnEmptyRemote(0))
+        assertTrue(MediaRepositoryImpl.shouldDeleteAllSyncedOnEmptyRemote(1))
+        assertFalse(MediaRepositoryImpl.shouldDeleteAllSyncedOnEmptyRemote(2))
+        assertFalse(MediaRepositoryImpl.shouldDeleteAllSyncedOnEmptyRemote(1_496))
+
+        assertEquals(
+            1 to SyncState.SYNC_FAILED,
+            MediaRepositoryImpl.computeNextSyncFailure(0, SyncState.PENDING_UPDATE, PermanentSyncException(400, "bad")),
+        )
+        assertEquals(
+            1 to SyncState.PENDING_UPDATE,
+            MediaRepositoryImpl.computeNextSyncFailure(0, SyncState.PENDING_UPDATE, IllegalStateException("503")),
+        )
+        assertEquals(
+            MediaRepositoryImpl.MAX_ENTRY_SYNC_RETRIES to SyncState.SYNC_FAILED,
+            MediaRepositoryImpl.computeNextSyncFailure(
+                MediaRepositoryImpl.MAX_ENTRY_SYNC_RETRIES - 1,
+                SyncState.PENDING_DELETE,
+                IllegalStateException("503"),
+            ),
+        )
+
+        val media = MediaItem(
+            malId = 52991,
+            mediaType = MediaType.ANIME,
+            titleRomaji = "Sousou no Frieren",
+            memberCount = 950_000,
+        )
+        assertEquals(950_000, MediaEntity.fromDomain(media).toDomain().memberCount)
+
+        val entry = UserEntry(
+            malId = 52991,
+            mediaType = MediaType.ANIME,
+            status = ListStatus.CURRENT,
+            progress = 12,
+            syncState = SyncState.SYNC_FAILED,
+            mutationVersion = 7L,
+            retryCount = 5,
+            lastSyncError = "Bad Request",
+        )
+        val roundTripped = UserEntryEntity.fromDomain(entry, syncGenerationId = 99L).toDomain()
+        assertEquals(7L, roundTripped.mutationVersion)
+        assertEquals(5, roundTripped.retryCount)
+        assertEquals("Bad Request", roundTripped.lastSyncError)
+        assertEquals(SyncState.SYNC_FAILED, roundTripped.syncState)
+    }
+
+    @Test
+    fun entityStringDelimiters_supportUnitSeparatorAndLegacyJsonFallback() {
+        val encoded = encodeStringCollection(listOf("Action", "Sci\u001FFi", " ", "Drama"))
+        assertEquals(listOf("Action", "Sci Fi", "Drama"), decodeStringList(encoded))
+        assertEquals(setOf("Action", "Sci Fi", "Drama"), decodeStringSet(encoded))
+
+        val legacyJson = """["Slice of Life","Mystery"]"""
+        assertEquals(listOf("Slice of Life", "Mystery"), decodeStringList(legacyJson))
+        assertEquals(setOf("Slice of Life", "Mystery"), decodeStringSet(legacyJson))
+
+        val entity = MediaEntity(
+            malId = 52991,
+            anilistId = 154587,
+            mediaType = MediaType.ANIME,
+            titleRomaji = "Sousou no Frieren",
+            titleEnglish = "Frieren",
+            titleNative = null,
+            posterUrl = null,
+            format = "TV",
+            airingStatus = "FINISHED",
+            totalUnits = 28,
+            totalVolumes = null,
+            averageDurationMin = 24,
+            meanScore = 9.3f,
+            rank = 1,
+            popularity = 200,
+            memberCount = 1_234_567,
+            releaseYear = 2023,
+            season = "fall",
+            studiosOrAuthorsJson = encodeStringCollection(listOf("Madhouse")),
+            genresJson = encodeStringCollection(listOf("Adventure", "Drama", "Fantasy")),
+            synopsis = null,
+            updatedAtEpochMs = 1_000L,
+        )
+        assertEquals(1_234_567, entity.toDomain().memberCount)
+        assertEquals(setOf("Adventure", "Drama", "Fantasy"), entity.toDomain().genres)
     }
 }

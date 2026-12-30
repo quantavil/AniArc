@@ -15,6 +15,12 @@ import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.sync.SyncCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -34,15 +40,14 @@ data class RankingsUiState(
     val mediaType: MediaType = MediaType.ANIME,
     val selectedRanking: String = RankingCategories.RANKING_AIRING,
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
-    val items: List<MediaItem> = emptyList(),
+    val items: ImmutableList<MediaItem> = persistentListOf(),
     val isLoading: Boolean = true,
     val hasError: Boolean = false,
     val errorMessage: String? = null,
-    val libraryEntriesMap: Map<Int, UserEntry> = emptyMap(),
-    val enrichmentsMap: Map<Pair<Int, MediaType>, AiringEnrichment> = emptyMap(),
+    val libraryEntriesMap: ImmutableMap<Int, UserEntry> = persistentMapOf(),
+    val enrichmentsMap: ImmutableMap<Pair<Int, MediaType>, AiringEnrichment> = persistentMapOf(),
 ) {
-    fun enrichmentFor(item: MediaItem): AiringEnrichment? =
-        enrichmentsMap[item.malId to item.mediaType]
+    fun enrichmentFor(item: MediaItem): AiringEnrichment? = enrichmentsMap[item.malId to item.mediaType]
 }
 
 @HiltViewModel
@@ -87,14 +92,14 @@ class RankingsViewModel @Inject constructor(
                 allEntriesByType.value = animeMap to mangaMap
                 _uiState.update { state ->
                     val activeMap = if (state.mediaType == MediaType.ANIME) animeMap else mangaMap
-                    if (state.libraryEntriesMap == activeMap) state else state.copy(libraryEntriesMap = activeMap)
+                    if (state.libraryEntriesMap == activeMap) state else state.copy(libraryEntriesMap = activeMap.toImmutableMap())
                 }
             }
         }
 
         viewModelScope.launch {
             mediaRepository.observeAllEnrichmentsMap().collect { map ->
-                _uiState.update { it.copy(enrichmentsMap = map) }
+                _uiState.update { it.copy(enrichmentsMap = map.toImmutableMap()) }
             }
         }
     }
@@ -158,11 +163,11 @@ class RankingsViewModel @Inject constructor(
             state.copy(
                 mediaType = type,
                 selectedRanking = rankingType,
-                libraryEntriesMap = activeMap,
+                libraryEntriesMap = activeMap.toImmutableMap(),
                 items = if (state.mediaType == type && state.selectedRanking == rankingType) {
                     state.items
                 } else {
-                    emptyList()
+                    persistentListOf()
                 },
                 isLoading = true,
                 hasError = false,
@@ -184,7 +189,7 @@ class RankingsViewModel @Inject constructor(
                     .onSuccess { items ->
                         _uiState.update {
                             it.copy(
-                                items = items,
+                                items = items.toImmutableList(),
                                 isLoading = false,
                                 hasError = false,
                                 errorMessage = null,

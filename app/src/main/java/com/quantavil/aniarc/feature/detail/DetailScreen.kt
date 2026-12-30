@@ -418,7 +418,9 @@ fun DetailScreen(
                 firstVisible > overviewIndex
             when {
                 atBottom -> DetailTab.MEDIA_STATS
+
                 firstVisible == 0 && activeListState.firstVisibleItemScrollOffset == 0 -> DetailTab.OVERVIEW
+
                 else -> {
                     val thresholdY = (if (wide) 0 else stickyTopOffsetPx) + anchorLineSlopPx
                     val visibleOffsets = layoutInfo.visibleItemsInfo.associate { it.index to it.offset }

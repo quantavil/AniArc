@@ -88,7 +88,9 @@ fun artworkColorScheme(seed: Color, dark: Boolean): ColorScheme {
 /** Smoothly interpolates between two ColorSchemes when swiping between hero slides. */
 fun lerpScheme(from: ColorScheme, to: ColorScheme, t: Float): ColorScheme = when {
     t <= 0f -> from
+
     t >= 1f -> to
+
     else -> to.copy(
         primary = lerp(from.primary, to.primary, t),
         onPrimary = lerp(from.onPrimary, to.onPrimary, t),

@@ -19,7 +19,10 @@ import timber.log.Timber
 import javax.inject.Inject
 
 @HiltAndroidApp
-class AniArcApp : Application(), Configuration.Provider, SingletonImageLoader.Factory {
+class AniArcApp :
+    Application(),
+    Configuration.Provider,
+    SingletonImageLoader.Factory {
 
     @Inject
     lateinit var workerFactory: HiltWorkerFactory

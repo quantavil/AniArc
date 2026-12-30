@@ -74,11 +74,13 @@ fun ScoreHistogramCanvas(
     ) {
         val readoutText = when {
             totalRated == 0 -> stringResource(R.string.stats_score_empty)
+
             selectedScore != null -> {
                 val count = scoreDistribution[selectedScore] ?: 0
                 val pct = String.format(Locale.US, "%.1f%%", count * 100f / totalRated)
                 pluralStringResource(R.plurals.stats_score_readout, count, selectedScore, count, pct)
             }
+
             else -> stringResource(R.string.stats_score_tap_hint)
         }
         ChartReadoutPill(

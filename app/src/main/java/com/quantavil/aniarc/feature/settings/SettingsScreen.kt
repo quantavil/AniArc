@@ -2,7 +2,6 @@ package com.quantavil.aniarc.feature.settings
 
 import android.text.format.DateUtils
 import android.text.format.Formatter
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -98,12 +97,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.quantavil.aniarc.BuildConfig
+import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.isSafeGithubReleaseUrl
 import com.quantavil.aniarc.core.common.openUrlSafely
-import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.components.ConnectedChoiceGroup
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader

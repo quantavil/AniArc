@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -479,111 +479,133 @@ private fun homeSectionMeta(section: HomeSection): HomeSectionMeta = when (secti
         R.string.settings_home_hero,
         R.string.settings_home_hero_subtitle,
     )
+
     HomeSection.NEWS -> HomeSectionMeta(
         Icons.Rounded.Newspaper,
         R.string.settings_home_news,
         R.string.settings_home_news_subtitle,
     )
+
     HomeSection.THIS_SEASON -> HomeSectionMeta(
         Icons.Rounded.CalendarMonth,
         R.string.settings_home_this_season,
         R.string.settings_home_this_season_subtitle,
     )
+
     HomeSection.AIRING_THIS_WEEK -> HomeSectionMeta(
         Icons.Rounded.Schedule,
         R.string.settings_home_airing_this_week,
         R.string.settings_home_airing_this_week_subtitle,
     )
+
     HomeSection.SUGGESTED_ANIME -> HomeSectionMeta(
         Icons.Rounded.AutoAwesome,
         R.string.settings_home_suggested_anime,
         R.string.settings_home_suggested_anime_subtitle,
     )
+
     HomeSection.UPCOMING_ANIME -> HomeSectionMeta(
         Icons.Rounded.Upcoming,
         R.string.settings_home_upcoming_anime,
         R.string.settings_home_upcoming_anime_subtitle,
     )
+
     HomeSection.TOP_ANIME -> HomeSectionMeta(
         Icons.Rounded.EmojiEvents,
         R.string.settings_home_top_anime,
         R.string.settings_home_top_anime_subtitle,
     )
+
     HomeSection.TOP_TV_SERIES -> HomeSectionMeta(
         Icons.Rounded.LiveTv,
         R.string.settings_home_top_tv,
         R.string.settings_home_top_tv_subtitle,
     )
+
     HomeSection.TOP_MOVIES -> HomeSectionMeta(
         Icons.Rounded.Movie,
         R.string.settings_home_top_movies,
         R.string.settings_home_top_movies_subtitle,
     )
+
     HomeSection.TOP_OVAS -> HomeSectionMeta(
         Icons.Rounded.VideoLibrary,
         R.string.settings_home_top_ovas,
         R.string.settings_home_top_ovas_subtitle,
     )
+
     HomeSection.TOP_ONAS -> HomeSectionMeta(
         Icons.Rounded.OndemandVideo,
         R.string.settings_home_top_onas,
         R.string.settings_home_top_onas_subtitle,
     )
+
     HomeSection.TOP_SPECIALS -> HomeSectionMeta(
         Icons.Rounded.Star,
         R.string.settings_home_top_specials,
         R.string.settings_home_top_specials_subtitle,
     )
+
     HomeSection.POPULAR_ANIME -> HomeSectionMeta(
         Icons.Rounded.LocalFireDepartment,
         R.string.settings_home_popular_anime,
         R.string.settings_home_popular_anime_subtitle,
     )
+
     HomeSection.MOST_FAVORITED_ANIME -> HomeSectionMeta(
         Icons.Rounded.Favorite,
         R.string.settings_home_favorited_anime,
         R.string.settings_home_favorited_anime_subtitle,
     )
+
     HomeSection.TOP_MANGA -> HomeSectionMeta(
         Icons.Rounded.WorkspacePremium,
         R.string.settings_home_top_manga,
         R.string.settings_home_top_manga_subtitle,
     )
+
     HomeSection.TOP_ONESHOTS -> HomeSectionMeta(
         Icons.AutoMirrored.Rounded.ShortText,
         R.string.settings_home_top_oneshots,
         R.string.settings_home_top_oneshots_subtitle,
     )
+
     HomeSection.TOP_DOUJINSHI -> HomeSectionMeta(
         Icons.Rounded.AutoStories,
         R.string.settings_home_top_doujinshi,
         R.string.settings_home_top_doujinshi_subtitle,
     )
+
     HomeSection.TOP_LIGHT_NOVELS -> HomeSectionMeta(
         Icons.AutoMirrored.Rounded.MenuBook,
         R.string.settings_home_top_light_novels,
         R.string.settings_home_top_light_novels_subtitle,
     )
+
     HomeSection.TOP_NOVELS -> HomeSectionMeta(
         Icons.AutoMirrored.Rounded.MenuBook,
         R.string.settings_home_top_novels,
         R.string.settings_home_top_novels_subtitle,
     )
+
     HomeSection.TOP_MANHWA -> HomeSectionMeta(
         Icons.Rounded.Public,
         R.string.settings_home_top_manhwa,
         R.string.settings_home_top_manhwa_subtitle,
     )
+
     HomeSection.TOP_MANHUA -> HomeSectionMeta(
         Icons.Rounded.Public,
         R.string.settings_home_top_manhua,
         R.string.settings_home_top_manhua_subtitle,
     )
+
     HomeSection.POPULAR_MANGA -> HomeSectionMeta(
         Icons.AutoMirrored.Rounded.MenuBook,
         R.string.settings_home_popular_manga,
         R.string.settings_home_popular_manga_subtitle,
     )
+
     HomeSection.MOST_FAVORITED_MANGA -> HomeSectionMeta(
         Icons.Rounded.Favorite,
         R.string.settings_home_favorited_manga,

@@ -15,6 +15,12 @@ import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.sync.SyncCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -42,21 +48,20 @@ data class ExploreUiState(
     val mediaType: MediaType = MediaType.ANIME,
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
     val isSearching: Boolean = false,
-    val searchResults: List<MediaItem> = emptyList(),
+    val searchResults: ImmutableList<MediaItem> = persistentListOf(),
     val hasSearchError: Boolean = false,
     val searchError: String? = null,
-    val recentSearches: List<String> = emptyList(),
+    val recentSearches: ImmutableList<String> = persistentListOf(),
     val seasonalYear: Int = AnimeSeason.current().year,
     val seasonalSeason: String = AnimeSeason.current().season,
-    val seasonalItems: List<MediaItem> = emptyList(),
+    val seasonalItems: ImmutableList<MediaItem> = persistentListOf(),
     val hasSeasonalError: Boolean = false,
     val seasonalError: String? = null,
     val isLoadingSeasonal: Boolean = false,
-    val libraryEntriesMap: Map<Int, UserEntry> = emptyMap(),
-    val enrichmentsMap: Map<Pair<Int, MediaType>, AiringEnrichment> = emptyMap(),
+    val libraryEntriesMap: ImmutableMap<Int, UserEntry> = persistentMapOf(),
+    val enrichmentsMap: ImmutableMap<Pair<Int, MediaType>, AiringEnrichment> = persistentMapOf(),
 ) {
-    fun enrichmentFor(item: MediaItem): AiringEnrichment? =
-        enrichmentsMap[item.malId to item.mediaType]
+    fun enrichmentFor(item: MediaItem): AiringEnrichment? = enrichmentsMap[item.malId to item.mediaType]
 }
 
 @OptIn(FlowPreview::class)
@@ -71,7 +76,7 @@ class ExploreViewModel @Inject constructor(
     private val _localState = MutableStateFlow(
         ExploreUiState(
             titleLanguage = initialPrefs?.titleLanguage ?: TitleLanguage.ENGLISH,
-            recentSearches = initialPrefs?.recentSearches?.take(MAX_RECENT_SEARCHES) ?: emptyList(),
+            recentSearches = (initialPrefs?.recentSearches?.take(MAX_RECENT_SEARCHES) ?: emptyList()).toImmutableList(),
         ),
     )
 
@@ -110,9 +115,9 @@ class ExploreViewModel @Inject constructor(
         val activeMap = if (local.mediaType == MediaType.ANIME) animeMap else mangaMap
         local.copy(
             titleLanguage = titleLang,
-            recentSearches = recentSearches,
-            libraryEntriesMap = activeMap,
-            enrichmentsMap = enrichments,
+            recentSearches = recentSearches.toImmutableList(),
+            libraryEntriesMap = activeMap.toImmutableMap(),
+            enrichmentsMap = enrichments.toImmutableMap(),
         )
     }.stateIn(
         scope = viewModelScope,
@@ -133,7 +138,7 @@ class ExploreViewModel @Inject constructor(
                         _localState.update {
                             it.copy(
                                 isSearching = false,
-                                searchResults = emptyList(),
+                                searchResults = persistentListOf(),
                                 hasSearchError = false,
                                 searchError = null,
                             )
@@ -156,7 +161,7 @@ class ExploreViewModel @Inject constructor(
                 it.copy(
                     query = newQuery,
                     isSearching = false,
-                    searchResults = emptyList(),
+                    searchResults = persistentListOf(),
                     hasSearchError = false,
                     searchError = null,
                 )
@@ -179,7 +184,7 @@ class ExploreViewModel @Inject constructor(
             it.copy(
                 query = "",
                 isSearching = false,
-                searchResults = emptyList(),
+                searchResults = persistentListOf(),
                 hasSearchError = false,
                 searchError = null,
             )
@@ -226,7 +231,7 @@ class ExploreViewModel @Inject constructor(
                 isSearching = false,
                 hasSearchError = false,
                 searchError = null,
-                searchResults = emptyList(),
+                searchResults = persistentListOf(),
             )
         }
         val trimmed = current.query.trim()
@@ -275,7 +280,7 @@ class ExploreViewModel @Inject constructor(
                     .onSuccess { items ->
                         _localState.update {
                             it.copy(
-                                seasonalItems = items,
+                                seasonalItems = items.toImmutableList(),
                                 isLoadingSeasonal = false,
                                 hasSeasonalError = false,
                                 seasonalError = null,
@@ -352,7 +357,7 @@ class ExploreViewModel @Inject constructor(
                     _localState.update {
                         it.copy(
                             isSearching = false,
-                            searchResults = items,
+                            searchResults = items.toImmutableList(),
                             hasSearchError = false,
                             searchError = null,
                         )

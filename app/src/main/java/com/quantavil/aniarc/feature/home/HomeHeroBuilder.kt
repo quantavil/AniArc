@@ -11,13 +11,15 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.collections.immutable.toImmutableSet
 import java.util.Locale
 
 internal const val MAX_HERO_ITEMS = 6
 internal const val RAIL_LIMIT = 18
 
-internal fun computeEnabledSections(prefs: AppPreferences): Set<HomeSection> =
-    HomeSection.entries.filter { prefs.isHomeSectionEnabled(it) }.toSet()
+internal fun computeEnabledSections(prefs: AppPreferences): Set<HomeSection> = HomeSection.entries.filter { prefs.isHomeSectionEnabled(it) }.toSet()
 
 internal fun buildHomeMediaSnapshot(
     library: List<LibraryItem>,
@@ -193,22 +195,22 @@ internal fun buildHomeUiState(
         isOffline = remote.isOffline,
         pendingSyncCount = pendingCount,
         titleLanguage = titleLang,
-        enabledSections = enabledSections,
-        sectionOrder = sectionOrder,
-        heroItems = heroItems,
-        newsItems = newsItems,
-        airingCatalogItems = airingCatalog,
-        suggestedAnimeItems = remote.suggestedAnime,
-        topSeasonalItems = topSeasonal,
-        upcomingAnimeItems = upcomingAnime,
-        topAnimeItems = topAnime,
-        popularAnimeItems = popularAnime,
-        topMangaItems = topManga,
-        popularMangaItems = popularManga,
-        extraRankingItems = remote.extraRankings,
-        entriesByAnimeId = snapshot.animeEntries,
-        entriesByMangaId = snapshot.mangaEntries,
-        enrichmentsByKey = snapshot.allEnrichments,
+        enabledSections = enabledSections.toImmutableSet(),
+        sectionOrder = sectionOrder.toImmutableList(),
+        heroItems = heroItems.toImmutableList(),
+        newsItems = newsItems.toImmutableList(),
+        airingCatalogItems = airingCatalog.toImmutableList(),
+        suggestedAnimeItems = remote.suggestedAnime.toImmutableList(),
+        topSeasonalItems = topSeasonal.toImmutableList(),
+        upcomingAnimeItems = upcomingAnime.toImmutableList(),
+        topAnimeItems = topAnime.toImmutableList(),
+        popularAnimeItems = popularAnime.toImmutableList(),
+        topMangaItems = topManga.toImmutableList(),
+        popularMangaItems = popularManga.toImmutableList(),
+        extraRankingItems = remote.extraRankings.mapValues { (_, list) -> list.toImmutableList() }.toImmutableMap(),
+        entriesByAnimeId = snapshot.animeEntries.toImmutableMap(),
+        entriesByMangaId = snapshot.mangaEntries.toImmutableMap(),
+        enrichmentsByKey = snapshot.allEnrichments.toImmutableMap(),
         loadingTrailerMalId = trailerState.loadingMalId,
         username = prefs.username,
         avatarUrl = prefs.avatarUrl,

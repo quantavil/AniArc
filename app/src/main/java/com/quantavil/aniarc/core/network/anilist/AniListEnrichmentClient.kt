@@ -105,9 +105,11 @@ class AniListEnrichmentClient internal constructor(
         val batch = fetchEnrichmentsDetailed(malIds, mediaType)
         return when {
             batch.failedIds.isEmpty() -> Result.success(batch.enrichments)
+
             batch.succeededIds.isEmpty() -> Result.failure(
                 batch.lastError ?: IOException("AniList enrichment failed for all batches"),
             )
+
             else -> Result.failure(
                 batch.lastError ?: IOException("AniList enrichment failed for ${batch.failedIds.size} item(s)"),
             )

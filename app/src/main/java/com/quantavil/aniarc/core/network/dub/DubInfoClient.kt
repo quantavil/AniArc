@@ -80,8 +80,7 @@ class DubInfoClient internal constructor(
     private val _dubIndex = MutableStateFlow(DubIndex())
     val dubIndex: StateFlow<DubIndex> = _dubIndex.asStateFlow()
 
-    fun statusFor(malId: Int, mediaType: MediaType): DubStatus =
-        _dubIndex.value.statusFor(malId, mediaType)
+    fun statusFor(malId: Int, mediaType: MediaType): DubStatus = _dubIndex.value.statusFor(malId, mediaType)
 
     suspend fun ensureLoaded(
         language: DubLanguage = DubLanguage.ENGLISH,

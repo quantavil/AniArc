@@ -12,6 +12,8 @@ import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.sync.SyncCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -86,11 +88,13 @@ class HomeViewModel @Inject constructor(
             initialValue = HomeUiState(
                 isLoading = true,
                 titleLanguage = initialPrefs?.titleLanguage ?: TitleLanguage.ENGLISH,
-                enabledSections = initialPrefs?.let(::computeEnabledSections)
-                    ?: HomeSection.entries.filter {
-                        it.name !in AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS
-                    }.toSet(),
-                sectionOrder = initialPrefs?.resolvedHomeSectionOrder() ?: HomeSection.entries,
+                enabledSections = (
+                    initialPrefs?.let(::computeEnabledSections)
+                        ?: HomeSection.entries.filter {
+                            it.name !in AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS
+                        }.toSet()
+                    ).toImmutableSet(),
+                sectionOrder = (initialPrefs?.resolvedHomeSectionOrder() ?: HomeSection.entries).toImmutableList(),
                 username = initialPrefs?.username,
                 avatarUrl = initialPrefs?.avatarUrl,
             ),

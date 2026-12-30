@@ -11,6 +11,9 @@ import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,7 +38,7 @@ data class StatsUiState(
     val statusMode: StatusBreakdownMode = StatusBreakdownMode.COUNT,
     val genreMode: GenreSortMode = GenreSortMode.COUNT,
     val tasteMode: TasteInsightMode = TasteInsightMode.LIKED_MORE,
-    val topRatedItems: List<LibraryItem> = emptyList(),
+    val topRatedItems: ImmutableList<LibraryItem> = persistentListOf(),
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
 )
 
@@ -121,7 +124,7 @@ class StatsViewModel @Inject constructor(
             statusMode = modes.statusMode,
             genreMode = modes.genreMode,
             tasteMode = modes.tasteMode,
-            topRatedItems = computed.topRatedItems,
+            topRatedItems = computed.topRatedItems.toImmutableList(),
             titleLanguage = titleLang,
         )
     }.stateIn(

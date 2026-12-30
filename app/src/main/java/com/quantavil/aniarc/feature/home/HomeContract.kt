@@ -11,6 +11,13 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.NewsArticle
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableSet
 
 @Immutable
 data class HomeUiState(
@@ -19,24 +26,24 @@ data class HomeUiState(
     val isOffline: Boolean = false,
     val pendingSyncCount: Int = 0,
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
-    val enabledSections: Set<HomeSection> = HomeSection.entries.filter {
+    val enabledSections: ImmutableSet<HomeSection> = HomeSection.entries.filter {
         it.name !in AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS
-    }.toSet(),
-    val sectionOrder: List<HomeSection> = HomeSection.entries,
-    val heroItems: List<HeroBannerItem> = emptyList(),
-    val newsItems: List<NewsArticle> = emptyList(),
-    val airingCatalogItems: List<MediaItem> = emptyList(),
-    val suggestedAnimeItems: List<MediaItem> = emptyList(),
-    val topSeasonalItems: List<MediaItem> = emptyList(),
-    val upcomingAnimeItems: List<MediaItem> = emptyList(),
-    val topAnimeItems: List<MediaItem> = emptyList(),
-    val popularAnimeItems: List<MediaItem> = emptyList(),
-    val topMangaItems: List<MediaItem> = emptyList(),
-    val popularMangaItems: List<MediaItem> = emptyList(),
-    val extraRankingItems: Map<HomeSection, List<MediaItem>> = emptyMap(),
-    val entriesByAnimeId: Map<Int, UserEntry> = emptyMap(),
-    val entriesByMangaId: Map<Int, UserEntry> = emptyMap(),
-    val enrichmentsByKey: Map<Pair<Int, MediaType>, AiringEnrichment> = emptyMap(),
+    }.toImmutableSet(),
+    val sectionOrder: ImmutableList<HomeSection> = HomeSection.entries.toImmutableList(),
+    val heroItems: ImmutableList<HeroBannerItem> = persistentListOf(),
+    val newsItems: ImmutableList<NewsArticle> = persistentListOf(),
+    val airingCatalogItems: ImmutableList<MediaItem> = persistentListOf(),
+    val suggestedAnimeItems: ImmutableList<MediaItem> = persistentListOf(),
+    val topSeasonalItems: ImmutableList<MediaItem> = persistentListOf(),
+    val upcomingAnimeItems: ImmutableList<MediaItem> = persistentListOf(),
+    val topAnimeItems: ImmutableList<MediaItem> = persistentListOf(),
+    val popularAnimeItems: ImmutableList<MediaItem> = persistentListOf(),
+    val topMangaItems: ImmutableList<MediaItem> = persistentListOf(),
+    val popularMangaItems: ImmutableList<MediaItem> = persistentListOf(),
+    val extraRankingItems: ImmutableMap<HomeSection, ImmutableList<MediaItem>> = persistentMapOf(),
+    val entriesByAnimeId: ImmutableMap<Int, UserEntry> = persistentMapOf(),
+    val entriesByMangaId: ImmutableMap<Int, UserEntry> = persistentMapOf(),
+    val enrichmentsByKey: ImmutableMap<Pair<Int, MediaType>, AiringEnrichment> = persistentMapOf(),
     val loadingTrailerMalId: Int? = null,
     val username: String? = null,
     val avatarUrl: String? = null,

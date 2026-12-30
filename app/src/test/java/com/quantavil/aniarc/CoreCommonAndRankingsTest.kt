@@ -3,6 +3,8 @@ package com.quantavil.aniarc
 import app.cash.turbine.test
 import com.quantavil.aniarc.core.common.DateFormatters
 import com.quantavil.aniarc.core.common.formatCompactCount
+import com.quantavil.aniarc.core.common.isSafeGithubReleaseUrl
+import com.quantavil.aniarc.core.common.isSafeHttpUrl
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.HomeSection
@@ -100,5 +102,24 @@ class CoreCommonAndRankingsTest {
             assertEquals(HomeSection.NEWS, awaitItem().first())
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun externalLinks_validatesHttpAndGithubReleaseUrls() {
+        assertTrue(isSafeHttpUrl("https://myanimelist.net/anime/52991"))
+        assertTrue(isSafeHttpUrl("http://example.com/path"))
+        assertFalse(isSafeHttpUrl(""))
+        assertFalse(isSafeHttpUrl("   "))
+        assertFalse(isSafeHttpUrl("intent://evil/#Intent;end"))
+        assertFalse(isSafeHttpUrl("file:///etc/passwd"))
+        assertFalse(isSafeHttpUrl("javascript:alert(1)"))
+        assertFalse(isSafeHttpUrl("tel:+1234567890"))
+        assertFalse(isSafeHttpUrl("https://"))
+
+        assertTrue(isSafeGithubReleaseUrl("https://github.com/quantavil/AniArc/releases/latest"))
+        assertTrue(isSafeGithubReleaseUrl("https://objects.githubusercontent.com/file"))
+        assertFalse(isSafeGithubReleaseUrl("http://github.com/quantavil/AniArc/releases/latest"))
+        assertFalse(isSafeGithubReleaseUrl("https://github.com.evil.example/app.apk"))
+        assertFalse(isSafeGithubReleaseUrl("https://evil.example/app.apk"))
     }
 }

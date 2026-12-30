@@ -6,6 +6,8 @@ import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.repository.DetailExtrasRepository
 import com.quantavil.aniarc.core.domain.repository.DubRepository
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -308,7 +310,7 @@ class DetailSupplementalLoader @Inject constructor(
     private fun markNonAnimeFieldsLoaded(uiState: MutableStateFlow<DetailUiState>) {
         uiState.update {
             it.copy(
-                videos = emptyList(),
+                videos = persistentListOf(),
                 isVideosLoading = false,
                 videosError = null,
                 videosLoaded = true,
@@ -332,7 +334,7 @@ class DetailSupplementalLoader @Inject constructor(
                     finished = true
                     uiState.update {
                         it.copy(
-                            reviews = list,
+                            reviews = list.toImmutableList(),
                             isReviewsLoading = false,
                             reviewsError = null,
                             reviewsLoaded = true,
@@ -367,7 +369,7 @@ class DetailSupplementalLoader @Inject constructor(
                     finished = true
                     uiState.update {
                         it.copy(
-                            characters = list,
+                            characters = list.toImmutableList(),
                             isCharactersLoading = false,
                             charactersError = null,
                             charactersLoaded = true,
@@ -437,7 +439,7 @@ class DetailSupplementalLoader @Inject constructor(
                     finished = true
                     uiState.update {
                         it.copy(
-                            videos = videos,
+                            videos = videos.toImmutableList(),
                             isVideosLoading = false,
                             videosError = null,
                             videosLoaded = true,
@@ -507,7 +509,7 @@ class DetailSupplementalLoader @Inject constructor(
                     finished = true
                     uiState.update {
                         it.copy(
-                            externalLinks = links,
+                            externalLinks = links.toImmutableList(),
                             isExternalLinksLoading = false,
                             externalLinksError = null,
                             externalLinksLoaded = true,

@@ -36,83 +36,76 @@ class DefaultDetailExtrasRepository @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
 ) : DetailExtrasRepository {
 
-    private suspend fun isDemoMode(): Boolean =
-        preferencesRepository.currentPreferences?.useDemoMode
-            ?: preferencesRepository.preferences.first().useDemoMode
+    private suspend fun isDemoMode(): Boolean = preferencesRepository.currentPreferences?.useDemoMode
+        ?: preferencesRepository.preferences.first().useDemoMode
 
     override suspend fun fetchReviews(
         malId: Int,
         type: MediaType,
         forceRefresh: Boolean,
-    ): Result<List<MediaReview>> =
-        if (isDemoMode()) {
-            Result.success(FakeDetailExtras.reviewsFor(malId, type))
-        } else {
-            jikanApiClient.fetchReviews(malId, type, forceRefresh = forceRefresh)
-        }
+    ): Result<List<MediaReview>> = if (isDemoMode()) {
+        Result.success(FakeDetailExtras.reviewsFor(malId, type))
+    } else {
+        jikanApiClient.fetchReviews(malId, type, forceRefresh = forceRefresh)
+    }
 
     override suspend fun fetchCharacters(
         malId: Int,
         type: MediaType,
         forceRefresh: Boolean,
-    ): Result<List<MediaCharacter>> =
-        if (isDemoMode()) {
-            Result.success(FakeDetailExtras.charactersFor(malId, type))
-        } else {
-            jikanApiClient.fetchCharacters(malId, type, forceRefresh = forceRefresh)
-        }
+    ): Result<List<MediaCharacter>> = if (isDemoMode()) {
+        Result.success(FakeDetailExtras.charactersFor(malId, type))
+    } else {
+        jikanApiClient.fetchCharacters(malId, type, forceRefresh = forceRefresh)
+    }
 
     override suspend fun fetchScoreStats(
         malId: Int,
         type: MediaType,
         forceRefresh: Boolean,
-    ): Result<MediaScoreStats> =
-        if (isDemoMode()) {
-            Result.success(FakeDetailExtras.scoreStatsFor(malId, type))
-        } else {
-            jikanApiClient.fetchScoreStats(malId, type, forceRefresh = forceRefresh)
-        }
+    ): Result<MediaScoreStats> = if (isDemoMode()) {
+        Result.success(FakeDetailExtras.scoreStatsFor(malId, type))
+    } else {
+        jikanApiClient.fetchScoreStats(malId, type, forceRefresh = forceRefresh)
+    }
 
     override suspend fun fetchVideos(
         malId: Int,
         mediaType: MediaType,
         forceRefresh: Boolean,
-    ): Result<List<MediaVideo>> =
-        if (isDemoMode()) {
-            Result.success(
-                if (mediaType == MediaType.ANIME) FakeDetailExtras.videosFor(malId, mediaType) else emptyList(),
-            )
-        } else {
-            jikanApiClient.fetchVideos(malId, forceRefresh = forceRefresh)
-        }
+    ): Result<List<MediaVideo>> = if (isDemoMode()) {
+        Result.success(
+            if (mediaType == MediaType.ANIME) FakeDetailExtras.videosFor(malId, mediaType) else emptyList(),
+        )
+    } else {
+        jikanApiClient.fetchVideos(malId, forceRefresh = forceRefresh)
+    }
 
     override suspend fun fetchThemes(
         malId: Int,
         mediaType: MediaType,
         forceRefresh: Boolean,
-    ): Result<MediaThemeSongs> =
-        if (isDemoMode()) {
-            Result.success(
-                if (mediaType == MediaType.ANIME) {
-                    FakeDetailExtras.themesFor(malId, mediaType)
-                } else {
-                    MediaThemeSongs()
-                },
-            )
-        } else {
-            jikanApiClient.fetchThemes(malId, forceRefresh = forceRefresh)
-        }
+    ): Result<MediaThemeSongs> = if (isDemoMode()) {
+        Result.success(
+            if (mediaType == MediaType.ANIME) {
+                FakeDetailExtras.themesFor(malId, mediaType)
+            } else {
+                MediaThemeSongs()
+            },
+        )
+    } else {
+        jikanApiClient.fetchThemes(malId, forceRefresh = forceRefresh)
+    }
 
     override suspend fun fetchExternalLinks(
         malId: Int,
         type: MediaType,
         forceRefresh: Boolean,
-    ): Result<List<ExternalMediaLink>> =
-        if (isDemoMode()) {
-            Result.success(FakeDetailExtras.externalLinksFor(malId, type))
-        } else {
-            jikanApiClient.fetchExternalLinks(malId, type, forceRefresh = forceRefresh)
-        }
+    ): Result<List<ExternalMediaLink>> = if (isDemoMode()) {
+        Result.success(FakeDetailExtras.externalLinksFor(malId, type))
+    } else {
+        jikanApiClient.fetchExternalLinks(malId, type, forceRefresh = forceRefresh)
+    }
 
     override suspend fun fetchTopOna(
         limit: Int,
@@ -126,16 +119,14 @@ class DefaultNewsRepository @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
 ) : NewsRepository {
 
-    private suspend fun isDemoMode(): Boolean =
-        preferencesRepository.currentPreferences?.useDemoMode
-            ?: preferencesRepository.preferences.first().useDemoMode
+    private suspend fun isDemoMode(): Boolean = preferencesRepository.currentPreferences?.useDemoMode
+        ?: preferencesRepository.preferences.first().useDemoMode
 
-    override suspend fun fetchNews(limit: Int): Result<List<NewsArticle>> =
-        if (isDemoMode()) {
-            Result.success(FakeDetailExtras.newsArticles().take(limit.coerceAtLeast(0)))
-        } else {
-            malNewsClient.fetchNews(limit)
-        }
+    override suspend fun fetchNews(limit: Int): Result<List<NewsArticle>> = if (isDemoMode()) {
+        Result.success(FakeDetailExtras.newsArticles().take(limit.coerceAtLeast(0)))
+    } else {
+        malNewsClient.fetchNews(limit)
+    }
 
     override suspend fun fetchArticleDetail(
         url: String,

@@ -38,37 +38,34 @@ class MalTrackerRepository @Inject constructor(
         MalMappers.mapUserProfile(apiClient.fetchCurrentUser())
     }
 
-    override suspend fun syncFullUserList(type: MediaType): Result<List<Pair<MediaItem, UserEntry>>> =
-        runCatchingNonCancel {
-            _syncProgress.update { current ->
-                current.copy(activeType = type)
-            }
-            val list = apiClient.fetchFullUserList(type) { count ->
-                _syncProgress.update { current ->
-                    when (type) {
-                        MediaType.ANIME -> current.copy(activeType = type, animeCount = count)
-                        MediaType.MANGA -> current.copy(activeType = type, mangaCount = count)
-                    }
-                }
-            }
+    override suspend fun syncFullUserList(type: MediaType): Result<List<Pair<MediaItem, UserEntry>>> = runCatchingNonCancel {
+        _syncProgress.update { current ->
+            current.copy(activeType = type)
+        }
+        val list = apiClient.fetchFullUserList(type) { count ->
             _syncProgress.update { current ->
                 when (type) {
-                    MediaType.ANIME -> current.copy(activeType = null, animeCount = list.size)
-                    MediaType.MANGA -> current.copy(activeType = null, mangaCount = list.size)
+                    MediaType.ANIME -> current.copy(activeType = type, animeCount = count)
+                    MediaType.MANGA -> current.copy(activeType = type, mangaCount = count)
                 }
             }
-            list
-        }.onFailure {
-            _syncProgress.update { it.copy(activeType = null) }
         }
+        _syncProgress.update { current ->
+            when (type) {
+                MediaType.ANIME -> current.copy(activeType = null, animeCount = list.size)
+                MediaType.MANGA -> current.copy(activeType = null, mangaCount = list.size)
+            }
+        }
+        list
+    }.onFailure {
+        _syncProgress.update { it.copy(activeType = null) }
+    }
 
-    override suspend fun pushEntryUpdate(entry: UserEntry): Result<UserEntry> =
-        runCatchingNonCancel { apiClient.patchEntry(entry) }
-            .recoverCatching { throw mapPermanentSyncError(it) }
+    override suspend fun pushEntryUpdate(entry: UserEntry): Result<UserEntry> = runCatchingNonCancel { apiClient.patchEntry(entry) }
+        .recoverCatching { throw mapPermanentSyncError(it) }
 
-    override suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit> =
-        runCatchingNonCancel { apiClient.deleteEntry(malId, type) }
-            .recoverCatching { throw mapPermanentSyncError(it) }
+    override suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit> = runCatchingNonCancel { apiClient.deleteEntry(malId, type) }
+        .recoverCatching { throw mapPermanentSyncError(it) }
 
     private fun mapPermanentSyncError(error: Throwable): Throwable {
         if (error is MalApiException && error.statusCode in PERMANENT_SYNC_STATUS_CODES) {
@@ -98,10 +95,9 @@ class MalTrackerRepository @Inject constructor(
         apiClient.fetchSeasonalAnime(year = year, season = season, limit = limit)
     }
 
-    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> =
-        runCatchingNonCancel {
-            apiClient.fetchSuggestions(limit = limit)
-        }
+    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = runCatchingNonCancel {
+        apiClient.fetchSuggestions(limit = limit)
+    }
 
     override suspend fun fetchRankings(
         type: MediaType,
@@ -111,10 +107,9 @@ class MalTrackerRepository @Inject constructor(
         apiClient.fetchRankings(type = type, rankingType = rankingType, limit = limit)
     }
 
-    override suspend fun fetchMediaDetail(malId: Int, type: MediaType): Result<MediaDetail> =
-        runCatchingNonCancel {
-            apiClient.fetchMediaDetail(malId, type)
-        }
+    override suspend fun fetchMediaDetail(malId: Int, type: MediaType): Result<MediaDetail> = runCatchingNonCancel {
+        apiClient.fetchMediaDetail(malId, type)
+    }
 
     private companion object {
         val PERMANENT_SYNC_STATUS_CODES = setOf(400, 403, 404, 422)

@@ -242,8 +242,7 @@ class MalApiClient internal constructor(
         }
     }
 
-    private fun mediaPathSegment(type: MediaType): String =
-        if (type == MediaType.ANIME) "anime" else "manga"
+    private fun mediaPathSegment(type: MediaType): String = if (type == MediaType.ANIME) "anime" else "manga"
 
     companion object {
         const val MAL_API_HOST = "api.myanimelist.net"

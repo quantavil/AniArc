@@ -58,54 +58,53 @@ internal class MediaSyncEngine(
         return entryMutexes[index].withLock { block() }
     }
 
-    suspend fun pushEntryImmediate(pending: UserEntry, capturedEpoch: Long): UserEntry =
-        withEntryLock(pending.malId, pending.mediaType) {
-            if (sessionEpoch.get() != capturedEpoch) return@withEntryLock pending
-            val push = runCatchingNonCancel { trackerRepository.pushEntryUpdate(pending) }
-                .getOrElse { Result.failure(it) }
-            if (sessionEpoch.get() != capturedEpoch) return@withEntryLock pending
-            if (push.isSuccess) {
-                val remoteEntry = push.getOrThrow().copy(
-                    syncState = SyncState.SYNCED,
-                    mutationVersion = pending.mutationVersion,
-                    retryCount = 0,
-                    lastSyncError = null,
-                )
-                database.withTransaction {
-                    val current = userEntryDao.getByIdIncludingPending(pending.malId, pending.mediaType)
-                    if (current != null &&
-                        current.syncState == SyncState.PENDING_UPDATE &&
-                        current.mutationVersion == pending.mutationVersion
-                    ) {
-                        userEntryDao.upsert(UserEntryEntity.fromDomain(remoteEntry))
-                        remoteEntry
-                    } else {
-                        current?.toDomain() ?: pending
-                    }
+    suspend fun pushEntryImmediate(pending: UserEntry, capturedEpoch: Long): UserEntry = withEntryLock(pending.malId, pending.mediaType) {
+        if (sessionEpoch.get() != capturedEpoch) return@withEntryLock pending
+        val push = runCatchingNonCancel { trackerRepository.pushEntryUpdate(pending) }
+            .getOrElse { Result.failure(it) }
+        if (sessionEpoch.get() != capturedEpoch) return@withEntryLock pending
+        if (push.isSuccess) {
+            val remoteEntry = push.getOrThrow().copy(
+                syncState = SyncState.SYNCED,
+                mutationVersion = pending.mutationVersion,
+                retryCount = 0,
+                lastSyncError = null,
+            )
+            database.withTransaction {
+                val current = userEntryDao.getByIdIncludingPending(pending.malId, pending.mediaType)
+                if (current != null &&
+                    current.syncState == SyncState.PENDING_UPDATE &&
+                    current.mutationVersion == pending.mutationVersion
+                ) {
+                    userEntryDao.upsert(UserEntryEntity.fromDomain(remoteEntry))
+                    remoteEntry
+                } else {
+                    current?.toDomain() ?: pending
                 }
-            } else {
-                val error = push.exceptionOrNull()
-                if (error is AuthRequiredException) {
-                    return@withEntryLock pending
-                }
-                val deadLettered = recordEntrySyncFailure(
-                    malId = pending.malId,
-                    type = pending.mediaType,
-                    mutationVersion = pending.mutationVersion,
-                    previousRetryCount = pending.retryCount,
-                    pendingState = SyncState.PENDING_UPDATE,
-                    error = error,
-                )
-                if (!deadLettered) {
-                    syncScheduler.enqueuePendingSync()
-                }
-                pending.copy(
-                    retryCount = pending.retryCount + 1,
-                    lastSyncError = error?.message?.take(MediaMergePolicy.MAX_SYNC_ERROR_LEN),
-                    syncState = if (deadLettered) SyncState.SYNC_FAILED else SyncState.PENDING_UPDATE,
-                )
             }
+        } else {
+            val error = push.exceptionOrNull()
+            if (error is AuthRequiredException) {
+                return@withEntryLock pending
+            }
+            val deadLettered = recordEntrySyncFailure(
+                malId = pending.malId,
+                type = pending.mediaType,
+                mutationVersion = pending.mutationVersion,
+                previousRetryCount = pending.retryCount,
+                pendingState = SyncState.PENDING_UPDATE,
+                error = error,
+            )
+            if (!deadLettered) {
+                syncScheduler.enqueuePendingSync()
+            }
+            pending.copy(
+                retryCount = pending.retryCount + 1,
+                lastSyncError = error?.message?.take(MediaMergePolicy.MAX_SYNC_ERROR_LEN),
+                syncState = if (deadLettered) SyncState.SYNC_FAILED else SyncState.PENDING_UPDATE,
+            )
         }
+    }
 
     suspend fun deleteEntryImmediate(
         malId: Int,

@@ -14,6 +14,9 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.feature.home.HomeScreenContent
 import com.quantavil.aniarc.feature.home.HomeUiState
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.collections.immutable.toImmutableSet
 
 private fun buildHomeFixtureState(): HomeUiState {
     val allMedia = SeedFixtures.seedMediaItems()
@@ -89,21 +92,21 @@ private fun buildHomeFixtureState(): HomeUiState {
         isOffline = false,
         pendingSyncCount = 2,
         titleLanguage = TitleLanguage.ENGLISH,
-        heroItems = heroItems,
-        newsItems = FakeDetailExtras.newsArticles(),
-        airingCatalogItems = airingCatalogItems,
-        suggestedAnimeItems = suggestedAnimeItems,
-        topSeasonalItems = animeMedia.sortedByDescending { it.meanScore ?: 0f }.take(10),
-        upcomingAnimeItems = upcomingAnimeItems,
-        popularAnimeItems = popularAnimeItems,
-        popularMangaItems = mangaMedia.sortedByDescending { it.meanScore ?: 0f }.take(8),
+        heroItems = heroItems.toImmutableList(),
+        newsItems = FakeDetailExtras.newsArticles().toImmutableList(),
+        airingCatalogItems = airingCatalogItems.toImmutableList(),
+        suggestedAnimeItems = suggestedAnimeItems.toImmutableList(),
+        topSeasonalItems = animeMedia.sortedByDescending { it.meanScore ?: 0f }.take(10).toImmutableList(),
+        upcomingAnimeItems = upcomingAnimeItems.toImmutableList(),
+        popularAnimeItems = popularAnimeItems.toImmutableList(),
+        popularMangaItems = mangaMedia.sortedByDescending { it.meanScore ?: 0f }.take(8).toImmutableList(),
         enabledSections = HomeSection.entries.filterNot {
             it == HomeSection.TOP_ANIME || it == HomeSection.TOP_MANGA
-        }.toSet(),
-        sectionOrder = HomeSection.entries,
-        entriesByAnimeId = entriesByAnime,
-        entriesByMangaId = entriesByManga,
-        enrichmentsByKey = enrichByKey,
+        }.toImmutableSet(),
+        sectionOrder = HomeSection.entries.toImmutableList(),
+        entriesByAnimeId = entriesByAnime.toImmutableMap(),
+        entriesByMangaId = entriesByManga.toImmutableMap(),
+        enrichmentsByKey = enrichByKey.toImmutableMap(),
         username = "Quantavil",
         avatarUrl = null,
     )

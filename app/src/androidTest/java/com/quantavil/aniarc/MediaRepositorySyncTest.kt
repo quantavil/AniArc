@@ -25,6 +25,8 @@ import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.domain.repository.SyncScheduler
 import com.quantavil.aniarc.core.domain.repository.TrackerRepository
 import com.quantavil.aniarc.core.domain.repository.WidgetRefresher
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -178,6 +180,62 @@ class MediaRepositorySyncTest {
         assertNotNull(repo.observeLibrary(null).first().firstOrNull())
     }
 
+    @Test
+    fun incrementProgress_rapidSameMsUpdates_doNotLetStalePushOverwriteNewerMutationVersion() = runTest {
+        val firstPushStarted = CompletableDeferred<Unit>()
+        val releaseFirstPush = CompletableDeferred<Unit>()
+        var pushCount = 0
+        val tracker = FakeTracker(
+            onPush = { entry ->
+                pushCount += 1
+                if (pushCount == 1) {
+                    firstPushStarted.complete(Unit)
+                    releaseFirstPush.await()
+                }
+                Result.success(entry)
+            },
+        )
+        val repo = repoWith(tracker)
+        val media = sampleMedia(77, MediaType.ANIME)
+        db.mediaDao().upsert(MediaEntity.fromDomain(media))
+        db.userEntryDao().upsert(
+            UserEntryEntity.fromDomain(
+                UserEntry(
+                    malId = 77,
+                    mediaType = MediaType.ANIME,
+                    status = ListStatus.CURRENT,
+                    progress = 5,
+                    updatedAtEpochMs = 1_000L,
+                    syncState = SyncState.SYNCED,
+                    mutationVersion = 1L,
+                ),
+            ),
+        )
+
+        val firstTap = async { repo.incrementProgress(77, MediaType.ANIME) }
+        firstPushStarted.await()
+
+        // Simulate a second local edit arriving while the first push (mutationVersion=2) is in flight,
+        // even with an identical wall-clock updatedAtEpochMs.
+        val firstStored = db.userEntryDao().getByIdIncludingPending(77, MediaType.ANIME)!!
+        assertEquals(2L, firstStored.mutationVersion)
+        db.userEntryDao().upsert(
+            firstStored.copy(
+                progress = 7,
+                syncState = SyncState.PENDING_UPDATE,
+                mutationVersion = firstStored.mutationVersion + 1L,
+            ),
+        )
+
+        releaseFirstPush.complete(Unit)
+        firstTap.await().getOrThrow()
+
+        val afterStalePush = db.userEntryDao().getByIdIncludingPending(77, MediaType.ANIME)!!
+        assertEquals(7, afterStalePush.progress)
+        assertEquals(3L, afterStalePush.mutationVersion)
+        assertEquals(SyncState.PENDING_UPDATE, afterStalePush.syncState)
+    }
+
     private fun repoWith(tracker: TrackerRepository): MediaRepositoryImpl = MediaRepositoryImpl(
         database = db,
         trackerRepository = tracker,
@@ -195,30 +253,58 @@ class MediaRepositorySyncTest {
     private class FakeSyncScheduler : SyncScheduler {
         var enqueuedCount = 0
         var cancelledCount = 0
-        override fun enqueuePendingSync() { enqueuedCount += 1 }
-        override fun cancelAllSyncWork() { cancelledCount += 1 }
+        override fun enqueuePendingSync() {
+            enqueuedCount += 1
+        }
+        override fun cancelAllSyncWork() {
+            cancelledCount += 1
+        }
     }
 
     private class FakeWidgetRefresher : WidgetRefresher {
         var refreshCount = 0
-        override suspend fun refreshContinueWidget() { refreshCount += 1 }
+        override suspend fun refreshContinueWidget() {
+            refreshCount += 1
+        }
     }
 
     private class FakePreferencesRepository : PreferencesRepository {
         private val flow = MutableStateFlow(AppPreferences())
         override val currentPreferences: AppPreferences get() = flow.value
         override val preferences: Flow<AppPreferences> = flow
-        override suspend fun setThemeMode(mode: ThemeMode) { flow.value = flow.value.copy(themeMode = mode) }
-        override suspend fun setDynamicColor(enabled: Boolean) { flow.value = flow.value.copy(dynamicColor = enabled) }
-        override suspend fun setOledBlack(enabled: Boolean) { flow.value = flow.value.copy(oledBlack = enabled) }
-        override suspend fun setPerTitleAccent(enabled: Boolean) { flow.value = flow.value.copy(perTitleAccent = enabled) }
-        override suspend fun setTitleLanguage(language: TitleLanguage) { flow.value = flow.value.copy(titleLanguage = language) }
-        override suspend fun setShowDubBadge(enabled: Boolean) { flow.value = flow.value.copy(showDubBadge = enabled) }
-        override suspend fun setDubLanguage(language: DubLanguage) { flow.value = flow.value.copy(dubLanguage = language) }
-        override suspend fun setDubConfidence(confidence: DubConfidence) { flow.value = flow.value.copy(dubConfidence = confidence) }
-        override suspend fun setAutoStartDate(enabled: Boolean) { flow.value = flow.value.copy(autoStartDate = enabled) }
-        override suspend fun setAutoComplete(enabled: Boolean) { flow.value = flow.value.copy(autoComplete = enabled) }
-        override suspend fun setAiringNotifications(enabled: Boolean) { flow.value = flow.value.copy(airingNotifications = enabled) }
+        override suspend fun setThemeMode(mode: ThemeMode) {
+            flow.value = flow.value.copy(themeMode = mode)
+        }
+        override suspend fun setDynamicColor(enabled: Boolean) {
+            flow.value = flow.value.copy(dynamicColor = enabled)
+        }
+        override suspend fun setOledBlack(enabled: Boolean) {
+            flow.value = flow.value.copy(oledBlack = enabled)
+        }
+        override suspend fun setPerTitleAccent(enabled: Boolean) {
+            flow.value = flow.value.copy(perTitleAccent = enabled)
+        }
+        override suspend fun setTitleLanguage(language: TitleLanguage) {
+            flow.value = flow.value.copy(titleLanguage = language)
+        }
+        override suspend fun setShowDubBadge(enabled: Boolean) {
+            flow.value = flow.value.copy(showDubBadge = enabled)
+        }
+        override suspend fun setDubLanguage(language: DubLanguage) {
+            flow.value = flow.value.copy(dubLanguage = language)
+        }
+        override suspend fun setDubConfidence(confidence: DubConfidence) {
+            flow.value = flow.value.copy(dubConfidence = confidence)
+        }
+        override suspend fun setAutoStartDate(enabled: Boolean) {
+            flow.value = flow.value.copy(autoStartDate = enabled)
+        }
+        override suspend fun setAutoComplete(enabled: Boolean) {
+            flow.value = flow.value.copy(autoComplete = enabled)
+        }
+        override suspend fun setAiringNotifications(enabled: Boolean) {
+            flow.value = flow.value.copy(airingNotifications = enabled)
+        }
         override suspend fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean) {
             val updated = if (enabled) flow.value.disabledHomeSections - section.name else flow.value.disabledHomeSections + section.name
             flow.value = flow.value.copy(disabledHomeSections = updated)
@@ -232,42 +318,44 @@ class MediaRepositorySyncTest {
                 homeSectionOrder = emptyList(),
             )
         }
-        override suspend fun setLastLibraryMediaType(type: MediaType) { flow.value = flow.value.copy(lastLibraryMediaType = type) }
-        override suspend fun setLibraryGridMode(gridMode: Boolean) { flow.value = flow.value.copy(libraryGridMode = gridMode) }
+        override suspend fun setLastLibraryMediaType(type: MediaType) {
+            flow.value = flow.value.copy(lastLibraryMediaType = type)
+        }
+        override suspend fun setLibraryGridMode(gridMode: Boolean) {
+            flow.value = flow.value.copy(libraryGridMode = gridMode)
+        }
         override suspend fun addRecentSearch(query: String) {}
         override suspend fun removeRecentSearch(query: String) {}
         override suspend fun clearRecentSearches() {}
         override suspend fun setAuthSession(username: String, avatarUrl: String?, demoMode: Boolean) {
             flow.value = flow.value.copy(isSignedIn = true, username = username, avatarUrl = avatarUrl, useDemoMode = demoMode)
         }
-        override suspend fun setLastSyncedEpochMs(epochMs: Long) { flow.value = flow.value.copy(lastSyncedEpochMs = epochMs) }
-        override suspend fun applyBackupPreferences(imported: AppPreferences) { flow.value = imported }
+        override suspend fun setLastSyncedEpochMs(epochMs: Long) {
+            flow.value = flow.value.copy(lastSyncedEpochMs = epochMs)
+        }
+        override suspend fun applyBackupPreferences(imported: AppPreferences) {
+            flow.value = imported
+        }
         override suspend fun clearAuthSession() {
             flow.value = flow.value.copy(isSignedIn = false, useDemoMode = false, username = null, avatarUrl = null, lastSyncedEpochMs = 0L)
         }
     }
 
     private class FakeTracker(
-        private val onPush: (UserEntry) -> Result<UserEntry> = { Result.success(it) },
+        private val onPush: suspend (UserEntry) -> Result<UserEntry> = { Result.success(it) },
         private val onDelete: (Int, MediaType) -> Result<Unit> = { _, _ -> Result.success(Unit) },
         private val remoteAnime: List<Pair<MediaItem, UserEntry>> = emptyList(),
         private val remoteManga: List<Pair<MediaItem, UserEntry>> = emptyList(),
     ) : TrackerRepository {
         override val providerId: String = "fake"
         override suspend fun fetchCurrentUser(): Result<UserProfile> = Result.success(UserProfile(1, "tester"))
-        override suspend fun syncFullUserList(type: MediaType): Result<List<Pair<MediaItem, UserEntry>>> =
-            Result.success(if (type == MediaType.ANIME) remoteAnime else remoteManga)
+        override suspend fun syncFullUserList(type: MediaType): Result<List<Pair<MediaItem, UserEntry>>> = Result.success(if (type == MediaType.ANIME) remoteAnime else remoteManga)
         override suspend fun pushEntryUpdate(entry: UserEntry): Result<UserEntry> = onPush(entry)
         override suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit> = onDelete(malId, type)
-        override suspend fun searchMedia(query: String, type: MediaType, limit: Int, offset: Int): Result<List<MediaItem>> =
-            Result.success(emptyList())
-        override suspend fun fetchSeasonalAnime(year: Int, season: String, limit: Int): Result<List<MediaItem>> =
-            Result.success(emptyList())
-        override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> =
-            Result.success(emptyList())
-        override suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int): Result<List<MediaItem>> =
-            Result.success(emptyList())
-        override suspend fun fetchMediaDetail(malId: Int, type: MediaType): Result<MediaDetail> =
-            Result.failure(UnsupportedOperationException())
+        override suspend fun searchMedia(query: String, type: MediaType, limit: Int, offset: Int): Result<List<MediaItem>> = Result.success(emptyList())
+        override suspend fun fetchSeasonalAnime(year: Int, season: String, limit: Int): Result<List<MediaItem>> = Result.success(emptyList())
+        override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = Result.success(emptyList())
+        override suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int): Result<List<MediaItem>> = Result.success(emptyList())
+        override suspend fun fetchMediaDetail(malId: Int, type: MediaType): Result<MediaDetail> = Result.failure(UnsupportedOperationException())
     }
 }

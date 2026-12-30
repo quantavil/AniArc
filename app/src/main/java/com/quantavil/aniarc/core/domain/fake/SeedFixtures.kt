@@ -77,17 +77,14 @@ object SeedFixtures {
         SeedRow(121111, "Omniscient Reader's Viewpoint", "Omniscient Reader", "전지적 독자 시점", "MANHWA", "currently_publishing", null, null, 8.63f, 70, 2020, null, listOf("Sing Shong"), setOf("Action", "Adventure", "Fantasy"), ListStatus.PLANNING, 0, 0, 0xFF29B6F6.toInt(), true, null, SyncState.PENDING_DELETE),
     )
 
-    fun seedMediaItems(): List<MediaItem> =
-        animeSeedData.mapIndexed { i, row -> row.toMediaItem(MediaType.ANIME, i) } +
-            mangaSeedData.mapIndexed { i, row -> row.toMediaItem(MediaType.MANGA, i + 100) }
+    fun seedMediaItems(): List<MediaItem> = animeSeedData.mapIndexed { i, row -> row.toMediaItem(MediaType.ANIME, i) } +
+        mangaSeedData.mapIndexed { i, row -> row.toMediaItem(MediaType.MANGA, i + 100) }
 
-    fun seedUserEntries(): List<UserEntry> =
-        animeSeedData.mapIndexed { i, row -> row.toUserEntry(MediaType.ANIME, i) } +
-            mangaSeedData.mapIndexed { i, row -> row.toUserEntry(MediaType.MANGA, i + 100) }
+    fun seedUserEntries(): List<UserEntry> = animeSeedData.mapIndexed { i, row -> row.toUserEntry(MediaType.ANIME, i) } +
+        mangaSeedData.mapIndexed { i, row -> row.toUserEntry(MediaType.MANGA, i + 100) }
 
-    fun seedEnrichments(): List<AiringEnrichment> =
-        animeSeedData.mapNotNull { it.toEnrichment(MediaType.ANIME) } +
-            mangaSeedData.mapNotNull { it.toEnrichment(MediaType.MANGA) }
+    fun seedEnrichments(): List<AiringEnrichment> = animeSeedData.mapNotNull { it.toEnrichment(MediaType.ANIME) } +
+        mangaSeedData.mapNotNull { it.toEnrichment(MediaType.MANGA) }
 
     fun seedRelations(): List<MediaRelation> = listOf(
         MediaRelation(52991, MediaType.ANIME, 126287, MediaType.MANGA, "ADAPTATION", "Frieren: Beyond Journey's End", null),

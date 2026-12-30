@@ -51,6 +51,7 @@ fun AniArcTheme(
         }
 
         darkTheme -> aniArcDarkColorScheme().let { if (oledBlack) it.withOledSurfaces() else it }
+
         else -> aniArcLightColorScheme()
     }
     val colorScheme = baseScheme.withDetailAccent(accentColorArgb, darkTheme)
