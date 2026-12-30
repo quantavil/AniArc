@@ -34,8 +34,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -43,12 +46,41 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 import com.quantavil.aniarc.core.designsystem.components.PendingSyncDot
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimStart
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
+
+private class TopBarScrimBrushCache {
+    var topColor: Color = Color.Unspecified
+    var midColor: Color = Color.Unspecified
+    var height: Float = -1f
+    var brush: Brush? = null
+
+    fun getOrCreate(top: Color, mid: Color, height: Float): Brush {
+        val current = brush
+        val unchanged = this.topColor == top && this.midColor == mid && this.height == height
+        if (current != null && unchanged) {
+            return current
+        }
+        return Brush.verticalGradient(
+            0f to top,
+            0.55f to mid,
+            1f to HeroScrimStart,
+            startY = 0f,
+            endY = height,
+        ).also {
+            this.topColor = top
+            this.midColor = mid
+            this.height = height
+            this.brush = it
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -60,7 +92,7 @@ internal fun HomeOverlayTopBar(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val topColor by animateColorAsState(
+    val topColor = animateColorAsState(
         targetValue = if (isScrolled) {
             MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
         } else {
@@ -69,7 +101,7 @@ internal fun HomeOverlayTopBar(
         animationSpec = ExpressiveMotion.fastEffectsSpec(),
         label = "homeTopBarTop",
     )
-    val midColor by animateColorAsState(
+    val midColor = animateColorAsState(
         targetValue = if (isScrolled) {
             MaterialTheme.colorScheme.background.copy(alpha = 0.85f)
         } else {
@@ -92,17 +124,20 @@ internal fun HomeOverlayTopBar(
     val initial = remember(username) {
         username?.trim()?.firstOrNull()?.uppercaseChar()?.toString()
     }
+    val scrimCache = remember { TopBarScrimBrushCache() }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    0f to topColor,
-                    0.55f to midColor,
-                    1f to HeroScrimStart,
-                ),
-            )
+            .drawBehind {
+                if (size.height <= 0f) return@drawBehind
+                val brush = scrimCache.getOrCreate(
+                    top = topColor.value,
+                    mid = midColor.value,
+                    height = size.height,
+                )
+                drawRect(brush = brush)
+            }
             .statusBarsPadding()
             .windowInsetsPadding(
                 WindowInsets.navigationBars
@@ -154,8 +189,15 @@ internal fun HomeOverlayTopBar(
                             ),
                     ) {
                         if (!avatarUrl.isNullOrBlank()) {
+                            val context = LocalContext.current
+                            val avatarRequest = remember(context, avatarUrl) {
+                                ImageRequest.Builder(context)
+                                    .data(avatarUrl)
+                                    .crossfade(false)
+                                    .build()
+                            }
                             AsyncImage(
-                                model = avatarUrl,
+                                model = avatarRequest,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),

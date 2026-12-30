@@ -4,6 +4,9 @@ import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubIndex
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
+import com.quantavil.aniarc.core.domain.model.MalEntityDetail
+import com.quantavil.aniarc.core.domain.model.MalEntityKind
+import com.quantavil.aniarc.core.domain.model.MalEntityWork
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
@@ -444,5 +447,112 @@ object FakeDetailExtras {
                 ),
             ),
         )
+    }
+
+    fun entityDetailFor(
+        kind: MalEntityKind,
+        malId: Int,
+        fallbackName: String,
+    ): MalEntityDetail {
+        val displayName = fallbackName.trim().ifEmpty {
+            when (kind) {
+                MalEntityKind.PERSON -> "Tanezaki, Atsumi"
+                MalEntityKind.CHARACTER -> "Frieren"
+                MalEntityKind.PRODUCER -> "Madhouse"
+                MalEntityKind.MAGAZINE -> "Shounen Sunday"
+            }
+        }
+        return when (kind) {
+            MalEntityKind.PERSON -> MalEntityDetail(
+                kind = kind,
+                malId = malId,
+                name = displayName,
+                subtitle = "Japanese Voice Actor • Demo preview",
+                about = "Acclaimed voice actor known for nuanced, expressive lead performances " +
+                    "across fantasy, slice-of-life, and thriller productions.",
+                works = listOf(
+                    MalEntityWork(
+                        malId = 52991,
+                        mediaType = MediaType.ANIME,
+                        title = "Sousou no Frieren",
+                        roleOrMeta = "Frieren (Main)",
+                    ),
+                    MalEntityWork(
+                        malId = 50265,
+                        mediaType = MediaType.ANIME,
+                        title = "Spy x Family",
+                        roleOrMeta = "Anya Forger (Main)",
+                    ),
+                ),
+            )
+
+            MalEntityKind.CHARACTER -> MalEntityDetail(
+                kind = kind,
+                malId = malId,
+                name = displayName,
+                subtitle = "フリーレン • Demo preview",
+                about = "An elven mage who journeyed alongside the Hero's Party to defeat the Demon King " +
+                    "and now travels the continent to better understand humanity.",
+                works = listOf(
+                    MalEntityWork(
+                        malId = 52991,
+                        mediaType = MediaType.ANIME,
+                        title = "Sousou no Frieren",
+                        roleOrMeta = "Main",
+                    ),
+                    MalEntityWork(
+                        malId = 126287,
+                        mediaType = MediaType.MANGA,
+                        title = "Sousou no Frieren",
+                        roleOrMeta = "Main",
+                    ),
+                ),
+            )
+
+            MalEntityKind.PRODUCER -> MalEntityDetail(
+                kind = kind,
+                malId = malId,
+                name = displayName,
+                subtitle = "Studio / Producer • Demo preview",
+                about = "Renowned Japanese animation studio celebrated for high-craft television series " +
+                    "and theatrical features spanning action, drama, and fantasy.",
+                works = listOf(
+                    MalEntityWork(
+                        malId = 52991,
+                        mediaType = MediaType.ANIME,
+                        title = "Sousou no Frieren",
+                        roleOrMeta = "TV • 9.3",
+                    ),
+                    MalEntityWork(
+                        malId = 11061,
+                        mediaType = MediaType.ANIME,
+                        title = "Hunter x Hunter (2011)",
+                        roleOrMeta = "TV • 9.0",
+                    ),
+                    MalEntityWork(
+                        malId = 1535,
+                        mediaType = MediaType.ANIME,
+                        title = "Death Note",
+                        roleOrMeta = "TV • 8.6",
+                    ),
+                ),
+            )
+
+            MalEntityKind.MAGAZINE -> MalEntityDetail(
+                kind = kind,
+                malId = malId,
+                name = displayName,
+                subtitle = "Manga Magazine • Demo preview",
+                about = "Serialization anthology featured in Demo Mode. Top-ranked titles serialized here open directly in AniArc.",
+                works = listOf(
+                    MalEntityWork(
+                        malId = 126287,
+                        mediaType = MediaType.MANGA,
+                        title = "Sousou no Frieren",
+                        roleOrMeta = "Manga • 8.9",
+                    ),
+                ),
+            )
+        }
     }
 }

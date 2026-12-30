@@ -1,7 +1,6 @@
 package com.quantavil.aniarc.feature.explore
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,7 +21,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -46,9 +44,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,11 +56,10 @@ import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
-import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
-import com.quantavil.aniarc.core.designsystem.components.statusColor
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.MediaType
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -79,7 +73,6 @@ fun SeasonalChartScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val haptics = LocalHapticFeedback.current
 
     LaunchedEffect(year, season) {
         viewModel.initializeSeasonalChart(year, season)
@@ -249,54 +242,28 @@ fun SeasonalChartScreen(
                     ) { item ->
                         val enrichment = uiState.enrichmentFor(item)
                         val entry = uiState.libraryEntriesMap[item.malId]
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                MediaPosterCard(
-                                    malId = item.malId,
-                                    title = item.displayTitle(uiState.titleLanguage),
-                                    posterUrl = enrichment?.hdCoverUrl ?: item.posterUrl,
-                                    coverAccentHex = enrichment?.coverAccentHex,
-                                    mediaType = MediaType.ANIME,
-                                    meanScore = item.meanScore,
-                                    showTrackingOverlay = false,
-                                    onClick = { onOpenDetail(item.malId, MediaType.ANIME) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                if (entry == null) {
-                                    FilledTonalIconButton(
-                                        onClick = {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            viewModel.quickAdd(item)
-                                        },
-                                        shapes = IconButtonDefaults.shapes(),
-                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-                                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                                        ),
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(6.dp)
-                                            .size(32.dp)
-                                            .testTag("explore_add_${item.malId}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Add,
-                                            contentDescription = stringResource(R.string.explore_add_btn),
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            if (entry != null) {
-                                Text(
-                                    text = formatStatusLabel(entry.status, MediaType.ANIME),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = statusColor(entry.status),
-                                    modifier = Modifier.padding(horizontal = 2.dp),
-                                )
-                            }
+                        val metaLine = remember(item.format, item.releaseYear) {
+                            buildList {
+                                item.format.takeIf { it.isNotBlank() }?.let { add(it.uppercase(Locale.US)) }
+                                item.releaseYear?.let { add(it.toString()) }
+                            }.joinToString("  ·  ").ifBlank { null }
                         }
+                        MediaPosterCard(
+                            malId = item.malId,
+                            title = item.displayTitle(uiState.titleLanguage),
+                            posterUrl = enrichment?.hdCoverUrl ?: item.posterUrl,
+                            coverAccentHex = enrichment?.coverAccentHex,
+                            mediaType = MediaType.ANIME,
+                            meanScore = item.meanScore,
+                            showTitle = true,
+                            showTrackingOverlay = false,
+                            showScoreBadge = true,
+                            metaLine = metaLine,
+                            libraryStatusDot = entry?.status,
+                            cornerRadius = 16.dp,
+                            onClick = { onOpenDetail(item.malId, MediaType.ANIME) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }

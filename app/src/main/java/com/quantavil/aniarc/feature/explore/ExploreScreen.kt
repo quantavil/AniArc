@@ -1,5 +1,6 @@
 package com.quantavil.aniarc.feature.explore
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -81,16 +83,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -108,17 +108,19 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.components.ConnectedChoiceGroup
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveSearchField
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
-import com.quantavil.aniarc.core.designsystem.components.SeedColorTheme
 import com.quantavil.aniarc.core.designsystem.components.expressiveSquish
 import com.quantavil.aniarc.core.designsystem.components.formatMediaFormatLabel
 import com.quantavil.aniarc.core.designsystem.components.formatScore
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
+import com.quantavil.aniarc.core.designsystem.components.isDarkPage
 import com.quantavil.aniarc.core.designsystem.components.statusColor
 import com.quantavil.aniarc.core.designsystem.theme.GenreSeedAction
 import com.quantavil.aniarc.core.designsystem.theme.GenreSeedComedy
@@ -131,6 +133,7 @@ import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSeason
 import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSliceOfLife
 import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSports
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
+import com.quantavil.aniarc.core.designsystem.theme.artworkColorScheme
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.MediaItem
@@ -159,6 +162,30 @@ private val EXPLORE_GENRE_TILES: List<ExploreGenreTileData> = listOf(
     ExploreGenreTileData("Thriller", R.string.explore_category_thriller, Icons.Rounded.SportsMartialArts, GenreSeedMystery),
 )
 
+private val EXPLORE_GENRE_TILE_ROWS: List<List<ExploreGenreTileData>> =
+    EXPLORE_GENRE_TILES.chunked(2)
+
+private val ALL_EXPLORE_TILE_SEEDS: List<Color> = listOf(
+    GenreSeedSeason,
+    GenreSeedAction,
+    GenreSeedFantasy,
+    GenreSeedSciFi,
+    GenreSeedRomance,
+    GenreSeedMystery,
+    GenreSeedSliceOfLife,
+    GenreSeedSports,
+    GenreSeedComedy,
+    GenreSeedHorror,
+)
+
+private val lightExploreTileSchemes: Map<Color, ColorScheme> by lazy {
+    ALL_EXPLORE_TILE_SEEDS.associateWith { artworkColorScheme(it, dark = false) }
+}
+
+private val darkExploreTileSchemes: Map<Color, ColorScheme> by lazy {
+    ALL_EXPLORE_TILE_SEEDS.associateWith { artworkColorScheme(it, dark = true) }
+}
+
 private val DOCK_CLEARANCE = 112.dp
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -174,6 +201,8 @@ fun ExploreScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val darkPage = isDarkPage
 
     QuickAddSnackbarEffect(
         events = viewModel.events,
@@ -225,7 +254,7 @@ fun ExploreScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            item(key = "header") {
+            item(key = "header", contentType = "header") {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ExpressivePageHeader(
                         title = stringResource(R.string.explore_title),
@@ -332,7 +361,7 @@ fun ExploreScreen(
             }
 
             if (isSearchActive) {
-                item(key = "search_indicator") {
+                item(key = "search_indicator", contentType = "search_indicator") {
                     if (uiState.isSearching) {
                         LinearWavyProgressIndicator(
                             modifier = Modifier
@@ -346,7 +375,7 @@ fun ExploreScreen(
 
                 when {
                     uiState.hasSearchError -> {
-                        item(key = "search_error") {
+                        item(key = "search_error", contentType = "search_error") {
                             ExpressiveEmptyState(
                                 icon = Icons.Rounded.ErrorOutline,
                                 title = stringResource(R.string.explore_error_title),
@@ -366,7 +395,7 @@ fun ExploreScreen(
                     }
 
                     !uiState.isSearching && uiState.searchResults.isEmpty() -> {
-                        item(key = "search_empty") {
+                        item(key = "search_empty", contentType = "search_empty") {
                             ExpressiveEmptyState(
                                 icon = Icons.Rounded.SearchOff,
                                 title = stringResource(R.string.explore_empty_results_title),
@@ -378,7 +407,7 @@ fun ExploreScreen(
                     uiState.searchResults.isNotEmpty() -> {
                         val topResult = uiState.searchResults.first()
                         val topEnrichment = uiState.enrichmentFor(topResult)
-                        item(key = "top_result") {
+                        item(key = "top_result", contentType = "top_result") {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -412,6 +441,7 @@ fun ExploreScreen(
                         itemsIndexed(
                             items = remaining,
                             key = { _, item -> "res_${item.mediaType}_${item.malId}" },
+                            contentType = { _, _ -> "search_result" },
                         ) { index, item ->
                             ExploreResultRow(
                                 item = item,
@@ -435,7 +465,7 @@ fun ExploreScreen(
             } else if (!isSearchFocused || matchingRecent.isEmpty()) {
                 // Idle Browse Experience (OpenStream SearchScreen + GenreWall)
                 // Recent searches only appear in the Google/Chrome-style dropdown when the search bar is focused.
-                item(key = "genre_wall") {
+                item(key = "genre_wall", contentType = "genre_wall") {
                     val topSeasonal = uiState.seasonalItems.firstOrNull()
                     val topSeasonalArt = topSeasonal?.let {
                         val enrich = uiState.enrichmentFor(it)
@@ -477,6 +507,8 @@ fun ExploreScreen(
                             },
                             icon = Icons.Rounded.CalendarMonth,
                             seedColor = GenreSeedSeason,
+                            dark = darkPage,
+                            context = context,
                             imageUrl = topSeasonalArt,
                             height = 152.dp,
                             cornerRadius = 38.dp,
@@ -486,7 +518,7 @@ fun ExploreScreen(
                         )
 
                         // Asymmetric alternating pairs (OpenStream GenreWall rhythm: 1.25f : 1f)
-                        EXPLORE_GENRE_TILES.chunked(2).forEachIndexed { rowIndex, pair ->
+                        EXPLORE_GENRE_TILE_ROWS.forEachIndexed { rowIndex, pair ->
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth(),
@@ -503,6 +535,8 @@ fun ExploreScreen(
                                         subtitle = null,
                                         icon = tile.icon,
                                         seedColor = tile.seedColor,
+                                        dark = darkPage,
+                                        context = context,
                                         imageUrl = artUrl,
                                         height = 114.dp,
                                         cornerRadius = 28.dp,
@@ -529,6 +563,8 @@ private fun MeltingBentoTile(
     subtitle: String?,
     icon: ImageVector,
     seedColor: Color,
+    dark: Boolean,
+    context: Context,
     imageUrl: String?,
     height: Dp,
     cornerRadius: Dp,
@@ -537,106 +573,107 @@ private fun MeltingBentoTile(
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    SeedColorTheme(seedColor = seedColor) {
-        val scheme = MaterialTheme.colorScheme
-        val container = scheme.primaryContainer
-        val content = scheme.onPrimaryContainer
-        Surface(
-            onClick = onClick,
-            interactionSource = interaction,
-            shape = RoundedCornerShape(cornerRadius),
-            color = container,
-            contentColor = content,
-            modifier = modifier
-                .height(height)
-                .expressiveSquish(interaction, 0.96f),
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                if (!imageUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = imageUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .fillMaxHeight()
-                            .fillMaxWidth(if (isHero) 0.78f else 0.72f)
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(
-                                    brush = Brush.horizontalGradient(
-                                        0f to Color.Transparent,
-                                        0.72f to Color.Black,
-                                    ),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            },
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0.25f to Color.Transparent,
-                                    1f to container.copy(alpha = 0.88f),
-                                ),
-                            ),
-                    )
+    val scheme = remember(seedColor, dark) {
+        val cache = if (dark) darkExploreTileSchemes else lightExploreTileSchemes
+        cache[seedColor] ?: artworkColorScheme(seedColor, dark)
+    }
+    val container = scheme.primaryContainer
+    val content = scheme.onPrimaryContainer
+    Surface(
+        onClick = onClick,
+        interactionSource = interaction,
+        shape = RoundedCornerShape(cornerRadius),
+        color = container,
+        contentColor = content,
+        modifier = modifier
+            .height(height)
+            .expressiveSquish(interaction, 0.96f),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            if (!imageUrl.isNullOrBlank()) {
+                val imageRequest = remember(context, imageUrl) {
+                    ImageRequest.Builder(context)
+                        .data(imageUrl)
+                        .crossfade(false)
+                        .build()
                 }
-
-                Icon(
-                    imageVector = icon,
+                AsyncImage(
+                    model = imageRequest,
                     contentDescription = null,
-                    tint = content.copy(alpha = 0.9f),
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(16.dp)
-                        .size(if (isHero) 28.dp else 22.dp),
-                )
-
-                if (isHero) {
-                    Surface(
-                        shape = CircleShape,
-                        color = scheme.primary,
-                        contentColor = scheme.onPrimary,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(14.dp)
-                            .size(38.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .fillMaxWidth(if (isHero) 0.78f else 0.72f)
+                        .drawWithCache {
+                            val horizontalScrim = Brush.horizontalGradient(
+                                0f to container,
+                                0.72f to Color.Transparent,
                             )
-                        }
-                    }
-                }
+                            val verticalScrim = Brush.verticalGradient(
+                                0.25f to Color.Transparent,
+                                1f to container.copy(alpha = 0.88f),
+                            )
+                            onDrawWithContent {
+                                drawContent()
+                                drawRect(horizontalScrim)
+                                drawRect(verticalScrim)
+                            }
+                        },
+                )
+            }
 
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = content.copy(alpha = 0.9f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(16.dp)
+                    .size(if (isHero) 28.dp else 22.dp),
+            )
+
+            if (isHero) {
+                Surface(
+                    shape = CircleShape,
+                    color = scheme.primary,
+                    contentColor = scheme.onPrimary,
                     modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .align(Alignment.TopEnd)
+                        .padding(14.dp)
+                        .size(38.dp),
                 ) {
-                    Text(
-                        text = title,
-                        style = if (isHero) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Black,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = content.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
+                }
+            }
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = if (isHero) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = content.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

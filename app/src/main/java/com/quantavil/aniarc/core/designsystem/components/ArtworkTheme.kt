@@ -6,10 +6,8 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -24,12 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
@@ -40,6 +36,19 @@ import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.artworkColorScheme
 import com.quantavil.aniarc.core.designsystem.theme.lerpScheme
 import com.quantavil.aniarc.core.designsystem.theme.withOledSurfaces
+import io.github.reactivecircus.cache4k.Cache
+
+private data class ArtworkSchemeKey(
+    val accentHex: Int,
+    val isDark: Boolean,
+    val oled: Boolean,
+)
+
+private const val MAX_ARTWORK_SCHEME_CACHE_SIZE = 32L
+
+private val artworkSchemeCache = Cache.Builder<ArtworkSchemeKey, ColorScheme>()
+    .maximumCacheSize(MAX_ARTWORK_SCHEME_CACHE_SIZE)
+    .build()
 
 object ExpressiveMotion {
     @Composable
@@ -100,9 +109,12 @@ fun rememberArtworkScheme(
         if (accentHex == null) {
             base
         } else {
-            val seed = Color(accentHex or (0xFF shl 24))
-            artworkColorScheme(seed, isDark).let {
-                if (isDark && oled) it.withOledSurfaces() else it
+            val key = ArtworkSchemeKey(accentHex = accentHex, isDark = isDark, oled = oled)
+            artworkSchemeCache.get(key) ?: run {
+                val seed = Color(accentHex or (0xFF shl 24))
+                artworkColorScheme(seed, isDark).let {
+                    if (isDark && oled) it.withOledSurfaces() else it
+                }.also { artworkSchemeCache.put(key, it) }
             }
         }
     }
@@ -137,58 +149,62 @@ fun ArtworkTheme(
 }
 
 /**
- * Edge-to-edge hero artwork container that melts smoothly into the page glow on dark themes
- * via BlendMode.DstIn, or ends in a soft rounded card edge with a readable bottom scrim on light themes.
+ * Edge-to-edge hero artwork container that melts smoothly into [fadeToColor] using a cached
+ * foreground vertical gradient on dark themes (no offscreen FBO / DstIn), or ends in a soft
+ * rounded card edge with a readable bottom scrim on light themes.
  */
 @Composable
 fun MeltingArtwork(
     modifier: Modifier = Modifier,
     meltFrom: Float = 0.48f,
+    fadeToColor: Color = Color.Unspecified,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val dark = isDarkPage
     val scrim = MaterialTheme.colorScheme.scrim
-    Box(
-        modifier = modifier.then(
-            if (dark) {
-                Modifier
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                meltFrom to Color.Black,
-                                0.97f to Color.Transparent,
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    }
-            } else {
-                Modifier
-                    .clip(RoundedCornerShape(bottomStart = 40.dp, bottomEnd = 40.dp))
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                meltFrom to Color.Transparent,
-                                1f to scrim.copy(alpha = 0.86f),
-                            ),
-                        )
-                    }
-            },
-        ),
-    ) {
-        content()
-        // Subtle top scrim so floating wordmark and status bar icons always stay legible.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to scrim.copy(alpha = 0.52f),
-                        0.22f to Color.Transparent,
-                    ),
-                ),
-        )
+    val resolvedFadeTo = if (fadeToColor != Color.Unspecified) {
+        fadeToColor
+    } else {
+        MaterialTheme.colorScheme.background
     }
+    Box(
+        modifier = modifier
+            .then(
+                if (dark) {
+                    Modifier.clipToBounds()
+                } else {
+                    Modifier.clip(RoundedCornerShape(bottomStart = 40.dp, bottomEnd = 40.dp))
+                },
+            )
+            .drawWithCache {
+                val topScrimBrush = Brush.verticalGradient(
+                    0f to scrim.copy(alpha = 0.52f),
+                    0.22f to Color.Transparent,
+                    startY = 0f,
+                    endY = size.height,
+                )
+                val bottomScrimBrush = if (dark) {
+                    Brush.verticalGradient(
+                        meltFrom to Color.Transparent,
+                        0.76f to resolvedFadeTo.copy(alpha = resolvedFadeTo.alpha * 0.72f),
+                        0.97f to resolvedFadeTo,
+                        startY = 0f,
+                        endY = size.height,
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        meltFrom to Color.Transparent,
+                        1f to scrim.copy(alpha = 0.86f),
+                        startY = 0f,
+                        endY = size.height,
+                    )
+                }
+                onDrawWithContent {
+                    drawContent()
+                    drawRect(brush = bottomScrimBrush)
+                    drawRect(brush = topScrimBrush)
+                }
+            },
+        content = content,
+    )
 }

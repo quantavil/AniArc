@@ -4,6 +4,8 @@ import com.quantavil.aniarc.core.common.clockMsToTimeSource
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.di.BaseHttpClient
 import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
+import com.quantavil.aniarc.core.domain.model.MalEntityDetail
+import com.quantavil.aniarc.core.domain.model.MalEntityKind
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaReview
@@ -119,6 +121,7 @@ class JikanApiClient internal constructor(
         data class Themes(val themes: MediaThemeSongs) : JikanCacheValue
         data class ExternalLinks(val items: List<ExternalMediaLink>) : JikanCacheValue
         data class TopOna(val items: List<MediaItem>) : JikanCacheValue
+        data class EntityDetail(val detail: MalEntityDetail) : JikanCacheValue
     }
 
     private val cache = Cache.Builder<CacheKey, JikanCacheValue>()
@@ -409,6 +412,90 @@ class JikanApiClient internal constructor(
         }
     }
 
+    suspend fun fetchEntityDetail(
+        kind: MalEntityKind,
+        malId: Int,
+        fallbackName: String = "",
+        forceRefresh: Boolean = false,
+    ): Result<MalEntityDetail> {
+        val cacheMediaType = if (kind == MalEntityKind.MAGAZINE) MediaType.MANGA else MediaType.ANIME
+        return cachedCall(
+            key = CacheKey("entity_${kind.name.lowercase(Locale.ROOT)}", cacheMediaType, malId),
+            forceRefresh = forceRefresh,
+            extract = { (it as? JikanCacheValue.EntityDetail)?.detail },
+            wrap = JikanCacheValue::EntityDetail,
+        ) {
+            when (kind) {
+                MalEntityKind.PERSON -> fetchPersonDetail(malId, fallbackName)
+                MalEntityKind.CHARACTER -> fetchCharacterDetail(malId, fallbackName)
+                MalEntityKind.PRODUCER -> fetchProducerDetail(malId, fallbackName)
+                MalEntityKind.MAGAZINE -> fetchMagazineDetail(malId, fallbackName)
+            }
+        }
+    }
+
+    private suspend fun fetchPersonDetail(
+        malId: Int,
+        fallbackName: String,
+    ): MalEntityDetail {
+        val dto = getWithRetry<JikanPersonFullResponseDto>(path = "people/$malId/full").data
+            ?: throw JikanApiException(HttpStatusCode.NotFound.value, "Person $malId not found")
+        return mapPersonEntityDetail(dto, malId, fallbackName)
+    }
+
+    private suspend fun fetchCharacterDetail(
+        malId: Int,
+        fallbackName: String,
+    ): MalEntityDetail {
+        val dto = getWithRetry<JikanCharacterFullResponseDto>(path = "characters/$malId/full").data
+            ?: throw JikanApiException(HttpStatusCode.NotFound.value, "Character $malId not found")
+        return mapCharacterEntityDetail(dto, malId, fallbackName)
+    }
+
+    private suspend fun fetchProducerDetail(
+        malId: Int,
+        fallbackName: String,
+    ): MalEntityDetail {
+        val infoResult = runCatchingNonCancel {
+            getWithRetry<JikanProducerFullResponseDto>(path = "producers/$malId/full").data
+        }
+        val animeResult = runCatchingNonCancel {
+            getWithRetry<JikanTopAnimeResponseDto>(
+                path = "anime",
+                queryParams = mapOf(
+                    "producers" to malId.toString(),
+                    "order_by" to "score",
+                    "sort" to "desc",
+                    "limit" to MAX_ENTITY_CATALOG.toString(),
+                ),
+            ).data
+        }
+        val info = infoResult.getOrNull()
+        val animeList = animeResult.getOrNull().orEmpty()
+        if (info == null && animeList.isEmpty()) {
+            throw infoResult.exceptionOrNull()
+                ?: animeResult.exceptionOrNull()
+                ?: JikanApiException(HttpStatusCode.NotFound.value, "Producer $malId not found")
+        }
+        return mapProducerEntityDetail(info, animeList, malId, fallbackName)
+    }
+
+    private suspend fun fetchMagazineDetail(
+        malId: Int,
+        fallbackName: String,
+    ): MalEntityDetail {
+        val mangaList = getWithRetry<JikanMangaListResponseDto>(
+            path = "manga",
+            queryParams = mapOf(
+                "magazines" to malId.toString(),
+                "order_by" to "score",
+                "sort" to "desc",
+                "limit" to MAX_ENTITY_CATALOG.toString(),
+            ),
+        ).data
+        return mapMagazineEntityDetail(mangaList, malId, fallbackName)
+    }
+
     private fun mapTopAnimeToMediaItem(dto: JikanTopAnimeDto): MediaItem? {
         if (dto.malId <= 0) return null
         val title = dto.title?.trim()?.takeIf { it.isNotEmpty() } ?: return null
@@ -572,6 +659,7 @@ class JikanApiClient internal constructor(
         const val DEFAULT_RETRY_AFTER_MS = 1_200L
         const val MAX_RETRY_AFTER_MS = 5_000L
         const val MAX_CHARACTERS = 40
+        private const val MAX_ENTITY_CATALOG = 20
 
         private val YOUTUBE_ID_REGEX = Regex("^[A-Za-z0-9_-]{6,20}$")
         private val YOUTUBE_URL_PATTERNS = listOf(

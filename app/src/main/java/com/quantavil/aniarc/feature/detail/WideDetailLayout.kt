@@ -136,7 +136,7 @@ internal fun WideDetailLayout(
                 sourceMaterial = state.sourceMaterial,
                 broadcastInfo = state.broadcastInfo,
                 serialization = state.serialization,
-                membersCount = state.scoreStats?.total,
+                membersCount = state.scoreStats?.total ?: media.memberCount,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
@@ -177,12 +177,16 @@ internal fun WideDetailLayout(
             ) {
                 // 0: Overview
                 item(key = "anchor_overview") {
+                    val featuredTrailer = state.videos.firstOrNull {
+                        !it.kind.equals("Music Video", ignoreCase = true) &&
+                            !it.kind.equals("Episode", ignoreCase = true)
+                    }
                     OverviewTabContent(
                         media = media,
                         sourceMaterial = state.sourceMaterial,
                         broadcastInfo = state.broadcastInfo,
                         serialization = state.serialization,
-                        membersCount = state.scoreStats?.total,
+                        membersCount = state.scoreStats?.total ?: media.memberCount,
                         relations = state.relations,
                         recommendations = state.recommendations,
                         enrichmentsMap = state.enrichmentsMap,
@@ -191,6 +195,8 @@ internal fun WideDetailLayout(
                         onToggleSynopsis = onToggleSynopsis,
                         onOpenDetail = onOpenDetail,
                         showMetadata = false,
+                        featuredTrailer = featuredTrailer,
+                        onPlayVideo = onPlayVideo,
                     )
                 }
 

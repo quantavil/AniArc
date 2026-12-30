@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -152,25 +153,32 @@ class ExploreViewModelTest {
             val collector = backgroundScope.launch { vm.uiState.collect {} }
 
             advanceUntilIdle()
-            assertEquals(ListStatus.CURRENT, vm.uiState.value.libraryEntriesMap[101]?.status)
+            assertEquals(
+                ListStatus.CURRENT,
+                vm.uiState.first { it.libraryEntriesMap[101]?.status == ListStatus.CURRENT }.libraryEntriesMap[101]?.status,
+            )
 
             vm.submitSearch("Frieren")
             advanceTimeBy(400L)
             advanceUntilIdle()
             assertEquals(1, repo.searchAttempts)
-            assertTrue(vm.uiState.value.hasSearchError)
+            assertTrue(vm.uiState.first { it.hasSearchError }.hasSearchError)
 
             // Retry with identical query/type must NOT be conflated.
             vm.retrySearch()
             advanceUntilIdle()
             assertEquals(2, repo.searchAttempts)
-            assertFalse(vm.uiState.value.hasSearchError)
-            assertEquals(1, vm.uiState.value.searchResults.size)
+            val retried = vm.uiState.first { !it.hasSearchError && it.searchResults.size == 1 }
+            assertFalse(retried.hasSearchError)
+            assertEquals(1, retried.searchResults.size)
 
             // Switching to MANGA swaps entries atomically without ID collision.
             vm.onMediaTypeChange(MediaType.MANGA)
             advanceUntilIdle()
-            assertEquals(ListStatus.PLANNING, vm.uiState.value.libraryEntriesMap[101]?.status)
+            assertEquals(
+                ListStatus.PLANNING,
+                vm.uiState.first { it.libraryEntriesMap[101]?.status == ListStatus.PLANNING }.libraryEntriesMap[101]?.status,
+            )
             assertEquals(MediaType.MANGA, repo.lastSearchType)
 
             collector.cancel()

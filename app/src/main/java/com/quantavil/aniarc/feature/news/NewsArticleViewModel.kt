@@ -84,10 +84,24 @@ class NewsArticleViewModel @Inject constructor(
             )
                 .onSuccess { detail ->
                     _uiState.update { state ->
+                        val mergedPublishedAt = when {
+                            detail.publishedLabel.isNullOrBlank() -> state.publishedAt
+
+                            state.publishedAt.isNullOrBlank() -> detail.publishedLabel
+
+                            state.publishedAt.contains(" · ") -> state.publishedAt
+
+                            detail.publishedLabel.contains(state.publishedAt, ignoreCase = true) -> detail.publishedLabel
+
+                            state.publishedAt == "Just now" || state.publishedAt.endsWith(" ago") ->
+                                "${detail.publishedLabel} · ${state.publishedAt}"
+
+                            else -> detail.publishedLabel
+                        }
                         state.copy(
                             title = state.title.ifBlank { detail.title.orEmpty() },
                             author = detail.author,
-                            publishedAt = detail.publishedLabel ?: state.publishedAt,
+                            publishedAt = mergedPublishedAt,
                             commentsCount = detail.commentsCount,
                             imageUrl = state.imageUrl ?: detail.heroImageUrl,
                             blocks = detail.blocks,

@@ -250,6 +250,9 @@ internal fun RadarMetricChart(
         }
     }
 
+    val ringPath = remember { Path() }
+    val dataPath = remember { Path() }
+
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier.fillMaxWidth(),
@@ -301,13 +304,12 @@ internal fun RadarMetricChart(
             // Concentric polygon guide rings (25%, 50%, 75%, 100%).
             for (level in 1..4) {
                 val ringR = radius * (level / 4f)
-                val ringPath = Path().apply {
-                    for (i in 0 until count) {
-                        val pt = pointAt(i, ringR)
-                        if (i == 0) moveTo(pt.x, pt.y) else lineTo(pt.x, pt.y)
-                    }
-                    close()
+                ringPath.rewind()
+                for (i in 0 until count) {
+                    val pt = pointAt(i, ringR)
+                    if (i == 0) ringPath.moveTo(pt.x, pt.y) else ringPath.lineTo(pt.x, pt.y)
                 }
+                ringPath.close()
                 drawPath(
                     path = ringPath,
                     color = ringColor,
@@ -326,13 +328,12 @@ internal fun RadarMetricChart(
             }
 
             // Filled data polygon.
-            val dataPath = Path().apply {
-                for (i in 0 until count) {
-                    val pt = pointAt(i, radius * animatedRatios[i])
-                    if (i == 0) moveTo(pt.x, pt.y) else lineTo(pt.x, pt.y)
-                }
-                close()
+            dataPath.rewind()
+            for (i in 0 until count) {
+                val pt = pointAt(i, radius * animatedRatios[i])
+                if (i == 0) dataPath.moveTo(pt.x, pt.y) else dataPath.lineTo(pt.x, pt.y)
             }
+            dataPath.close()
             drawPath(
                 path = dataPath,
                 color = accentColor.copy(alpha = 0.24f),
@@ -673,6 +674,8 @@ internal fun TimelineColumnChart(
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val trendColor = MaterialTheme.colorScheme.tertiary
     val surfaceBorder = MaterialTheme.colorScheme.surfaceContainer
+    val trendPath = remember { Path() }
+    val trendPoints = remember { mutableListOf<Offset>() }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -719,7 +722,7 @@ internal fun TimelineColumnChart(
             val corner = CornerRadius(8.dp.toPx(), 8.dp.toPx())
             val chartHeight = size.height
 
-            val trendPoints = mutableListOf<Offset>()
+            trendPoints.clear()
             items.forEachIndexed { idx, datum ->
                 val centerX = idx * slotWidth + slotWidth / 2f
                 val left = centerX - barWidth / 2f
@@ -751,18 +754,19 @@ internal fun TimelineColumnChart(
             }
 
             if (trendPoints.size >= 2) {
-                val path = Path().apply {
-                    trendPoints.forEachIndexed { idx, pt ->
-                        if (idx == 0) moveTo(pt.x, pt.y) else lineTo(pt.x, pt.y)
-                    }
+                trendPath.rewind()
+                for (idx in trendPoints.indices) {
+                    val pt = trendPoints[idx]
+                    if (idx == 0) trendPath.moveTo(pt.x, pt.y) else trendPath.lineTo(pt.x, pt.y)
                 }
                 drawPath(
-                    path = path,
+                    path = trendPath,
                     color = trendColor,
                     style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
                 )
             }
-            trendPoints.forEach { pt ->
+            for (idx in trendPoints.indices) {
+                val pt = trendPoints[idx]
                 drawCircle(color = surfaceBorder, radius = 5.dp.toPx(), center = pt)
                 drawCircle(color = trendColor, radius = 3.5.dp.toPx(), center = pt)
             }

@@ -30,7 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
@@ -75,7 +77,7 @@ fun MediaPosterCard(
     nextEpisodeNumber: Int? = null,
     nextAiringAtEpochSec: Long? = null,
     onLongClick: (() -> Unit)? = null,
-    crossfadeMs: Int = 200,
+    crossfadeMs: Int = 0,
     showTitle: Boolean = true,
     showTrackingOverlay: Boolean = false,
     showScoreBadge: Boolean = true,
@@ -86,31 +88,42 @@ fun MediaPosterCard(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val haptics = LocalHapticFeedback.current
-    val corner by animateDpAsState(
-        targetValue = if (pressed) cornerRadius + 8.dp else cornerRadius,
-        animationSpec = ExpressiveMotion.spatialSpec(),
-        label = "posterCorner",
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.955f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "posterScale",
     )
-    val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
-
-    val progressFraction = remember(progress, totalUnits) {
-        when {
-            progress == null -> null
-            totalUnits != null && totalUnits > 0 -> (progress.toFloat() / totalUnits.toFloat()).coerceIn(0f, 1f)
-            progress > 0 -> 0.15f
-            else -> 0f
-        }
+    val baseShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val shape = if (showTrackingOverlay) {
+        val corner by animateDpAsState(
+            targetValue = if (pressed) cornerRadius + 8.dp else cornerRadius,
+            animationSpec = ExpressiveMotion.spatialSpec(),
+            label = "posterCorner",
+        )
+        remember(corner) { RoundedCornerShape(corner.coerceAtLeast(0.dp)) }
+    } else {
+        baseShape
     }
-    val animatedProgress by animateFloatAsState(
-        targetValue = progressFraction ?: 0f,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "posterProgress",
-    )
+
+    val progressFraction = if (showTrackingOverlay && progress != null) {
+        remember(progress, totalUnits) {
+            when {
+                totalUnits != null && totalUnits > 0 -> (progress.toFloat() / totalUnits.toFloat()).coerceIn(0f, 1f)
+                progress > 0 -> 0.15f
+                else -> 0f
+            }
+        }
+    } else {
+        null
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .pressScale(interactionSource, targetScale = 0.955f)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -184,11 +197,14 @@ fun MediaPosterCard(
                         .fillMaxWidth()
                         .fillMaxHeight(0.32f)
                         .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
+                        .drawWithCache {
+                            val scrimBrush = Brush.verticalGradient(
                                 colors = listOf(HeroScrimStart, HeroScrimEnd.copy(alpha = 0.72f)),
-                            ),
-                        ),
+                                startY = 0f,
+                                endY = size.height,
+                            )
+                            onDrawBehind { drawRect(brush = scrimBrush) }
+                        },
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -229,6 +245,11 @@ fun MediaPosterCard(
             }
 
             if (showTrackingOverlay && progressFraction != null) {
+                val animatedProgress by animateFloatAsState(
+                    targetValue = progressFraction,
+                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                    label = "posterProgress",
+                )
                 val barColor = if (status != null) statusColor(status) else MaterialTheme.colorScheme.primary
                 Box(
                     modifier = Modifier
@@ -286,7 +307,7 @@ fun MediaPosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
-    crossfadeMs: Int = 200,
+    crossfadeMs: Int = 0,
     showTitle: Boolean = true,
     showTrackingOverlay: Boolean = true,
     showScoreBadge: Boolean = true,
@@ -340,17 +361,25 @@ fun LandscapeBannerCard(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "landscapeScale",
+    )
     val corner by animateDpAsState(
         targetValue = if (pressed) 32.dp else 24.dp,
         animationSpec = ExpressiveMotion.spatialSpec(),
         label = "landscapeCorner",
     )
-    val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
+    val shape = remember(corner) { RoundedCornerShape(corner.coerceAtLeast(0.dp)) }
 
     Box(
         modifier = modifier
             .aspectRatio(16f / 9f)
-            .pressScale(interaction, targetScale = 0.965f)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .combinedClickable(
@@ -365,7 +394,7 @@ fun LandscapeBannerCard(
             contentDescription = title,
             coverAccentHex = coverAccentHex,
             isHero = true,
-            crossfadeMs = 200,
+            crossfadeMs = 0,
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -374,11 +403,14 @@ fun LandscapeBannerCard(
                 .fillMaxWidth()
                 .fillMaxHeight(0.60f)
                 .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
+                .drawWithCache {
+                    val scrimBrush = Brush.verticalGradient(
                         colors = listOf(HeroScrimStart, HeroScrimEnd.copy(alpha = 0.85f)),
-                    ),
-                ),
+                        startY = 0f,
+                        endY = size.height,
+                    )
+                    onDrawBehind { drawRect(brush = scrimBrush) }
+                },
         )
 
         if (meanScore != null && meanScore > 0f) {

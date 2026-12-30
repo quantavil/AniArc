@@ -1,9 +1,5 @@
 package com.quantavil.aniarc.feature.news
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,15 +8,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,8 +54,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,28 +69,37 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.common.isYoutubeUrl
+import com.quantavil.aniarc.core.common.openUrlInCustomTabOrBrowser
+import com.quantavil.aniarc.core.common.openYoutubeUrl
+import com.quantavil.aniarc.core.common.shareMedia
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveBackButton
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.tabular
+import com.quantavil.aniarc.core.domain.model.MalEntityKind
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.NewsBodyBlock
 import com.quantavil.aniarc.core.domain.model.NewsInlineLink
+import com.quantavil.aniarc.core.domain.model.NewsLinkTarget
 import com.quantavil.aniarc.core.domain.model.NewsRelatedMedia
+import com.quantavil.aniarc.core.domain.model.NewsTextSpan
+import com.quantavil.aniarc.core.domain.model.NewsTextStyle
 import com.quantavil.aniarc.core.network.mal.MalNewsClient
 import java.text.NumberFormat
 import java.util.Locale
@@ -107,6 +117,8 @@ fun NewsArticleScreen(
     onBack: () -> Unit,
     onOpenDetail: (Int, MediaType) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenNews: (url: String, title: String) -> Unit = { _, _ -> },
+    onOpenEntity: (kind: MalEntityKind, malId: Int, name: String, url: String) -> Unit = { _, _, _, _ -> },
     viewModel: NewsArticleViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(url) {
@@ -147,11 +159,23 @@ fun NewsArticleScreen(
         }
     }
 
+    val showTopBarOpenOriginal = effectiveUrl.isNotBlank() && (state.isLoading || bodyBlocks.isNotEmpty())
+
     val handleLinkClick: (NewsInlineLink) -> Unit = { link ->
-        when {
-            link.malId != null && link.mediaType != null -> onOpenDetail(link.malId, link.mediaType)
-            isYouTubeUrl(link.url) -> openYouTubeOrBrowser(context, link.url)
-            else -> openUrlInCustomTabOrBrowser(context, link.url)
+        when (val target = link.target) {
+            is NewsLinkTarget.Anime -> onOpenDetail(target.malId, MediaType.ANIME)
+
+            is NewsLinkTarget.Manga -> onOpenDetail(target.malId, MediaType.MANGA)
+
+            is NewsLinkTarget.News -> onOpenNews(target.url, link.label)
+
+            is NewsLinkTarget.Entity -> onOpenEntity(target.kind, target.malId, target.name, link.url)
+
+            is NewsLinkTarget.External -> if (isYoutubeUrl(target.url)) {
+                openYoutubeUrl(context, target.url)
+            } else {
+                openUrlInCustomTabOrBrowser(context, target.url)
+            }
         }
     }
 
@@ -176,14 +200,16 @@ fun NewsArticleScreen(
                     if (!effectiveImageUrl.isNullOrBlank()) {
                         ArticleHeroHeader(
                             imageUrl = effectiveImageUrl,
+                            showOpenOriginal = showTopBarOpenOriginal,
                             onBack = onBack,
-                            onShare = { shareArticle(context, effectiveTitle, effectiveUrl) },
+                            onShare = { shareMedia(context, effectiveTitle, effectiveUrl) },
                             onOpenOriginal = { openUrlInCustomTabOrBrowser(context, effectiveUrl) },
                         )
                     } else {
                         ArticleTopBar(
+                            showOpenOriginal = showTopBarOpenOriginal,
                             onBack = onBack,
-                            onShare = { shareArticle(context, effectiveTitle, effectiveUrl) },
+                            onShare = { shareMedia(context, effectiveTitle, effectiveUrl) },
                             onOpenOriginal = { openUrlInCustomTabOrBrowser(context, effectiveUrl) },
                         )
                     }
@@ -220,7 +246,7 @@ fun NewsArticleScreen(
                             val metaLabel = buildList {
                                 effectiveSource.takeIf { it.isNotBlank() }?.let(::add)
                                 effectivePublishedAt?.takeIf { it.isNotBlank() }?.let(::add)
-                            }.joinToString("  ·  ")
+                            }.joinToString(" · ")
 
                             if (metaLabel.isNotBlank()) {
                                 Text(
@@ -295,11 +321,14 @@ fun NewsArticleScreen(
                             item(key = "loading_summary") {
                                 Text(
                                     text = effectiveSummary,
-                                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 27.sp),
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        lineHeight = 27.sp,
+                                        letterSpacing = 0.1.sp,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                                        .padding(horizontal = 20.dp, vertical = 7.dp),
                                 )
                             }
                         }
@@ -307,7 +336,7 @@ fun NewsArticleScreen(
                             ArticleBodySkeleton(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                                    .padding(horizontal = 20.dp, vertical = 14.dp),
                             )
                         }
                     }
@@ -320,11 +349,53 @@ fun NewsArticleScreen(
                             when (block) {
                                 is NewsBodyBlock.Paragraph -> {
                                     ArticleParagraph(
-                                        block = block,
+                                        text = block.text,
+                                        spans = block.spans,
+                                        links = block.links,
                                         onLinkClick = handleLinkClick,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 20.dp, vertical = 7.dp),
+                                    )
+                                }
+
+                                is NewsBodyBlock.Heading -> {
+                                    ArticleHeading(
+                                        block = block,
+                                        onLinkClick = handleLinkClick,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 20.dp)
+                                            .padding(top = 18.dp, bottom = 4.dp),
+                                    )
+                                }
+
+                                is NewsBodyBlock.ListItem -> {
+                                    ArticleListItem(
+                                        block = block,
+                                        onLinkClick = handleLinkClick,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 20.dp, vertical = 4.dp),
+                                    )
+                                }
+
+                                is NewsBodyBlock.Quote -> {
+                                    ArticleQuote(
+                                        block = block,
+                                        onLinkClick = handleLinkClick,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                                    )
+                                }
+
+                                NewsBodyBlock.Divider -> {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 20.dp, vertical = 14.dp),
                                     )
                                 }
 
@@ -340,7 +411,7 @@ fun NewsArticleScreen(
                                 is NewsBodyBlock.Video -> {
                                     ArticleVideoCard(
                                         block = block,
-                                        onClick = { openYouTubeOrBrowser(context, block.watchUrl) },
+                                        onClick = { openYoutubeUrl(context, block.watchUrl) },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -361,8 +432,11 @@ fun NewsArticleScreen(
                                 if (effectiveSummary.isNotBlank()) {
                                     Text(
                                         text = effectiveSummary,
-                                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 27.sp),
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        style = MaterialTheme.typography.bodyLarge.copy(
+                                            lineHeight = 27.sp,
+                                            letterSpacing = 0.1.sp,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
                                     )
                                 }
 
@@ -394,20 +468,22 @@ fun NewsArticleScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    FilledTonalButton(
-                                        onClick = { openUrlInCustomTabOrBrowser(context, effectiveUrl) },
-                                        shapes = ButtonDefaults.shapes(),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            text = stringResource(R.string.news_action_read_full),
-                                            fontWeight = FontWeight.Bold,
-                                        )
+                                    if (effectiveUrl.isNotBlank()) {
+                                        FilledTonalButton(
+                                            onClick = { openUrlInCustomTabOrBrowser(context, effectiveUrl) },
+                                            shapes = ButtonDefaults.shapes(),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                text = stringResource(R.string.news_action_read_full),
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
                                     }
                                     TextButton(onClick = viewModel::retry) {
                                         Icon(
@@ -436,35 +512,6 @@ fun NewsArticleScreen(
                         )
                     }
                 }
-
-                if (bodyBlocks.isNotEmpty() && effectiveUrl.isNotBlank()) {
-                    item(key = "open_original_footer") {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp)
-                                .padding(top = 20.dp),
-                        ) {
-                            FilledTonalButton(
-                                onClick = { openUrlInCustomTabOrBrowser(context, effectiveUrl) },
-                                shapes = ButtonDefaults.shapes(),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(R.string.news_action_open_mal),
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                    }
-                }
             }
 
             if (navBottomInset > 0.dp) {
@@ -490,6 +537,7 @@ fun NewsArticleScreen(
 @Composable
 private fun ArticleHeroHeader(
     imageUrl: String,
+    showOpenOriginal: Boolean,
     onBack: () -> Unit,
     onShare: () -> Unit,
     onOpenOriginal: () -> Unit,
@@ -498,17 +546,27 @@ private fun ArticleHeroHeader(
     val scrimColor = MaterialTheme.colorScheme.scrim
     val actionBg = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f)
     val actionFg = MaterialTheme.colorScheme.onSurface
+    var isImageLoaded by remember(imageUrl) { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 210.dp, max = 320.dp)
             .aspectRatio(16f / 10f)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
+        if (!isImageLoaded) {
+            SkeletonBox(
+                shape = RoundedCornerShape(0.dp),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         AsyncImage(
             model = imageUrl,
             contentDescription = stringResource(R.string.news_hero_image_cd),
             contentScale = ContentScale.Crop,
+            onSuccess = { isImageLoaded = true },
+            onError = { isImageLoaded = true },
             modifier = Modifier.fillMaxSize(),
         )
         Box(
@@ -562,19 +620,21 @@ private fun ArticleHeroHeader(
                         contentDescription = stringResource(R.string.news_action_share),
                     )
                 }
-                FilledTonalIconButton(
-                    onClick = onOpenOriginal,
-                    shapes = IconButtonDefaults.shapes(),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = actionBg,
-                        contentColor = actionFg,
-                    ),
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                        contentDescription = stringResource(R.string.news_action_open_original),
-                    )
+                if (showOpenOriginal) {
+                    FilledTonalIconButton(
+                        onClick = onOpenOriginal,
+                        shapes = IconButtonDefaults.shapes(),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = actionBg,
+                            contentColor = actionFg,
+                        ),
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = stringResource(R.string.news_action_open_original),
+                        )
+                    }
                 }
             }
         }
@@ -584,6 +644,7 @@ private fun ArticleHeroHeader(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ArticleTopBar(
+    showOpenOriginal: Boolean,
     onBack: () -> Unit,
     onShare: () -> Unit,
     onOpenOriginal: () -> Unit,
@@ -615,47 +676,72 @@ private fun ArticleTopBar(
                     contentDescription = stringResource(R.string.news_action_share),
                 )
             }
-            FilledTonalIconButton(
-                onClick = onOpenOriginal,
-                shapes = IconButtonDefaults.shapes(),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-                modifier = Modifier.size(48.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                    contentDescription = stringResource(R.string.news_action_open_original),
-                )
+            if (showOpenOriginal) {
+                FilledTonalIconButton(
+                    onClick = onOpenOriginal,
+                    shapes = IconButtonDefaults.shapes(),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = stringResource(R.string.news_action_open_original),
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ArticleParagraph(
-    block: NewsBodyBlock.Paragraph,
+private fun rememberRichArticleText(
+    text: String,
+    spans: List<NewsTextSpan>,
+    links: List<NewsInlineLink>,
     onLinkClick: (NewsInlineLink) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+    baseBold: Boolean = false,
+): AnnotatedString {
     val latestOnLinkClick by rememberUpdatedState(onLinkClick)
-    val linkColor = MaterialTheme.colorScheme.primary
+    val internalLinkColor = MaterialTheme.colorScheme.primary
+    val externalLinkColor = MaterialTheme.colorScheme.tertiary
 
-    val annotated = remember(block.text, block.links, linkColor) {
+    return remember(text, spans, links, internalLinkColor, externalLinkColor, baseBold) {
         buildAnnotatedString {
-            append(block.text)
-            block.links.forEachIndexed { index, link ->
-                val start = link.start.coerceIn(0, block.text.length)
-                val end = link.end.coerceIn(start, block.text.length)
+            append(text)
+            spans.forEach { span ->
+                val start = span.start.coerceIn(0, text.length)
+                val end = span.end.coerceIn(start, text.length)
                 if (end > start) {
+                    val spanStyle = when (span.style) {
+                        NewsTextStyle.BOLD -> SpanStyle(fontWeight = FontWeight.Bold)
+                        NewsTextStyle.ITALIC -> SpanStyle(fontStyle = FontStyle.Italic)
+                        NewsTextStyle.UNDERLINE -> SpanStyle(textDecoration = TextDecoration.Underline)
+                        NewsTextStyle.STRIKETHROUGH -> SpanStyle(textDecoration = TextDecoration.LineThrough)
+                    }
+                    addStyle(spanStyle, start, end)
+                }
+            }
+            links.forEachIndexed { index, link ->
+                val start = link.start.coerceIn(0, text.length)
+                val end = link.end.coerceIn(start, text.length)
+                if (end > start) {
+                    val isInternal = link.target !is NewsLinkTarget.External
+                    val linkColor = if (isInternal) internalLinkColor else externalLinkColor
+                    val weight = when {
+                        baseBold -> FontWeight.Bold
+                        isInternal -> FontWeight.Medium
+                        else -> FontWeight.Normal
+                    }
                     addLink(
                         clickable = LinkAnnotation.Clickable(
                             tag = "news_link_$index",
                             styles = TextLinkStyles(
                                 style = SpanStyle(
                                     color = linkColor,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = weight,
                                     textDecoration = TextDecoration.Underline,
                                 ),
                             ),
@@ -668,6 +754,22 @@ private fun ArticleParagraph(
             }
         }
     }
+}
+
+@Composable
+private fun ArticleParagraph(
+    text: String,
+    spans: List<NewsTextSpan>,
+    links: List<NewsInlineLink>,
+    onLinkClick: (NewsInlineLink) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val annotated = rememberRichArticleText(
+        text = text,
+        spans = spans,
+        links = links,
+        onLinkClick = onLinkClick,
+    )
 
     Text(
         text = annotated,
@@ -681,10 +783,122 @@ private fun ArticleParagraph(
 }
 
 @Composable
+private fun ArticleHeading(
+    block: NewsBodyBlock.Heading,
+    onLinkClick: (NewsInlineLink) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val annotated = rememberRichArticleText(
+        text = block.text,
+        spans = block.spans,
+        links = block.links,
+        onLinkClick = onLinkClick,
+        baseBold = true,
+    )
+    val textStyle = when {
+        block.level <= 2 -> MaterialTheme.typography.titleLarge.copy(lineHeight = 28.sp)
+        block.level == 3 -> MaterialTheme.typography.titleMedium.copy(lineHeight = 24.sp)
+        else -> MaterialTheme.typography.titleSmall.copy(lineHeight = 22.sp)
+    }
+
+    Text(
+        text = annotated,
+        style = textStyle,
+        fontWeight = FontWeight.ExtraBold,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.semantics { heading() },
+    )
+}
+
+@Composable
+private fun ArticleListItem(
+    block: NewsBodyBlock.ListItem,
+    onLinkClick: (NewsInlineLink) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val annotated = rememberRichArticleText(
+        text = block.text,
+        spans = block.spans,
+        links = block.links,
+        onLinkClick = onLinkClick,
+    )
+    val marker = if (block.ordered) "${block.index}." else "•"
+
+    Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier,
+    ) {
+        Text(
+            text = marker,
+            style = MaterialTheme.typography.bodyLarge.tabular().copy(lineHeight = 27.sp),
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.widthIn(min = 18.dp),
+        )
+        Text(
+            text = annotated,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                lineHeight = 27.sp,
+                letterSpacing = 0.1.sp,
+            ),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun ArticleQuote(
+    block: NewsBodyBlock.Quote,
+    onLinkClick: (NewsInlineLink) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val annotated = rememberRichArticleText(
+        text = block.text,
+        spans = block.spans,
+        links = block.links,
+        onLinkClick = onLinkClick,
+    )
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+            Text(
+                text = annotated,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    lineHeight = 26.sp,
+                    fontStyle = FontStyle.Italic,
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun ArticleInlineImage(
     block: NewsBodyBlock.Image,
     modifier: Modifier = Modifier,
 ) {
+    var isLoaded by remember(block.url) { mutableStateOf(false) }
+
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier,
@@ -695,14 +909,32 @@ private fun ArticleInlineImage(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            AsyncImage(
-                model = block.url,
-                contentDescription = block.caption ?: stringResource(R.string.news_article_image_cd),
-                contentScale = ContentScale.FillWidth,
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp)),
-            )
+                    .heightIn(min = 120.dp, max = 460.dp),
+            ) {
+                if (!isLoaded) {
+                    SkeletonBox(
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(200.dp),
+                    )
+                }
+                AsyncImage(
+                    model = block.url,
+                    contentDescription = block.caption ?: stringResource(R.string.news_article_image_cd),
+                    contentScale = ContentScale.Fit,
+                    onSuccess = { isLoaded = true },
+                    onError = { isLoaded = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 460.dp)
+                        .clip(RoundedCornerShape(20.dp)),
+                )
+            }
         }
         block.caption?.takeIf { it.isNotBlank() }?.let { caption ->
             Text(
@@ -722,8 +954,10 @@ private fun ArticleVideoCard(
     modifier: Modifier = Modifier,
 ) {
     val thumbnailUrl = remember(block.youtubeId) {
-        "https://img.youtube.com/vi/${block.youtubeId}/hqdefault.jpg"
+        "https://img.youtube.com/vi/${block.youtubeId}/mqdefault.jpg"
     }
+    var isLoaded by remember(thumbnailUrl) { mutableStateOf(false) }
+
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -735,10 +969,18 @@ private fun ArticleVideoCard(
             .clickable(onClick = onClick),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            if (!isLoaded) {
+                SkeletonBox(
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             AsyncImage(
                 model = thumbnailUrl,
                 contentDescription = stringResource(R.string.news_video_thumbnail_cd),
                 contentScale = ContentScale.Crop,
+                onSuccess = { isLoaded = true },
+                onError = { isLoaded = true },
                 modifier = Modifier.fillMaxSize(),
             )
             Box(
@@ -873,57 +1115,5 @@ private fun ArticleBodySkeleton(
                     .height(14.dp),
             )
         }
-    }
-}
-
-private fun isYouTubeUrl(url: String): Boolean {
-    val host = runCatching { url.toUri().host?.lowercase(Locale.ROOT) }.getOrNull() ?: return false
-    return host == "youtu.be" ||
-        host.endsWith("youtube.com") ||
-        host.endsWith("youtube-nocookie.com")
-}
-
-private fun openYouTubeOrBrowser(context: Context, url: String) {
-    if (url.isBlank()) return
-    val uri = url.toUri()
-    val openedApp = try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    }
-    if (!openedApp) {
-        openUrlInCustomTabOrBrowser(context, url)
-    }
-}
-
-private fun openUrlInCustomTabOrBrowser(context: Context, url: String) {
-    if (url.isBlank()) return
-    val uri = url.toUri()
-    val openedCustomTab = runCatching {
-        CustomTabsIntent.Builder()
-            .setShowTitle(true)
-            .build()
-            .launchUrl(context, uri)
-    }.isSuccess
-    if (!openedCustomTab) {
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-        } catch (_: ActivityNotFoundException) {
-            // No browser installed on device.
-        }
-    }
-}
-
-private fun shareArticle(context: Context, title: String, url: String) {
-    if (url.isBlank()) return
-    val shareText = if (title.isNotBlank()) "$title\n$url" else url
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, title)
-        putExtra(Intent.EXTRA_TEXT, shareText)
-    }
-    runCatching {
-        context.startActivity(Intent.createChooser(intent, null))
     }
 }

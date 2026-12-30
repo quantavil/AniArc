@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -303,12 +304,15 @@ class HomeViewModel @Inject constructor(
         trailersPrefetched = true
 
         viewModelScope.launch {
+            val fetched = mutableMapOf<Int, HeroTrailerInfo>()
             candidateIds.forEach { malId ->
                 if (malId in trailerCache.value) return@forEach
                 catalogLoader.fetchVideos(malId).getOrNull()?.let { videos ->
-                    val info = extractTrailerInfo(videos)
-                    trailerCache.value = trailerCache.value + (malId to info)
+                    fetched[malId] = extractTrailerInfo(videos)
                 }
+            }
+            if (fetched.isNotEmpty()) {
+                trailerCache.update { current -> fetched + current }
             }
         }
     }

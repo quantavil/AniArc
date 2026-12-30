@@ -130,7 +130,7 @@ fun RankingsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            item(key = "header") {
+            item(key = "header", contentType = "header") {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ExpressivePageHeader(
                         title = stringResource(
@@ -176,7 +176,11 @@ fun RankingsScreen(
 
             when {
                 uiState.isLoading && uiState.items.isEmpty() -> {
-                    itemsIndexed(List(8) { it }, key = { _, idx -> "rank_skel_$idx" }) { index, _ ->
+                    itemsIndexed(
+                        items = List(8) { it },
+                        key = { _, idx -> "rank_skel_$idx" },
+                        contentType = { _, _ -> "skeleton_row" },
+                    ) { index, _ ->
                         RankedSkeletonRow(
                             index = index,
                             count = 8,
@@ -188,7 +192,7 @@ fun RankingsScreen(
                 }
 
                 uiState.hasError && uiState.items.isEmpty() -> {
-                    item(key = "error") {
+                    item(key = "error", contentType = "error") {
                         ExpressiveEmptyState(
                             icon = Icons.Rounded.ErrorOutline,
                             title = stringResource(R.string.rankings_error_title),
@@ -215,7 +219,7 @@ fun RankingsScreen(
                 }
 
                 uiState.items.isEmpty() -> {
-                    item(key = "empty") {
+                    item(key = "empty", contentType = "empty") {
                         ExpressiveEmptyState(
                             icon = Icons.Rounded.Leaderboard,
                             title = stringResource(R.string.rankings_empty_title),
@@ -226,7 +230,7 @@ fun RankingsScreen(
 
                 else -> {
                     if (uiState.hasError) {
-                        item(key = "inline_error") {
+                        item(key = "inline_error", contentType = "inline_error") {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -250,6 +254,7 @@ fun RankingsScreen(
                     itemsIndexed(
                         items = uiState.items,
                         key = { _, item -> "ranked_${item.mediaType}_${item.malId}" },
+                        contentType = { _, _ -> "ranked_row" },
                     ) { index, item ->
                         RankedMediaRow(
                             rank = index + 1,

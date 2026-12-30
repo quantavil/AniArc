@@ -38,6 +38,7 @@ import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveSearchField
 import com.quantavil.aniarc.core.designsystem.components.SettingsIconButton
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
+import com.quantavil.aniarc.core.designsystem.components.statusColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -189,6 +190,8 @@ internal fun LibraryTopSection(
             options = STATUS_TAB_ORDER,
             selected = selectedStatus,
             keyFor = { it?.name ?: "ALL" },
+            accentFor = { status -> status?.let { statusColor(it) } },
+            leadingDotColor = { status -> status?.let { statusColor(it) } },
             label = { status ->
                 val count = statusCounts[status] ?: 0
                 val baseLabel = if (status == null) {

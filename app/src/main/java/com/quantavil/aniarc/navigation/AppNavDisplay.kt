@@ -1,9 +1,9 @@
 package com.quantavil.aniarc.navigation
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -39,14 +39,20 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -65,6 +71,7 @@ import com.quantavil.aniarc.feature.explore.RankingsScreen
 import com.quantavil.aniarc.feature.explore.SeasonalChartScreen
 import com.quantavil.aniarc.feature.home.HomeScreen
 import com.quantavil.aniarc.feature.library.LibraryScreen
+import com.quantavil.aniarc.feature.news.MalEntityScreen
 import com.quantavil.aniarc.feature.news.NewsArticleScreen
 import com.quantavil.aniarc.feature.settings.HomeFeedSettingsScreen
 import com.quantavil.aniarc.feature.settings.SettingsScreen
@@ -111,6 +118,7 @@ fun AppNavDisplay(
     val backStack = rememberNavBackStack(startRoute)
     val currentRoute = backStack.lastOrNull() as? AppRoute
     var activeTabName by rememberSaveable { mutableStateOf("HOME") }
+    var visitedTabNames by remember { mutableStateOf(setOf(activeTabName)) }
     val activeTab: AppRoute = when (activeTabName) {
         "LIBRARY" -> AppRoute.Library
         "EXPLORE" -> AppRoute.Explore
@@ -120,7 +128,11 @@ fun AppNavDisplay(
     val showNavChrome = currentRoute == AppRoute.MainTabs
     val dockState = rememberDockState()
 
-    LaunchedEffect(currentRoute, activeTab) { dockState.unfold() }
+    LaunchedEffect(currentRoute) {
+        if (currentRoute == AppRoute.MainTabs && dockState.folded) {
+            dockState.unfold()
+        }
+    }
 
     val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
     val useRail = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
@@ -132,7 +144,14 @@ fun AppNavDisplay(
             AppRoute.Stats -> "STATS"
             else -> "HOME"
         }
+        val changingTab = nextName != activeTabName
         activeTabName = nextName
+        if (nextName !in visitedTabNames) {
+            visitedTabNames = visitedTabNames + nextName
+        }
+        if (changingTab && dockState.folded) {
+            dockState.unfold()
+        }
         if (backStack.lastOrNull() != AppRoute.MainTabs) {
             while (backStack.size > 1) {
                 backStack.removeAt(backStack.lastIndex)
@@ -155,6 +174,7 @@ fun AppNavDisplay(
 
     fun resetTo(target: AppRoute) {
         activeTabName = "HOME"
+        visitedTabNames = setOf("HOME")
         backStack.clear()
         backStack.add(target)
     }
@@ -179,14 +199,18 @@ fun AppNavDisplay(
     val reducedMotion = ExpressiveMotion.reducedMotion()
 
     val navContent: @Composable (Modifier) -> Unit = { innerModifier ->
-        val spatialSpring = spring<IntOffset>(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = 500f,
-        )
-        val floatSpring = spring<Float>(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = 550f,
-        )
+        val spatialSpring = remember {
+            spring<IntOffset>(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = 500f,
+            )
+        }
+        val floatSpring = remember {
+            spring<Float>(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = 550f,
+            )
+        }
 
         NavDisplay(
             backStack = backStack,
@@ -227,50 +251,57 @@ fun AppNavDisplay(
                         onNavigateToHome = { resetTo(AppRoute.MainTabs) },
                     )
                 }
-                // Keep all top-level tabs inside one root entry so switching tabs never destroys
-                // their ViewModels, scroll positions, filters, or cached data.
+                // Keep all visited top-level tabs alive inside one root entry so switching tabs
+                // never tears down their compositions, ViewModels, scroll positions, or filters.
                 entry<AppRoute.MainTabs> {
                     val tabStateHolder = rememberSaveableStateHolder()
                     BackHandler(enabled = activeTab != AppRoute.Home) {
                         activeTabName = "HOME"
-                    }
-                    AnimatedContent(
-                        targetState = activeTab,
-                        transitionSpec = {
-                            if (reducedMotion) {
-                                fadeIn(snap()) togetherWith fadeOut(snap())
-                            } else {
-                                fadeIn(tween(durationMillis = 120)) togetherWith
-                                    fadeOut(tween(durationMillis = 80))
-                            }
-                        },
-                        contentKey = { tab ->
-                            when (tab) {
-                                AppRoute.Library -> "LIBRARY"
-                                AppRoute.Explore -> "EXPLORE"
-                                AppRoute.Stats -> "STATS"
-                                else -> "HOME"
-                            }
-                        },
-                        label = "mainTabSwitch",
-                        modifier = Modifier.fillMaxSize(),
-                    ) { tab ->
-                        val tabKey = when (tab) {
-                            AppRoute.Library -> "LIBRARY"
-                            AppRoute.Explore -> "EXPLORE"
-                            AppRoute.Stats -> "STATS"
-                            else -> "HOME"
+                        if ("HOME" !in visitedTabNames) {
+                            visitedTabNames = visitedTabNames + "HOME"
                         }
+                    }
+                    val tabAlpha = remember { Animatable(1f) }
+                    var lastAnimatedTab by remember { mutableStateOf(activeTabName) }
+                    LaunchedEffect(activeTabName, reducedMotion) {
+                        if (lastAnimatedTab == activeTabName) {
+                            tabAlpha.snapTo(1f)
+                            return@LaunchedEffect
+                        }
+                        lastAnimatedTab = activeTabName
+                        if (reducedMotion) {
+                            tabAlpha.snapTo(1f)
+                        } else {
+                            tabAlpha.snapTo(0.84f)
+                            tabAlpha.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(durationMillis = 120),
+                            )
+                        }
+                    }
+                    val tabsToMount = remember(visitedTabNames, activeTabName) {
+                        if (activeTabName in visitedTabNames) {
+                            visitedTabNames
+                        } else {
+                            visitedTabNames + activeTabName
+                        }
+                    }
+                    KeepAliveTabHost(
+                        activeTabKey = activeTabName,
+                        tabKeys = tabsToMount,
+                        tabAlpha = { tabAlpha.value },
+                        modifier = Modifier.fillMaxSize(),
+                    ) { tabKey ->
                         tabStateHolder.SaveableStateProvider(tabKey) {
-                            when (tab) {
-                                AppRoute.Library -> {
+                            when (tabKey) {
+                                "LIBRARY" -> {
                                     LibraryScreen(
                                         onOpenDetail = ::openDetail,
                                         onOpenSettings = { backStack.add(AppRoute.Settings) },
                                     )
                                 }
 
-                                AppRoute.Explore -> {
+                                "EXPLORE" -> {
                                     ExploreScreen(
                                         onOpenDetail = ::openDetail,
                                         onOpenSeasonalChart = { year, season ->
@@ -280,7 +311,7 @@ fun AppNavDisplay(
                                     )
                                 }
 
-                                AppRoute.Stats -> {
+                                "STATS" -> {
                                     StatsScreen(
                                         onOpenSettings = { backStack.add(AppRoute.Settings) },
                                         onOpenDetail = ::openDetail,
@@ -365,6 +396,35 @@ fun AppNavDisplay(
                         source = key.source,
                         onBack = ::navigateUp,
                         onOpenDetail = ::openDetail,
+                        onOpenNews = { newsUrl, newsTitle ->
+                            backStack.add(
+                                AppRoute.NewsArticle(
+                                    url = newsUrl,
+                                    title = newsTitle,
+                                    summary = "",
+                                ),
+                            )
+                        },
+                        onOpenEntity = { kind, malId, name, entityUrl ->
+                            backStack.add(
+                                AppRoute.MalEntity(
+                                    kind = kind,
+                                    malId = malId,
+                                    name = name,
+                                    url = entityUrl,
+                                ),
+                            )
+                        },
+                    )
+                }
+                entry<AppRoute.MalEntity> { key ->
+                    MalEntityScreen(
+                        kind = key.kind,
+                        malId = key.malId,
+                        name = key.name,
+                        url = key.url,
+                        onBack = ::navigateUp,
+                        onOpenDetail = ::openDetail,
                     )
                 }
             },
@@ -420,6 +480,47 @@ fun AppNavDisplay(
                     onSelect = ::switchTab,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun KeepAliveTabHost(
+    activeTabKey: String,
+    tabKeys: Set<String>,
+    tabAlpha: () -> Float,
+    modifier: Modifier = Modifier,
+    content: @Composable (String) -> Unit,
+) {
+    Layout(
+        content = {
+            tabKeys.forEach { tabKey ->
+                key(tabKey) {
+                    val isActive = tabKey == activeTabKey
+                    Box(
+                        modifier = Modifier
+                            .layoutId(tabKey)
+                            .graphicsLayer {
+                                alpha = if (isActive) tabAlpha() else 0f
+                            }
+                            .then(
+                                if (isActive) Modifier else Modifier.clearAndSetSemantics {},
+                            ),
+                    ) {
+                        content(tabKey)
+                    }
+                }
+            }
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val activeMeasurable = measurables.firstOrNull { it.layoutId == activeTabKey }
+        val placeable = activeMeasurable?.measure(constraints)
+        layout(
+            width = placeable?.width ?: constraints.minWidth,
+            height = placeable?.height ?: constraints.minHeight,
+        ) {
+            placeable?.placeRelative(0, 0)
         }
     }
 }

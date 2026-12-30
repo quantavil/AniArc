@@ -16,17 +16,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,11 +45,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.formatCompactCount
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
@@ -61,7 +71,9 @@ import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.feature.detail.components.formatIsoDuration
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -81,6 +93,8 @@ internal fun OverviewTabContent(
     onOpenDetail: (Int, MediaType) -> Unit,
     modifier: Modifier = Modifier,
     showMetadata: Boolean = true,
+    featuredTrailer: MediaVideo? = null,
+    onPlayVideo: (MediaVideo) -> Unit = {},
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         if (!media.synopsis.isNullOrBlank()) {
@@ -150,6 +164,17 @@ internal fun OverviewTabContent(
                 broadcastInfo = broadcastInfo,
                 serialization = serialization,
                 membersCount = membersCount,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = if (featuredTrailer != null) 20.dp else AniArcSpacing.SectionVertical),
+            )
+        }
+
+        if (featuredTrailer != null && media.mediaType == MediaType.ANIME) {
+            FeaturedTrailerBanner(
+                video = featuredTrailer,
+                onClick = { onPlayVideo(featuredTrailer) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
@@ -297,6 +322,36 @@ internal fun DetailMetadataSection(
             ?.joinToString(" ") { word -> word.replaceFirstChar { it.uppercase(Locale.US) } }
     }
 
+    val stripItems = buildList {
+        media.rank?.takeIf { it > 0 }?.let {
+            add("#$it" to stringResource(R.string.detail_meta_rank))
+        }
+        media.popularity?.takeIf { it > 0 }?.let {
+            add("#$it" to stringResource(R.string.detail_meta_popular_short))
+        }
+        membersCount?.takeIf { it > 0 }?.let {
+            add(formatCompactCount(it) to stringResource(R.string.detail_meta_members))
+        }
+        if (media.mediaType == MediaType.ANIME &&
+            media.averageDurationMin != null &&
+            media.averageDurationMin > 0
+        ) {
+            add(
+                stringResource(R.string.detail_meta_per_ep_value, media.averageDurationMin) to
+                    stringResource(R.string.detail_meta_per_ep),
+            )
+        } else if (media.mediaType == MediaType.MANGA &&
+            media.totalVolumes != null &&
+            media.totalVolumes > 0
+        ) {
+            add(media.totalVolumes.toString() to stringResource(R.string.detail_meta_volumes))
+        } else if (size < 4) {
+            media.meanScore?.takeIf { it > 0f }?.let {
+                add(formatScore(it) to stringResource(R.string.detail_meta_score))
+            }
+        }
+    }
+
     val rows = buildList {
         airingStatusFormatted?.let { add(stringResource(R.string.detail_meta_status) to it) }
         seasonYearValue?.let {
@@ -305,15 +360,6 @@ internal fun DetailMetadataSection(
                     if (media.season.isNullOrBlank()) R.string.detail_meta_year else R.string.detail_meta_season,
                 ) to it,
             )
-        }
-        if (media.mediaType == MediaType.ANIME && media.averageDurationMin != null && media.averageDurationMin > 0) {
-            add(
-                stringResource(R.string.detail_meta_duration) to
-                    stringResource(R.string.detail_meta_duration_value, media.averageDurationMin),
-            )
-        }
-        if (media.mediaType == MediaType.MANGA && media.totalVolumes != null && media.totalVolumes > 0) {
-            add(stringResource(R.string.detail_meta_volumes) to media.totalVolumes.toString())
         }
         sourceMaterial?.takeIf { it.isNotBlank() }?.let {
             add(
@@ -327,57 +373,76 @@ internal fun DetailMetadataSection(
         serialization?.takeIf { it.isNotBlank() }?.let {
             add(stringResource(R.string.detail_meta_serialization) to it)
         }
-        media.meanScore?.takeIf { it > 0f }?.let {
-            add(stringResource(R.string.detail_meta_score) to formatScore(it))
-        }
-        media.rank?.takeIf { it > 0 }?.let {
-            add(stringResource(R.string.detail_meta_rank) to "#$it")
-        }
-        media.popularity?.takeIf { it > 0 }?.let {
-            add(stringResource(R.string.detail_meta_popularity) to "#$it")
-        }
-        membersCount?.takeIf { it > 0 }?.let {
-            add(stringResource(R.string.detail_meta_members) to formatCompactCount(it))
-        }
     }
 
-    if (rows.isEmpty()) return
+    if (stripItems.isEmpty() && rows.isEmpty()) return
 
-    Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = modifier,
-    ) {
-        Text(
-            text = stringResource(R.string.detail_info),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Surface(
-            shape = AniArcShapeTokens.PosterCard,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+    Column(modifier = modifier) {
+        if (stripItems.isNotEmpty()) {
+            HorizontalDivider(color = dividerColor)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+            ) {
+                stripItems.forEachIndexed { index, (value, label) ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.titleSmall.tabular(),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    if (index < stripItems.lastIndex) {
+                        VerticalDivider(
+                            color = dividerColor,
+                            modifier = Modifier.height(30.dp),
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = dividerColor)
+        }
+
+        if (rows.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = if (stripItems.isNotEmpty()) 4.dp else 0.dp),
+            ) {
                 rows.forEachIndexed { index, (label, value) ->
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(vertical = 9.dp),
                     ) {
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(modifier = Modifier.width(16.dp))
                         Text(
                             text = value,
-                            style = MaterialTheme.typography.bodyMedium.tabular(),
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodySmall.tabular(),
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -385,9 +450,106 @@ internal fun DetailMetadataSection(
                         )
                     }
                     if (index < rows.lastIndex) {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                        HorizontalDivider(color = dividerColor)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeaturedTrailerBanner(
+    video: MediaVideo,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val canOpen = !video.youtubeId.isNullOrBlank() || !video.watchUrl.isNullOrBlank()
+    val duration = remember(video.durationIso) { formatIsoDuration(video.durationIso) }
+    val subtitle = if (!duration.isNullOrBlank()) {
+        stringResource(R.string.detail_overview_trailer_meta, duration)
+    } else {
+        stringResource(R.string.detail_overview_trailer_youtube)
+    }
+    val interaction = remember { MutableInteractionSource() }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier,
+    ) {
+        Text(
+            text = stringResource(R.string.detail_overview_trailer),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .pressScale(interaction, targetScale = 0.98f)
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable(
+                    enabled = canOpen,
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = onClick,
+                ),
+        ) {
+            if (!video.thumbnailUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = video.thumbnailUrl,
+                    contentDescription = video.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.35f to Color.Transparent,
+                            1f to HeroScrimEnd.copy(alpha = 0.78f),
+                        ),
+                    ),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = video.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = OnScrimColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = OnScrimColor.copy(alpha = 0.82f),
+                        maxLines = 1,
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = OnScrimColor.copy(alpha = 0.92f),
+                    contentColor = HeroScrimEnd,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = video.title,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }

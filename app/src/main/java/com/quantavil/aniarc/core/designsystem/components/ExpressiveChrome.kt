@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -54,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -372,7 +376,11 @@ fun <T> ExpressiveChoicePills(
     modifier: Modifier = Modifier,
     keyFor: (T) -> Any = { it.toString() },
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
+    accentFor: (@Composable (T) -> Color?)? = null,
+    leadingDotColor: (@Composable (T) -> Color?)? = null,
 ) {
+    val isDark = isDarkPage
+    val scheme = MaterialTheme.colorScheme
     LazyRow(
         modifier = modifier,
         contentPadding = contentPadding,
@@ -380,20 +388,50 @@ fun <T> ExpressiveChoicePills(
     ) {
         items(options, key = keyFor) { option ->
             val checked = option == selected
+            val accent = accentFor?.invoke(option)
+            val dotColor = leadingDotColor?.invoke(option)
+            val colors = if (accent != null) {
+                ToggleButtonDefaults.colors(
+                    containerColor = scheme.surfaceContainerHigh,
+                    contentColor = scheme.onSurfaceVariant,
+                    checkedContainerColor = accent.copy(alpha = if (isDark) 0.22f else 0.16f),
+                    checkedContentColor = scheme.onSurface,
+                )
+            } else {
+                ToggleButtonDefaults.colors(
+                    containerColor = scheme.surfaceContainerHigh,
+                    contentColor = scheme.onSurfaceVariant,
+                    checkedContainerColor = scheme.secondaryContainer,
+                    checkedContentColor = scheme.onSecondaryContainer,
+                )
+            }
+            val border = if (checked && accent != null) {
+                BorderStroke(
+                    width = 1.dp,
+                    color = accent.copy(alpha = if (isDark) 0.50f else 0.45f),
+                )
+            } else {
+                null
+            }
             ToggleButton(
                 checked = checked,
                 onCheckedChange = { onSelect(option) },
-                colors = ToggleButtonDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ),
+                colors = colors,
+                border = border,
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 modifier = Modifier
                     .heightIn(min = 42.dp)
                     .semantics { role = Role.RadioButton },
             ) {
+                if (dotColor != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
                 Text(
                     text = label(option),
                     style = MaterialTheme.typography.labelLarge,

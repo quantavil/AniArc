@@ -29,6 +29,10 @@ On low-memory machines, run Gradle with the daemon disabled and a bounded heap, 
 # Lint (includes Slack Compose Lint Checks)
 ./gradlew lintDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 
+# Formatting & static analysis (auto-run locally via .githooks/pre-commit on .kt/.kts commits)
+./gradlew :app:spotlessCheck :app:detekt --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
+./gradlew :app:spotlessApply --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
+
 # Release APK (R8 optimization + resource shrinking)
 ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 ```

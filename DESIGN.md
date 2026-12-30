@@ -37,7 +37,7 @@ Every anime/manga card uses the shared badge components (`ScoreBadge`, `UserScor
 
 | Card Surface | Top-Left | Top-Right | Bottom Overlay | Below Card |
 | --- | --- | --- | --- | --- |
-| **Discovery Poster** (`MediaPosterCard`, Home / Seasonal / Recommendations) | `ScoreBadge` (MAL `meanScore`, when `> 0`) | Quiet `libraryStatusDot` (Home only, if in library) or quick-add button (Seasonal) | None | Title (max 2 lines) + compact `format · year` |
+| **Discovery Poster** (`MediaPosterCard`, Home / Seasonal / Recommendations) | `ScoreBadge` (MAL `meanScore`, when `> 0`) | Quiet `libraryStatusDot` (if in library) | None | Title (max 2 lines) + compact `format · year` |
 | **Library Grid Poster** (`LibraryPosterGridCard`) | `ScoreBadge` (MAL `meanScore`, when `> 0`) | `UserScoreBadge` (user score `1–10`, when rated) | `DUB` / `DUB~` pill + `PendingSyncDot` above flat `3.dp` progress bar | Title (2 lines) + AniDash-style bottom stepper (`-  9/12  +`, check icon when completed) |
 | **Library List Row** (`LibrarySegmentedListRow`) | `PendingSyncDot` on thumb | — | — | Title, prominent `ScoreBadge` + `UserScoreBadge` pills + `Format · Year`, status/progress/dub chips, flat `LinearProgressIndicator`, vertical `-`/`+` pill (chapters/episodes & manga volumes) |
 | **Airing Landscape** (`LandscapeBannerCard`) | `ScoreBadge` (MAL `meanScore`) | `AiringCountdownPill` (`Ep 15 • 3h 24m`) | Title + `format · members` | — |

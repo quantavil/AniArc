@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,7 +48,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Button
@@ -532,87 +532,129 @@ internal fun DetailActionStack(
             }
         } else {
             val totalLabel = media.totalUnits?.toString() ?: unknownTotal
-            val primaryText = when {
-                canIncrement -> stringResource(
+            val primaryText = if (canIncrement) {
+                stringResource(
                     if (media.mediaType == MediaType.ANIME) {
-                        R.string.detail_action_mark_ep
+                        R.string.detail_action_split_ep
                     } else {
-                        R.string.detail_action_mark_ch
+                        R.string.detail_action_split_ch
                     },
                     entry.progress + 1,
                     entry.progress,
                     totalLabel,
                 )
-
-                else -> stringResource(
-                    R.string.detail_action_completed_progress,
-                    entry.progress,
-                    media.totalUnits ?: entry.progress,
-                )
+            } else {
+                stringResource(R.string.detail_action_completed_short)
             }
-            Button(
-                onClick = {
-                    if (canIncrement) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onIncrement()
-                    } else {
-                        onEditClick()
-                    }
-                },
-                shapes = ButtonDefaults.shapesFor(buttonHeight),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = buttonHeight)
-                    .testTag("detail_fab_plus_one"),
-            ) {
-                Icon(
-                    imageVector = if (canIncrement) Icons.Rounded.Add else Icons.Rounded.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = primaryText,
-                    style = MaterialTheme.typography.titleMedium.tabular(),
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            val splitHeight = 52.dp
+            val minusEnabled = entry.progress > 0
+            val minusCd = stringResource(R.string.detail_action_minus_one_cd)
+            val editLabel = stringResource(R.string.detail_action_edit)
 
             Row(
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                DetailCircleAction(
-                    icon = Icons.Rounded.Remove,
-                    label = stringResource(R.string.detail_action_minus_one),
-                    enabled = entry.progress > 0,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onDecrement()
-                    },
-                )
-                DetailCircleAction(
-                    icon = Icons.Rounded.Star,
-                    label = if (entry.score > 0) {
-                        stringResource(R.string.detail_action_score_short, entry.score)
-                    } else {
-                        stringResource(R.string.detail_action_rate)
-                    },
-                    onClick = onEditClick,
-                )
-                DetailCircleAction(
-                    icon = Icons.Rounded.Edit,
-                    label = stringResource(R.string.detail_action_edit),
-                    onClick = onEditClick,
-                    modifier = Modifier.testTag("detail_fab_edit"),
-                )
-                DetailCircleAction(
-                    icon = Icons.Rounded.Share,
-                    label = stringResource(R.string.detail_share),
-                    onClick = onShare,
-                )
+                Surface(
+                    shape = AniArcShapeTokens.Pill,
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(splitHeight),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .width(52.dp)
+                                .fillMaxHeight()
+                                .clickable(enabled = minusEnabled) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onDecrement()
+                                }
+                                .semantics { contentDescription = minusCd },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Remove,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary.copy(
+                                    alpha = if (minusEnabled) 1f else 0.38f,
+                                ),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+
+                        VerticalDivider(
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f),
+                            modifier = Modifier.fillMaxHeight(),
+                        )
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable {
+                                    if (canIncrement) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onIncrement()
+                                    } else {
+                                        onEditClick()
+                                    }
+                                }
+                                .padding(horizontal = 12.dp)
+                                .testTag("detail_fab_plus_one"),
+                        ) {
+                            if (!canIncrement) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(
+                                text = primaryText,
+                                style = MaterialTheme.typography.titleSmall.tabular(),
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                val editInteraction = remember { MutableInteractionSource() }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .size(splitHeight)
+                        .pressScale(editInteraction, targetScale = 0.92f)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = editInteraction,
+                            indication = null,
+                            onClick = onEditClick,
+                        )
+                        .semantics { contentDescription = editLabel }
+                        .testTag("detail_fab_edit"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
             }
         }
     }

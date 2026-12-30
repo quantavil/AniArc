@@ -1,7 +1,6 @@
 package com.quantavil.aniarc.feature.home
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,7 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -202,17 +200,21 @@ internal fun HomeScreenContent(
 
     val showHeroGlow = heroIsFirst && uiState.heroItems.isNotEmpty()
     val heroPagerState = rememberPagerState(pageCount = { uiState.heroItems.size.coerceAtLeast(1) })
-    val scrolled: () -> Float = {
-        if (listState.firstVisibleItemIndex == 0) {
-            listState.firstVisibleItemScrollOffset.toFloat()
-        } else {
-            HERO_GONE
+    val scrolled: () -> Float = remember(listState) {
+        {
+            if (listState.firstVisibleItemIndex == 0) {
+                listState.firstVisibleItemScrollOffset.toFloat()
+            } else {
+                HERO_GONE
+            }
         }
     }
-    val glowDraw: DrawScope.() -> Unit = if (showHeroGlow) {
-        rememberHeroGlow(uiState.heroItems, heroPagerState, scrolled)
-    } else {
-        {}
+    val railStates = remember { mutableMapOf<String, LazyListState>() }
+    val railStateFor: (String) -> LazyListState = remember(railStates) {
+        { sectionKey -> railStates.getOrPut(sectionKey) { LazyListState() } }
+    }
+    val enrichmentLookup = remember(uiState.enrichmentsByKey) {
+        EnrichmentLookup.fromPairMap(uiState.enrichmentsByKey)
     }
 
     Scaffold(
@@ -229,9 +231,17 @@ internal fun HomeScreenContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .then(if (showHeroGlow) Modifier.drawBehind(glowDraw) else Modifier),
+                .padding(innerPadding),
         ) {
+            if (showHeroGlow) {
+                HomeHeroGlow(
+                    items = uiState.heroItems,
+                    pager = heroPagerState,
+                    scrolled = scrolled,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
+
             PullToRefreshBox(
                 isRefreshing = uiState.isRefreshing,
                 onRefresh = onRefresh,
@@ -253,7 +263,7 @@ internal fun HomeScreenContent(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     if (enabled.isEmpty()) {
-                        item(key = "top_spacer_hidden") {
+                        item(key = "top_spacer_hidden", contentType = "top_bar") {
                             HomeOverlayTopBar(
                                 username = uiState.username,
                                 avatarUrl = uiState.avatarUrl,
@@ -262,7 +272,7 @@ internal fun HomeScreenContent(
                                 onOpenSettings = onOpenSettings,
                             )
                         }
-                        item(key = "home_all_hidden") {
+                        item(key = "home_all_hidden", contentType = "empty_state") {
                             HomeAllHiddenState(
                                 onCustomizeHome = onCustomizeHome,
                                 modifier = Modifier
@@ -272,13 +282,13 @@ internal fun HomeScreenContent(
                         }
                     } else if (uiState.isLoading) {
                         if (heroEnabled) {
-                            item(key = "skeleton_hero") {
+                            item(key = "skeleton_hero", contentType = "skeleton_hero") {
                                 Box(modifier = Modifier.padding(top = 96.dp)) {
                                     HeroBannerSkeleton()
                                 }
                             }
                         } else {
-                            item(key = "skeleton_top_spacer") {
+                            item(key = "skeleton_top_spacer", contentType = "top_bar") {
                                 HomeOverlayTopBar(
                                     username = uiState.username,
                                     avatarUrl = uiState.avatarUrl,
@@ -289,7 +299,7 @@ internal fun HomeScreenContent(
                             }
                         }
                         if (newsEnabled) {
-                            item(key = "skeleton_news") {
+                            item(key = "skeleton_news", contentType = "skeleton_news") {
                                 Column(
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.padding(top = 28.dp),
@@ -300,7 +310,7 @@ internal fun HomeScreenContent(
                             }
                         }
                         if (seasonalEnabled) {
-                            item(key = "skeleton_seasonal") {
+                            item(key = "skeleton_seasonal", contentType = "skeleton_rail") {
                                 Column(
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.padding(top = 28.dp),
@@ -311,7 +321,7 @@ internal fun HomeScreenContent(
                             }
                         }
                     } else if (!hasAnyContent) {
-                        item(key = "top_spacer_empty") {
+                        item(key = "top_spacer_empty", contentType = "top_bar") {
                             HomeOverlayTopBar(
                                 username = uiState.username,
                                 avatarUrl = uiState.avatarUrl,
@@ -320,7 +330,7 @@ internal fun HomeScreenContent(
                                 onOpenSettings = onOpenSettings,
                             )
                         }
-                        item(key = "home_empty") {
+                        item(key = "home_empty", contentType = "empty_state") {
                             HomeEmptyState(
                                 onOpenExplore = onOpenExplore,
                                 modifier = Modifier
@@ -330,7 +340,7 @@ internal fun HomeScreenContent(
                         }
                     } else {
                         if (!heroIsFirst) {
-                            item(key = "top_spacer") {
+                            item(key = "top_spacer", contentType = "top_bar") {
                                 HomeOverlayTopBar(
                                     username = uiState.username,
                                     avatarUrl = uiState.avatarUrl,
@@ -342,7 +352,7 @@ internal fun HomeScreenContent(
                         }
 
                         if (uiState.isOffline) {
-                            item(key = "offline_banner") {
+                            item(key = "offline_banner", contentType = "offline_banner") {
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
@@ -362,7 +372,7 @@ internal fun HomeScreenContent(
                             val isFirst = index == 0
                             when (section) {
                                 HomeSection.HERO -> {
-                                    item(key = "hero_carousel") {
+                                    item(key = "hero_carousel", contentType = "hero") {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -380,6 +390,7 @@ internal fun HomeScreenContent(
                                                 items = uiState.heroItems,
                                                 pagerState = heroPagerState,
                                                 scrolled = if (isFirst) scrolled else ({ 0f }),
+                                                fadeWithArtworkGlow = isFirst,
                                                 loadingTrailerMalId = uiState.loadingTrailerMalId,
                                                 onDetailsClick = { item ->
                                                     onOpenDetail(item.malId, item.mediaType)
@@ -402,7 +413,7 @@ internal fun HomeScreenContent(
                                 }
 
                                 HomeSection.NEWS -> {
-                                    item(key = "news_rail") {
+                                    item(key = "news_rail", contentType = "news_rail") {
                                         Column(
                                             verticalArrangement = Arrangement.spacedBy(12.dp),
                                             modifier = Modifier.padding(top = if (isFirst) 12.dp else 28.dp),
@@ -412,6 +423,7 @@ internal fun HomeScreenContent(
                                                 subtitle = stringResource(R.string.home_news_subtitle),
                                             )
                                             LazyRow(
+                                                state = railStateFor(HomeSection.NEWS.name),
                                                 contentPadding = PaddingValues(
                                                     horizontal = AniArcSpacing.ScreenHorizontal,
                                                 ),
@@ -420,6 +432,7 @@ internal fun HomeScreenContent(
                                                 items(
                                                     items = uiState.newsItems,
                                                     key = { "news_${it.id}" },
+                                                    contentType = { "news_card" },
                                                 ) { article ->
                                                     NewsBannerCard(
                                                         article = article,
@@ -433,7 +446,7 @@ internal fun HomeScreenContent(
                                 }
 
                                 HomeSection.THIS_SEASON -> {
-                                    item(key = "top_seasonal_rail") {
+                                    item(key = "top_seasonal_rail", contentType = "poster_rail") {
                                         HomePosterRail(
                                             keyPrefix = "seasonal",
                                             title = stringResource(R.string.home_top_seasonal_title),
@@ -441,7 +454,7 @@ internal fun HomeScreenContent(
                                             items = uiState.topSeasonalItems,
                                             mediaType = MediaType.ANIME,
                                             titleLanguage = uiState.titleLanguage,
-                                            enrichmentsByKey = uiState.enrichmentsByKey,
+                                            enrichmentLookup = enrichmentLookup,
                                             entriesById = uiState.entriesByAnimeId,
                                             topPadding = if (isFirst) 12.dp else 32.dp,
                                             onActionClick = {
@@ -449,12 +462,13 @@ internal fun HomeScreenContent(
                                                 onOpenSeasonalChart(season.year, season.season)
                                             },
                                             onOpenDetail = onOpenDetail,
+                                            listState = railStateFor(section.name),
                                         )
                                     }
                                 }
 
                                 HomeSection.AIRING_THIS_WEEK -> {
-                                    item(key = "airing_rail") {
+                                    item(key = "airing_rail", contentType = "airing_rail") {
                                         Column(
                                             verticalArrangement = Arrangement.spacedBy(12.dp),
                                             modifier = Modifier.padding(top = if (isFirst) 12.dp else 32.dp),
@@ -467,6 +481,7 @@ internal fun HomeScreenContent(
                                                 },
                                             )
                                             LazyRow(
+                                                state = railStateFor(HomeSection.AIRING_THIS_WEEK.name),
                                                 contentPadding = PaddingValues(
                                                     horizontal = AniArcSpacing.ScreenHorizontal,
                                                 ),
@@ -475,8 +490,9 @@ internal fun HomeScreenContent(
                                                 items(
                                                     items = uiState.airingCatalogItems,
                                                     key = { "airing_${it.malId}" },
+                                                    contentType = { "airing_card" },
                                                 ) { media ->
-                                                    val enrichment = uiState.enrichmentsByKey[media.malId to MediaType.ANIME]
+                                                    val enrichment = enrichmentLookup[media.malId, MediaType.ANIME]
                                                     LandscapeBannerCard(
                                                         malId = media.malId,
                                                         title = media.displayTitle(uiState.titleLanguage),
@@ -500,7 +516,7 @@ internal fun HomeScreenContent(
                                 }
 
                                 HomeSection.SUGGESTED_ANIME -> {
-                                    item(key = "suggested_anime_rail") {
+                                    item(key = "suggested_anime_rail", contentType = "poster_rail") {
                                         HomePosterRail(
                                             keyPrefix = "suggested",
                                             title = stringResource(R.string.home_suggested_title),
@@ -508,17 +524,18 @@ internal fun HomeScreenContent(
                                             items = uiState.suggestedAnimeItems,
                                             mediaType = MediaType.ANIME,
                                             titleLanguage = uiState.titleLanguage,
-                                            enrichmentsByKey = uiState.enrichmentsByKey,
+                                            enrichmentLookup = enrichmentLookup,
                                             entriesById = uiState.entriesByAnimeId,
                                             topPadding = if (isFirst) 12.dp else 32.dp,
                                             onActionClick = null,
                                             onOpenDetail = onOpenDetail,
+                                            listState = railStateFor(section.name),
                                         )
                                     }
                                 }
 
                                 HomeSection.UPCOMING_ANIME -> {
-                                    item(key = "upcoming_anime_rail") {
+                                    item(key = "upcoming_anime_rail", contentType = "poster_rail") {
                                         HomePosterRail(
                                             keyPrefix = "upcoming",
                                             title = stringResource(R.string.home_upcoming_title),
@@ -526,19 +543,20 @@ internal fun HomeScreenContent(
                                             items = uiState.upcomingAnimeItems,
                                             mediaType = MediaType.ANIME,
                                             titleLanguage = uiState.titleLanguage,
-                                            enrichmentsByKey = uiState.enrichmentsByKey,
+                                            enrichmentLookup = enrichmentLookup,
                                             entriesById = uiState.entriesByAnimeId,
                                             topPadding = if (isFirst) 12.dp else 32.dp,
                                             onActionClick = {
                                                 onOpenRankings(MediaType.ANIME, HomeViewModel.UPCOMING_RANKING)
                                             },
                                             onOpenDetail = onOpenDetail,
+                                            listState = railStateFor(section.name),
                                         )
                                     }
                                 }
 
                                 HomeSection.TOP_ANIME -> {
-                                    item(key = "top_anime_rail") {
+                                    item(key = "top_anime_rail", contentType = "poster_rail") {
                                         HomePosterRail(
                                             keyPrefix = "top_anime",
                                             title = stringResource(R.string.home_top_anime_title),
@@ -546,19 +564,20 @@ internal fun HomeScreenContent(
                                             items = uiState.topAnimeItems,
                                             mediaType = MediaType.ANIME,
                                             titleLanguage = uiState.titleLanguage,
-                                            enrichmentsByKey = uiState.enrichmentsByKey,
+                                            enrichmentLookup = enrichmentLookup,
                                             entriesById = uiState.entriesByAnimeId,
                                             topPadding = if (isFirst) 12.dp else 32.dp,
                                             onActionClick = {
                                                 onOpenRankings(MediaType.ANIME, HomeViewModel.ALL_RANKING)
                                             },
                                             onOpenDetail = onOpenDetail,
+                                            listState = railStateFor(section.name),
                                         )
                                     }
                                 }
 
                                 HomeSection.POPULAR_ANIME -> {
-                                    item(key = "popular_anime_rail") {
+                                    item(key = "popular_anime_rail", contentType = "poster_rail") {
                                         HomePosterRail(
                                             keyPrefix = "pop_anime",
                                             title = stringResource(R.string.home_popular_anime_title),
@@ -566,19 +585,20 @@ internal fun HomeScreenContent(
                                             items = uiState.popularAnimeItems,
                                             mediaType = MediaType.ANIME,
                                             titleLanguage = uiState.titleLanguage,
-                                            enrichmentsByKey = uiState.enrichmentsByKey,
+                                            enrichmentLookup = enrichmentLookup,
                                             entriesById = uiState.entriesByAnimeId,
                                             topPadding = if (isFirst) 12.dp else 32.dp,
                                             onActionClick = {
                                                 onOpenRankings(MediaType.ANIME, HomeViewModel.POPULAR_RANKING)
                                             },
                                             onOpenDetail = onOpenDetail,
+                                            listState = railStateFor(section.name),
                                         )
                                     }
                                 }
 
                                 HomeSection.TOP_MANGA -> {
-                                    item(key = "top_manga_rail") {
+                                    item(key = "top_manga_rail", contentType = "poster_rail") {
                                         HomePosterRail(
                                             keyPrefix = "top_manga",
                                             title = stringResource(R.string.home_top_manga_title),
@@ -586,19 +606,20 @@ internal fun HomeScreenContent(
                                             items = uiState.topMangaItems,
                                             mediaType = MediaType.MANGA,
                                             titleLanguage = uiState.titleLanguage,
-                                            enrichmentsByKey = uiState.enrichmentsByKey,
+                                            enrichmentLookup = enrichmentLookup,
                                             entriesById = uiState.entriesByMangaId,
                                             topPadding = if (isFirst) 12.dp else 32.dp,
                                             onActionClick = {
                                                 onOpenRankings(MediaType.MANGA, HomeViewModel.ALL_RANKING)
                                             },
                                             onOpenDetail = onOpenDetail,
+                                            listState = railStateFor(section.name),
                                         )
                                     }
                                 }
 
                                 HomeSection.POPULAR_MANGA -> {
-                                    item(key = "popular_manga_rail") {
+                                    item(key = "popular_manga_rail", contentType = "poster_rail") {
                                         HomePosterRail(
                                             keyPrefix = "manga",
                                             title = stringResource(R.string.home_popular_manga_title),
@@ -606,13 +627,14 @@ internal fun HomeScreenContent(
                                             items = uiState.popularMangaItems,
                                             mediaType = MediaType.MANGA,
                                             titleLanguage = uiState.titleLanguage,
-                                            enrichmentsByKey = uiState.enrichmentsByKey,
+                                            enrichmentLookup = enrichmentLookup,
                                             entriesById = uiState.entriesByMangaId,
                                             topPadding = if (isFirst) 12.dp else 32.dp,
                                             onActionClick = {
                                                 onOpenRankings(MediaType.MANGA, HomeViewModel.POPULAR_RANKING)
                                             },
                                             onOpenDetail = onOpenDetail,
+                                            listState = railStateFor(section.name),
                                         )
                                     }
                                 }
@@ -621,7 +643,7 @@ internal fun HomeScreenContent(
                                     val extraMeta = extraRankingRailMeta(section)
                                     val itemsForSection = uiState.extraRankingItems[section].orEmpty()
                                     if (extraMeta != null && itemsForSection.isNotEmpty()) {
-                                        item(key = "extra_rail_${section.name}") {
+                                        item(key = "extra_rail_${section.name}", contentType = "poster_rail") {
                                             HomePosterRail(
                                                 keyPrefix = section.name.lowercase(Locale.US),
                                                 title = stringResource(extraMeta.titleRes),
@@ -629,7 +651,7 @@ internal fun HomeScreenContent(
                                                 items = itemsForSection,
                                                 mediaType = extraMeta.mediaType,
                                                 titleLanguage = uiState.titleLanguage,
-                                                enrichmentsByKey = uiState.enrichmentsByKey,
+                                                enrichmentLookup = enrichmentLookup,
                                                 entriesById = if (extraMeta.mediaType == MediaType.ANIME) {
                                                     uiState.entriesByAnimeId
                                                 } else {
@@ -640,6 +662,7 @@ internal fun HomeScreenContent(
                                                     onOpenRankings(extraMeta.mediaType, extraMeta.rankingType)
                                                 },
                                                 onOpenDetail = onOpenDetail,
+                                                listState = railStateFor(section.name),
                                             )
                                         }
                                     }
@@ -647,7 +670,7 @@ internal fun HomeScreenContent(
                             }
                         }
 
-                        item(key = "customize_home_footer") {
+                        item(key = "customize_home_footer", contentType = "footer") {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
@@ -676,34 +699,67 @@ internal fun HomeScreenContent(
             }
 
             // Soft top scrim behind status bar icons once scrolled past the hero banner
-            val isScrolledPastHero by remember {
-                derivedStateOf {
-                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 300
-                }
-            }
-            val statusScrimColor by animateColorAsState(
-                targetValue = if (isScrolledPastHero) {
-                    MaterialTheme.colorScheme.background.copy(alpha = 0.88f)
-                } else {
-                    Color.Transparent
-                },
-                animationSpec = ExpressiveMotion.fastEffectsSpec(),
-                label = "homeStatusScrim",
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to statusScrimColor,
-                            0.72f to statusScrimColor.copy(alpha = statusScrimColor.alpha * 0.65f),
-                            1f to Color.Transparent,
-                        ),
-                    )
-                    .statusBarsPadding()
-                    .height(20.dp)
-                    .align(Alignment.TopCenter),
+            HomeStatusScrim(
+                listState = listState,
+                modifier = Modifier.align(Alignment.TopCenter),
             )
         }
     }
+}
+
+private class StatusScrimBrushCache {
+    var color: Color = Color.Unspecified
+    var height: Float = -1f
+    var brush: Brush? = null
+
+    fun getOrCreate(color: Color, height: Float): Brush {
+        val current = brush
+        if (current != null && this.color == color && this.height == height) {
+            return current
+        }
+        return Brush.verticalGradient(
+            0f to color,
+            0.72f to color.copy(alpha = color.alpha * 0.65f),
+            1f to Color.Transparent,
+            startY = 0f,
+            endY = height,
+        ).also {
+            this.color = color
+            this.height = height
+            this.brush = it
+        }
+    }
+}
+
+@Composable
+private fun HomeStatusScrim(
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+) {
+    val isScrolledPastHero by remember(listState) {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 300
+        }
+    }
+    val statusScrimColor = animateColorAsState(
+        targetValue = if (isScrolledPastHero) {
+            MaterialTheme.colorScheme.background.copy(alpha = 0.88f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = ExpressiveMotion.fastEffectsSpec(),
+        label = "homeStatusScrim",
+    )
+    val brushCache = remember { StatusScrimBrushCache() }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val color = statusScrimColor.value
+                if (color.alpha <= 0.001f || size.height <= 0f) return@drawBehind
+                drawRect(brush = brushCache.getOrCreate(color, size.height))
+            }
+            .statusBarsPadding()
+            .height(20.dp),
+    )
 }

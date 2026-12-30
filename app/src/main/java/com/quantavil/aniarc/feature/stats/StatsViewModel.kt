@@ -127,14 +127,15 @@ class StatsViewModel @Inject constructor(
             topRatedItems = computed.topRatedItems.toImmutableList(),
             titleLanguage = titleLang,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = StatsUiState(
-            isLoading = true,
-            titleLanguage = initialTitleLanguage,
-        ),
-    )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = StatsUiState(
+                isLoading = true,
+                titleLanguage = initialTitleLanguage,
+            ),
+        )
 
     fun selectScope(scope: MediaType?) {
         if (selectedScope.value != scope) {

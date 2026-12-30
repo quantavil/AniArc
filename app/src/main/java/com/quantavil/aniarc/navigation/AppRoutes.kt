@@ -1,6 +1,7 @@
 package com.quantavil.aniarc.navigation
 
 import androidx.navigation3.runtime.NavKey
+import com.quantavil.aniarc.core.domain.model.MalEntityKind
 import com.quantavil.aniarc.core.domain.model.MediaType
 import kotlinx.serialization.Serializable
 
@@ -47,5 +48,13 @@ sealed interface AppRoute : NavKey {
         val publishedAt: String? = null,
         val category: String = "",
         val source: String = "MyAnimeList",
+    ) : AppRoute
+
+    @Serializable
+    data class MalEntity(
+        val kind: MalEntityKind,
+        val malId: Int,
+        val name: String = "",
+        val url: String = "",
     ) : AppRoute
 }

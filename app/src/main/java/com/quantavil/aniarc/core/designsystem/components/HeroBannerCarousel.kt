@@ -1,6 +1,5 @@
 package com.quantavil.aniarc.core.designsystem.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -37,12 +36,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
+import com.quantavil.aniarc.core.designsystem.theme.LocalOledBlack
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -118,6 +120,7 @@ fun HeroBannerCarousel(
     pagerState: PagerState = rememberPagerState(pageCount = { items.size }),
     loadingTrailerMalId: Int? = null,
     scrolled: () -> Float = { 0f },
+    fadeWithArtworkGlow: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(horizontal = 0.dp),
     pageSpacing: Dp = 0.dp,
 ) {
@@ -128,6 +131,9 @@ fun HeroBannerCarousel(
     val height = heroBannerHeight
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val haptics = LocalHapticFeedback.current
+    val pageBackground = MaterialTheme.colorScheme.background
+    val isOled = LocalOledBlack.current
+    val glowStrength = if (isOled) 0.18f else 0.56f
 
     Box(
         modifier = modifier
@@ -160,6 +166,21 @@ fun HeroBannerCarousel(
                 }.joinToString("  ·  ")
             }
 
+            val slideScheme = rememberArtworkScheme(item.coverAccentHex)
+            val fadeToColor = remember(
+                fadeWithArtworkGlow,
+                item.coverAccentHex,
+                pageBackground,
+                slideScheme.primaryContainer,
+                glowStrength,
+            ) {
+                if (fadeWithArtworkGlow && item.coverAccentHex != null) {
+                    lerp(pageBackground, slideScheme.primaryContainer, glowStrength)
+                } else {
+                    pageBackground
+                }
+            }
+
             ArtworkTheme(accentHex = item.coverAccentHex) {
                 val clickInteraction = remember { MutableInteractionSource() }
                 Box(
@@ -174,6 +195,7 @@ fun HeroBannerCarousel(
                     MeltingArtwork(
                         modifier = Modifier.fillMaxSize(),
                         meltFrom = if (wide) 0.34f else 0.48f,
+                        fadeToColor = fadeToColor,
                     ) {
                         MediaArtwork(
                             malId = item.malId,
@@ -196,13 +218,16 @@ fun HeroBannerCarousel(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(
-                                    Brush.horizontalGradient(
+                                .drawWithCache {
+                                    val scrimBrush = Brush.horizontalGradient(
                                         0f to HeroScrimEnd.copy(alpha = 0.68f),
                                         0.52f to HeroScrimEnd.copy(alpha = 0.28f),
                                         1f to Color.Transparent,
-                                    ),
-                                ),
+                                        startX = 0f,
+                                        endX = size.width,
+                                    )
+                                    onDrawBehind { drawRect(brush = scrimBrush) }
+                                },
                         )
                     }
 

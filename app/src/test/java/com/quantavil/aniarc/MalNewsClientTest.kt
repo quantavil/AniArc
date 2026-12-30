@@ -1,7 +1,10 @@
 package com.quantavil.aniarc
 
+import com.quantavil.aniarc.core.domain.model.MalEntityKind
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.NewsBodyBlock
+import com.quantavil.aniarc.core.domain.model.NewsLinkTarget
+import com.quantavil.aniarc.core.domain.model.NewsTextStyle
 import com.quantavil.aniarc.core.network.mal.MalNewsClient
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -53,13 +56,19 @@ class MalNewsClientTest {
             </item>
             <item>
               <title>Theatrical Movie Sets Cinema Date</title>
-              <description>Domestic release confirmed for spring.</description>
+              <description>Domestic release confirmed for spring.&lt;br /&gt;&lt;br /&gt;Tickets open next week.</description>
               <link>https://myanimelist.net/news/71000004</link>
               <pubDate>Wed, 30 Dec 2026 05:45:00 +0000</pubDate>
             </item>
           </channel>
         </rss>
     """.trimIndent()
+
+    private fun newClient(engine: MockEngine, clockMs: () -> Long = { fixedNowMs }): MalNewsClient = MalNewsClient(
+        httpClient = HttpClient(engine),
+        feedUrl = MalNewsClient.DEFAULT_FEED_URL,
+        clockMs = clockMs,
+    )
 
     @Test
     fun fetchNews_parsesEntitiesThumbnailsCategoriesAndRelativeTimes() = runTest {
@@ -74,11 +83,7 @@ class MalNewsClientTest {
             )
         }
 
-        val client = MalNewsClient(
-            httpClient = HttpClient(engine),
-            feedUrl = MalNewsClient.DEFAULT_FEED_URL,
-            clockMs = { fixedNowMs },
-        )
+        val client = newClient(engine)
 
         val result = client.fetchNews(limit = 10)
         assertTrue(result.isSuccess)
@@ -89,7 +94,10 @@ class MalNewsClientTest {
         val first = articles[0]
         assertEquals("https://myanimelist.net/news/71000001", first.id)
         assertEquals("'Frieren: Beyond Journey's End' Season 2 Reveals \"New\" Visual", first.title)
-        assertEquals("Madhouse unveiled a teaser visual & confirmed staff. Premieres 'next winter'.", first.summary)
+        assertEquals(
+            "Madhouse unveiled a teaser visual & confirmed staff.\nPremieres 'next winter'.",
+            first.summary,
+        )
         assertEquals("https://cdn.myanimelist.net/s/common/uploaded_files/frieren.jpg", first.imageUrl)
         assertEquals("2h ago", first.publishedAt)
         assertEquals("Sequel", first.category)
@@ -108,6 +116,7 @@ class MalNewsClientTest {
         assertEquals("Manga", third.category)
 
         val fourth = articles[3]
+        assertEquals("Domestic release confirmed for spring.\n\nTickets open next week.", fourth.summary)
         assertEquals("15m ago", fourth.publishedAt)
         assertEquals("Movie", fourth.category)
     }
@@ -125,11 +134,7 @@ class MalNewsClientTest {
             )
         }
 
-        val client = MalNewsClient(
-            httpClient = HttpClient(engine),
-            feedUrl = MalNewsClient.DEFAULT_FEED_URL,
-            clockMs = { nowMs },
-        )
+        val client = newClient(engine, clockMs = { nowMs })
 
         val first = client.fetchNews(limit = 2).getOrThrow()
         assertEquals(2, first.size)
@@ -198,11 +203,7 @@ class MalNewsClientTest {
             )
         }
 
-        val client = MalNewsClient(
-            httpClient = HttpClient(engine),
-            feedUrl = MalNewsClient.DEFAULT_FEED_URL,
-            clockMs = { nowMs },
-        )
+        val client = newClient(engine, clockMs = { nowMs })
 
         val detail = client.fetchArticleDetail("https://myanimelist.net/news/71000001?_location=rss")
             .getOrThrow()
@@ -228,28 +229,33 @@ class MalNewsClientTest {
         )
         assertEquals(2, firstParagraph.links.size)
         val animeLink = firstParagraph.links[0]
-        assertEquals(
-            animeLink.label,
-            firstParagraph.text.substring(animeLink.start, animeLink.end),
-        )
+        assertEquals(animeLink.label, firstParagraph.text.substring(animeLink.start, animeLink.end))
         assertEquals(52991, animeLink.malId)
         assertEquals(MediaType.ANIME, animeLink.mediaType)
+        assertEquals(NewsLinkTarget.Anime(52991), animeLink.target)
+
         val producerLink = firstParagraph.links[1]
-        assertEquals(
-            producerLink.label,
-            firstParagraph.text.substring(producerLink.start, producerLink.end),
-        )
+        assertEquals(producerLink.label, firstParagraph.text.substring(producerLink.start, producerLink.end))
         assertNull(producerLink.malId)
         assertNull(producerLink.mediaType)
+        assertEquals(
+            NewsLinkTarget.Entity(MalEntityKind.PRODUCER, 11, "Madhouse"),
+            producerLink.target,
+        )
 
         val secondParagraph = detail.blocks[2] as NewsBodyBlock.Paragraph
         assertEquals(2, secondParagraph.links.size)
         val mangaLink = secondParagraph.links[0]
         assertEquals(126287, mangaLink.malId)
         assertEquals(MediaType.MANGA, mangaLink.mediaType)
+        assertEquals(NewsLinkTarget.Manga(126287), mangaLink.target)
         val magazineLink = secondParagraph.links[1]
         assertNull(magazineLink.malId)
         assertNull(magazineLink.mediaType)
+        assertEquals(
+            NewsLinkTarget.Entity(MalEntityKind.MAGAZINE, 229, "Shounen Sunday"),
+            magazineLink.target,
+        )
 
         val video = detail.blocks[3] as NewsBodyBlock.Video
         assertEquals("dQw4w9WgXcQ", video.youtubeId)
@@ -278,6 +284,173 @@ class MalNewsClientTest {
         nowMs += 11L * 60L * 1_000L
         client.fetchArticleDetail("https://myanimelist.net/news/71000001").getOrThrow()
         assertEquals(2, requests)
+    }
+
+    @Test
+    fun parseArticleHtml_handlesAllMalLinkTargets() {
+        val html = """
+            <div class="news-container">
+              <div class="content clearfix">
+                <p>
+                  <a href="https://myanimelist.net/anime/52991/Frieren">Frieren Anime</a>,
+                  <a href="/manga/126287/Frieren">Frieren Manga</a>,
+                  <a href="https://myanimelist.net/news/70999999">Earlier Report</a>,
+                  <a href="/people/17215/Atsumi_Tanezaki">Atsumi Tanezaki</a>,
+                  <a href="/character/184947/Frieren">Frieren</a>,
+                  <a href="https://myanimelist.net/anime/producer/11/Madhouse">Madhouse</a>,
+                  <a href="/manga/magazine/229/Shounen_Sunday">Shounen Sunday</a>,
+                  <a href="https://example.com/official">Official Site</a>
+                </p>
+              </div>
+            </div>
+        """.trimIndent()
+        val client = newClient(MockEngine { respond("") })
+        val detail = client.parseArticleHtml("https://myanimelist.net/news/1", html)
+        val paragraph = detail.blocks.single() as NewsBodyBlock.Paragraph
+        assertEquals(8, paragraph.links.size)
+
+        assertEquals(NewsLinkTarget.Anime(52991), paragraph.links[0].target)
+        assertEquals(NewsLinkTarget.Manga(126287), paragraph.links[1].target)
+        assertEquals(
+            NewsLinkTarget.News("70999999", "https://myanimelist.net/news/70999999"),
+            paragraph.links[2].target,
+        )
+        assertEquals(
+            NewsLinkTarget.Entity(MalEntityKind.PERSON, 17215, "Atsumi Tanezaki"),
+            paragraph.links[3].target,
+        )
+        assertEquals(
+            NewsLinkTarget.Entity(MalEntityKind.CHARACTER, 184947, "Frieren"),
+            paragraph.links[4].target,
+        )
+        assertEquals(
+            NewsLinkTarget.Entity(MalEntityKind.PRODUCER, 11, "Madhouse"),
+            paragraph.links[5].target,
+        )
+        assertEquals(
+            NewsLinkTarget.Entity(MalEntityKind.MAGAZINE, 229, "Shounen Sunday"),
+            paragraph.links[6].target,
+        )
+        assertEquals(
+            NewsLinkTarget.External("https://example.com/official"),
+            paragraph.links[7].target,
+        )
+    }
+
+    @Test
+    fun parseArticleHtml_parsesStructuredBlocksFormattingTablesBoilerplateAndEmbeds() {
+        val html = """
+            <div class="news-container">
+              <div class="content clearfix">
+                <noscript><img src="https://cdn.myanimelist.net/s/common/uploaded_files/noscript.jpg" /></noscript>
+                <div class="tags">Anime, Spring</div>
+                <div class="sns-unit">Share on X</div>
+                <h2>Main Staff</h2>
+                <p>
+                  Line one
+                  wraps cleanly across source newlines with
+                  <strong>bold <a href="/people/17215/Atsumi_Tanezaki"><em>Tanezaki</em></a></strong>,
+                  <u>underline</u>, and <del>old date</del>.
+                </p>
+                <a href="https://example.com/full">
+                  <img src="https://cdn.myanimelist.net/s/common/uploaded_files/linked.jpg" alt="Linked Poster" />
+                </a>
+                <figure>
+                  <img src="https://cdn.myanimelist.net/s/common/uploaded_files/fig.jpg" />
+                  <figcaption>Teaser key visual</figcaption>
+                </figure>
+                <ul>
+                  <li>First bullet</li>
+                  <li>Second bullet</li>
+                </ul>
+                <ol>
+                  <li>Episode 1</li>
+                  <li>Episode 2</li>
+                </ol>
+                <blockquote>A quiet fantasy about time and memory.</blockquote>
+                <hr />
+                <table>
+                  <tr><th>Role</th><th>Name</th></tr>
+                  <tr><td>Director</td><td>Keiichirou Saitou</td></tr>
+                </table>
+                <p>Soft line<br />stays inside<br /><br /><br />New paragraph</p>
+                <iframe src="https://platform.twitter.com/embed/Tweet.html?id=12345"></iframe>
+              </div>
+            </div>
+        """.trimIndent()
+        val client = newClient(MockEngine { respond("") })
+        val detail = client.parseArticleHtml("https://myanimelist.net/news/2", html)
+
+        val blocks = detail.blocks
+        assertTrue(blocks.none { it is NewsBodyBlock.Image && it.url.contains("noscript.jpg") })
+        assertTrue(blocks.none { it is NewsBodyBlock.Paragraph && it.text.contains("Share on X") })
+
+        val heading = blocks[0] as NewsBodyBlock.Heading
+        assertEquals("Main Staff", heading.text)
+        assertEquals(2, heading.level)
+
+        val richPara = blocks[1] as NewsBodyBlock.Paragraph
+        assertEquals(
+            "Line one wraps cleanly across source newlines with bold Tanezaki, underline, and old date.",
+            richPara.text,
+        )
+        assertTrue(richPara.spans.any { it.style == NewsTextStyle.BOLD && richPara.text.substring(it.start, it.end) == "bold Tanezaki" })
+        assertTrue(richPara.spans.any { it.style == NewsTextStyle.ITALIC && richPara.text.substring(it.start, it.end) == "Tanezaki" })
+        assertTrue(richPara.spans.any { it.style == NewsTextStyle.UNDERLINE && richPara.text.substring(it.start, it.end) == "underline" })
+        assertTrue(
+            richPara.spans.any {
+                it.style == NewsTextStyle.STRIKETHROUGH && richPara.text.substring(it.start, it.end) == "old date"
+            },
+        )
+        assertEquals(
+            NewsLinkTarget.Entity(MalEntityKind.PERSON, 17215, "Tanezaki"),
+            richPara.links.single().target,
+        )
+
+        val linkedImg = blocks[2] as NewsBodyBlock.Image
+        assertEquals("https://cdn.myanimelist.net/s/common/uploaded_files/linked.jpg", linkedImg.url)
+        assertEquals("Linked Poster", linkedImg.caption)
+
+        val figImg = blocks[3] as NewsBodyBlock.Image
+        assertEquals("https://cdn.myanimelist.net/s/common/uploaded_files/fig.jpg", figImg.url)
+        assertEquals("Teaser key visual", figImg.caption)
+
+        val ul1 = blocks[4] as NewsBodyBlock.ListItem
+        assertEquals("First bullet", ul1.text)
+        assertFalse(ul1.ordered)
+        val ul2 = blocks[5] as NewsBodyBlock.ListItem
+        assertEquals("Second bullet", ul2.text)
+
+        val ol1 = blocks[6] as NewsBodyBlock.ListItem
+        assertTrue(ol1.ordered)
+        assertEquals(1, ol1.index)
+        val ol2 = blocks[7] as NewsBodyBlock.ListItem
+        assertTrue(ol2.ordered)
+        assertEquals(2, ol2.index)
+
+        val quote = blocks[8] as NewsBodyBlock.Quote
+        assertEquals("A quiet fantasy about time and memory.", quote.text)
+
+        assertEquals(NewsBodyBlock.Divider, blocks[9])
+
+        val tableHeader = blocks[10] as NewsBodyBlock.Paragraph
+        assertEquals("Role | Name", tableHeader.text)
+        assertTrue(tableHeader.spans.any { it.style == NewsTextStyle.BOLD })
+
+        val tableRow = blocks[11] as NewsBodyBlock.Paragraph
+        assertEquals("Director | Keiichirou Saitou", tableRow.text)
+
+        val brPara1 = blocks[12] as NewsBodyBlock.Paragraph
+        assertEquals("Soft line\nstays inside", brPara1.text)
+        val brPara2 = blocks[13] as NewsBodyBlock.Paragraph
+        assertEquals("New paragraph", brPara2.text)
+
+        val embedLinkPara = blocks[14] as NewsBodyBlock.Paragraph
+        assertEquals("View embedded post on X", embedLinkPara.text)
+        assertEquals(
+            NewsLinkTarget.External("https://platform.twitter.com/embed/Tweet.html?id=12345"),
+            embedLinkPara.links.single().target,
+        )
     }
 
     @Test

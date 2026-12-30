@@ -161,7 +161,11 @@ fun LibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+                        item(
+                            key = "header",
+                            span = { GridItemSpan(maxLineSpan) },
+                            contentType = "header",
+                        ) {
                             LibraryTopSection(
                                 subtitle = subtitle,
                                 mediaType = uiState.mediaType,
@@ -182,7 +186,11 @@ fun LibraryScreen(
 
                         when {
                             uiState.isLoading -> {
-                                items(9, key = { "skel_$it" }) {
+                                items(
+                                    count = 9,
+                                    key = { "skel_$it" },
+                                    contentType = { "grid_skeleton" },
+                                ) {
                                     SkeletonBox(
                                         shape = RoundedCornerShape(20.dp),
                                         modifier = Modifier
@@ -193,7 +201,11 @@ fun LibraryScreen(
                             }
 
                             uiState.filteredItems.isEmpty() -> {
-                                item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                                item(
+                                    key = "empty",
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    contentType = "empty",
+                                ) {
                                     LibraryEmptySection(
                                         hasActiveFilters = hasActiveQueryOrFilters,
                                         onClearFilters = {
@@ -208,6 +220,7 @@ fun LibraryScreen(
                                 items(
                                     items = uiState.filteredItems,
                                     key = { "${it.media.mediaType}_${it.media.malId}" },
+                                    contentType = { "grid_card" },
                                 ) { item ->
                                     LibraryPosterGridCard(
                                         item = item,
@@ -238,7 +251,7 @@ fun LibraryScreen(
                         ),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        item(key = "header") {
+                        item(key = "header", contentType = "header") {
                             LibraryTopSection(
                                 subtitle = subtitle,
                                 mediaType = uiState.mediaType,
@@ -259,7 +272,11 @@ fun LibraryScreen(
 
                         when {
                             uiState.isLoading -> {
-                                items(7, key = { "list_skel_$it" }) {
+                                items(
+                                    count = 7,
+                                    key = { "list_skel_$it" },
+                                    contentType = { "list_skeleton" },
+                                ) {
                                     SkeletonBox(
                                         shape = RoundedCornerShape(24.dp),
                                         modifier = Modifier
@@ -271,7 +288,7 @@ fun LibraryScreen(
                             }
 
                             uiState.filteredItems.isEmpty() -> {
-                                item(key = "empty") {
+                                item(key = "empty", contentType = "empty") {
                                     LibraryEmptySection(
                                         hasActiveFilters = hasActiveQueryOrFilters,
                                         onClearFilters = {
@@ -286,6 +303,7 @@ fun LibraryScreen(
                                 itemsIndexed(
                                     items = uiState.filteredItems,
                                     key = { _, it -> "${it.media.mediaType}_${it.media.malId}" },
+                                    contentType = { _, _ -> "list_row" },
                                 ) { index, item ->
                                     LibrarySegmentedListRow(
                                         item = item,

@@ -87,7 +87,7 @@ internal fun StatsContent(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            item(key = "header") {
+            item(key = "header", contentType = "header") {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ExpressivePageHeader(
                         title = stringResource(R.string.stats_title),
@@ -110,7 +110,7 @@ internal fun StatsContent(
             }
 
             if (uiState.isLoading) {
-                item(key = "stats_loading") {
+                item(key = "stats_loading", contentType = "stats_loading") {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(20.dp),
                         modifier = Modifier
@@ -153,7 +153,7 @@ internal fun StatsContent(
                     }
                 }
             } else if (totalTitles == 0) {
-                item(key = "empty") {
+                item(key = "empty", contentType = "empty") {
                     ExpressiveEmptyState(
                         icon = Icons.Rounded.BarChart,
                         title = stringResource(R.string.stats_title),
@@ -162,7 +162,7 @@ internal fun StatsContent(
                 }
             } else {
                 // 2x2 KPI Summary Bento Grid (DailyAL-inspired compact overview)
-                item(key = "kpi_grid") {
+                item(key = "kpi_grid", contentType = "kpi_grid") {
                     StatsKpiGrid(
                         scope = uiState.selectedScope,
                         stats = stats,
@@ -172,7 +172,7 @@ internal fun StatsContent(
                 }
 
                 // Status Breakdown Card (with DailyAL's Count | Days toggle for Anime)
-                item(key = "status_card") {
+                item(key = "status_card", contentType = "status_card") {
                     StatusBreakdownCard(
                         stats = stats,
                         scope = uiState.selectedScope,
@@ -183,7 +183,7 @@ internal fun StatsContent(
                 }
 
                 // Score Distribution Card (with Your Mean vs MAL & unrated summary)
-                item(key = "score_card") {
+                item(key = "score_card", contentType = "score_card") {
                     ScoreDistributionCard(
                         stats = stats,
                         selectedScore = uiState.selectedScoreBar,
@@ -194,7 +194,7 @@ internal fun StatsContent(
 
                 // DailyAL-inspired "You vs MAL" Taste Insights (Liked More / Rated Lower)
                 if (stats.likedMoreThanMal.isNotEmpty() || stats.likedLessThanMal.isNotEmpty()) {
-                    item(key = "taste_insights") {
+                    item(key = "taste_insights", contentType = "taste_insights") {
                         TasteInsightsSection(
                             stats = stats,
                             mode = uiState.tasteMode,
@@ -207,7 +207,7 @@ internal fun StatsContent(
 
                 // Genres Radar / Spider Chart (with Count | Mean Score toggle)
                 if (stats.topGenres.isNotEmpty()) {
-                    item(key = "genres") {
+                    item(key = "genres", contentType = "genres") {
                         GenresBreakdownCard(
                             genres = stats.topGenres,
                             mode = uiState.genreMode,
@@ -219,7 +219,7 @@ internal fun StatsContent(
 
                 // Formats Donut / Ring Chart (TV, Movie, OVA, ONA, Manga, Manhwa, etc.)
                 if (stats.formatStats.isNotEmpty()) {
-                    item(key = "formats") {
+                    item(key = "formats", contentType = "formats") {
                         FormatsDonutCard(
                             items = stats.formatStats,
                             modifier = Modifier.padding(horizontal = AniArcSpacing.ScreenHorizontal),
@@ -229,7 +229,7 @@ internal fun StatsContent(
 
                 // Release Eras Chronological Vertical Column Chart with Score Trend
                 if (stats.decadeStats.size >= 2) {
-                    item(key = "eras") {
+                    item(key = "eras", contentType = "eras") {
                         ReleaseErasTimelineCard(
                             items = stats.decadeStats,
                             modifier = Modifier.padding(horizontal = AniArcSpacing.ScreenHorizontal),
@@ -239,7 +239,7 @@ internal fun StatsContent(
 
                 // Top Studios / Authors Ranked Horizontal Bars
                 if (stats.studioOrAuthorStats.isNotEmpty()) {
-                    item(key = "studios") {
+                    item(key = "studios", contentType = "studios") {
                         val title = when (uiState.selectedScope) {
                             MediaType.ANIME -> stringResource(R.string.stats_section_studios)
                             MediaType.MANGA -> stringResource(R.string.stats_section_authors)
@@ -257,7 +257,7 @@ internal fun StatsContent(
 
                 // Compact horizontal Top Rated rail (tappable to open Detail)
                 if (uiState.topRatedItems.isNotEmpty()) {
-                    item(key = "top_titles") {
+                    item(key = "top_titles", contentType = "top_titles") {
                         TopRatedRailSection(
                             items = uiState.topRatedItems,
                             titleLanguage = uiState.titleLanguage,

@@ -158,13 +158,105 @@ data class NewsArticle(
     val source: String = "MyAnimeList",
 )
 
+@Serializable
+enum class MalEntityKind {
+    PERSON,
+    CHARACTER,
+    PRODUCER,
+    MAGAZINE,
+}
+
+@Immutable
+sealed interface NewsLinkTarget {
+    @Immutable
+    data class Anime(val malId: Int) : NewsLinkTarget
+
+    @Immutable
+    data class Manga(val malId: Int) : NewsLinkTarget
+
+    @Immutable
+    data class News(val newsId: String?, val url: String) : NewsLinkTarget
+
+    @Immutable
+    data class Entity(
+        val kind: MalEntityKind,
+        val malId: Int,
+        val name: String,
+    ) : NewsLinkTarget
+
+    @Immutable
+    data class External(val url: String) : NewsLinkTarget
+}
+
+enum class NewsTextStyle {
+    BOLD,
+    ITALIC,
+    UNDERLINE,
+    STRIKETHROUGH,
+}
+
+@Immutable
+data class NewsTextSpan(
+    val style: NewsTextStyle,
+    val start: Int,
+    val end: Int,
+)
+
+@Immutable
+data class MalEntityWork(
+    val malId: Int,
+    val mediaType: MediaType,
+    val title: String,
+    val imageUrl: String? = null,
+    val roleOrMeta: String? = null,
+)
+
+@Immutable
+data class MalEntityDetail(
+    val kind: MalEntityKind,
+    val malId: Int,
+    val name: String,
+    val imageUrl: String? = null,
+    val subtitle: String? = null,
+    val about: String? = null,
+    val works: List<MalEntityWork> = emptyList(),
+)
+
 @Immutable
 sealed interface NewsBodyBlock {
     @Immutable
     data class Paragraph(
         val text: String,
         val links: List<NewsInlineLink> = emptyList(),
+        val spans: List<NewsTextSpan> = emptyList(),
     ) : NewsBodyBlock
+
+    @Immutable
+    data class Heading(
+        val text: String,
+        val level: Int = 2,
+        val spans: List<NewsTextSpan> = emptyList(),
+        val links: List<NewsInlineLink> = emptyList(),
+    ) : NewsBodyBlock
+
+    @Immutable
+    data class ListItem(
+        val text: String,
+        val ordered: Boolean = false,
+        val index: Int = 1,
+        val spans: List<NewsTextSpan> = emptyList(),
+        val links: List<NewsInlineLink> = emptyList(),
+    ) : NewsBodyBlock
+
+    @Immutable
+    data class Quote(
+        val text: String,
+        val spans: List<NewsTextSpan> = emptyList(),
+        val links: List<NewsInlineLink> = emptyList(),
+    ) : NewsBodyBlock
+
+    @Immutable
+    data object Divider : NewsBodyBlock
 
     @Immutable
     data class Image(
@@ -187,6 +279,11 @@ data class NewsInlineLink(
     val end: Int,
     val malId: Int? = null,
     val mediaType: MediaType? = null,
+    val target: NewsLinkTarget = when {
+        malId != null && mediaType == MediaType.ANIME -> NewsLinkTarget.Anime(malId)
+        malId != null && mediaType == MediaType.MANGA -> NewsLinkTarget.Manga(malId)
+        else -> NewsLinkTarget.External(url)
+    },
 )
 
 @Immutable

@@ -5,6 +5,8 @@ import com.quantavil.aniarc.core.domain.model.DubIndex
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.DubStatus
 import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
+import com.quantavil.aniarc.core.domain.model.MalEntityDetail
+import com.quantavil.aniarc.core.domain.model.MalEntityKind
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaReview
@@ -57,6 +59,13 @@ interface DetailExtrasRepository {
         limit: Int = 25,
         forceRefresh: Boolean = false,
     ): Result<List<MediaItem>>
+
+    suspend fun fetchEntityDetail(
+        kind: MalEntityKind,
+        malId: Int,
+        fallbackName: String = "",
+        forceRefresh: Boolean = false,
+    ): Result<MalEntityDetail>
 }
 
 interface NewsRepository {

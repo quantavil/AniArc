@@ -3,7 +3,6 @@
     <string name="news_action_open_original">Open original</string>
     <string name="news_action_share">Share article</string>
     <string name="news_action_read_full">Read full article</string>
-    <string name="news_action_open_mal">Open on MyAnimeList</string>
     <string name="news_action_watch_youtube">Watch on YouTube</string>
     <string name="news_byline">by %1$s</string>
     <plurals name="news_comments_count">
@@ -17,4 +16,17 @@
     <string name="news_video_thumbnail_cd">YouTube video thumbnail</string>
     <string name="news_article_image_cd">Article image</string>
     <string name="news_hero_image_cd">Article cover image</string>
+    <string name="news_entity_kind_person">Person</string>
+    <string name="news_entity_kind_character">Character</string>
+    <string name="news_entity_kind_producer">Studio / Producer</string>
+    <string name="news_entity_kind_magazine">Magazine</string>
+    <string name="news_entity_about">About</string>
+    <string name="news_entity_show_more">Show more</string>
+    <string name="news_entity_show_less">Show less</string>
+    <string name="news_entity_works">Featured Works</string>
+    <string name="news_entity_titles_count">Top Titles</string>
+    <string name="news_entity_empty_works">No linked titles are available yet.</string>
+    <string name="news_entity_error">Could not load details in-app right now.</string>
+    <string name="news_entity_open_mal">Open on MyAnimeList</string>
+    <string name="news_entity_image_cd">%1$s portrait</string>
 </resources>

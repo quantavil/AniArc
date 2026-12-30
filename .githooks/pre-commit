@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Only run Gradle checks when Kotlin or Gradle script files are staged.
+if ! git diff --cached --name-only --diff-filter=ACMR | grep -qE '\.(kt|kts)$'; then
+  exit 0
+fi
+
+echo "Running Spotless and Detekt..."
+./gradlew :app:spotlessCheck :app:detekt --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"

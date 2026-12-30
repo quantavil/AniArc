@@ -1,18 +1,22 @@
 package com.quantavil.aniarc.core.designsystem.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -113,84 +117,101 @@ fun ProceduralArtwork(
     val orb2Y = remember(hash) { 0.42f + (((hash / 19) % 100) / 100f) * 0.46f }
     val angleFlip = remember(hash) { (hash % 2) == 0 }
 
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        if (w <= 0f || h <= 0f) return@Canvas
+    Spacer(
+        modifier = modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                if (w <= 0f || h <= 0f) {
+                    return@drawWithCache onDrawBehind {}
+                }
 
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(deepBase, midTone, lerp(deepBase, seed, 0.36f)),
-                start = if (angleFlip) Offset(0f, 0f) else Offset(w, 0f),
-                end = if (angleFlip) Offset(w, h) else Offset(0f, h),
-            ),
-        )
+                val bgBrush = Brush.linearGradient(
+                    colors = listOf(deepBase, midTone, lerp(deepBase, seed, 0.36f)),
+                    start = if (angleFlip) Offset(0f, 0f) else Offset(w, 0f),
+                    end = if (angleFlip) Offset(w, h) else Offset(0f, h),
+                )
 
-        val primaryRadius = (if (isHero) maxOf(w, h) * 0.62f else maxOf(w, h) * 0.72f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    seed.copy(alpha = if (isHero) 0.58f else 0.64f),
-                    seed.copy(alpha = 0f),
-                ),
-                center = Offset(w * orb1X, h * orb1Y),
-                radius = primaryRadius,
-            ),
-            radius = primaryRadius,
-            center = Offset(w * orb1X, h * orb1Y),
-        )
+                val primaryCenter = Offset(w * orb1X, h * orb1Y)
+                val primaryRadius = if (isHero) maxOf(w, h) * 0.62f else maxOf(w, h) * 0.72f
+                val primaryOrbBrush = Brush.radialGradient(
+                    colors = listOf(
+                        seed.copy(alpha = if (isHero) 0.58f else 0.64f),
+                        seed.copy(alpha = 0f),
+                    ),
+                    center = primaryCenter,
+                    radius = primaryRadius,
+                )
 
-        val secondaryRadius = maxOf(w, h) * 0.54f
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    secondarySeed.copy(alpha = 0.42f),
-                    secondarySeed.copy(alpha = 0f),
-                ),
-                center = Offset(w * orb2X, h * orb2Y),
-                radius = secondaryRadius,
-            ),
-            radius = secondaryRadius,
-            center = Offset(w * orb2X, h * orb2Y),
-        )
+                val secondaryCenter = Offset(w * orb2X, h * orb2Y)
+                val secondaryRadius = maxOf(w, h) * 0.54f
+                val secondaryOrbBrush = Brush.radialGradient(
+                    colors = listOf(
+                        secondarySeed.copy(alpha = 0.42f),
+                        secondarySeed.copy(alpha = 0f),
+                    ),
+                    center = secondaryCenter,
+                    radius = secondaryRadius,
+                )
 
-        // Subtle anime-inspired geometric rings and diagonal light lines.
-        val ringStroke = (if (isHero) 1.5.dp else 1.dp).toPx()
-        val ringCenter = Offset(w * orb1X, h * orb1Y)
-        val baseRing = minOf(w, h) * 0.28f
-        drawCircle(
-            color = highlight.copy(alpha = 0.14f),
-            radius = baseRing,
-            center = ringCenter,
-            style = Stroke(width = ringStroke),
-        )
-        drawCircle(
-            color = highlight.copy(alpha = 0.08f),
-            radius = baseRing * 1.55f,
-            center = ringCenter,
-            style = Stroke(width = ringStroke),
-        )
+                // Subtle anime-inspired geometric rings and diagonal light lines.
+                val ringStroke = Stroke(width = (if (isHero) 1.5.dp else 1.dp).toPx())
+                val baseRing = minOf(w, h) * 0.28f
+                val innerRingColor = highlight.copy(alpha = 0.14f)
+                val outerRingColor = highlight.copy(alpha = 0.08f)
 
-        val lineStroke = (if (isHero) 1.25.dp else 0.85.dp).toPx()
-        val lineCount = if (isHero) 4 else 3
-        for (i in 0 until lineCount) {
-            val offsetFactor = 0.16f + i * 0.22f
-            val startX = if (angleFlip) w * (offsetFactor - 0.18f) else w * (1f - offsetFactor + 0.18f)
-            val endX = if (angleFlip) w * (offsetFactor + 0.34f) else w * (1f - offsetFactor - 0.34f)
-            drawLine(
-                color = highlight.copy(alpha = 0.06f + (i % 2) * 0.04f),
-                start = Offset(startX, -h * 0.05f),
-                end = Offset(endX, h * 0.88f),
-                strokeWidth = lineStroke,
-                cap = StrokeCap.Round,
-            )
-        }
-    }
+                val lineStroke = (if (isHero) 1.25.dp else 0.85.dp).toPx()
+                val lineCount = if (isHero) 4 else 3
+                val lineColorEven = highlight.copy(alpha = 0.06f)
+                val lineColorOdd = highlight.copy(alpha = 0.10f)
+
+                onDrawBehind {
+                    drawRect(brush = bgBrush)
+                    drawCircle(
+                        brush = primaryOrbBrush,
+                        radius = primaryRadius,
+                        center = primaryCenter,
+                    )
+                    drawCircle(
+                        brush = secondaryOrbBrush,
+                        radius = secondaryRadius,
+                        center = secondaryCenter,
+                    )
+                    drawCircle(
+                        color = innerRingColor,
+                        radius = baseRing,
+                        center = primaryCenter,
+                        style = ringStroke,
+                    )
+                    drawCircle(
+                        color = outerRingColor,
+                        radius = baseRing * 1.55f,
+                        center = primaryCenter,
+                        style = ringStroke,
+                    )
+                    for (i in 0 until lineCount) {
+                        val offsetFactor = 0.16f + i * 0.22f
+                        val startX = if (angleFlip) w * (offsetFactor - 0.18f) else w * (1f - offsetFactor + 0.18f)
+                        val endX = if (angleFlip) w * (offsetFactor + 0.34f) else w * (1f - offsetFactor - 0.34f)
+                        drawLine(
+                            color = if (i % 2 == 0) lineColorEven else lineColorOdd,
+                            start = Offset(startX, -h * 0.05f),
+                            end = Offset(endX, h * 0.88f),
+                            strokeWidth = lineStroke,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
+            },
+    )
 }
 
 /**
  * Displays remote artwork via Coil 3 over a deterministic [ProceduralArtwork] backdrop so
- * loading, error, and null-URL states remain visually crisp.
+ * loading, error, and null-URL states remain visually crisp. Once loaded, skips composing the
+ * backdrop to eliminate overdraw behind opaque covers.
  */
 @Composable
 fun MediaArtwork(
@@ -201,16 +222,21 @@ fun MediaArtwork(
     coverAccentHex: Int? = null,
     isHero: Boolean = false,
     contentScale: ContentScale = ContentScale.Crop,
-    crossfadeMs: Int = 200,
+    crossfadeMs: Int = 0,
 ) {
+    val hasUrl = !imageUrl.isNullOrBlank()
+    var isLoaded by remember(imageUrl) { mutableStateOf(false) }
+
     Box(modifier = modifier) {
-        ProceduralArtwork(
-            malId = malId,
-            coverAccentHex = coverAccentHex,
-            isHero = isHero,
-            modifier = Modifier.fillMaxSize(),
-        )
-        if (!imageUrl.isNullOrBlank()) {
+        if (!hasUrl || !isLoaded) {
+            ProceduralArtwork(
+                malId = malId,
+                coverAccentHex = coverAccentHex,
+                isHero = isHero,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (hasUrl) {
             val context = LocalContext.current
             val request = remember(context, imageUrl, crossfadeMs) {
                 ImageRequest.Builder(context)
@@ -228,6 +254,8 @@ fun MediaArtwork(
                 model = request,
                 contentDescription = contentDescription,
                 contentScale = contentScale,
+                onSuccess = { isLoaded = true },
+                onError = { isLoaded = false },
                 modifier = Modifier.fillMaxSize(),
             )
         }

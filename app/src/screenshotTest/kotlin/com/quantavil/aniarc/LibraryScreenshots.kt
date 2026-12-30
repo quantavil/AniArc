@@ -17,10 +17,12 @@ import com.quantavil.aniarc.core.designsystem.theme.AniArcTheme
 import com.quantavil.aniarc.core.domain.fake.SeedFixtures
 import com.quantavil.aniarc.core.domain.model.DubStatus
 import com.quantavil.aniarc.core.domain.model.LibraryItem
+import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.feature.library.LibraryPosterGridCard
 import com.quantavil.aniarc.feature.library.LibrarySegmentedListRow
+import com.quantavil.aniarc.feature.library.LibraryTopSection
 
 private fun fixtureItems(): List<LibraryItem> {
     val media = SeedFixtures.seedMediaItems()
@@ -168,4 +170,72 @@ fun LibraryGridLightPreview() {
 @Composable
 fun LibraryListDarkPreview() {
     LibraryListPreviewContent(darkTheme = true, oledBlack = false)
+}
+
+@Composable
+private fun LibraryTopSectionPreviewContent(
+    darkTheme: Boolean,
+    selectedStatus: ListStatus?,
+    oledBlack: Boolean = false,
+) {
+    val statusCounts = mapOf(
+        ListStatus.CURRENT to 12,
+        ListStatus.PLANNING to 8,
+        ListStatus.COMPLETED to 42,
+        ListStatus.PAUSED to 3,
+        ListStatus.DROPPED to 2,
+        null to 67,
+    )
+    AniArcTheme(
+        darkTheme = darkTheme,
+        dynamicColor = false,
+        oledBlack = oledBlack,
+    ) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            LibraryTopSection(
+                subtitle = "67 entries",
+                mediaType = MediaType.ANIME,
+                gridMode = true,
+                query = "",
+                activeFilterCount = 0,
+                selectedStatus = selectedStatus,
+                statusCounts = statusCounts,
+                onSelectMediaType = {},
+                onToggleGridMode = {},
+                onOpenFilters = {},
+                onOpenSettings = {},
+                onQueryChange = {},
+                onSelectStatus = {},
+                bleedHorizontal = 0.dp,
+            )
+        }
+    }
+}
+
+@PreviewTest
+@Preview(name = "library_top_current_dark", showBackground = true, widthDp = 412, heightDp = 340)
+@Composable
+fun LibraryTopCurrentDarkPreview() {
+    LibraryTopSectionPreviewContent(darkTheme = true, selectedStatus = ListStatus.CURRENT)
+}
+
+@PreviewTest
+@Preview(name = "library_top_current_light", showBackground = true, widthDp = 412, heightDp = 340)
+@Composable
+fun LibraryTopCurrentLightPreview() {
+    LibraryTopSectionPreviewContent(darkTheme = false, selectedStatus = ListStatus.CURRENT)
+}
+
+@PreviewTest
+@Preview(name = "library_top_dropped_dark", showBackground = true, widthDp = 820, heightDp = 340)
+@Composable
+fun LibraryTopDroppedDarkPreview() {
+    LibraryTopSectionPreviewContent(darkTheme = true, selectedStatus = ListStatus.DROPPED)
+}
+
+@PreviewTest
+@Preview(name = "library_top_dropped_light", showBackground = true, widthDp = 820, heightDp = 340)
+@Composable
+fun LibraryTopDroppedLightPreview() {
+    LibraryTopSectionPreviewContent(darkTheme = false, selectedStatus = ListStatus.DROPPED)
 }

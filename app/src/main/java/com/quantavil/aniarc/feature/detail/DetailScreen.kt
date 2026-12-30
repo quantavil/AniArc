@@ -750,6 +750,9 @@ fun DetailScreen(
                     onSave = viewModel::saveEntry,
                     onRequestDelete = viewModel::requestDelete,
                     onDismiss = viewModel::dismissEditor,
+                    bannerUrl = state.enrichment?.bannerUrl,
+                    posterUrl = state.enrichment?.hdCoverUrl ?: media.posterUrl,
+                    coverAccentHex = state.enrichment?.coverAccentHex,
                 )
             }
 

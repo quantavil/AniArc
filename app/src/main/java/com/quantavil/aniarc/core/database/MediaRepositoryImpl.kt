@@ -130,7 +130,7 @@ class MediaRepositoryImpl @Inject constructor(
 
     override fun observeAllEnrichmentsMap(): Flow<Map<Pair<Int, MediaType>, AiringEnrichment>> = enrichmentDao.observeAll().map { rows ->
         rows.associate { (it.malId to it.mediaType) to it.toDomain() }
-    }
+    }.distinctUntilChanged()
 
     override fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>> = relationDao.observeForMedia(malId, type).map { list -> list.map { it.toDomain() } }
 

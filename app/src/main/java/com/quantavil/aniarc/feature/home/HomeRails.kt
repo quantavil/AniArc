@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Newspaper
@@ -26,12 +28,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.formatCompactCount
 import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
@@ -64,6 +72,26 @@ internal val NEWS_CARD_WIDTH = 288.dp
 internal val LANDSCAPE_CARD_WIDTH = 286.dp
 internal val NEWS_CARD_SHAPE = RoundedCornerShape(20.dp)
 
+internal fun mediaKey(malId: Int, mediaType: MediaType): Long = (malId.toLong() shl 1) or if (mediaType == MediaType.MANGA) 1L else 0L
+
+@Immutable
+internal class EnrichmentLookup(
+    private val byKey: Map<Long, AiringEnrichment>,
+) {
+    operator fun get(malId: Int, mediaType: MediaType): AiringEnrichment? = byKey[mediaKey(malId, mediaType)]
+
+    companion object {
+        fun fromPairMap(map: Map<Pair<Int, MediaType>, AiringEnrichment>): EnrichmentLookup {
+            if (map.isEmpty()) return EnrichmentLookup(emptyMap())
+            val packed = HashMap<Long, AiringEnrichment>(map.size)
+            for ((key, value) in map) {
+                packed[mediaKey(key.first, key.second)] = value
+            }
+            return EnrichmentLookup(packed)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun NewsBannerCard(
@@ -79,6 +107,8 @@ internal fun NewsBannerCard(
             article.publishedAt?.takeIf { it.isNotBlank() },
         ).joinToString("  ·  ")
     }
+    val placeholderStart = MaterialTheme.colorScheme.primaryContainer
+    val placeholderEnd = MaterialTheme.colorScheme.surfaceContainerHighest
 
     Surface(
         shape = NEWS_CARD_SHAPE,
@@ -99,18 +129,25 @@ internal fun NewsBannerCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primaryContainer,
-                                MaterialTheme.colorScheme.surfaceContainerHighest,
-                            ),
-                        ),
-                    ),
+                    .drawWithCache {
+                        val gradient = Brush.linearGradient(
+                            colors = listOf(placeholderStart, placeholderEnd),
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height),
+                        )
+                        onDrawBehind { drawRect(brush = gradient) }
+                    },
             ) {
                 if (!article.imageUrl.isNullOrBlank()) {
+                    val context = LocalContext.current
+                    val imageRequest = remember(context, article.imageUrl) {
+                        ImageRequest.Builder(context)
+                            .data(article.imageUrl)
+                            .crossfade(false)
+                            .build()
+                    }
                     AsyncImage(
-                        model = article.imageUrl,
+                        model = imageRequest,
                         contentDescription = article.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -197,7 +234,10 @@ internal fun NewsRailSkeleton(
         userScrollEnabled = false,
         modifier = modifier,
     ) {
-        items(2) {
+        items(
+            count = 2,
+            contentType = { "news_skeleton" },
+        ) {
             Surface(
                 shape = NEWS_CARD_SHAPE,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -396,11 +436,12 @@ internal fun HomePosterRail(
     items: List<MediaItem>,
     mediaType: MediaType,
     titleLanguage: TitleLanguage,
-    enrichmentsByKey: Map<Pair<Int, MediaType>, AiringEnrichment>,
+    enrichmentLookup: EnrichmentLookup,
     entriesById: Map<Int, UserEntry>,
     topPadding: Dp,
     onActionClick: (() -> Unit)?,
     onOpenDetail: (Int, MediaType) -> Unit,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -412,14 +453,16 @@ internal fun HomePosterRail(
             onActionClick = onActionClick,
         )
         LazyRow(
+            state = listState,
             contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(
                 items = items,
                 key = { "${keyPrefix}_${it.malId}" },
+                contentType = { "poster_card" },
             ) { media ->
-                val enrichment = enrichmentsByKey[media.malId to mediaType]
+                val enrichment = enrichmentLookup[media.malId, mediaType]
                 val entry = entriesById[media.malId]
                 DiscoveryPosterCard(
                     media = media,

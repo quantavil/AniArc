@@ -4,12 +4,16 @@ import com.quantavil.aniarc.core.common.clockMsToTimeSource
 import com.quantavil.aniarc.core.common.isSafeHttpUrl
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.di.BaseHttpClient
+import com.quantavil.aniarc.core.domain.model.MalEntityKind
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.NewsArticle
 import com.quantavil.aniarc.core.domain.model.NewsArticleDetail
 import com.quantavil.aniarc.core.domain.model.NewsBodyBlock
 import com.quantavil.aniarc.core.domain.model.NewsInlineLink
+import com.quantavil.aniarc.core.domain.model.NewsLinkTarget
 import com.quantavil.aniarc.core.domain.model.NewsRelatedMedia
+import com.quantavil.aniarc.core.domain.model.NewsTextSpan
+import com.quantavil.aniarc.core.domain.model.NewsTextStyle
 import io.github.reactivecircus.cache4k.Cache
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -31,11 +35,13 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.EnumMap
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.time.Duration.Companion.milliseconds
+import com.quantavil.aniarc.core.network.mal.parseMalLinkTarget as parseLinkTarget
 import org.jsoup.nodes.Node as JsoupNode
 import org.w3c.dom.Element as XmlElement
 import org.w3c.dom.Node as XmlNode
@@ -133,284 +139,7 @@ class MalNewsClient internal constructor(
         }
     }
 
-    internal fun parseArticleHtml(url: String, html: String): NewsArticleDetail {
-        if (html.isBlank()) return NewsArticleDetail(url = url)
-
-        val document = Jsoup.parse(html, MAL_BASE_URL)
-        document.select("script, style").remove()
-
-        val container = document.selectFirst("div.news-container") ?: document.body()
-        val title = container.selectFirst("h1.title")
-            ?.text()
-            ?.let(::normalizeWhitespace)
-            ?.takeIf { it.isNotEmpty() }
-
-        var author: String? = null
-        var publishedLabel: String? = null
-        var commentsCount: Int? = null
-
-        val infoEl = container.selectFirst("div.information")
-        if (infoEl != null) {
-            author = infoEl.selectFirst("a[href*=/profile/]")
-                ?.text()
-                ?.let(::normalizeWhitespace)
-                ?.takeIf { it.isNotEmpty() }
-                ?: AUTHOR_FALLBACK_REGEX.find(infoEl.html())
-                    ?.groupValues?.getOrNull(1)
-                    ?.let(::cleanText)
-                    ?.takeIf { it.isNotEmpty() }
-
-            publishedLabel = extractInfoDate(infoEl)
-
-            commentsCount = COMMENTS_COUNT_REGEX.find(infoEl.text())
-                ?.groupValues?.getOrNull(1)
-                ?.replace(",", "")
-                ?.toIntOrNull()
-        }
-
-        val contentEl = container.selectFirst("div.content.clearfix")
-        val blocks = mutableListOf<NewsBodyBlock>()
-        val relatedMap = LinkedHashMap<Pair<MediaType, Int>, NewsRelatedMedia>()
-        var heroImageUrl: String? = null
-        var lastImageUrl: String? = null
-
-        if (contentEl != null) {
-            val out = StringBuilder()
-            val links = mutableListOf<NewsInlineLink>()
-            var pendingSpace = false
-            var pendingNewline = false
-
-            fun flushPendingWhitespace() {
-                if (pendingNewline) {
-                    out.append('\n')
-                    pendingNewline = false
-                    pendingSpace = false
-                } else if (pendingSpace) {
-                    out.append(' ')
-                    pendingSpace = false
-                }
-            }
-
-            fun flushParagraph() {
-                val text = out.toString().trimEnd()
-                val validLinks = links.filter { it.start >= 0 && it.end > it.start && it.end <= text.length }
-                out.setLength(0)
-                links.clear()
-                pendingSpace = false
-                pendingNewline = false
-                if (text.isNotBlank()) {
-                    blocks.add(NewsBodyBlock.Paragraph(text = text, links = validLinks))
-                }
-            }
-
-            fun appendPlainText(raw: String) {
-                if (raw.isEmpty()) return
-                for (ch in raw) {
-                    if (ch == '\r') continue
-                    if (ch == '\n') {
-                        if (out.isNotEmpty()) {
-                            pendingNewline = true
-                            pendingSpace = false
-                        }
-                    } else if (ch.isWhitespace() || ch == '\u00A0') {
-                        if (out.isNotEmpty() && !pendingNewline) {
-                            pendingSpace = true
-                        }
-                    } else {
-                        flushPendingWhitespace()
-                        out.append(ch)
-                    }
-                }
-            }
-
-            fun appendAnchor(anchor: Element) {
-                val label = normalizeWhitespace(anchor.text())
-                if (label.isEmpty()) return
-                val href = resolveUrl(anchor.attr("href").trim())
-                flushPendingWhitespace()
-                val start = out.length
-                out.append(label)
-                val end = out.length
-                if (href.isNotEmpty() && isSafeHttpUrl(href)) {
-                    val malMatch = MAL_MEDIA_URL_REGEX.find(href)
-                    val mediaType = when (malMatch?.groupValues?.getOrNull(1)?.lowercase(Locale.ROOT)) {
-                        "anime" -> MediaType.ANIME
-                        "manga" -> MediaType.MANGA
-                        else -> null
-                    }
-                    val malId = malMatch?.groupValues?.getOrNull(2)?.toIntOrNull()
-                    links.add(
-                        NewsInlineLink(
-                            label = label,
-                            url = href,
-                            start = start,
-                            end = end,
-                            malId = malId,
-                            mediaType = mediaType,
-                        ),
-                    )
-                    if (malId != null && mediaType != null) {
-                        relatedMap.putIfAbsent(
-                            mediaType to malId,
-                            NewsRelatedMedia(malId = malId, mediaType = mediaType, title = label),
-                        )
-                    }
-                }
-            }
-
-            fun handleImage(img: Element) {
-                val rawSrc = img.attr("data-src").ifBlank { img.attr("src") }
-                val imageUrl = resolveUrl(rawSrc).takeIf {
-                    it.startsWith("http://", ignoreCase = true) ||
-                        it.startsWith("https://", ignoreCase = true)
-                } ?: return
-                if (shouldSkipImage(img, imageUrl)) return
-
-                flushParagraph()
-                if (heroImageUrl == null) {
-                    heroImageUrl = imageUrl
-                }
-                if (imageUrl != lastImageUrl) {
-                    val caption = img.attr("alt").ifBlank { img.attr("title") }
-                        .let(::normalizeWhitespace)
-                        .takeIf { it.isNotEmpty() && !it.equals("image", ignoreCase = true) }
-                    blocks.add(NewsBodyBlock.Image(url = imageUrl, caption = caption))
-                    lastImageUrl = imageUrl
-                }
-            }
-
-            fun handleIframe(iframe: Element) {
-                flushParagraph()
-                val src = iframe.attr("src").ifBlank { iframe.attr("data-src") }
-                val youtubeId = extractYoutubeId(src) ?: return
-                blocks.add(
-                    NewsBodyBlock.Video(
-                        youtubeId = youtubeId,
-                        watchUrl = "https://www.youtube.com/watch?v=$youtubeId",
-                    ),
-                )
-            }
-
-            fun walkChildren(parent: Element) {
-                val nodes = parent.childNodes()
-                var idx = 0
-                while (idx < nodes.size) {
-                    val node: JsoupNode = nodes[idx]
-                    when (node) {
-                        is TextNode -> appendPlainText(node.text())
-
-                        is Element -> {
-                            when (val tag = node.tagName().lowercase(Locale.ROOT)) {
-                                "br" -> {
-                                    // Collapse consecutive `<br>` tags (ignoring whitespace text nodes between them) as a paragraph break.
-                                    var lookAhead = idx + 1
-                                    while (lookAhead < nodes.size && nodes[lookAhead] is TextNode &&
-                                        (nodes[lookAhead] as TextNode).isBlank
-                                    ) {
-                                        lookAhead += 1
-                                    }
-                                    val next = nodes.getOrNull(lookAhead)
-                                    if (next is Element && next.tagName().equals("br", ignoreCase = true)) {
-                                        flushParagraph()
-                                        idx = lookAhead
-                                    } else if (out.isNotEmpty()) {
-                                        pendingNewline = true
-                                        pendingSpace = false
-                                    }
-                                }
-
-                                "img" -> handleImage(node)
-
-                                "iframe" -> handleIframe(node)
-
-                                "a" -> appendAnchor(node)
-
-                                "p", "div", "blockquote" -> {
-                                    flushParagraph()
-                                    walkChildren(node)
-                                    flushParagraph()
-                                }
-
-                                else -> {
-                                    if (tag != "script" && tag != "style") {
-                                        walkChildren(node)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    idx += 1
-                }
-            }
-
-            walkChildren(contentEl)
-            flushParagraph()
-        }
-
-        return NewsArticleDetail(
-            url = url,
-            title = title,
-            author = author,
-            publishedLabel = publishedLabel,
-            commentsCount = commentsCount,
-            heroImageUrl = heroImageUrl,
-            blocks = blocks,
-            relatedMedia = relatedMap.values.toList(),
-        )
-    }
-
-    private fun extractInfoDate(infoEl: Element): String? {
-        val br = infoEl.selectFirst("br") ?: return null
-        val sb = StringBuilder()
-        var current: JsoupNode? = br.nextSibling()
-        while (current != null) {
-            when (current) {
-                is TextNode -> sb.append(current.text())
-
-                is Element -> {
-                    if (current.tagName().equals("br", ignoreCase = true) ||
-                        current.tagName().equals("a", ignoreCase = true)
-                    ) {
-                        break
-                    }
-                    sb.append(current.text())
-                }
-            }
-            current = current.nextSibling()
-        }
-        return normalizeWhitespace(sb.toString())
-            .substringBefore('|')
-            .trim(' ', '|', '-', '\u00B7')
-            .takeIf { it.isNotEmpty() }
-    }
-
-    private fun shouldSkipImage(img: Element, url: String): Boolean {
-        val lowerUrl = url.lowercase(Locale.ROOT)
-        if (lowerUrl.contains("/spacer") ||
-            lowerUrl.contains("/emoji") ||
-            lowerUrl.contains("/smiley") ||
-            lowerUrl.contains("/images/icon") ||
-            lowerUrl.contains("icon_banned") ||
-            lowerUrl.startsWith("data:")
-        ) {
-            return true
-        }
-        val width = img.attr("width").filter(Char::isDigit).toIntOrNull()
-        val height = img.attr("height").filter(Char::isDigit).toIntOrNull()
-        return (width != null && width < 80) || (height != null && height < 80)
-    }
-
-    private fun resolveUrl(raw: String): String = when {
-        raw.isBlank() -> ""
-        raw.startsWith("//") -> "https:$raw"
-        raw.startsWith("/") -> "$MAL_BASE_URL$raw"
-        else -> raw
-    }
-
-    private fun extractYoutubeId(src: String): String? {
-        val normalized = resolveUrl(src.trim())
-        return YOUTUBE_EMBED_REGEX.find(normalized)?.groupValues?.getOrNull(1)
-    }
+    internal fun parseArticleHtml(url: String, html: String): NewsArticleDetail = parseMalArticleHtml(url, html)
 
     internal fun parseRss(xml: String, nowMs: Long = clockMs()): List<NewsArticle> {
         val cleanedXml = xml.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
@@ -440,7 +169,7 @@ class MalNewsClient internal constructor(
             val url = link ?: guid?.takeIf { it.startsWith("http", ignoreCase = true) } ?: continue
             val id = guid ?: link ?: "mal-news-$index"
 
-            val summary = cleanText(element.firstChildText("description").orEmpty())
+            val summary = cleanSummaryText(element.firstChildText("description").orEmpty())
             val imageUrl = element.findThumbnailUrl()
             val publishedAt = formatRelativeTime(element.firstChildText("pubDate"), nowMs)
             val category = inferCategory(title)
@@ -500,27 +229,19 @@ class MalNewsClient internal constructor(
         const val REQUEST_TIMEOUT_MS = 10_000L
         const val CACHE_TTL_MS = 15L * 60L * 1_000L
         private const val MAX_ARTICLE_CACHE_ENTRIES = 30L
+        private const val PARA_TOKEN = "ANIARCPARABREAK"
+        private const val LINE_TOKEN = "ANIARCLINEBREAK"
 
-        private val AUTHOR_FALLBACK_REGEX = Regex(
-            """\bby\s+<a\b[^>]*>(.*?)</a>""",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-        )
-        private val COMMENTS_COUNT_REGEX = Regex(
-            """([\d,]+)\s+comments?\b""",
-            RegexOption.IGNORE_CASE,
-        )
-        private val MAL_MEDIA_URL_REGEX = Regex(
-            """^https?://(?:www\.)?myanimelist\.net/(anime|manga)/(\d+)(?:/|$|\?)""",
-            RegexOption.IGNORE_CASE,
-        )
-        private val YOUTUBE_EMBED_REGEX = Regex(
-            """youtube(?:-nocookie)?\.com/embed/([A-Za-z0-9_-]{6,20})""",
-            RegexOption.IGNORE_CASE,
-        )
+        private val DOUBLE_BR_REGEX = Regex("""(?:<\s*br\s*/?\s*>\s*){2,}""", RegexOption.IGNORE_CASE)
+        private val CLOSE_P_REGEX = Regex("""<\s*/\s*p\s*>""", RegexOption.IGNORE_CASE)
+        private val SINGLE_BR_REGEX = Regex("""<\s*br\s*/?\s*>""", RegexOption.IGNORE_CASE)
         private val LINE_BREAK_TAG_REGEX = Regex("""<\s*(?:br\s*/?|/\s*p)\s*>""", RegexOption.IGNORE_CASE)
-        private val WHITESPACE_REGEX = Regex("""\s+""")
+        private val HORIZONTAL_WS_REGEX = Regex("""[ \t\u00A0]+""")
+        private val EXCESS_NEWLINES_REGEX = Regex("""\n{3,}""")
         private val PV_WORD_REGEX = Regex("""\bpv\b""", RegexOption.IGNORE_CASE)
         private val SHORT_DATE_FORMATTER = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+
+        internal fun parseMalLinkTarget(href: String, label: String): NewsLinkTarget = parseLinkTarget(href, label)
 
         internal fun isPinnedMalNewsUrl(rawUrl: String): Boolean {
             val parsed = runCatching { Url(rawUrl.trim()) }.getOrNull() ?: return false
@@ -544,7 +265,7 @@ class MalNewsClient internal constructor(
             return if (keptParams.isEmpty()) base else "$base?${keptParams.joinToString("&")}"
         }
 
-        private fun normalizeWhitespace(raw: String): String = WHITESPACE_REGEX.replace(raw.replace('\u00A0', ' '), " ").trim()
+        private fun normalizeWhitespace(raw: String): String = normalizeArticleWhitespace(raw)
 
         internal fun cleanText(raw: String): String {
             if (raw.isBlank()) return ""
@@ -552,6 +273,25 @@ class MalNewsClient internal constructor(
             val withSpaces = LINE_BREAK_TAG_REGEX.replace(firstDecoded, " ")
             val stripped = Jsoup.parseBodyFragment(withSpaces).text()
             return normalizeWhitespace(stripped)
+        }
+
+        internal fun cleanSummaryText(raw: String): String {
+            if (raw.isBlank()) return ""
+            val decoded = Parser.unescapeEntities(raw, false)
+            val withParaTokens = CLOSE_P_REGEX.replace(
+                DOUBLE_BR_REGEX.replace(decoded, " $PARA_TOKEN "),
+                " $PARA_TOKEN ",
+            )
+            val withLineTokens = SINGLE_BR_REGEX.replace(withParaTokens, " $LINE_TOKEN ")
+            val stripped = Jsoup.parseBodyFragment(withLineTokens).text()
+            val restored = stripped
+                .replace(PARA_TOKEN, "\n\n")
+                .replace(LINE_TOKEN, "\n")
+                .lines()
+                .joinToString("\n") { line ->
+                    HORIZONTAL_WS_REGEX.replace(line, " ").trim()
+                }
+            return EXCESS_NEWLINES_REGEX.replace(restored, "\n\n").trim()
         }
 
         internal fun inferCategory(title: String): String {

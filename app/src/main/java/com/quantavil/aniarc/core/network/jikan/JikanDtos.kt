@@ -233,3 +233,121 @@ data class JikanTopAnimeDto(
 data class JikanNameDto(
     val name: String? = null,
 )
+
+// --- Entity details (people, characters, producers, magazines) ---
+
+@Serializable
+data class JikanMediaRefDto(
+    @SerialName("mal_id") val malId: Int = 0,
+    val title: String? = null,
+    val images: JikanImagesDto? = null,
+)
+
+@Serializable
+data class JikanPersonFullResponseDto(
+    val data: JikanPersonFullDto? = null,
+)
+
+@Serializable
+data class JikanPersonFullDto(
+    @SerialName("mal_id") val malId: Int = 0,
+    val name: String? = null,
+    @SerialName("given_name") val givenName: String? = null,
+    @SerialName("family_name") val familyName: String? = null,
+    @SerialName("alternate_names") val alternateNames: List<String> = emptyList(),
+    val birthday: String? = null,
+    val favorites: Int? = null,
+    val about: String? = null,
+    val images: JikanImagesDto? = null,
+    val voices: List<JikanPersonVoiceDto> = emptyList(),
+    val anime: List<JikanPersonAnimePositionDto> = emptyList(),
+    val manga: List<JikanPersonMangaPositionDto> = emptyList(),
+)
+
+@Serializable
+data class JikanPersonVoiceDto(
+    val role: String? = null,
+    val anime: JikanMediaRefDto? = null,
+    val character: JikanCharacterDto? = null,
+)
+
+@Serializable
+data class JikanPersonAnimePositionDto(
+    val position: String? = null,
+    val anime: JikanMediaRefDto? = null,
+)
+
+@Serializable
+data class JikanPersonMangaPositionDto(
+    val position: String? = null,
+    val manga: JikanMediaRefDto? = null,
+)
+
+@Serializable
+data class JikanCharacterFullResponseDto(
+    val data: JikanCharacterFullDto? = null,
+)
+
+@Serializable
+data class JikanCharacterFullDto(
+    @SerialName("mal_id") val malId: Int = 0,
+    val name: String? = null,
+    @SerialName("name_kanji") val nameKanji: String? = null,
+    val nicknames: List<String> = emptyList(),
+    val favorites: Int? = null,
+    val about: String? = null,
+    val images: JikanImagesDto? = null,
+    val anime: List<JikanCharacterAnimeDto> = emptyList(),
+    val manga: List<JikanCharacterMangaDto> = emptyList(),
+)
+
+@Serializable
+data class JikanCharacterAnimeDto(
+    val role: String? = null,
+    val anime: JikanMediaRefDto? = null,
+)
+
+@Serializable
+data class JikanCharacterMangaDto(
+    val role: String? = null,
+    val manga: JikanMediaRefDto? = null,
+)
+
+@Serializable
+data class JikanProducerFullResponseDto(
+    val data: JikanProducerFullDto? = null,
+)
+
+@Serializable
+data class JikanProducerTitleDto(
+    val type: String? = null,
+    val title: String? = null,
+)
+
+@Serializable
+data class JikanProducerFullDto(
+    @SerialName("mal_id") val malId: Int = 0,
+    val titles: List<JikanProducerTitleDto> = emptyList(),
+    val images: JikanImagesDto? = null,
+    val favorites: Int? = null,
+    val established: String? = null,
+    val about: String? = null,
+    val count: Int? = null,
+)
+
+@Serializable
+data class JikanMangaListResponseDto(
+    val data: List<JikanMangaSummaryDto> = emptyList(),
+)
+
+@Serializable
+data class JikanMangaSummaryDto(
+    @SerialName("mal_id") val malId: Int = 0,
+    val title: String? = null,
+    @SerialName("title_english") val titleEnglish: String? = null,
+    val images: JikanImagesDto? = null,
+    val type: String? = null,
+    val score: Float? = null,
+    val status: String? = null,
+    val chapters: Int? = null,
+)

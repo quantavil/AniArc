@@ -153,12 +153,16 @@ internal fun CompactDetailLayout(
 
         // 3: Overview
         item(key = "anchor_overview") {
+            val featuredTrailer = state.videos.firstOrNull {
+                !it.kind.equals("Music Video", ignoreCase = true) &&
+                    !it.kind.equals("Episode", ignoreCase = true)
+            }
             OverviewTabContent(
                 media = media,
                 sourceMaterial = state.sourceMaterial,
                 broadcastInfo = state.broadcastInfo,
                 serialization = state.serialization,
-                membersCount = state.scoreStats?.total,
+                membersCount = state.scoreStats?.total ?: media.memberCount,
                 relations = state.relations,
                 recommendations = state.recommendations,
                 enrichmentsMap = state.enrichmentsMap,
@@ -167,6 +171,8 @@ internal fun CompactDetailLayout(
                 onToggleSynopsis = onToggleSynopsis,
                 onOpenDetail = onOpenDetail,
                 showMetadata = true,
+                featuredTrailer = featuredTrailer,
+                onPlayVideo = onPlayVideo,
             )
         }
 
