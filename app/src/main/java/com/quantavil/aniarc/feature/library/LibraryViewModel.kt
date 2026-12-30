@@ -19,7 +19,6 @@ import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.network.dub.DubInfoClient
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -29,7 +28,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
@@ -67,7 +65,6 @@ sealed interface LibraryUiEvent {
     ) : LibraryUiEvent
 }
 
-@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
@@ -119,18 +116,9 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
-    // Keep both Anime and Manga library streams warm so toggling switches instantly without re-querying SQLite.
-    private val animeEntriesFlow = mediaRepository.observeLibrary(MediaType.ANIME)
-        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
-    private val mangaEntriesFlow = mediaRepository.observeLibrary(MediaType.MANGA)
-        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
-
-    private val entriesMetaForActiveType = libraryPrefsFlow
-        .map { it.mediaType }
-        .distinctUntilChanged()
-        .flatMapLatest { type ->
-            if (type == MediaType.ANIME) animeEntriesFlow else mangaEntriesFlow
-        }
+    // Keep both Anime and Manga meta warm so toggling switches atomically on the next frame
+    // without ever pairing the new tab with the old tab's entries.
+    private val animeMetaFlow = mediaRepository.observeLibrary(MediaType.ANIME)
         .map { entries ->
             EntriesMeta(
                 entries = entries,
@@ -140,6 +128,20 @@ class LibraryViewModel @Inject constructor(
             )
         }
         .flowOn(Dispatchers.Default)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
+    private val mangaMetaFlow = mediaRepository.observeLibrary(MediaType.MANGA)
+        .map { entries ->
+            EntriesMeta(
+                entries = entries,
+                statusCounts = computeStatusCounts(entries),
+                availableGenres = collectAvailableGenres(entries),
+                availableFormats = collectAvailableFormats(entries),
+            )
+        }
+        .flowOn(Dispatchers.Default)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
+
+    private val allMetaFlow = combine(animeMetaFlow, mangaMetaFlow, ::Pair)
 
     private val effectiveDubIndexFlow = combine(
         libraryPrefsFlow,
@@ -152,11 +154,12 @@ class LibraryViewModel @Inject constructor(
 
     val uiState: StateFlow<LibraryUiState> = combine(
         combine(libraryPrefsFlow, effectiveDubIndexFlow, ::Pair),
-        entriesMetaForActiveType,
+        allMetaFlow,
         _filter,
         _draftFilter,
         _isFilterSheetOpen,
-    ) { (prefs, dubIndex), meta, filter, draftFilter, isSheetOpen ->
+    ) { (prefs, dubIndex), (animeMeta, mangaMeta), filter, draftFilter, isSheetOpen ->
+        val meta = if (prefs.mediaType == MediaType.ANIME) animeMeta else mangaMeta
         val filtered = filterLibraryEntries(meta.entries, filter, prefs.titleLanguage)
         val effectiveDraft = draftFilter.copy(
             query = filter.query,

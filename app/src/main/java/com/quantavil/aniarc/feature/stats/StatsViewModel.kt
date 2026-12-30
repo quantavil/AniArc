@@ -12,13 +12,11 @@ import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -46,7 +44,10 @@ private data class ComputedScopeStats(
     val topRatedItems: List<LibraryItem>,
 )
 
-@OptIn(ExperimentalCoroutinesApi::class)
+private data class ComputedAllScopes(
+    val byScope: Map<MediaType?, ComputedScopeStats>,
+)
+
 @HiltViewModel
 class StatsViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
@@ -59,20 +60,34 @@ class StatsViewModel @Inject constructor(
     private val genreMode = MutableStateFlow(GenreSortMode.COUNT)
     private val tasteMode = MutableStateFlow(TasteInsightMode.LIKED_MORE)
 
-    // Single Room subscription per scope; derive snapshot and top-rated list together off the main thread.
-    private val computedFlow = selectedScope
-        .flatMapLatest { scope -> mediaRepository.observeLibrary(scope) }
-        .map { items ->
-            val stats = MediaRepositoryImpl.computeStats(items)
-            val topItems = items
-                .filter { it.entry.score > 0 }
-                .sortedWith(
-                    compareByDescending<LibraryItem> { it.entry.score }
-                        .thenByDescending { it.entry.progress }
-                        .thenByDescending { it.media.meanScore ?: 0f },
-                )
-                .take(12)
-            ComputedScopeStats(stats = stats, topRatedItems = topItems)
+    // Single Room subscription computing Anime, Manga, and Overview together off the main thread,
+    // so switching scopes is instant with zero empty-state or skeleton flashes.
+    private val computedAllFlow = mediaRepository.observeLibrary(type = null)
+        .map { allItems ->
+            val animeItems = ArrayList<LibraryItem>()
+            val mangaItems = ArrayList<LibraryItem>()
+            for (item in allItems) {
+                if (item.media.mediaType == MediaType.ANIME) animeItems.add(item) else mangaItems.add(item)
+            }
+            fun computeScope(items: List<LibraryItem>): ComputedScopeStats {
+                val stats = MediaRepositoryImpl.computeStats(items)
+                val topItems = items
+                    .filter { it.entry.score > 0 }
+                    .sortedWith(
+                        compareByDescending<LibraryItem> { it.entry.score }
+                            .thenByDescending { it.entry.progress }
+                            .thenByDescending { it.media.meanScore ?: 0f },
+                    )
+                    .take(12)
+                return ComputedScopeStats(stats = stats, topRatedItems = topItems)
+            }
+            ComputedAllScopes(
+                byScope = mapOf(
+                    MediaType.ANIME to computeScope(animeItems),
+                    MediaType.MANGA to computeScope(mangaItems),
+                    null to computeScope(allItems),
+                ),
+            )
         }
         .flowOn(Dispatchers.Default)
 
@@ -93,10 +108,11 @@ class StatsViewModel @Inject constructor(
 
     val uiState: StateFlow<StatsUiState> = combine(
         selectedScope,
-        computedFlow,
+        computedAllFlow,
         modesFlow,
         titleLangFlow,
-    ) { scope, computed, modes, titleLang ->
+    ) { scope, computedAll, modes, titleLang ->
+        val computed = computedAll.byScope[scope] ?: ComputedScopeStats(StatsSnapshot(), emptyList())
         StatsUiState(
             isLoading = false,
             selectedScope = scope,
