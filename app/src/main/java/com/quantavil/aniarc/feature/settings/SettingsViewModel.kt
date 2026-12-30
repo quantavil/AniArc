@@ -89,6 +89,8 @@ class SettingsViewModel @Inject constructor(
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
     val events: Flow<SettingsEvent> = eventChannel.receiveAsFlow()
 
+    private val initialPrefs = preferencesRepository.currentPreferences
+
     val uiState: StateFlow<SettingsUiState> = combine(
         preferencesRepository.preferences,
         mediaRepository.observePendingSyncCount(),
@@ -109,7 +111,9 @@ class SettingsViewModel @Inject constructor(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = SettingsUiState(),
+        initialValue = SettingsUiState(
+            preferences = initialPrefs ?: AppPreferences(),
+        ),
     )
 
     init {

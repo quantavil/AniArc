@@ -56,7 +56,11 @@ class RankingsViewModel @Inject constructor(
     private val syncCoordinator: SyncCoordinator,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(RankingsUiState())
+    private val _uiState = MutableStateFlow(
+        RankingsUiState(
+            titleLanguage = preferencesRepository.currentPreferences?.titleLanguage ?: TitleLanguage.ENGLISH,
+        ),
+    )
     val uiState: StateFlow<RankingsUiState> = _uiState.asStateFlow()
 
     private val _events = Channel<QuickAddEvent>(Channel.BUFFERED)

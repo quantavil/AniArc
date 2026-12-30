@@ -29,7 +29,7 @@ Material 3 Expressive design system and visual rules for AniArc (`com.quantavil.
 - `AniArcShapeTokens`: `HeroCard 36.dp`, `PosterCard 22.dp`, `BottomSheet top 28.dp`, `Chip 12.dp`, `Pill 50%`.
 - Interactive poster cards soften corners on press (`18.dp -> 26.dp`, or `16.dp -> 24.dp` on discovery rails) with `ExpressiveMotion.spatialSpec()` and subtle `pressScale`.
 - Segmented lists (Settings, Home Feed Reorder, Explore Results, Rankings, Library List) use `ListItemDefaults.segmentedShapes(index, count)` separated by `ListItemDefaults.SegmentedGap`.
-- Reorderable rows elevate cleanly when dragged (`surfaceContainerHighest`, `8.dp` shadow elevation, `1.02f` scale, `20.dp` rounded shape) with haptic feedback on pickup.
+- Reorderable rows place a 6-dot `DragIndicator` handle on the far left end, elevate cleanly inside `graphicsLayer` (`shadowElevation`, `1.02f` scale) without animated color flicker, and keep optimistic pending-order/disabled guards so toggles and drops never bounce back against stale DataStore emissions.
 
 ## Card Anatomy & Rating Placement
 
@@ -38,8 +38,8 @@ Every anime/manga card uses the shared badge components (`ScoreBadge`, `UserScor
 | Card Surface | Top-Left | Top-Right | Bottom Overlay | Below Card |
 | --- | --- | --- | --- | --- |
 | **Discovery Poster** (`MediaPosterCard`, Home / Seasonal / Recommendations) | `ScoreBadge` (MAL `meanScore`, when `> 0`) | Quiet `libraryStatusDot` (Home only, if in library) or quick-add button (Seasonal) | None | Title (max 2 lines) + compact `format · year` |
-| **Library Grid Poster** (`LibraryPosterGridCard`) | `ScoreBadge` (MAL `meanScore`, when `> 0`) | `UserScoreBadge` (user score `1–10`, when rated) | `DUB` / `DUB~` pill + `PendingSyncDot` above flat `3.dp` progress bar | Title (2 lines) + `Ep/Ch` progress + circular `+1` button |
-| **Library List Row** (`LibrarySegmentedListRow`) | `PendingSyncDot` on thumb | — | — | Title, `Format • Year • MAL 8.62 • ★ 9`, status/progress/dub chips, flat `LinearProgressIndicator`, inline `+1` |
+| **Library Grid Poster** (`LibraryPosterGridCard`) | `ScoreBadge` (MAL `meanScore`, when `> 0`) | `UserScoreBadge` (user score `1–10`, when rated) | `DUB` / `DUB~` pill + `PendingSyncDot` above flat `3.dp` progress bar | Title (2 lines) + AniDash-style bottom stepper (`-  9/12  +`, check icon when completed) |
+| **Library List Row** (`LibrarySegmentedListRow`) | `PendingSyncDot` on thumb | — | — | Title, prominent `ScoreBadge` + `UserScoreBadge` pills + `Format · Year`, status/progress/dub chips, flat `LinearProgressIndicator`, vertical `-`/`+` pill (chapters/episodes & manga volumes) |
 | **Airing Landscape** (`LandscapeBannerCard`) | `ScoreBadge` (MAL `meanScore`) | `AiringCountdownPill` (`Ep 15 • 3h 24m`) | Title + `format · members` | — |
 | **Relation Card** (`OverviewTab`) | `ScoreBadge` (MAL `meanScore`, when `> 0`) | — | Relation pill + type + title | — |
 | **Rankings Row** (`RankedMediaRow`) | `#rank` tonal pill | `In List` status badge or `Add` tonal pill | — | Title, `format • year • units`, `★ score` + compact `members` (`1.2M`) |
@@ -50,9 +50,11 @@ Every anime/manga card uses the shared badge components (`ScoreBadge`, `UserScor
 ## Layout & Navigation
 
 - Edge-to-edge layout (`contentWindowInsets = WindowInsets(0, 0, 0, 0)` with explicit `statusBarsPadding()` and `navigationBars` clearance).
-- Floating bottom `AppDock` for primary tabs; detail/news/settings/rankings/seasonal screens push cleanly over the dock with back navigation.
+- Floating bottom `AppDock` for primary tabs (`MainTabs` keeps `Home`, `Library`, `Explore`, and `Stats` ViewModels and scroll state alive across fast fade switches, with non-truncating dock label transitions); detail/news/settings/rankings/seasonal screens push cleanly over the dock with crisp spring transitions and back navigation.
+- Cold start holds the first pre-draw frame until `AppPreferences` is hydrated so theme, OLED, dynamic color, and start route match on frame 0. Data-backed screens show matching skeletons (never empty-state logos) while loading.
 - Explore idle state keeps the browse wall uncluttered; recent searches appear only inside a Google/Chrome-style vertical dropdown while the search bar is focused.
 - Detail screen uses a **continuous vertical scroll** with opaque sticky anchor tabs and scroll-spy — users can either scroll straight down or jump via tabs.
+- Stats avoids repetitive horizontal bars by assigning distinct, theme-token charts to each dimension: interactive polygon **Radar** (Genres), **Donut** ring (Formats), chronological **Timeline columns** with mean-score trend (Release Eras), interactive **Histogram** (Score Distribution), and ranked horizontal bars (Studios/Authors).
 
 ## Accessibility
 

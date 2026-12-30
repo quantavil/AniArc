@@ -17,8 +17,15 @@ import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
@@ -33,6 +40,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : PreferencesRepository {
     private val json = Json { ignoreUnknownKeys = true }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -58,37 +66,48 @@ class PreferencesRepositoryImpl @Inject constructor(
         val LAST_SYNCED_MS = longPreferencesKey("last_synced_ms")
     }
 
-    override val preferences: Flow<AppPreferences> = context.aniArcPrefsDataStore.data.map { prefs ->
-        AppPreferences(
-            themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
-            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
-            oledBlack = prefs[Keys.OLED_BLACK] ?: false,
-            perTitleAccent = prefs[Keys.PER_TITLE_ACCENT] ?: true,
-            titleLanguage = prefs[Keys.TITLE_LANGUAGE]?.let { runCatching { TitleLanguage.valueOf(it) }.getOrNull() } ?: TitleLanguage.ENGLISH,
-            showDubBadge = prefs[Keys.SHOW_DUB_BADGE] ?: true,
-            dubLanguage = prefs[Keys.DUB_LANGUAGE]?.let { runCatching { DubLanguage.valueOf(it) }.getOrNull() } ?: DubLanguage.ENGLISH,
-            dubConfidence = prefs[Keys.DUB_CONFIDENCE]?.let { runCatching { DubConfidence.valueOf(it) }.getOrNull() } ?: DubConfidence.NORMAL,
-            autoStartDate = prefs[Keys.AUTO_START_DATE] ?: true,
-            autoComplete = prefs[Keys.AUTO_COMPLETE] ?: true,
-            airingNotifications = prefs[Keys.AIRING_NOTIFICATIONS] ?: true,
-            lastLibraryMediaType = prefs[Keys.LAST_LIBRARY_MEDIA_TYPE]?.let { runCatching { MediaType.valueOf(it) }.getOrNull() } ?: MediaType.ANIME,
-            libraryGridMode = prefs[Keys.LIBRARY_GRID_MODE] ?: true,
-            disabledHomeSections = prefs[Keys.DISABLED_HOME_SECTIONS]?.let { raw ->
-                runCatching { json.decodeFromString<Set<String>>(raw) }.getOrDefault(AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS)
-            } ?: AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS,
-            homeSectionOrder = prefs[Keys.HOME_SECTION_ORDER]?.let { raw ->
-                runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
-            } ?: emptyList(),
-            recentSearches = prefs[Keys.RECENT_SEARCHES]?.let { raw ->
-                runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
-            } ?: emptyList(),
-            isSignedIn = prefs[Keys.IS_SIGNED_IN] ?: false,
-            useDemoMode = prefs[Keys.USE_DEMO_MODE] ?: false,
-            username = prefs[Keys.USERNAME],
-            avatarUrl = prefs[Keys.AVATAR_URL],
-            lastSyncedEpochMs = prefs[Keys.LAST_SYNCED_MS] ?: 0L,
+    private val prefsState: StateFlow<AppPreferences?> = context.aniArcPrefsDataStore.data
+        .map { prefs ->
+            AppPreferences(
+                themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
+                dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
+                oledBlack = prefs[Keys.OLED_BLACK] ?: false,
+                perTitleAccent = prefs[Keys.PER_TITLE_ACCENT] ?: true,
+                titleLanguage = prefs[Keys.TITLE_LANGUAGE]?.let { runCatching { TitleLanguage.valueOf(it) }.getOrNull() } ?: TitleLanguage.ENGLISH,
+                showDubBadge = prefs[Keys.SHOW_DUB_BADGE] ?: true,
+                dubLanguage = prefs[Keys.DUB_LANGUAGE]?.let { runCatching { DubLanguage.valueOf(it) }.getOrNull() } ?: DubLanguage.ENGLISH,
+                dubConfidence = prefs[Keys.DUB_CONFIDENCE]?.let { runCatching { DubConfidence.valueOf(it) }.getOrNull() } ?: DubConfidence.NORMAL,
+                autoStartDate = prefs[Keys.AUTO_START_DATE] ?: true,
+                autoComplete = prefs[Keys.AUTO_COMPLETE] ?: true,
+                airingNotifications = prefs[Keys.AIRING_NOTIFICATIONS] ?: true,
+                lastLibraryMediaType = prefs[Keys.LAST_LIBRARY_MEDIA_TYPE]?.let { runCatching { MediaType.valueOf(it) }.getOrNull() } ?: MediaType.ANIME,
+                libraryGridMode = prefs[Keys.LIBRARY_GRID_MODE] ?: true,
+                disabledHomeSections = prefs[Keys.DISABLED_HOME_SECTIONS]?.let { raw ->
+                    runCatching { json.decodeFromString<Set<String>>(raw) }.getOrDefault(AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS)
+                } ?: AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS,
+                homeSectionOrder = prefs[Keys.HOME_SECTION_ORDER]?.let { raw ->
+                    runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+                } ?: emptyList(),
+                recentSearches = prefs[Keys.RECENT_SEARCHES]?.let { raw ->
+                    runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+                } ?: emptyList(),
+                isSignedIn = prefs[Keys.IS_SIGNED_IN] ?: false,
+                useDemoMode = prefs[Keys.USE_DEMO_MODE] ?: false,
+                username = prefs[Keys.USERNAME],
+                avatarUrl = prefs[Keys.AVATAR_URL],
+                lastSyncedEpochMs = prefs[Keys.LAST_SYNCED_MS] ?: 0L,
+            )
+        }
+        .stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = null,
         )
-    }
+
+    override val currentPreferences: AppPreferences?
+        get() = prefsState.value
+
+    override val preferences: Flow<AppPreferences> = prefsState.filterNotNull()
 
     override suspend fun setThemeMode(mode: ThemeMode) {
         context.aniArcPrefsDataStore.edit { it[Keys.THEME_MODE] = mode.name }

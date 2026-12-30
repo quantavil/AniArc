@@ -91,6 +91,7 @@ private fun LibraryGridPreviewContent(
                                     dubStatus = dub,
                                     onClick = {},
                                     onLongClick = {},
+                                    onDecrement = {},
                                     onPlusOne = {},
                                 )
                             }
@@ -130,7 +131,9 @@ private fun LibraryListPreviewContent(
                         dubStatus = dub,
                         onClick = {},
                         onLongClick = {},
+                        onDecrement = {},
                         onPlusOne = {},
+                        onDecrementVolume = {},
                         onPlusOneVolume = {},
                     )
                 }

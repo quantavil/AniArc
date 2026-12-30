@@ -26,6 +26,8 @@ work = "2.12.0"
 glance = "1.2.0"
 browser = "1.10.0"
 tink = "1.24.0"
+jsoup = "1.24.1"
+cache4k = "0.14.0"
 reorderable = "3.1.0"
 timber = "5.0.1"
 turbine = "1.2.1"
@@ -97,6 +99,8 @@ androidx-work-testing = { group = "androidx.work", name = "work-testing", versio
 androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 androidx-glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
 androidx-browser = { group = "androidx.browser", name = "browser", version.ref = "browser" }
+jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
+cache4k = { group = "io.github.reactivecircus.cache4k", name = "cache4k", version.ref = "cache4k" }
 reorderable = { group = "sh.calvin.reorderable", name = "reorderable", version.ref = "reorderable" }
 timber = { group = "com.jakewharton.timber", name = "timber", version.ref = "timber" }
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }

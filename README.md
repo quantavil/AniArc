@@ -5,12 +5,12 @@ Native Android Anime and Manga tracker built with Kotlin, Jetpack Compose, and M
 ## Features
 
 - **Live MyAnimeList Sync:** OAuth2 PKCE login via Android Custom Tabs with Tink AEAD-encrypted token storage, immediate `PATCH`/`DELETE` updates backed by Room caching, and WorkManager retry fallback when a request fails.
-- **Customizable Home Feed:** Full-bleed seasonal hero carousel with direct YouTube trailer handoff, native MAL News rail, This Season, Airing This Week (global countdown rail), Suggested for You (`GET /v2/anime/suggestions`), Upcoming Anime, Top Anime, Popular Anime, Top Manga, and Popular Manga. Toggle and reorder sections via long-press drag-and-drop in **Settings > Home Feed**.
-- **Library:** Anime and Manga segmented switcher, status tabs ordered `Watching`/`Reading` first and `All` last, live local search, single-pass O(N) filtering (score/year range sliders, formats, genres, sort order), Grid and Compact List modes showing both community MAL ratings and personal scores, dub/sub badges, flat progress bars, and inline `+1` actions in both views.
+- **Customizable Home Feed:** Full-bleed seasonal hero carousel with direct YouTube trailer handoff, native MAL News rail, This Season, Airing This Week (global countdown rail), Suggested for You (`GET /v2/anime/suggestions`), Upcoming Anime, plus 17 Anime & Manga ranking rails (Top TV/Movies/OVAs/ONAs/Specials, Popular, Most Favorited, Top Manga/One-shots/Doujinshi/Light Novels/Novels/Manhwa/Manhua). Toggle and reorder all 23 sections via far-left drag handles or long-press in **Settings > Home Feed** (extra sections lazy-fetch when enabled).
+- **Library:** Anime and Manga segmented switcher, status tabs ordered `Watching`/`Reading` first and `All` last, live local search, single-pass O(N) filtering (score/year range sliders, formats, genres, sort order), Grid mode with AniDash-style bottom stepper (`- 9/12 +`), and List mode with prominent MAL + personal score pills, vertical `-`/`+` pill (chapters/episodes & manga volumes), dub/sub badges, flat progress bars, and optimistic instant switching.
 - **Explore, Rankings & Seasonal Chart:** Google/Chrome-style focused recent searches dropdown, debounced MAL search cross-checked against your library, seasonal anime chart with community scores, and full Rankings covering 10 Anime categories (incl. Jikan-backed Top ONAs) and 10 Manga categories (incl. Top Light Novels) with compact member counts.
 - **Native News Reader:** Built-in MAL News article reader parsed cleanly from RSS/HTML without kicking you out to a browser.
 - **Rich Continuous-Scroll Detail View:** Collapsing parallax banner, per-title dynamic accent tint (from AniList `coverImage.color`), dub/sub status pill, quick title language switcher, compact member counts, sticky anchor tabs with scroll-spy, full Entry Editor sheet, and auto-loading Overview (with rated Related & Recommendation cards), Reviews, Characters & Voice Actors, and Stats & Media (score distribution, trailers, OP/ED themes, external/streaming links).
-- **Stats:** Local KPIs, status breakdown bar, interactive Jetpack Compose Canvas score histogram, and top genres.
+- **Stats:** DailyAL-inspired 2x2 KPI bento grid, Status Breakdown (`Count | Days` toggle for Anime), interactive Canvas Score Distribution histogram, "You vs MAL" Taste Insights, interactive **Genres Radar Chart**, **Formats Donut Chart**, chronological **Release Eras Timeline Chart** with mean-score trend, and ranked Studios/Authors bars — backed by instant loading skeletons and persistent tab state.
 - **Settings:** Cleanly grouped Appearance (System/Light/Dark, Material You, OLED black disabled in Light mode, per-title accent), Content & Feed (Home Feed drag-reorder screen, title language, collapsible dub/sub badge options), Tracking & Alerts, Data & Backup (JSON SAF export/restore), and About / GitHub Releases update checks.
 - **Home-Screen Widget:** Jetpack Glance widget (`2x2` / `4x2`) with working `+1` progress actions.
 - **Demo Mode:** Built-in seeded fixture catalog (`FakeTrackerRepository` + `FakeDetailExtras`) for exploring and testing without a MAL Client ID.
@@ -23,7 +23,7 @@ Native Android Anime and Manga tracker built with Kotlin, Jetpack Compose, and M
 | UI & Motion | Jetpack Compose BOM `2026.12.00`, Material 3 Expressive `1.5.0`, `material3-adaptive 1.3.0`, `reorderable 3.1.0` |
 | Navigation | Jetpack Navigation 3 `1.2.2`, `lifecycle-viewmodel-navigation3` |
 | DI | Hilt `2.61`, `androidx.hilt 1.4.0` |
-| Networking | Ktor Client `3.6.3` (OkHttp engine), `kotlinx.serialization 1.13.0` |
+| Networking & Parsing | Ktor Client `3.6.3` (OkHttp engine), `kotlinx.serialization 1.13.0`, Jsoup `1.24.1`, cache4k `0.14.0` |
 | Images | Coil 3 `3.7.0` (`coil-compose`, `coil-network-ktor3`) |
 | Persistence & Crypto | Room `2.8.5`, DataStore `1.3.0`, Google Tink `1.24.0` |
 | Background & Widget | WorkManager `2.12.0`, Jetpack Glance `1.2.0` |

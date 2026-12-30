@@ -158,7 +158,16 @@ class DetailViewModel @Inject constructor(
 
     private data class DetailKey(val malId: Int, val mediaType: MediaType)
 
-    private val _uiState = MutableStateFlow(DetailUiState())
+    private val _uiState = MutableStateFlow(
+        preferencesRepository.currentPreferences.let { prefs ->
+            DetailUiState(
+                titleLanguage = prefs?.titleLanguage ?: TitleLanguage.ENGLISH,
+                perTitleAccentEnabled = prefs?.perTitleAccent ?: true,
+                showDubBadge = prefs?.showDubBadge ?: true,
+                useDemoMode = prefs?.useDemoMode ?: false,
+            )
+        },
+    )
     val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
 
     private val _events = Channel<DetailEvent>(Channel.BUFFERED)

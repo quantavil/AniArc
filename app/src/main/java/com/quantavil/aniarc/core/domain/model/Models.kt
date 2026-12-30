@@ -58,9 +58,22 @@ enum class HomeSection {
     SUGGESTED_ANIME,
     UPCOMING_ANIME,
     TOP_ANIME,
+    TOP_TV_SERIES,
+    TOP_MOVIES,
+    TOP_OVAS,
+    TOP_ONAS,
+    TOP_SPECIALS,
     POPULAR_ANIME,
+    MOST_FAVORITED_ANIME,
     TOP_MANGA,
+    TOP_ONESHOTS,
+    TOP_DOUJINSHI,
+    TOP_LIGHT_NOVELS,
+    TOP_NOVELS,
+    TOP_MANHWA,
+    TOP_MANHUA,
     POPULAR_MANGA,
+    MOST_FAVORITED_MANGA,
 }
 
 @Immutable
@@ -198,6 +211,23 @@ data class GenreStat(
     val genre: String,
     val count: Int,
     val meanScore: Float,
+    val ratedCount: Int = 0,
+)
+
+@Immutable
+data class LabeledStat(
+    val label: String,
+    val count: Int,
+    val meanScore: Float,
+    val ratedCount: Int = 0,
+)
+
+@Immutable
+data class RatingDeltaItem(
+    val item: LibraryItem,
+    val userScore: Int,
+    val communityScore: Float,
+    val delta: Float,
 )
 
 @Immutable
@@ -209,9 +239,19 @@ data class StatsSnapshot(
     val chaptersRead: Int = 0,
     val volumesRead: Int = 0,
     val meanScore: Float = 0f,
+    val communityMeanScore: Float = 0f,
+    val scoreBias: Float = 0f,
+    val unratedCount: Int = 0,
+    val rewatchCount: Int = 0,
     val statusCounts: Map<ListStatus, Int> = emptyMap(),
+    val statusDays: Map<ListStatus, Float> = emptyMap(),
     val scoreDistribution: Map<Int, Int> = emptyMap(),
     val topGenres: List<GenreStat> = emptyList(),
+    val formatStats: List<LabeledStat> = emptyList(),
+    val studioOrAuthorStats: List<LabeledStat> = emptyList(),
+    val decadeStats: List<LabeledStat> = emptyList(),
+    val likedMoreThanMal: List<RatingDeltaItem> = emptyList(),
+    val likedLessThanMal: List<RatingDeltaItem> = emptyList(),
 )
 
 @Immutable
@@ -259,7 +299,20 @@ data class AppPreferences(
     companion object {
         val DEFAULT_DISABLED_HOME_SECTIONS: Set<String> = setOf(
             HomeSection.TOP_ANIME.name,
+            HomeSection.TOP_TV_SERIES.name,
+            HomeSection.TOP_MOVIES.name,
+            HomeSection.TOP_OVAS.name,
+            HomeSection.TOP_ONAS.name,
+            HomeSection.TOP_SPECIALS.name,
+            HomeSection.MOST_FAVORITED_ANIME.name,
             HomeSection.TOP_MANGA.name,
+            HomeSection.TOP_ONESHOTS.name,
+            HomeSection.TOP_DOUJINSHI.name,
+            HomeSection.TOP_LIGHT_NOVELS.name,
+            HomeSection.TOP_NOVELS.name,
+            HomeSection.TOP_MANHWA.name,
+            HomeSection.TOP_MANHUA.name,
+            HomeSection.MOST_FAVORITED_MANGA.name,
         )
     }
 }

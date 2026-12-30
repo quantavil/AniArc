@@ -37,5 +37,10 @@ class SeedFixturesTest {
         val expectedRated = entries.map { it.score }.filter { it > 0 }
         val stats = MediaRepositoryImpl.computeStats(library)
         assertEquals(expectedRated.average().toFloat(), stats.meanScore, 0.001f)
+        assertEquals(entries.count { it.score == 0 }, stats.unratedCount)
+        assertEquals(entries.size, stats.statusCounts.values.sum())
+        assertTrue(stats.formatStats.isNotEmpty())
+        assertTrue(stats.decadeStats.isNotEmpty())
+        assertTrue(stats.statusDays.values.sum() > 0f)
     }
 }

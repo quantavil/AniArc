@@ -18,6 +18,7 @@ import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.network.dub.DubInfoClient
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +30,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -72,25 +75,36 @@ class LibraryViewModel @Inject constructor(
     private val dubInfoClient: DubInfoClient,
 ) : ViewModel() {
 
+    private val _selectedMediaType = MutableStateFlow<MediaType?>(null)
+    private val _gridModeOverride = MutableStateFlow<Boolean?>(null)
     private val _filter = MutableStateFlow(FilterState(status = ListStatus.CURRENT))
     private val _draftFilter = MutableStateFlow(FilterState(status = ListStatus.CURRENT))
     private val _isFilterSheetOpen = MutableStateFlow(false)
     private val _events = MutableSharedFlow<LibraryUiEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<LibraryUiEvent> = _events.asSharedFlow()
 
-    private val libraryPrefsFlow = preferencesRepository.preferences
-        .map { prefs ->
-            LibraryPrefs(
-                mediaType = prefs.lastLibraryMediaType,
-                gridMode = prefs.libraryGridMode,
-                titleLanguage = prefs.titleLanguage,
-                showDubBadge = prefs.showDubBadge,
-                dubLanguage = prefs.dubLanguage,
-                dubConfidence = prefs.dubConfidence,
-                useDemoMode = prefs.useDemoMode,
-            )
-        }
-        .distinctUntilChanged()
+    private val libraryPrefsFlow = combine(
+        preferencesRepository.preferences
+            .map { prefs ->
+                LibraryPrefs(
+                    mediaType = prefs.lastLibraryMediaType,
+                    gridMode = prefs.libraryGridMode,
+                    titleLanguage = prefs.titleLanguage,
+                    showDubBadge = prefs.showDubBadge,
+                    dubLanguage = prefs.dubLanguage,
+                    dubConfidence = prefs.dubConfidence,
+                    useDemoMode = prefs.useDemoMode,
+                )
+            }
+            .distinctUntilChanged(),
+        _selectedMediaType,
+        _gridModeOverride,
+    ) { prefs, overrideType, overrideGrid ->
+        prefs.copy(
+            mediaType = overrideType ?: prefs.mediaType,
+            gridMode = overrideGrid ?: prefs.gridMode,
+        )
+    }.distinctUntilChanged()
 
     init {
         viewModelScope.launch {
@@ -105,12 +119,27 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
-    private val entriesForActiveType = libraryPrefsFlow
+    // Keep both Anime and Manga library streams warm so toggling switches instantly without re-querying SQLite.
+    private val animeEntriesFlow = mediaRepository.observeLibrary(MediaType.ANIME)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
+    private val mangaEntriesFlow = mediaRepository.observeLibrary(MediaType.MANGA)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
+
+    private val entriesMetaForActiveType = libraryPrefsFlow
         .map { it.mediaType }
         .distinctUntilChanged()
         .flatMapLatest { type ->
-            mediaRepository.observeLibrary(type)
+            if (type == MediaType.ANIME) animeEntriesFlow else mangaEntriesFlow
         }
+        .map { entries ->
+            EntriesMeta(
+                entries = entries,
+                statusCounts = computeStatusCounts(entries),
+                availableGenres = collectAvailableGenres(entries),
+                availableFormats = collectAvailableFormats(entries),
+            )
+        }
+        .flowOn(Dispatchers.Default)
 
     private val effectiveDubIndexFlow = combine(
         libraryPrefsFlow,
@@ -119,23 +148,22 @@ class LibraryViewModel @Inject constructor(
         if (prefs.useDemoMode) FakeDetailExtras.demoDubIndex() else liveIndex
     }
 
+    private val initialPrefs = preferencesRepository.currentPreferences
+
     val uiState: StateFlow<LibraryUiState> = combine(
         combine(libraryPrefsFlow, effectiveDubIndexFlow, ::Pair),
-        entriesForActiveType,
+        entriesMetaForActiveType,
         _filter,
         _draftFilter,
         _isFilterSheetOpen,
-    ) { (prefs, dubIndex), entries, filter, draftFilter, isSheetOpen ->
-        val filtered = filterLibraryEntries(entries, filter, prefs.titleLanguage)
-        val statusCounts = computeStatusCounts(entries)
-        val availableGenres = collectAvailableGenres(entries)
-        val availableFormats = collectAvailableFormats(entries)
+    ) { (prefs, dubIndex), meta, filter, draftFilter, isSheetOpen ->
+        val filtered = filterLibraryEntries(meta.entries, filter, prefs.titleLanguage)
         val effectiveDraft = draftFilter.copy(
             query = filter.query,
             status = filter.status,
         )
         val draftCount = if (isSheetOpen) {
-            filterLibraryEntries(entries, effectiveDraft, prefs.titleLanguage).size
+            filterLibraryEntries(meta.entries, effectiveDraft, prefs.titleLanguage).size
         } else {
             filtered.size
         }
@@ -149,21 +177,30 @@ class LibraryViewModel @Inject constructor(
             dubIndex = dubIndex,
             filter = filter,
             filteredItems = filtered,
-            statusCounts = statusCounts,
-            availableGenres = availableGenres,
-            availableFormats = availableFormats,
+            statusCounts = meta.statusCounts,
+            availableGenres = meta.availableGenres,
+            availableFormats = meta.availableFormats,
             isFilterSheetOpen = isSheetOpen,
             draftFilter = effectiveDraft,
             draftMatchCount = draftCount,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = LibraryUiState(),
-    )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = LibraryUiState(
+                isLoading = true,
+                mediaType = initialPrefs?.lastLibraryMediaType ?: MediaType.ANIME,
+                gridMode = initialPrefs?.libraryGridMode ?: true,
+                titleLanguage = initialPrefs?.titleLanguage ?: TitleLanguage.ENGLISH,
+                showDubBadge = initialPrefs?.showDubBadge ?: true,
+            ),
+        )
 
     fun selectMediaType(type: MediaType) {
-        if (uiState.value.mediaType == type) return
+        if ((_selectedMediaType.value ?: uiState.value.mediaType) == type) return
+        // Switch immediately in memory so the toggle and cached list update on the next frame.
+        _selectedMediaType.value = type
         _filter.update { it.copy(formats = emptySet(), genres = emptySet()) }
         _draftFilter.update { it.copy(formats = emptySet(), genres = emptySet()) }
         viewModelScope.launch {
@@ -172,7 +209,10 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun toggleGridMode() {
-        val nextGridMode = !uiState.value.gridMode
+        val currentGridMode = _gridModeOverride.value ?: uiState.value.gridMode
+        val nextGridMode = !currentGridMode
+        // Flip immediately in memory so the layout toggle does not wait on DataStore disk I/O.
+        _gridModeOverride.value = nextGridMode
         viewModelScope.launch {
             preferencesRepository.setLibraryGridMode(nextGridMode)
         }
@@ -285,6 +325,26 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    fun decrementProgress(item: LibraryItem) {
+        val current = item.entry
+        if (current.progress <= 0) return
+        val nextProgress = (current.progress - 1).coerceAtLeast(0)
+        val totalUnits = item.media.totalUnits?.takeIf { it > 0 }
+        val dropOutOfCompleted = current.status == ListStatus.COMPLETED &&
+            (totalUnits == null || nextProgress < totalUnits)
+        val updated = current.copy(
+            progress = nextProgress,
+            status = if (dropOutOfCompleted) ListStatus.CURRENT else current.status,
+            finishDate = if (dropOutOfCompleted) null else current.finishDate,
+        )
+        viewModelScope.launch {
+            val result = mediaRepository.saveEntry(updated)
+            result.onFailure { error ->
+                _events.emit(LibraryUiEvent.ShowMessage(error.message.orEmpty()))
+            }
+        }
+    }
+
     fun incrementVolume(item: LibraryItem) {
         val maxVolumes = item.media.totalVolumes
         val nextVolume = item.entry.volumesProgress + 1
@@ -297,6 +357,17 @@ class LibraryViewModel @Inject constructor(
 
         viewModelScope.launch {
             val result = mediaRepository.saveEntry(item.entry.copy(volumesProgress = clamped))
+            result.onFailure { error ->
+                _events.emit(LibraryUiEvent.ShowMessage(error.message.orEmpty()))
+            }
+        }
+    }
+
+    fun decrementVolume(item: LibraryItem) {
+        if (item.entry.volumesProgress <= 0) return
+        val nextVolume = (item.entry.volumesProgress - 1).coerceAtLeast(0)
+        viewModelScope.launch {
+            val result = mediaRepository.saveEntry(item.entry.copy(volumesProgress = nextVolume))
             result.onFailure { error ->
                 _events.emit(LibraryUiEvent.ShowMessage(error.message.orEmpty()))
             }
@@ -341,6 +412,13 @@ class LibraryViewModel @Inject constructor(
             }
         }
     }
+
+    private data class EntriesMeta(
+        val entries: List<LibraryItem>,
+        val statusCounts: Map<ListStatus?, Int>,
+        val availableGenres: List<String>,
+        val availableFormats: List<String>,
+    )
 
     private data class LibraryPrefs(
         val mediaType: MediaType,

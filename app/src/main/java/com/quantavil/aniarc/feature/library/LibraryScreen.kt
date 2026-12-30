@@ -49,7 +49,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.FilterListOff
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -58,6 +58,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -94,8 +95,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -111,15 +115,16 @@ import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
 import com.quantavil.aniarc.core.designsystem.components.PendingSyncDot
 import com.quantavil.aniarc.core.designsystem.components.ScoreBadge
+import com.quantavil.aniarc.core.designsystem.components.SettingsIconButton
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.components.UserScoreBadge
 import com.quantavil.aniarc.core.designsystem.components.expressiveSquish
 import com.quantavil.aniarc.core.designsystem.components.formatMediaFormatLabel
 import com.quantavil.aniarc.core.designsystem.components.formatProgressText
-import com.quantavil.aniarc.core.designsystem.components.formatScore
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
 import com.quantavil.aniarc.core.designsystem.components.groupedPageBackground
 import com.quantavil.aniarc.core.designsystem.components.statusColor
+import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimStart
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
@@ -139,8 +144,6 @@ private val STATUS_TAB_ORDER: List<ListStatus?> = listOf(
     ListStatus.DROPPED,
     null,
 )
-
-private val DOCK_BOTTOM_CLEARANCE = 112.dp
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -235,7 +238,7 @@ fun LibraryScreen(
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
-                            bottom = navBottomInset + DOCK_BOTTOM_CLEARANCE,
+                            bottom = navBottomInset + AniArcSpacing.DockClearance,
                         ),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -296,12 +299,15 @@ fun LibraryScreen(
                                         dubStatus = uiState.dubIndex.statusFor(item.media.malId, item.media.mediaType),
                                         onClick = { onOpenDetail(item.media.malId, item.media.mediaType) },
                                         onLongClick = { quickActionItem = item },
+                                        onDecrement = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.decrementProgress(item)
+                                        },
                                         onPlusOne = {
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             viewModel.incrementProgress(item)
                                         },
                                         modifier = Modifier
-                                            .animateItem()
                                             .testTag("library_card_${item.media.mediaType}_${item.media.malId}"),
                                     )
                                 }
@@ -311,7 +317,7 @@ fun LibraryScreen(
                 } else {
                     LazyColumn(
                         contentPadding = PaddingValues(
-                            bottom = navBottomInset + DOCK_BOTTOM_CLEARANCE,
+                            bottom = navBottomInset + AniArcSpacing.DockClearance,
                         ),
                         modifier = Modifier.fillMaxSize(),
                     ) {
@@ -373,16 +379,23 @@ fun LibraryScreen(
                                         dubStatus = uiState.dubIndex.statusFor(item.media.malId, item.media.mediaType),
                                         onClick = { onOpenDetail(item.media.malId, item.media.mediaType) },
                                         onLongClick = { quickActionItem = item },
+                                        onDecrement = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.decrementProgress(item)
+                                        },
                                         onPlusOne = {
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             viewModel.incrementProgress(item)
+                                        },
+                                        onDecrementVolume = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.decrementVolume(item)
                                         },
                                         onPlusOneVolume = {
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             viewModel.incrementVolume(item)
                                         },
                                         modifier = Modifier
-                                            .animateItem()
                                             .padding(horizontal = 16.dp)
                                             .padding(top = if (index == 0) 4.dp else ListItemDefaults.SegmentedGap)
                                             .testTag("library_card_${item.media.mediaType}_${item.media.malId}"),
@@ -546,21 +559,7 @@ private fun LibraryTopSection(
                         }
                     }
 
-                    FilledTonalIconButton(
-                        onClick = onOpenSettings,
-                        shapes = IconButtonDefaults.shapes(),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        modifier = Modifier.size(44.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = stringResource(R.string.action_settings),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                    SettingsIconButton(onClick = onOpenSettings)
                 }
             },
         )
@@ -618,30 +617,58 @@ internal fun LibraryPosterGridCard(
     dubStatus: DubStatus,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onDecrement: () -> Unit,
     onPlusOne: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val displayTitle = item.media.displayTitle(titleLanguage)
     val posterUrl = item.enrichment?.hdCoverUrl ?: item.media.posterUrl
-    val progressText = formatProgressText(
-        progress = item.entry.progress,
-        totalUnits = item.media.totalUnits,
-        mediaType = item.media.mediaType,
-    )
     val statusTone = statusColor(item.entry.status)
-    val isCompleted = item.entry.status == ListStatus.COMPLETED
+    val totalUnits = item.media.totalUnits?.takeIf { it > 0 }
+    val isCompleted = item.entry.status == ListStatus.COMPLETED ||
+        (totalUnits != null && item.entry.progress >= totalUnits)
+    val canDecrement = item.entry.progress > 0
+    val canIncrement = !isCompleted
     val animatedProgress by animateFloatAsState(
         targetValue = item.progressFraction,
         animationSpec = ExpressiveMotion.spatialSpec(),
         label = "libGridProgress",
     )
     val interactionSource = remember { MutableInteractionSource() }
+    val minusInteraction = remember { MutableInteractionSource() }
     val plusInteraction = remember { MutableInteractionSource() }
     val haptics = LocalHapticFeedback.current
+    val decrementContentDescription = if (item.media.mediaType == MediaType.ANIME) {
+        stringResource(R.string.library_decrement_episode_cd, displayTitle)
+    } else {
+        stringResource(R.string.library_decrement_chapter_cd, displayTitle)
+    }
     val plusOneContentDescription = when {
         isCompleted -> stringResource(R.string.library_completed_cd, displayTitle)
         item.media.mediaType == MediaType.ANIME -> stringResource(R.string.library_increment_episode_cd, displayTitle)
         else -> stringResource(R.string.library_increment_chapter_cd, displayTitle)
+    }
+    val scheme = MaterialTheme.colorScheme
+    val countAnnotated = remember(item.entry.progress, totalUnits, isCompleted, scheme.onSurface, scheme.onSurfaceVariant, statusTone) {
+        buildAnnotatedString {
+            withStyle(
+                SpanStyle(
+                    color = if (isCompleted) statusTone else scheme.onSurface,
+                    fontWeight = FontWeight.Bold,
+                ),
+            ) {
+                append(item.entry.progress.toString())
+            }
+            withStyle(
+                SpanStyle(
+                    color = if (isCompleted) statusTone.copy(alpha = 0.8f) else scheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Medium,
+                ),
+            ) {
+                append("/")
+                append(totalUnits?.toString() ?: "?")
+            }
+        }
     }
 
     val cardShape = RoundedCornerShape(20.dp)
@@ -677,6 +704,7 @@ internal fun LibraryPosterGridCard(
                     imageUrl = posterUrl,
                     contentDescription = displayTitle,
                     coverAccentHex = item.enrichment?.coverAccentHex,
+                    crossfadeMs = 0,
                     modifier = Modifier.fillMaxSize(),
                 )
 
@@ -790,42 +818,90 @@ internal fun LibraryPosterGridCard(
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isCompleted) {
+                        statusTone.copy(alpha = 0.08f)
+                    } else {
+                        scheme.surfaceContainerHigh
+                    },
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isCompleted) {
+                            statusTone.copy(alpha = 0.30f)
+                        } else {
+                            scheme.outlineVariant.copy(alpha = 0.28f)
+                        },
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = progressText,
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        fontWeight = FontWeight.SemiBold,
-                        color = statusTone,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-
-                    Surface(
-                        onClick = onPlusOne,
-                        interactionSource = plusInteraction,
-                        shape = CircleShape,
-                        color = if (isCompleted) {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
-                        } else {
-                            statusTone.copy(alpha = 0.14f)
-                        },
-                        contentColor = statusTone,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .size(30.dp)
-                            .expressiveSquish(plusInteraction, 0.88f)
-                            .testTag("library_grid_plus_one_${item.media.malId}"),
+                            .fillMaxWidth()
+                            .height(32.dp),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
-                                contentDescription = plusOneContentDescription,
-                                modifier = Modifier.size(16.dp),
+                        Surface(
+                            onClick = onDecrement,
+                            enabled = canDecrement,
+                            interactionSource = minusInteraction,
+                            shape = RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp),
+                            color = scheme.surfaceContainerHigh.copy(alpha = 0f),
+                            contentColor = if (canDecrement) {
+                                scheme.onSurfaceVariant
+                            } else {
+                                scheme.onSurfaceVariant.copy(alpha = 0.32f)
+                            },
+                            modifier = Modifier
+                                .size(width = 30.dp, height = 32.dp)
+                                .expressiveSquish(minusInteraction, 0.86f)
+                                .testTag("library_grid_minus_one_${item.media.malId}"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Remove,
+                                    contentDescription = decrementContentDescription,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        }
+
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = countAnnotated,
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip,
                             )
+                        }
+
+                        Surface(
+                            onClick = onPlusOne,
+                            enabled = canIncrement,
+                            interactionSource = plusInteraction,
+                            shape = RoundedCornerShape(topEnd = 9.dp, bottomEnd = 9.dp),
+                            color = if (isCompleted) {
+                                statusTone.copy(alpha = 0f)
+                            } else {
+                                statusTone.copy(alpha = 0.14f)
+                            },
+                            contentColor = statusTone,
+                            modifier = Modifier
+                                .size(width = 30.dp, height = 32.dp)
+                                .expressiveSquish(plusInteraction, 0.86f)
+                                .testTag("library_grid_plus_one_${item.media.malId}"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
+                                    contentDescription = plusOneContentDescription,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -845,7 +921,9 @@ internal fun LibrarySegmentedListRow(
     dubStatus: DubStatus,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onDecrement: () -> Unit,
     onPlusOne: () -> Unit,
+    onDecrementVolume: () -> Unit,
     onPlusOneVolume: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -860,27 +938,54 @@ internal fun LibrarySegmentedListRow(
         label = "libRowProgress",
     )
     val haptics = LocalHapticFeedback.current
+    val scheme = MaterialTheme.colorScheme
     val shape = ListItemDefaults.segmentedShapes(index = index, count = count).shape
 
-    val metaText = remember(item) {
+    val metaText = remember(item.media.format, item.media.releaseYear) {
         buildList {
             if (item.media.format.isNotBlank()) add(formatMediaFormatLabel(item.media.format))
             item.media.releaseYear?.let { add(it.toString()) }
-            item.media.meanScore?.takeIf { it > 0f }?.let { add("MAL ${formatScore(it)}") }
-            if (item.entry.score > 0) add("★ ${item.entry.score}")
         }.joinToString(" • ")
     }
 
-    val progressText = if (isManga && useVolumeMode) {
+    val isVolumeStep = isManga && useVolumeMode
+    val progressText = if (isVolumeStep) {
         val totalVol = item.media.totalVolumes?.toString() ?: "?"
-        "Vol ${item.entry.volumesProgress} / $totalVol"
+        "Vol ${item.entry.volumesProgress}/$totalVol"
     } else {
         formatProgressText(item.entry.progress, item.media.totalUnits, item.media.mediaType)
     }
 
+    val communityScore = item.media.meanScore?.takeIf { it > 0f }
+    val userScore = item.entry.score.takeIf { it > 0 }
+    val totalStepMax = if (isVolumeStep) {
+        item.media.totalVolumes?.takeIf { it > 0 }
+    } else {
+        item.media.totalUnits?.takeIf { it > 0 }
+    }
+    val currentStepValue = if (isVolumeStep) item.entry.volumesProgress else item.entry.progress
+    val isCompleted = if (isVolumeStep) {
+        totalStepMax != null && currentStepValue >= totalStepMax
+    } else {
+        item.entry.status == ListStatus.COMPLETED || (totalStepMax != null && currentStepValue >= totalStepMax)
+    }
+    val canDecrement = currentStepValue > 0
+    val canIncrement = !isCompleted
+    val minusContentDescription = when {
+        isVolumeStep -> stringResource(R.string.library_decrement_volume_cd, displayTitle)
+        isManga -> stringResource(R.string.library_decrement_chapter_cd, displayTitle)
+        else -> stringResource(R.string.library_decrement_episode_cd, displayTitle)
+    }
+    val plusContentDescription = when {
+        isCompleted -> stringResource(R.string.library_completed_cd, displayTitle)
+        isVolumeStep -> stringResource(R.string.library_increment_volume_cd, displayTitle)
+        isManga -> stringResource(R.string.library_increment_chapter_cd, displayTitle)
+        else -> stringResource(R.string.library_increment_episode_cd, displayTitle)
+    }
+
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = scheme.surfaceContainerHigh,
         modifier = modifier
             .fillMaxWidth()
             .combinedClickable(
@@ -893,7 +998,7 @@ internal fun LibrarySegmentedListRow(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
@@ -901,7 +1006,7 @@ internal fun LibrarySegmentedListRow(
             Box(
                 modifier = Modifier
                     .width(56.dp)
-                    .height(82.dp)
+                    .height(84.dp)
                     .clip(RoundedCornerShape(14.dp)),
             ) {
                 MediaArtwork(
@@ -918,13 +1023,13 @@ internal fun LibrarySegmentedListRow(
                             .align(Alignment.TopStart)
                             .padding(4.dp),
                     ) {
-                        PendingSyncDot(size = 7.dp, borderColor = MaterialTheme.colorScheme.scrim)
+                        PendingSyncDot(size = 7.dp, borderColor = scheme.scrim)
                     }
                 }
             }
 
             Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier.weight(1f),
             ) {
                 Text(
@@ -934,14 +1039,34 @@ internal fun LibrarySegmentedListRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (metaText.isNotBlank()) {
-                    Text(
-                        text = metaText,
-                        style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                if (communityScore != null || userScore != null || metaText.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (communityScore != null) {
+                            ScoreBadge(
+                                score = communityScore,
+                                compact = true,
+                                onScrim = false,
+                            )
+                        }
+                        if (userScore != null) {
+                            UserScoreBadge(
+                                score = userScore,
+                                compact = true,
+                            )
+                        }
+                        if (metaText.isNotBlank()) {
+                            Text(
+                                text = metaText,
+                                style = MaterialTheme.typography.bodySmall.tabular(),
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -957,19 +1082,19 @@ internal fun LibrarySegmentedListRow(
                     Text(
                         text = progressText,
                         style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = scheme.onSurfaceVariant,
                     )
                     if (isManga) {
                         Surface(
                             onClick = { useVolumeMode = !useVolumeMode },
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            color = scheme.surfaceContainerHighest,
                         ) {
                             Text(
                                 text = if (useVolumeMode) "Vol" else "Ch",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = scheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                             )
                         }
@@ -980,8 +1105,8 @@ internal fun LibrarySegmentedListRow(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            color = scheme.secondaryContainer,
+                            contentColor = scheme.onSecondaryContainer,
                         ) {
                             Text(
                                 text = if (dubStatus == DubStatus.DUBBED) "DUB" else "PARTIAL DUB",
@@ -1013,28 +1138,78 @@ internal fun LibrarySegmentedListRow(
                 )
             }
 
-            val isCompleted = item.entry.status == ListStatus.COMPLETED
+            val minusInteraction = remember { MutableInteractionSource() }
             val plusInteraction = remember { MutableInteractionSource() }
             Surface(
-                onClick = if (isManga && useVolumeMode) onPlusOneVolume else onPlusOne,
-                interactionSource = plusInteraction,
-                shape = CircleShape,
-                color = if (isCompleted) {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
-                } else {
-                    statusTone.copy(alpha = 0.14f)
-                },
-                contentColor = statusTone,
-                modifier = Modifier
-                    .size(44.dp)
-                    .expressiveSquish(plusInteraction, 0.9f),
+                shape = RoundedCornerShape(14.dp),
+                color = scheme.surfaceContainerHighest.copy(alpha = 0.7f),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isCompleted) {
+                        statusTone.copy(alpha = 0.30f)
+                    } else {
+                        scheme.outlineVariant.copy(alpha = 0.28f)
+                    },
+                ),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.library_plus_one),
-                        modifier = Modifier.size(20.dp),
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(38.dp),
+                ) {
+                    Surface(
+                        onClick = if (isVolumeStep) onDecrementVolume else onDecrement,
+                        enabled = canDecrement,
+                        interactionSource = minusInteraction,
+                        shape = RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp),
+                        color = scheme.surfaceContainerHighest.copy(alpha = 0f),
+                        contentColor = if (canDecrement) {
+                            scheme.onSurfaceVariant
+                        } else {
+                            scheme.onSurfaceVariant.copy(alpha = 0.32f)
+                        },
+                        modifier = Modifier
+                            .size(width = 38.dp, height = 36.dp)
+                            .expressiveSquish(minusInteraction, 0.88f)
+                            .testTag("library_list_minus_one_${item.media.malId}"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Remove,
+                                contentDescription = minusContentDescription,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = scheme.outlineVariant.copy(alpha = 0.25f),
                     )
+
+                    Surface(
+                        onClick = if (isVolumeStep) onPlusOneVolume else onPlusOne,
+                        enabled = canIncrement,
+                        interactionSource = plusInteraction,
+                        shape = RoundedCornerShape(bottomStart = 13.dp, bottomEnd = 13.dp),
+                        color = if (isCompleted) {
+                            statusTone.copy(alpha = 0.08f)
+                        } else {
+                            statusTone.copy(alpha = 0.16f)
+                        },
+                        contentColor = statusTone,
+                        modifier = Modifier
+                            .size(width = 38.dp, height = 36.dp)
+                            .expressiveSquish(plusInteraction, 0.88f)
+                            .testTag("library_list_plus_one_${item.media.malId}"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
+                                contentDescription = plusContentDescription,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

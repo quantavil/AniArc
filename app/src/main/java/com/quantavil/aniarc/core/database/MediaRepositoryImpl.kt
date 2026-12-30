@@ -9,6 +9,7 @@ import com.quantavil.aniarc.core.domain.fake.SeedFixtures
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.BackupRestoreSummary
 import com.quantavil.aniarc.core.domain.model.GenreStat
+import com.quantavil.aniarc.core.domain.model.LabeledStat
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaDetail
@@ -16,6 +17,7 @@ import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ProgressUpdateResult
+import com.quantavil.aniarc.core.domain.model.RatingDeltaItem
 import com.quantavil.aniarc.core.domain.model.StatsSnapshot
 import com.quantavil.aniarc.core.domain.model.SyncPartialFailureException
 import com.quantavil.aniarc.core.domain.model.SyncState
@@ -26,9 +28,11 @@ import com.quantavil.aniarc.core.domain.repository.SyncScheduler
 import com.quantavil.aniarc.core.domain.repository.TrackerRepository
 import com.quantavil.aniarc.core.domain.repository.WidgetRefresher
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -59,6 +63,7 @@ class MediaRepositoryImpl @Inject constructor(
         }
         val mediaFlow = if (type != null) mediaDao.observeByType(type) else mediaDao.observeAll()
         return combine(entriesFlow, mediaFlow, enrichmentDao.observeAll(), ::combineLibraryItems)
+            .flowOn(Dispatchers.Default)
     }
 
     override fun observeContinueTracking(type: MediaType?, limit: Int): Flow<List<LibraryItem>> {
@@ -69,6 +74,7 @@ class MediaRepositoryImpl @Inject constructor(
         }
         val mediaFlow = if (type != null) mediaDao.observeByType(type) else mediaDao.observeAll()
         return combine(entriesFlow, mediaFlow, enrichmentDao.observeAll(), ::combineLibraryItems)
+            .flowOn(Dispatchers.Default)
     }
 
     private fun combineLibraryItems(
@@ -153,7 +159,9 @@ class MediaRepositoryImpl @Inject constructor(
         userEntryDao.observePendingSyncCount()
 
     override fun observeStats(type: MediaType?): Flow<StatsSnapshot> =
-        observeLibrary(type).map { computeStats(it) }
+        observeLibrary(type)
+            .map { computeStats(it) }
+            .flowOn(Dispatchers.Default)
 
     override suspend fun getMediaDetail(malId: Int, type: MediaType): Result<MediaDetail> {
         val remote = trackerRepository.fetchMediaDetail(malId, type)
@@ -665,32 +673,111 @@ class MediaRepositoryImpl @Inject constructor(
         private const val SQLITE_IN_LIMIT = 900
 
         fun computeStats(items: List<LibraryItem>): StatsSnapshot {
-            val anime = items.filter { it.media.mediaType == MediaType.ANIME }
-            val manga = items.filter { it.media.mediaType == MediaType.MANGA }
-            val episodesWatched = anime.sumOf { it.entry.progress }
-            val minutesWatched = anime.sumOf { item ->
-                item.entry.progress * (item.media.averageDurationMin ?: 24)
-            }
-            val chaptersRead = manga.sumOf { it.entry.progress }
-            val volumesRead = manga.sumOf { it.entry.volumesProgress }
+            var animeCount = 0
+            var mangaCount = 0
+            var episodesWatched = 0
+            var minutesWatched = 0
+            var chaptersRead = 0
+            var volumesRead = 0
+            var unratedCount = 0
+            var rewatchCount = 0
 
-            // Mandatory rule: exclude score == 0 (unrated) from all mean score calculations.
-            val ratedScores = items.map { it.entry.score }.filter { it > 0 }
-            val meanScore = if (ratedScores.isNotEmpty()) ratedScores.average().toFloat() else 0f
+            val ratedScores = ArrayList<Int>(items.size)
+            val comparedCommunityScores = ArrayList<Float>(items.size)
+            val scoreDeltas = ArrayList<Float>(items.size)
 
-            val statusCounts = ListStatus.entries.associateWith { status ->
-                items.count { it.entry.status == status }
+            val statusCounts = LinkedHashMap<ListStatus, Int>(ListStatus.entries.size).apply {
+                ListStatus.entries.forEach { put(it, 0) }
             }
-            val scoreDistribution = (1..10).associateWith { score ->
-                items.count { it.entry.score == score }
+            val statusMinutes = LinkedHashMap<ListStatus, Int>(ListStatus.entries.size).apply {
+                ListStatus.entries.forEach { put(it, 0) }
+            }
+            val scoreDistribution = LinkedHashMap<Int, Int>(10).apply {
+                for (s in 1..10) put(s, 0)
             }
 
             val genreBuckets = mutableMapOf<String, MutableList<Int>>()
+            val formatBuckets = mutableMapOf<String, MutableList<Int>>()
+            val studioBuckets = mutableMapOf<String, MutableList<Int>>()
+            val decadeBuckets = mutableMapOf<Int, MutableList<Int>>()
+
+            val likedMore = ArrayList<RatingDeltaItem>()
+            val likedLess = ArrayList<RatingDeltaItem>()
+
             for (item in items) {
-                for (genre in item.media.genres) {
-                    genreBuckets.getOrPut(genre) { mutableListOf() }.add(item.entry.score)
+                val entry = item.entry
+                val media = item.media
+                val isAnime = media.mediaType == MediaType.ANIME
+
+                if (isAnime) {
+                    animeCount += 1
+                    val epMinutes = entry.progress * (media.averageDurationMin ?: 24)
+                    episodesWatched += entry.progress
+                    minutesWatched += epMinutes
+                    statusMinutes[entry.status] = (statusMinutes[entry.status] ?: 0) + epMinutes
+                } else {
+                    mangaCount += 1
+                    chaptersRead += entry.progress
+                    volumesRead += entry.volumesProgress
+                }
+
+                rewatchCount += entry.repeatCount
+                statusCounts[entry.status] = (statusCounts[entry.status] ?: 0) + 1
+
+                // Mandatory rule: exclude score == 0 (unrated) from all mean score calculations.
+                val score = entry.score
+                if (score > 0) {
+                    ratedScores.add(score)
+                    scoreDistribution[score] = (scoreDistribution[score] ?: 0) + 1
+                    val community = media.meanScore
+                    if (community != null && community > 0f) {
+                        val delta = score.toFloat() - community
+                        comparedCommunityScores.add(community)
+                        scoreDeltas.add(delta)
+                        if (entry.status != ListStatus.PLANNING) {
+                            if (delta >= 0.8f) {
+                                likedMore.add(RatingDeltaItem(item, score, community, delta))
+                            } else if (delta <= -0.8f) {
+                                likedLess.add(RatingDeltaItem(item, score, community, delta))
+                            }
+                        }
+                    }
+                } else {
+                    unratedCount += 1
+                }
+
+                for (genre in media.genres) {
+                    val trimmed = genre.trim()
+                    if (trimmed.isNotEmpty()) {
+                        genreBuckets.getOrPut(trimmed) { mutableListOf() }.add(score)
+                    }
+                }
+                val formatKey = media.format.trim()
+                if (formatKey.isNotEmpty()) {
+                    formatBuckets.getOrPut(formatKey) { mutableListOf() }.add(score)
+                }
+                for (creator in media.studiosOrAuthors) {
+                    val trimmed = creator.trim()
+                    if (trimmed.isNotEmpty()) {
+                        studioBuckets.getOrPut(trimmed) { mutableListOf() }.add(score)
+                    }
+                }
+                val year = media.releaseYear
+                if (year != null && year in 1900..2100) {
+                    val decade = (year / 10) * 10
+                    decadeBuckets.getOrPut(decade) { mutableListOf() }.add(score)
                 }
             }
+
+            val meanScore = if (ratedScores.isNotEmpty()) ratedScores.average().toFloat() else 0f
+            val communityMeanScore = if (comparedCommunityScores.isNotEmpty()) {
+                comparedCommunityScores.average().toFloat()
+            } else {
+                0f
+            }
+            val scoreBias = if (scoreDeltas.isNotEmpty()) scoreDeltas.average().toFloat() else 0f
+            val statusDays = statusMinutes.mapValues { (_, mins) -> mins / 1440f }
+
             val topGenres = genreBuckets.entries
                 .map { (genre, scores) ->
                     val rated = scores.filter { it > 0 }
@@ -698,22 +785,78 @@ class MediaRepositoryImpl @Inject constructor(
                         genre = genre,
                         count = scores.size,
                         meanScore = if (rated.isNotEmpty()) rated.average().toFloat() else 0f,
+                        ratedCount = rated.size,
+                    )
+                }
+                .sortedWith(compareByDescending<GenreStat> { it.count }.thenByDescending { it.meanScore })
+                .take(12)
+
+            val formatStats = formatBuckets.entries
+                .map { (format, scores) ->
+                    val rated = scores.filter { it > 0 }
+                    LabeledStat(
+                        label = format,
+                        count = scores.size,
+                        meanScore = if (rated.isNotEmpty()) rated.average().toFloat() else 0f,
+                        ratedCount = rated.size,
                     )
                 }
                 .sortedByDescending { it.count }
                 .take(8)
 
+            val studioOrAuthorStats = studioBuckets.entries
+                .map { (creator, scores) ->
+                    val rated = scores.filter { it > 0 }
+                    LabeledStat(
+                        label = creator,
+                        count = scores.size,
+                        meanScore = if (rated.isNotEmpty()) rated.average().toFloat() else 0f,
+                        ratedCount = rated.size,
+                    )
+                }
+                .sortedWith(compareByDescending<LabeledStat> { it.count }.thenByDescending { it.meanScore })
+                .take(8)
+
+            val decadeStats = decadeBuckets.entries
+                .sortedByDescending { it.key }
+                .map { (decade, scores) ->
+                    val rated = scores.filter { it > 0 }
+                    LabeledStat(
+                        label = "${decade}s",
+                        count = scores.size,
+                        meanScore = if (rated.isNotEmpty()) rated.average().toFloat() else 0f,
+                        ratedCount = rated.size,
+                    )
+                }
+
+            val likedMoreSorted = likedMore
+                .sortedByDescending { it.delta }
+                .take(10)
+            val likedLessSorted = likedLess
+                .sortedBy { it.delta }
+                .take(10)
+
             return StatsSnapshot(
-                animeCount = anime.size,
-                mangaCount = manga.size,
+                animeCount = animeCount,
+                mangaCount = mangaCount,
                 episodesWatched = episodesWatched,
                 daysWatched = minutesWatched / 1440f,
                 chaptersRead = chaptersRead,
                 volumesRead = volumesRead,
                 meanScore = meanScore,
+                communityMeanScore = communityMeanScore,
+                scoreBias = scoreBias,
+                unratedCount = unratedCount,
+                rewatchCount = rewatchCount,
                 statusCounts = statusCounts,
+                statusDays = statusDays,
                 scoreDistribution = scoreDistribution,
                 topGenres = topGenres,
+                formatStats = formatStats,
+                studioOrAuthorStats = studioOrAuthorStats,
+                decadeStats = decadeStats,
+                likedMoreThanMal = likedMoreSorted,
+                likedLessThanMal = likedLessSorted,
             )
         }
 

@@ -32,6 +32,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
+import com.quantavil.aniarc.R
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
@@ -397,6 +402,102 @@ fun <T> ExpressiveChoicePills(
                     maxLines = 1,
                 )
             }
+        }
+    }
+}
+
+/**
+ * Shared top-right settings icon button used across top-level tabs.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SettingsIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        shapes = IconButtonDefaults.shapes(),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        modifier = modifier.size(44.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Settings,
+            contentDescription = stringResource(R.string.action_settings),
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/**
+ * Accessible compact 2-option pill toggle with RadioButton semantics and >= 40.dp touch height.
+ */
+@Composable
+fun CompactSegmentedToggle(
+    leftLabel: String,
+    rightLabel: String,
+    isLeftSelected: Boolean,
+    onSelectLeft: () -> Unit,
+    onSelectRight: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = scheme.surfaceContainerHighest,
+        modifier = modifier,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(3.dp),
+        ) {
+            CompactTogglePill(
+                label = leftLabel,
+                isSelected = isLeftSelected,
+                onClick = onSelectLeft,
+            )
+            CompactTogglePill(
+                label = rightLabel,
+                isSelected = !isLeftSelected,
+                onClick = onSelectRight,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactTogglePill(
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (isSelected) scheme.primary else Color.Transparent,
+        contentColor = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariant,
+        modifier = Modifier
+            .heightIn(min = 34.dp)
+            .semantics {
+                role = Role.RadioButton
+                selected = isSelected
+            },
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
         }
     }
 }

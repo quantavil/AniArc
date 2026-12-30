@@ -1,5 +1,6 @@
 package com.quantavil.aniarc.core.network.jikan
 
+import com.quantavil.aniarc.core.common.clockMsToTimeSource
 import com.quantavil.aniarc.core.di.BaseHttpClient
 import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
@@ -13,6 +14,7 @@ import com.quantavil.aniarc.core.domain.model.ReviewReactions
 import com.quantavil.aniarc.core.domain.model.ScoreDistributionBucket
 import com.quantavil.aniarc.core.domain.model.VoiceActorCredit
 import com.quantavil.aniarc.core.network.anilist.TokenBucketRateLimiter
+import io.github.reactivecircus.cache4k.Cache
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -26,14 +28,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.coroutineContext
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Lightweight client for Jikan v4-compatible supplemental detail endpoints (reviews, characters,
@@ -90,13 +91,11 @@ class JikanApiClient internal constructor(
         val malId: Int,
     )
 
-    private data class CacheEntry(
-        val value: Any,
-        val expiresAtMs: Long,
-    )
-
-    private val cacheMutex = Mutex()
-    private val cache = HashMap<CacheKey, CacheEntry>()
+    private val cache = Cache.Builder<CacheKey, Any>()
+        .timeSource(clockMsToTimeSource(clockMs))
+        .expireAfterWrite(CACHE_TTL_MS.milliseconds)
+        .maximumCacheSize(MAX_CACHE_ENTRIES)
+        .build()
 
     suspend fun fetchReviews(malId: Int, type: MediaType): Result<List<MediaReview>> =
         cachedCall(CacheKey("reviews", type, malId)) {
@@ -363,22 +362,13 @@ class JikanApiClient internal constructor(
         key: CacheKey,
         block: suspend () -> T,
     ): Result<T> {
-        val now = clockMs()
-        cacheMutex.withLock {
-            val cached = cache[key]
-            if (cached != null && now < cached.expiresAtMs) {
-                return Result.success(cached.value as T)
-            }
+        cache.get(key)?.let { cached ->
+            return Result.success(cached as T)
         }
 
         return try {
             val result = block()
-            cacheMutex.withLock {
-                cache[key] = CacheEntry(
-                    value = result,
-                    expiresAtMs = clockMs() + CACHE_TTL_MS,
-                )
-            }
+            cache.put(key, result)
             Result.success(result)
         } catch (ce: CancellationException) {
             throw ce
@@ -482,6 +472,7 @@ class JikanApiClient internal constructor(
         const val DEFAULT_RATE_CAPACITY = 2
         const val DEFAULT_RATE_WINDOW_MS = 1_100L
         const val CACHE_TTL_MS = 15L * 60L * 1_000L
+        private const val MAX_CACHE_ENTRIES = 200L
         const val DEFAULT_RETRY_AFTER_MS = 1_200L
         const val MAX_RETRY_AFTER_MS = 5_000L
         const val MAX_CHARACTERS = 40

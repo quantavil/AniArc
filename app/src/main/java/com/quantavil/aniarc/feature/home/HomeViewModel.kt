@@ -25,6 +25,7 @@ import com.quantavil.aniarc.core.network.mal.MalNewsClient
 import com.quantavil.aniarc.core.sync.SyncCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -64,6 +66,7 @@ data class HomeUiState(
     val popularAnimeItems: List<MediaItem> = emptyList(),
     val topMangaItems: List<MediaItem> = emptyList(),
     val popularMangaItems: List<MediaItem> = emptyList(),
+    val extraRankingItems: Map<HomeSection, List<MediaItem>> = emptyMap(),
     val entriesByAnimeId: Map<Int, UserEntry> = emptyMap(),
     val entriesByMangaId: Map<Int, UserEntry> = emptyMap(),
     val enrichmentsByKey: Map<Pair<Int, MediaType>, AiringEnrichment> = emptyMap(),
@@ -83,11 +86,31 @@ private enum class HomeCatalogGroup {
     SUGGESTED_ANIME,
     UPCOMING,
     TOP_ANIME,
+    TOP_TV_SERIES,
+    TOP_MOVIES,
+    TOP_OVAS,
+    TOP_ONAS,
+    TOP_SPECIALS,
     POPULAR_ANIME,
+    MOST_FAVORITED_ANIME,
     TOP_MANGA,
+    TOP_ONESHOTS,
+    TOP_DOUJINSHI,
+    TOP_LIGHT_NOVELS,
+    TOP_NOVELS,
+    TOP_MANHWA,
+    TOP_MANHUA,
     POPULAR_MANGA,
+    MOST_FAVORITED_MANGA,
     NEWS,
 }
+
+private data class ExtraRankingSpec(
+    val section: HomeSection,
+    val group: HomeCatalogGroup,
+    val mediaType: MediaType,
+    val rankingType: String,
+)
 
 private data class HeroTrailerInfo(
     val youtubeId: String?,
@@ -107,6 +130,7 @@ private data class HomeRemoteState(
     val popularAnime: List<MediaItem> = emptyList(),
     val topManga: List<MediaItem> = emptyList(),
     val popularManga: List<MediaItem> = emptyList(),
+    val extraRankings: Map<HomeSection, List<MediaItem>> = emptyMap(),
 )
 
 private data class HomeMediaSnapshot(
@@ -140,19 +164,46 @@ class HomeViewModel @Inject constructor(
     private val _events = MutableSharedFlow<HomeEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<HomeEvent> = _events.asSharedFlow()
 
-    private val entriesSnapshotFlow = combine(
-        mediaRepository.observeAllEntriesMap(MediaType.ANIME),
-        mediaRepository.observeAllEntriesMap(MediaType.MANGA),
-        mediaRepository.observeAllEnrichmentsMap(),
-    ) { animeEntries, mangaEntries, allEnrichments ->
-        Triple(animeEntries, mangaEntries, allEnrichments)
-    }
-
+    // Derive anime/manga entry maps and airing candidates from the single library stream
+    // so Home avoids 3 duplicate SQLite table scans on cold start.
     private val mediaSnapshotFlow = combine(
         mediaRepository.observeLibrary(type = null),
-        mediaRepository.observeAiringThisWeek(limit = RAIL_LIMIT),
-        entriesSnapshotFlow,
-    ) { library, airingItems, (animeEntries, mangaEntries, allEnrichments) ->
+        mediaRepository.observeAllEnrichmentsMap(),
+    ) { library, allEnrichments ->
+        val nowSec = System.currentTimeMillis() / 1_000L
+        val animeEntries = HashMap<Int, UserEntry>()
+        val mangaEntries = HashMap<Int, UserEntry>()
+        val airingCandidates = mutableListOf<LibraryItem>()
+        for (item in library) {
+            if (item.media.mediaType == MediaType.ANIME) {
+                animeEntries[item.media.malId] = item.entry
+                if (item.media.airingStatus == "currently_airing" ||
+                    (item.enrichment?.nextAiringAtEpochSec ?: 0L) > nowSec
+                ) {
+                    airingCandidates.add(item)
+                }
+            } else {
+                mangaEntries[item.media.malId] = item.entry
+            }
+        }
+        val airingItems = airingCandidates
+            .sortedWith(
+                compareBy<LibraryItem> {
+                    when (it.entry.status) {
+                        ListStatus.CURRENT -> 0
+                        ListStatus.PLANNING -> 1
+                        else -> 2
+                    }
+                }.thenBy {
+                    val airingAt = it.enrichment?.nextAiringAtEpochSec
+                    if (airingAt != null && airingAt > nowSec) 0 else 1
+                }.thenBy {
+                    val airingAt = it.enrichment?.nextAiringAtEpochSec
+                    if (airingAt != null && airingAt > nowSec) airingAt else Long.MAX_VALUE
+                },
+            )
+            .take(RAIL_LIMIT)
+
         HomeMediaSnapshot(
             libraryItems = library,
             airingItems = airingItems,
@@ -160,7 +211,7 @@ class HomeViewModel @Inject constructor(
             mangaEntries = mangaEntries,
             allEnrichments = allEnrichments,
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     private val trailerStateFlow = combine(
         trailerCache,
@@ -171,6 +222,8 @@ class HomeViewModel @Inject constructor(
             loadingMalId = loadingId,
         )
     }
+
+    private val initialPrefs = preferencesRepository.currentPreferences
 
     val uiState: StateFlow<HomeUiState> = combine(
         preferencesRepository.preferences,
@@ -324,6 +377,7 @@ class HomeViewModel @Inject constructor(
             popularAnimeItems = popularAnime,
             topMangaItems = topManga,
             popularMangaItems = popularManga,
+            extraRankingItems = remote.extraRankings,
             entriesByAnimeId = snapshot.animeEntries,
             entriesByMangaId = snapshot.mangaEntries,
             enrichmentsByKey = snapshot.allEnrichments,
@@ -331,11 +385,22 @@ class HomeViewModel @Inject constructor(
             username = prefs.username,
             avatarUrl = prefs.avatarUrl,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = HomeUiState(),
-    )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = HomeUiState(
+                isLoading = true,
+                titleLanguage = initialPrefs?.titleLanguage ?: TitleLanguage.ENGLISH,
+                enabledSections = initialPrefs?.let(::computeEnabledSections)
+                    ?: HomeSection.entries.filter {
+                        it.name !in AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS
+                    }.toSet(),
+                sectionOrder = initialPrefs?.resolvedHomeSectionOrder() ?: HomeSection.entries,
+                username = initialPrefs?.username,
+                avatarUrl = initialPrefs?.avatarUrl,
+            ),
+        )
 
     init {
         viewModelScope.launch {
@@ -584,6 +649,20 @@ class HomeViewModel @Inject constructor(
             } else {
                 null
             }
+            val extraSpecsToFetch = EXTRA_RANKING_SPECS.filter { it.group in targetGroups }
+            val extraDeferreds = extraSpecsToFetch.map { spec ->
+                spec to async {
+                    if (spec.section == HomeSection.TOP_ONAS) {
+                        runCatchingNonCancel {
+                            jikanApiClient.fetchTopOna(limit = RAIL_LIMIT).getOrThrow()
+                        }
+                    } else {
+                        runCatchingNonCancel {
+                            mediaRepository.fetchRankings(spec.mediaType, spec.rankingType).getOrThrow()
+                        }
+                    }
+                }
+            }
             val newsDeferred = if (fetchNews) {
                 async {
                     if (useDemoMode) {
@@ -607,6 +686,9 @@ class HomeViewModel @Inject constructor(
                 topManga = topMangaDeferred?.await(),
                 popularManga = popularMangaDeferred?.await(),
                 news = newsDeferred?.await(),
+                extraRankings = extraDeferreds.map { (spec, deferred) ->
+                    spec to deferred.await()
+                },
             )
         }
 
@@ -621,7 +703,7 @@ class HomeViewModel @Inject constructor(
             bundle.topManga,
             bundle.popularManga,
             bundle.news,
-        )
+        ) + bundle.extraRankings.map { it.second }
         val anySuccess = results.any { it.isSuccess }
         val allFailed = results.isNotEmpty() && results.all { it.isFailure }
 
@@ -635,6 +717,18 @@ class HomeViewModel @Inject constructor(
         val fetchedPopularManga = bundle.popularManga?.getOrNull()?.takeIf { it.isNotEmpty() }
         val fetchedNews = bundle.news?.getOrNull()?.takeIf { it.isNotEmpty() }
 
+        val mergedExtraRankings = if (bundle.extraRankings.isEmpty()) {
+            current.extraRankings
+        } else {
+            current.extraRankings.toMutableMap().apply {
+                bundle.extraRankings.forEach { (spec, result) ->
+                    result.getOrNull()?.takeIf { it.isNotEmpty() }?.let { items ->
+                        put(spec.section, items)
+                    }
+                }
+            }
+        }
+
         remoteState.value = current.copy(
             newsItems = fetchedNews ?: current.newsItems,
             seasonalAnime = fetchedSeasonal ?: current.seasonalAnime,
@@ -645,6 +739,7 @@ class HomeViewModel @Inject constructor(
             popularAnime = fetchedPopularAnime ?: current.popularAnime,
             topManga = fetchedTopManga ?: current.topManga,
             popularManga = fetchedPopularManga ?: current.popularManga,
+            extraRankings = mergedExtraRankings,
             isOffline = when {
                 anySuccess -> false
                 markOfflineOnFailure && allFailed -> true
@@ -661,6 +756,11 @@ class HomeViewModel @Inject constructor(
             fetchedUpcoming?.forEach { add(it.malId) }
             fetchedTopAnime?.forEach { add(it.malId) }
             fetchedPopularAnime?.forEach { add(it.malId) }
+            bundle.extraRankings.forEach { (spec, result) ->
+                if (spec.mediaType == MediaType.ANIME) {
+                    result.getOrNull()?.forEach { add(it.malId) }
+                }
+            }
         }
             .asSequence()
             .distinct()
@@ -683,6 +783,11 @@ class HomeViewModel @Inject constructor(
         val missingMangaIds = buildList {
             fetchedTopManga?.forEach { add(it.malId) }
             fetchedPopularManga?.forEach { add(it.malId) }
+            bundle.extraRankings.forEach { (spec, result) ->
+                if (spec.mediaType == MediaType.MANGA) {
+                    result.getOrNull()?.forEach { add(it.malId) }
+                }
+            }
         }
             .asSequence()
             .distinct()
@@ -800,6 +905,7 @@ class HomeViewModel @Inject constructor(
         val topManga: Result<List<MediaItem>>?,
         val popularManga: Result<List<MediaItem>>?,
         val news: Result<List<NewsArticle>>?,
+        val extraRankings: List<Pair<ExtraRankingSpec, Result<List<MediaItem>>>> = emptyList(),
     )
 
     companion object {
@@ -812,6 +918,34 @@ class HomeViewModel @Inject constructor(
         const val AIRING_RANKING = "airing"
         const val POPULAR_RANKING = "bypopularity"
         const val UPCOMING_RANKING = "upcoming"
+        const val TV_RANKING = "tv"
+        const val MOVIE_RANKING = "movie"
+        const val OVA_RANKING = "ova"
+        const val ONA_RANKING = "ona"
+        const val SPECIAL_RANKING = "special"
+        const val FAVORITE_RANKING = "favorite"
+        const val ONESHOTS_RANKING = "oneshots"
+        const val DOUJIN_RANKING = "doujin"
+        const val LIGHTNOVELS_RANKING = "lightnovels"
+        const val NOVELS_RANKING = "novels"
+        const val MANHWA_RANKING = "manhwa"
+        const val MANHUA_RANKING = "manhua"
+
+        private val EXTRA_RANKING_SPECS: List<ExtraRankingSpec> = listOf(
+            ExtraRankingSpec(HomeSection.TOP_TV_SERIES, HomeCatalogGroup.TOP_TV_SERIES, MediaType.ANIME, TV_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_MOVIES, HomeCatalogGroup.TOP_MOVIES, MediaType.ANIME, MOVIE_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_OVAS, HomeCatalogGroup.TOP_OVAS, MediaType.ANIME, OVA_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_ONAS, HomeCatalogGroup.TOP_ONAS, MediaType.ANIME, ONA_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_SPECIALS, HomeCatalogGroup.TOP_SPECIALS, MediaType.ANIME, SPECIAL_RANKING),
+            ExtraRankingSpec(HomeSection.MOST_FAVORITED_ANIME, HomeCatalogGroup.MOST_FAVORITED_ANIME, MediaType.ANIME, FAVORITE_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_ONESHOTS, HomeCatalogGroup.TOP_ONESHOTS, MediaType.MANGA, ONESHOTS_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_DOUJINSHI, HomeCatalogGroup.TOP_DOUJINSHI, MediaType.MANGA, DOUJIN_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_LIGHT_NOVELS, HomeCatalogGroup.TOP_LIGHT_NOVELS, MediaType.MANGA, LIGHTNOVELS_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_NOVELS, HomeCatalogGroup.TOP_NOVELS, MediaType.MANGA, NOVELS_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_MANHWA, HomeCatalogGroup.TOP_MANHWA, MediaType.MANGA, MANHWA_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_MANHUA, HomeCatalogGroup.TOP_MANHUA, MediaType.MANGA, MANHUA_RANKING),
+            ExtraRankingSpec(HomeSection.MOST_FAVORITED_MANGA, HomeCatalogGroup.MOST_FAVORITED_MANGA, MediaType.MANGA, FAVORITE_RANKING),
+        )
 
         private fun computeEnabledSections(prefs: AppPreferences): Set<HomeSection> =
             HomeSection.entries.filter { prefs.isHomeSectionEnabled(it) }.toSet()
@@ -844,6 +978,11 @@ class HomeViewModel @Inject constructor(
                 }
                 if (HomeSection.NEWS in enabledSections) {
                     add(HomeCatalogGroup.NEWS)
+                }
+                EXTRA_RANKING_SPECS.forEach { spec ->
+                    if (spec.section in enabledSections) {
+                        add(spec.group)
+                    }
                 }
             }
 

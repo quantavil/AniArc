@@ -65,7 +65,14 @@ class ExploreViewModel @Inject constructor(
     private val syncCoordinator: SyncCoordinator,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ExploreUiState())
+    private val _uiState = MutableStateFlow(
+        preferencesRepository.currentPreferences.let { prefs ->
+            ExploreUiState(
+                titleLanguage = prefs?.titleLanguage ?: TitleLanguage.ENGLISH,
+                recentSearches = prefs?.recentSearches?.take(MAX_RECENT_SEARCHES) ?: emptyList(),
+            )
+        },
+    )
     val uiState: StateFlow<ExploreUiState> = _uiState.asStateFlow()
 
     private val _events = Channel<QuickAddEvent>(Channel.BUFFERED)

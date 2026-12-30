@@ -4,17 +4,54 @@
     <string name="stats_scope_anime">Anime</string>
     <string name="stats_scope_manga">Manga</string>
     <string name="stats_scope_overview">Overview</string>
+
+    <string name="stats_kpi_titles">Titles</string>
+    <string name="stats_kpi_completed_pct">%1$d done (%2$d%%)</string>
+    <string name="stats_kpi_time_watched">Time Watched</string>
+    <string name="stats_kpi_episodes_sub">%1$s episodes</string>
+    <string name="stats_kpi_reading">Reading Progress</string>
+    <string name="stats_kpi_volumes_sub">%1$s volumes</string>
+    <string name="stats_kpi_mean_score">Mean Score</string>
+    <string name="stats_kpi_vs_mal">%1$s vs MAL</string>
+    <string name="stats_kpi_no_scores">No scores yet</string>
+    <string name="stats_kpi_rated">Rated</string>
+    <string name="stats_kpi_unrated_sub">%1$d unrated</string>
+    <string name="stats_kpi_rewatches">%1$d rewatches</string>
+    <string name="stats_kpi_rereads">%1$d rereads</string>
+    <string name="stats_kpi_tracked">Tracked</string>
+    <string name="stats_kpi_split_sub">%1$d anime • %2$d manga</string>
+    <string name="stats_kpi_mixed_sub">%1$s ep • %2$s ch</string>
+    <string name="stats_kpi_completed_label">Completed</string>
+    <string name="stats_kpi_completion_rate">%1$d%% of library</string>
+
     <string name="stats_section_status">Status Breakdown</string>
+    <string name="stats_toggle_count">Count</string>
+    <string name="stats_toggle_days">Days</string>
+    <string name="stats_toggle_score">Score</string>
     <string name="stats_status_active">Active</string>
     <string name="stats_status_planned">Planned</string>
     <string name="stats_status_completed">Completed</string>
     <string name="stats_status_on_hold">On Hold</string>
     <string name="stats_status_dropped">Dropped</string>
+    <string name="stats_days_value">%1$.1fd</string>
+
     <string name="stats_section_scores">Score Distribution</string>
-    <string name="stats_section_genres">Top Genres</string>
-    <string name="stats_section_top_titles">Top rated titles</string>
-    <string name="stats_recap_top_rated">Top rated • ★ %1$d</string>
-    <string name="stats_recap_most_progressed">Most progressed</string>
+    <string name="stats_score_summary">Mean %1$s • MAL %2$s • %3$d unrated</string>
+    <string name="stats_score_summary_basic">Mean %1$s • %2$d unrated</string>
+    <string name="stats_section_genres">Genres</string>
+    <string name="stats_section_formats">Formats</string>
+    <string name="stats_section_studios">Top Studios</string>
+    <string name="stats_section_authors">Top Authors</string>
+    <string name="stats_section_creators">Studios &amp; Authors</string>
+    <string name="stats_section_eras">Release Eras</string>
+    <string name="stats_section_taste">You vs MAL</string>
+    <string name="stats_taste_liked_more">Liked More</string>
+    <string name="stats_taste_rated_lower">Rated Lower</string>
+    <string name="stats_taste_your_score">You %1$d</string>
+    <string name="stats_taste_mal_score">MAL %1$s</string>
+    <string name="stats_section_top_titles">Top Rated</string>
+    <string name="stats_genre_avg_format">Avg %1$s</string>
+
     <plurals name="stats_score_readout">
         <item quantity="one">Score %1$d • %2$d title (%3$s)</item>
         <item quantity="other">Score %1$d • %2$d titles (%3$s)</item>
@@ -27,4 +64,12 @@
         <item quantity="other">%1$d titles</item>
     </plurals>
     <string name="stats_histogram_cd">Score distribution histogram from 1 to 10</string>
+    <string name="stats_radar_cd">Genre radar chart</string>
+    <string name="stats_radar_tap_hint">Tap a genre to inspect</string>
+    <string name="stats_donut_cd">Format distribution donut chart</string>
+    <string name="stats_donut_total_label">Total</string>
+    <string name="stats_donut_other">Other</string>
+    <string name="stats_era_cd">Release eras timeline chart</string>
+    <string name="stats_era_tap_hint">Tap an era for details</string>
+    <string name="stats_era_trend_note">Dot-line shows mean score trend</string>
 </resources>

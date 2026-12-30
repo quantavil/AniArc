@@ -10,10 +10,7 @@ import com.quantavil.aniarc.feature.settings.HomeFeedSettingsContent
 
 private fun buildHomeFeedSettingsFixture(): AppPreferences = AppPreferences(
     homeSectionOrder = HomeSection.entries.map { it.name },
-    disabledHomeSections = setOf(
-        HomeSection.TOP_ANIME.name,
-        HomeSection.TOP_MANGA.name,
-    ),
+    disabledHomeSections = AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS,
 )
 
 @Composable
@@ -37,7 +34,7 @@ private fun HomeFeedSettingsPreview(
 }
 
 @PreviewTest
-@Preview(name = "home_feed_settings_dark", showBackground = true, widthDp = 412, heightDp = 915)
+@Preview(name = "home_feed_settings_dark", showBackground = true, widthDp = 412, heightDp = 1200)
 @Composable
 fun HomeFeedSettingsDarkPreview() {
     HomeFeedSettingsPreview(darkTheme = true, oledBlack = false)

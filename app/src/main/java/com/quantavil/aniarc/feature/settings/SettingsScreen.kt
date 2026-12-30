@@ -396,8 +396,6 @@ fun SettingsScreen(
 
             // Content & Feed group (Home Feed opens dedicated toggle + reorder screen)
             item(key = "group_content") {
-                val orderedHomeSections = prefs.resolvedHomeSectionOrder()
-                val visibleHomeCount = orderedHomeSections.count { prefs.isHomeSectionEnabled(it) }
                 val contentRowCount = if (prefs.showDubBadge) 5 else 3
                 ExpressiveSettingsGroup(title = stringResource(R.string.settings_section_content)) {
                     SettingsNavRow(
@@ -405,11 +403,7 @@ fun SettingsScreen(
                         count = contentRowCount,
                         icon = Icons.Rounded.Tune,
                         title = stringResource(R.string.settings_section_home_feed),
-                        supporting = stringResource(
-                            R.string.settings_home_nav_subtitle,
-                            visibleHomeCount,
-                            orderedHomeSections.size,
-                        ),
+                        supporting = stringResource(R.string.settings_home_nav_subtitle),
                         onClick = onOpenHomeFeedSettings,
                     )
                     SettingsChoiceRow(

@@ -2,6 +2,9 @@ package com.quantavil.aniarc
 
 import android.content.pm.ActivityInfo
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -29,14 +32,45 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var workManagerSyncScheduler: WorkManagerSyncScheduler
 
+    @Volatile
+    private var isFirstPrefsReady: Boolean = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.colorMode = ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
 
+        isFirstPrefsReady = preferencesRepository.currentPreferences != null
+        val contentView: View = findViewById(android.R.id.content)
+        if (!isFirstPrefsReady) {
+            val startedAtMs = SystemClock.uptimeMillis()
+            val preDrawListener = object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    val ready = isFirstPrefsReady ||
+                        preferencesRepository.currentPreferences != null ||
+                        (SystemClock.uptimeMillis() - startedAtMs) > PREFS_SPLASH_TIMEOUT_MS
+                    return if (ready) {
+                        contentView.viewTreeObserver.removeOnPreDrawListener(this)
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+            contentView.viewTreeObserver.addOnPreDrawListener(preDrawListener)
+        }
+
         setContent {
-            val prefsOrNull by preferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = null)
+            val prefsOrNull by preferencesRepository.preferences.collectAsStateWithLifecycle(
+                initialValue = preferencesRepository.currentPreferences,
+            )
             val prefs = prefsOrNull
+
+            LaunchedEffect(prefs) {
+                if (prefs != null) {
+                    isFirstPrefsReady = true
+                }
+            }
 
             LaunchedEffect(prefs?.airingNotifications, prefs?.isSignedIn, prefs?.useDemoMode) {
                 if (prefs != null) {
@@ -66,5 +100,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private companion object {
+        const val PREFS_SPLASH_TIMEOUT_MS = 500L
     }
 }

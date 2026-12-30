@@ -26,6 +26,7 @@ object AniArcSpacing {
     val SectionVertical = 24.dp
     val Tight = 8.dp
     val Micro = 4.dp
+    val DockClearance = 112.dp
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

@@ -1,30 +1,22 @@
 package com.quantavil.aniarc.feature.stats
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -38,7 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.R
-import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import java.util.Locale
 
@@ -81,45 +72,19 @@ fun ScoreHistogramCanvas(
             .fillMaxWidth()
             .testTag("stats_score_histogram"),
     ) {
-        AnimatedContent(
-            targetState = selectedScore,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "score_readout",
-        ) { activeScore ->
-            val readoutText = when {
-                totalRated == 0 -> stringResource(R.string.stats_score_empty)
-                activeScore != null -> {
-                    val count = scoreDistribution[activeScore] ?: 0
-                    val pct = String.format(Locale.US, "%.1f%%", count * 100f / totalRated)
-                    pluralStringResource(R.plurals.stats_score_readout, count, activeScore, count, pct)
-                }
-                else -> stringResource(R.string.stats_score_tap_hint)
+        val readoutText = when {
+            totalRated == 0 -> stringResource(R.string.stats_score_empty)
+            selectedScore != null -> {
+                val count = scoreDistribution[selectedScore] ?: 0
+                val pct = String.format(Locale.US, "%.1f%%", count * 100f / totalRated)
+                pluralStringResource(R.plurals.stats_score_readout, count, selectedScore, count, pct)
             }
-
-            Box(
-                modifier = Modifier
-                    .clip(AniArcShapeTokens.Pill)
-                    .background(
-                        if (activeScore != null && totalRated > 0) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                    )
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            ) {
-                Text(
-                    text = readoutText,
-                    style = MaterialTheme.typography.labelMedium.tabular(),
-                    fontWeight = if (activeScore != null) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (activeScore != null && totalRated > 0) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
+            else -> stringResource(R.string.stats_score_tap_hint)
         }
+        ChartReadoutPill(
+            text = readoutText,
+            highlighted = selectedScore != null && totalRated > 0,
+        )
 
         Spacer(modifier = Modifier.height(16.dp))
 

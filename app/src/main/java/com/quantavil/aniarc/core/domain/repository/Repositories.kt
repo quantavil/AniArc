@@ -77,6 +77,7 @@ interface MediaRepository {
 }
 
 interface PreferencesRepository {
+    val currentPreferences: AppPreferences?
     val preferences: Flow<AppPreferences>
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setDynamicColor(enabled: Boolean)

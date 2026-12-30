@@ -48,7 +48,7 @@ Feature-packaged Unidirectional Data Flow (UDF): `Room Flow -> Repository -> Vie
 ```text
 app/src/main/java/com/quantavil/aniarc/
 ├── core/
-│   ├── common/            # runCatchingNonCancel, DateFormatters, compact count formatter, ExternalLinks
+│   ├── common/            # runCatchingNonCancel, DateFormatters, compact count formatter, ExternalLinks, TimeSources
 │   ├── database/          # Room 2.8.5 AppDatabase, DAOs, entities, MediaRepositoryImpl, PreferencesRepositoryImpl
 │   ├── designsystem/
 │   │   ├── components/    # M3 Expressive cards, carousel, badges, format labels, sliders, shimmer
@@ -70,12 +70,12 @@ app/src/main/java/com/quantavil/aniarc/
 │   ├── auth/              # Custom Tabs OAuth2 login, callback activity, demo entry
 │   ├── detail/            # Continuous vertical-scroll detail view (Overview, Reviews, Characters, Stats & Media), entry editor
 │   ├── explore/           # Omnibox-style search, RankingCategories, RankingsViewModel/Screen, SeasonalChartScreen, QuickAddSnackbarEffect
-│   ├── home/              # Hero carousel, News, This Season, Airing, Suggested, Upcoming, Top/Popular rails
-│   ├── library/           # Watching/Reading first, All last; grid (+ inline +1) & list modes; SinglePassFilter
-│   ├── news/              # Native MAL News article reader screen & ViewModel
-│   ├── settings/          # Appearance, content & feed, HomeFeedSettingsScreen (drag reorder), backup/restore, updater
-│   └── stats/             # Local KPIs, score histogram canvas, status & genre breakdowns
-├── navigation/            # AppRoutes (Navigation 3), AppNavDisplay, AppDock
+│   ├── home/              # Hero carousel, News, This Season, Airing, Suggested, Upcoming, 17 Top/Popular/Format/Favorites rails
+│   ├── library/           # Watching/Reading first, All last; grid (AniDash -/progress/+) & list (stacked -/+, prominent scores); SinglePassFilter
+│   ├── news/              # Native MAL News article reader screen & ViewModel (Jsoup + cache4k)
+│   ├── settings/          # Appearance, content & feed, HomeFeedSettingsScreen (drag reorder for 23 sections), backup/restore, updater
+│   └── stats/             # KPI bento, status breakdown, score histogram, taste insights, Radar/Donut/Timeline/ranked charts
+├── navigation/            # AppRoutes (Navigation 3, persistent MainTabs), AppNavDisplay, AppDock
 └── widget/                # Jetpack Glance home-screen widget + EntryPointAccessors action callback
 ```
 
@@ -97,11 +97,13 @@ app/src/main/java/com/quantavil/aniarc/
    - Use `core/common/ExternalLinks.kt` for URL opening, YouTube handoff, sharing, and clipboard copy.
    - Use `rememberViewModelStoreNavEntryDecorator()` with Navigation 3 so stacked `Detail` destinations keep isolated ViewModels.
    - In Jetpack Glance `ActionCallback`, resolve dependencies via `EntryPointAccessors.fromApplication(...)`.
-   - Keep `pointerInput` keys stable in gesture surfaces (e.g., `AppDock`, `ScoreHistogramCanvas`) and read changing state via `rememberUpdatedState`.
+   - Keep `pointerInput` keys stable in gesture surfaces (e.g., `AppDock`, `ScoreHistogramCanvas`, `StatsCharts`) and read changing state via `rememberUpdatedState`.
    - Avoid cross-feature imports; place shared formatters and UI helpers in `core/common/` or `core/designsystem/components/`.
+   - **No cold-start or tab-switch flashes:** Read initial preferences synchronously from `PreferencesRepository.currentPreferences` (eager `StateFlow<AppPreferences?>`) when constructing ViewModel `initialValue`s. Keep `AppRoute.MainTabs` as the root entry so switching tabs preserves `Home`/`Library`/`Explore`/`Stats` ViewModels and scroll state. Use an explicit `isLoading` skeleton on data-backed screens (never render empty-state logos before Room emits). Run heavy `combine`/sort/stats derivations on `Dispatchers.Default`.
+   - **Caches & HTML parsing:** Use `cache4k` (with `clockMsToTimeSource` for deterministic tests) for bounded TTL caches and `Jsoup` for HTML/entity parsing instead of hand-rolled regexes or unbounded `HashMap` caches.
 7. **Library & Home conventions:**
    - Library status tab order: `CURRENT`, `PLANNING`, `COMPLETED`, `PAUSED`, `DROPPED`, `null` (`All` last). Default filter is `ListStatus.CURRENT`.
-   - Both Library grid and list cards expose inline `+1` progress actions.
-   - Home Feed ordering uses `sh.calvin.reorderable` (long-press anywhere on a row or instant drag via handle) with TalkBack `customActions` for accessibility.
+   - Library grid cards use the AniDash-style bottom stepper (`- 9/12 +`); list rows use a vertical stacked `-`/`+` pill (supporting chapters & volumes) with prominent `ScoreBadge` + `UserScoreBadge` pills below the title.
+   - Home Feed exposes 23 reorderable/toggleable sections (13 ranking subsections disabled by default and lazy-fetched when enabled). Ordering uses `sh.calvin.reorderable` with a far-left `DragIndicator` handle, optimistic pending-order/disabled guards, and TalkBack `customActions` for accessibility.
 8. **Resources:** Keep strings in the feature-scoped files (`strings_auth.xml`, `strings_detail.xml`, `strings_explore.xml`, `strings_home.xml`, `strings_library.xml`, `strings_news.xml`, `strings_settings.xml`, `strings_stats.xml`, `strings.xml`) and prune unused entries.
 9. **Communication:** Keep responses concise, direct, and free of emojis. Verify APIs and versions in `gradle/libs.versions.toml` instead of assuming.

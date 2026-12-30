@@ -1,9 +1,13 @@
 package com.quantavil.aniarc.navigation
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -34,6 +38,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -47,6 +56,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.feature.auth.AuthScreen
 import com.quantavil.aniarc.feature.detail.DetailScreen
@@ -92,24 +102,39 @@ fun AppNavDisplay(
     startSignedIn: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val startRoute: AppRoute = if (startSignedIn) AppRoute.Home else AppRoute.Auth
+    val startRoute: AppRoute = if (startSignedIn) AppRoute.MainTabs else AppRoute.Auth
     val backStack = rememberNavBackStack(startRoute)
     val currentRoute = backStack.lastOrNull() as? AppRoute
-    val showNavChrome = currentRoute != null && TopLevelTabs.any { it.route == currentRoute }
+    var activeTabName by rememberSaveable { mutableStateOf("HOME") }
+    val activeTab: AppRoute = when (activeTabName) {
+        "LIBRARY" -> AppRoute.Library
+        "EXPLORE" -> AppRoute.Explore
+        "STATS" -> AppRoute.Stats
+        else -> AppRoute.Home
+    }
+    val showNavChrome = currentRoute == AppRoute.MainTabs
     val dockState = rememberDockState()
 
-    LaunchedEffect(currentRoute) { dockState.unfold() }
+    LaunchedEffect(currentRoute, activeTab) { dockState.unfold() }
 
     val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
     val useRail = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
 
     fun switchTab(target: AppRoute) {
-        if (backStack.lastOrNull() == target) return
-        while (backStack.size > 1) {
-            backStack.removeAt(backStack.lastIndex)
+        val nextName = when (target) {
+            AppRoute.Library -> "LIBRARY"
+            AppRoute.Explore -> "EXPLORE"
+            AppRoute.Stats -> "STATS"
+            else -> "HOME"
         }
-        if (backStack.lastOrNull() != target) {
-            backStack.add(target)
+        activeTabName = nextName
+        if (backStack.lastOrNull() != AppRoute.MainTabs) {
+            while (backStack.size > 1) {
+                backStack.removeAt(backStack.lastIndex)
+            }
+            if (backStack.lastOrNull() != AppRoute.MainTabs) {
+                backStack.add(AppRoute.MainTabs)
+            }
         }
     }
 
@@ -124,18 +149,21 @@ fun AppNavDisplay(
     }
 
     fun resetTo(target: AppRoute) {
+        activeTabName = "HOME"
         backStack.clear()
         backStack.add(target)
     }
 
+    val reducedMotion = ExpressiveMotion.reducedMotion()
+
     val navContent: @Composable (Modifier) -> Unit = { innerModifier ->
         val spatialSpring = spring<IntOffset>(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
+            stiffness = 500f,
         )
         val floatSpring = spring<Float>(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
+            stiffness = 550f,
         )
 
         NavDisplay(
@@ -146,16 +174,24 @@ fun AppNavDisplay(
                 rememberViewModelStoreNavEntryDecorator(),
             ),
             transitionSpec = {
-                (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 0.96f)) togetherWith
-                    (fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 1.02f))
+                if (reducedMotion) {
+                    fadeIn(snap()) togetherWith fadeOut(snap())
+                } else {
+                    (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 0.97f)) togetherWith
+                        (fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 1.02f))
+                }
             },
             popTransitionSpec = {
-                (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 1.02f)) togetherWith
-                    (fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 0.94f))
+                if (reducedMotion) {
+                    fadeIn(snap()) togetherWith fadeOut(snap())
+                } else {
+                    (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 1.015f)) togetherWith
+                        (fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 0.955f))
+                }
             },
             predictivePopTransitionSpec = {
-                (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 0.96f)) togetherWith
-                    (fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 0.92f) +
+                (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 0.97f)) togetherWith
+                    (fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 0.94f) +
                         slideOutOfContainer(
                             towards = AnimatedContentTransitionScope.SlideDirection.End,
                             animationSpec = spatialSpring,
@@ -164,55 +200,99 @@ fun AppNavDisplay(
             entryProvider = entryProvider {
                 entry<AppRoute.Auth> {
                     AuthScreen(
-                        onNavigateToHome = { resetTo(AppRoute.Home) },
+                        onNavigateToHome = { resetTo(AppRoute.MainTabs) },
                     )
                 }
-                entry<AppRoute.Home> {
-                    HomeScreen(
-                        onOpenDetail = ::openDetail,
-                        onOpenSettings = { backStack.add(AppRoute.Settings) },
-                        onCustomizeHome = { backStack.add(AppRoute.HomeFeedSettings) },
-                        onOpenExplore = { switchTab(AppRoute.Explore) },
-                        onOpenSeasonalChart = { year, season ->
-                            backStack.add(AppRoute.SeasonalChart(year = year, season = season))
+                // Keep all top-level tabs inside one root entry so switching tabs never destroys
+                // their ViewModels, scroll positions, filters, or cached data.
+                entry<AppRoute.MainTabs> {
+                    val tabStateHolder = rememberSaveableStateHolder()
+                    BackHandler(enabled = activeTab != AppRoute.Home) {
+                        activeTabName = "HOME"
+                    }
+                    AnimatedContent(
+                        targetState = activeTab,
+                        transitionSpec = {
+                            if (reducedMotion) {
+                                fadeIn(snap()) togetherWith fadeOut(snap())
+                            } else {
+                                fadeIn(tween(durationMillis = 120)) togetherWith
+                                    fadeOut(tween(durationMillis = 80))
+                            }
                         },
-                        onOpenRankings = { mediaType, initialRanking ->
-                            backStack.add(AppRoute.Rankings(mediaType = mediaType, initialRanking = initialRanking))
+                        contentKey = { tab ->
+                            when (tab) {
+                                AppRoute.Library -> "LIBRARY"
+                                AppRoute.Explore -> "EXPLORE"
+                                AppRoute.Stats -> "STATS"
+                                else -> "HOME"
+                            }
                         },
-                        onOpenNews = { article ->
-                            backStack.add(
-                                AppRoute.NewsArticle(
-                                    url = article.url,
-                                    title = article.title,
-                                    summary = article.summary,
-                                    imageUrl = article.imageUrl,
-                                    publishedAt = article.publishedAt,
-                                    category = article.category,
-                                    source = article.source,
-                                ),
-                            )
-                        },
-                    )
-                }
-                entry<AppRoute.Library> {
-                    LibraryScreen(
-                        onOpenDetail = ::openDetail,
-                        onOpenSettings = { backStack.add(AppRoute.Settings) },
-                    )
-                }
-                entry<AppRoute.Explore> {
-                    ExploreScreen(
-                        onOpenDetail = ::openDetail,
-                        onOpenSeasonalChart = { year, season ->
-                            backStack.add(AppRoute.SeasonalChart(year = year, season = season))
-                        },
-                        onOpenSettings = { backStack.add(AppRoute.Settings) },
-                    )
-                }
-                entry<AppRoute.Stats> {
-                    StatsScreen(
-                        onOpenSettings = { backStack.add(AppRoute.Settings) },
-                    )
+                        label = "mainTabSwitch",
+                        modifier = Modifier.fillMaxSize(),
+                    ) { tab ->
+                        val tabKey = when (tab) {
+                            AppRoute.Library -> "LIBRARY"
+                            AppRoute.Explore -> "EXPLORE"
+                            AppRoute.Stats -> "STATS"
+                            else -> "HOME"
+                        }
+                        tabStateHolder.SaveableStateProvider(tabKey) {
+                            when (tab) {
+                                AppRoute.Library -> {
+                                    LibraryScreen(
+                                        onOpenDetail = ::openDetail,
+                                        onOpenSettings = { backStack.add(AppRoute.Settings) },
+                                    )
+                                }
+
+                                AppRoute.Explore -> {
+                                    ExploreScreen(
+                                        onOpenDetail = ::openDetail,
+                                        onOpenSeasonalChart = { year, season ->
+                                            backStack.add(AppRoute.SeasonalChart(year = year, season = season))
+                                        },
+                                        onOpenSettings = { backStack.add(AppRoute.Settings) },
+                                    )
+                                }
+
+                                AppRoute.Stats -> {
+                                    StatsScreen(
+                                        onOpenSettings = { backStack.add(AppRoute.Settings) },
+                                        onOpenDetail = ::openDetail,
+                                    )
+                                }
+
+                                else -> {
+                                    HomeScreen(
+                                        onOpenDetail = ::openDetail,
+                                        onOpenSettings = { backStack.add(AppRoute.Settings) },
+                                        onCustomizeHome = { backStack.add(AppRoute.HomeFeedSettings) },
+                                        onOpenExplore = { switchTab(AppRoute.Explore) },
+                                        onOpenSeasonalChart = { year, season ->
+                                            backStack.add(AppRoute.SeasonalChart(year = year, season = season))
+                                        },
+                                        onOpenRankings = { mediaType, initialRanking ->
+                                            backStack.add(AppRoute.Rankings(mediaType = mediaType, initialRanking = initialRanking))
+                                        },
+                                        onOpenNews = { article ->
+                                            backStack.add(
+                                                AppRoute.NewsArticle(
+                                                    url = article.url,
+                                                    title = article.title,
+                                                    summary = article.summary,
+                                                    imageUrl = article.imageUrl,
+                                                    publishedAt = article.publishedAt,
+                                                    category = article.category,
+                                                    source = article.source,
+                                                ),
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 entry<AppRoute.Settings> {
                     SettingsScreen(
@@ -273,7 +353,7 @@ fun AppNavDisplay(
             AnimatedVisibility(visible = showNavChrome) {
                 NavigationRail {
                     TopLevelTabs.forEach { tab ->
-                        val selected = currentRoute == tab.route
+                        val selected = activeTab == tab.route
                         val label = stringResource(tab.labelRes)
                         NavigationRailItem(
                             selected = selected,
@@ -303,15 +383,15 @@ fun AppNavDisplay(
             navContent(Modifier.fillMaxSize())
             AnimatedVisibility(
                 visible = showNavChrome,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut(),
+                enter = slideInVertically { it } + fadeIn(tween(150)),
+                exit = slideOutVertically { it } + fadeOut(tween(100)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = navBottomInset + 14.dp),
             ) {
                 AppFloatingDock(
                     tabs = TopLevelTabs,
-                    selectedRoute = currentRoute,
+                    selectedRoute = activeTab,
                     state = dockState,
                     onSelect = ::switchTab,
                 )

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -57,7 +58,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -179,8 +179,8 @@ internal fun AppFloatingDock(
     if (index >= 0 && index != previousIndex) previousIndex = index
 
     val still = ExpressiveMotion.reducedMotion()
-    val quick = if (still) snap() else spring<Float>(dampingRatio = 0.75f, stiffness = 700f)
-    val slow = if (still) snap() else spring<Float>(dampingRatio = 0.75f, stiffness = 260f)
+    val quick = if (still) snap() else spring<Float>(dampingRatio = 0.82f, stiffness = 850f)
+    val slow = if (still) snap() else spring<Float>(dampingRatio = 0.82f, stiffness = 420f)
     val left by animateFloatAsState(
         targetValue = index.coerceAtLeast(0) / totalWeight,
         animationSpec = if (forward) slow else quick,
@@ -309,8 +309,14 @@ internal fun AppFloatingDock(
                         )
                         AnimatedVisibility(
                             visible = isSelected && !compact,
-                            enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
-                            exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut(),
+                            enter = expandHorizontally(
+                                animationSpec = if (still) snap() else tween(durationMillis = 160),
+                                expandFrom = Alignment.Start,
+                            ) + fadeIn(if (still) snap() else tween(durationMillis = 120)),
+                            exit = shrinkHorizontally(
+                                animationSpec = if (still) snap() else tween(durationMillis = 110),
+                                shrinkTowards = Alignment.Start,
+                            ) + fadeOut(if (still) snap() else tween(durationMillis = 60)),
                         ) {
                             Text(
                                 text = label,
@@ -318,7 +324,7 @@ internal fun AppFloatingDock(
                                 fontWeight = FontWeight.Bold,
                                 color = activeContent,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false,
                                 modifier = Modifier.padding(start = 6.dp),
                             )
                         }

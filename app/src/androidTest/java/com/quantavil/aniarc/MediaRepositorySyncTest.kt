@@ -204,6 +204,7 @@ class MediaRepositorySyncTest {
 
     private class FakePreferencesRepository : PreferencesRepository {
         private val flow = MutableStateFlow(AppPreferences())
+        override val currentPreferences: AppPreferences get() = flow.value
         override val preferences: Flow<AppPreferences> = flow
         override suspend fun setThemeMode(mode: ThemeMode) { flow.value = flow.value.copy(themeMode = mode) }
         override suspend fun setDynamicColor(enabled: Boolean) { flow.value = flow.value.copy(dynamicColor = enabled) }

@@ -154,6 +154,8 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
     implementation(libs.androidx.browser)
+    implementation(libs.jsoup)
+    implementation(libs.cache4k)
     implementation(libs.reorderable)
     implementation(libs.timber)
     lintChecks(libs.compose.lint.checks)

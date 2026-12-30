@@ -9,6 +9,9 @@ sealed interface AppRoute : NavKey {
     data object Auth : AppRoute
 
     @Serializable
+    data object MainTabs : AppRoute
+
+    @Serializable
     data object Home : AppRoute
 
     @Serializable

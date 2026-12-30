@@ -78,6 +78,11 @@ fun formatStatusLabel(status: ListStatus, type: MediaType): String = when (statu
 
 fun formatScore(score: Float): String = String.format(Locale.US, "%.2f", score)
 
+fun formatSignedDelta(value: Float, decimals: Int = 2): String {
+    val sign = if (value >= 0f) "+" else ""
+    return String.format(Locale.US, "%s%.${decimals}f", sign, value)
+}
+
 /**
  * Formats raw format tokens (e.g., "MOVIE", "LIGHT_NOVEL", "TV") into readable labels.
  */

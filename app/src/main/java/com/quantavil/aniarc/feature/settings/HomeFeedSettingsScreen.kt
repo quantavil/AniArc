@@ -3,7 +3,9 @@ package com.quantavil.aniarc.feature.settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,15 +27,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.ShortText
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Newspaper
+import androidx.compose.material.icons.rounded.OndemandVideo
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.ShortText
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Upcoming
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -60,16 +72,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantavil.aniarc.R
@@ -121,6 +133,7 @@ internal fun HomeFeedSettingsContent(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val lazyListState = rememberLazyListState()
 
@@ -128,16 +141,56 @@ internal fun HomeFeedSettingsContent(
         preferences.resolvedHomeSectionOrder()
     }
     var localOrder by remember { mutableStateOf(persistedOrder) }
+    var pendingOrder by remember { mutableStateOf<List<HomeSection>?>(null) }
     var isAnyDragging by remember { mutableStateOf(false) }
 
     LaunchedEffect(persistedOrder, isAnyDragging) {
+        val pending = pendingOrder
+        if (pending != null) {
+            if (persistedOrder == pending) {
+                pendingOrder = null
+            }
+            return@LaunchedEffect
+        }
         if (!isAnyDragging && localOrder != persistedOrder) {
             localOrder = persistedOrder
         }
     }
 
+    var localDisabled by remember { mutableStateOf(preferences.disabledHomeSections) }
+    var pendingDisabled by remember { mutableStateOf<Set<String>?>(null) }
+
+    LaunchedEffect(preferences.disabledHomeSections) {
+        val pending = pendingDisabled
+        if (pending != null) {
+            if (preferences.disabledHomeSections == pending) {
+                pendingDisabled = null
+            }
+            return@LaunchedEffect
+        }
+        if (localDisabled != preferences.disabledHomeSections) {
+            localDisabled = preferences.disabledHomeSections
+        }
+    }
+
     val latestOrder by rememberUpdatedState(localOrder)
     val latestOnReorder by rememberUpdatedState(onReorder)
+    val latestHaptics by rememberUpdatedState(haptics)
+
+    val onDragStarted = remember {
+        { _: Offset ->
+            isAnyDragging = true
+            latestHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
+    val onDragStopped = remember {
+        {
+            isAnyDragging = false
+            val committed = latestOrder.toList()
+            pendingOrder = committed
+            latestOnReorder(committed)
+        }
+    }
 
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
         val fromKey = from.key as? String ?: return@rememberReorderableLazyListState
@@ -147,18 +200,26 @@ internal fun HomeFeedSettingsContent(
         }
         val fromName = fromKey.removePrefix(SECTION_KEY_PREFIX)
         val toName = toKey.removePrefix(SECTION_KEY_PREFIX)
-        val fromIndex = localOrder.indexOfFirst { it.name == fromName }
-        val toIndex = localOrder.indexOfFirst { it.name == toName }
+        val current = latestOrder
+        val fromIndex = current.indexOfFirst { it.name == fromName }
+        val toIndex = current.indexOfFirst { it.name == toName }
         if (fromIndex == -1 || toIndex == -1 || fromIndex == toIndex) {
             return@rememberReorderableLazyListState
         }
-        localOrder = localOrder.toMutableList().apply {
+        localOrder = current.toMutableList().apply {
             add(toIndex, removeAt(fromIndex))
         }
     }
 
-    val enabledCount = remember(localOrder, preferences.disabledHomeSections) {
-        localOrder.count { preferences.isHomeSectionEnabled(it) }
+    val toggleSectionOptimistic: (HomeSection, Boolean) -> Unit = { section, checked ->
+        val updated = if (checked) {
+            localDisabled - section.name
+        } else {
+            localDisabled + section.name
+        }
+        localDisabled = updated
+        pendingDisabled = updated
+        onToggleSection(section, checked)
     }
 
     Scaffold(
@@ -193,6 +254,10 @@ internal fun HomeFeedSettingsContent(
                         FilledTonalButton(
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                pendingOrder = null
+                                pendingDisabled = null
+                                localOrder = HomeSection.entries
+                                localDisabled = AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS
                                 onReset()
                             },
                             shape = CircleShape,
@@ -215,32 +280,19 @@ internal fun HomeFeedSettingsContent(
 
             item(key = "summary") {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 12.dp),
                 ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.settings_home_summary_count,
-                                enabledCount,
-                                localOrder.size,
-                            ),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_home_reorder_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.settings_home_reorder_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
                 }
             }
 
@@ -248,7 +300,7 @@ internal fun HomeFeedSettingsContent(
                 items = localOrder,
                 key = { _, section -> "$SECTION_KEY_PREFIX${section.name}" },
             ) { index, section ->
-                val enabled = preferences.isHomeSectionEnabled(section)
+                val enabled = section.name !in localDisabled
                 val meta = homeSectionMeta(section)
                 val title = stringResource(meta.titleRes)
                 val moveUpLabel = stringResource(R.string.settings_home_move_up_cd, title)
@@ -258,25 +310,14 @@ internal fun HomeFeedSettingsContent(
                     state = reorderableState,
                     key = "$SECTION_KEY_PREFIX${section.name}",
                 ) { isDragging ->
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val dragElevation by animateDpAsState(
-                        targetValue = if (isDragging) 8.dp else 0.dp,
-                        animationSpec = ExpressiveMotion.effectsSpec(),
-                        label = "homeSectionDragElevation",
-                    )
+                    val dragInteractionSource = remember { MutableInteractionSource() }
+                    val longPressInteractionSource = remember { MutableInteractionSource() }
+                    val dragElevationPx = with(density) { (if (isDragging) 10.dp else 0.dp).toPx() }
                     val dragScale by animateFloatAsState(
                         targetValue = if (isDragging) 1.02f else 1f,
                         animationSpec = ExpressiveMotion.spatialSpec(),
                         label = "homeSectionDragScale",
                     )
-                    val onDragStarted: (Offset) -> Unit = {
-                        isAnyDragging = true
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
-                    val onDragStopped: () -> Unit = {
-                        isAnyDragging = false
-                        latestOnReorder(latestOrder.toList())
-                    }
 
                     val moveSection: (Int) -> Boolean = { delta ->
                         val currentIndex = latestOrder.indexOf(section)
@@ -286,6 +327,7 @@ internal fun HomeFeedSettingsContent(
                                 add(targetIndex, removeAt(currentIndex))
                             }
                             localOrder = updated
+                            pendingOrder = updated.toList()
                             latestOnReorder(updated.toList())
                             true
                         } else {
@@ -301,42 +343,47 @@ internal fun HomeFeedSettingsContent(
                         subtitle = stringResource(meta.subtitleRes),
                         enabled = enabled,
                         isDragging = isDragging,
-                        interactionSource = interactionSource,
                         dragHandleModifier = Modifier.draggableHandle(
+                            interactionSource = dragInteractionSource,
                             onDragStarted = onDragStarted,
                             onDragStopped = onDragStopped,
                         ),
-                        onToggle = { checked -> onToggleSection(section, checked) },
+                        longPressModifier = Modifier.longPressDraggableHandle(
+                            interactionSource = longPressInteractionSource,
+                            onDragStarted = onDragStarted,
+                            onDragStopped = onDragStopped,
+                        ),
+                        onToggle = { checked -> toggleSectionOptimistic(section, checked) },
                         modifier = Modifier
-                            .zIndex(if (isDragging) 1f else 0f)
                             .graphicsLayer {
                                 scaleX = dragScale
                                 scaleY = dragScale
+                                shadowElevation = dragElevationPx
                             }
-                            .longPressDraggableHandle(
-                                interactionSource = interactionSource,
-                                onDragStarted = onDragStarted,
-                                onDragStopped = onDragStopped,
-                            )
-                            .semantics {
-                                customActions = buildList {
-                                    if (index > 0) {
-                                        add(
-                                            CustomAccessibilityAction(moveUpLabel) {
-                                                moveSection(-1)
-                                            },
-                                        )
+                            .then(
+                                if (isDragging) {
+                                    Modifier
+                                } else {
+                                    Modifier.semantics {
+                                        customActions = buildList {
+                                            if (index > 0) {
+                                                add(
+                                                    CustomAccessibilityAction(moveUpLabel) {
+                                                        moveSection(-1)
+                                                    },
+                                                )
+                                            }
+                                            if (index < localOrder.lastIndex) {
+                                                add(
+                                                    CustomAccessibilityAction(moveDownLabel) {
+                                                        moveSection(+1)
+                                                    },
+                                                )
+                                            }
+                                        }
                                     }
-                                    if (index < localOrder.lastIndex) {
-                                        add(
-                                            CustomAccessibilityAction(moveDownLabel) {
-                                                moveSection(+1)
-                                            },
-                                        )
-                                    }
-                                }
-                            },
-                        shadowElevation = dragElevation,
+                                },
+                            ),
                     )
                 }
             }
@@ -386,20 +433,85 @@ private fun homeSectionMeta(section: HomeSection): HomeSectionMeta = when (secti
         R.string.settings_home_top_anime,
         R.string.settings_home_top_anime_subtitle,
     )
+    HomeSection.TOP_TV_SERIES -> HomeSectionMeta(
+        Icons.Rounded.LiveTv,
+        R.string.settings_home_top_tv,
+        R.string.settings_home_top_tv_subtitle,
+    )
+    HomeSection.TOP_MOVIES -> HomeSectionMeta(
+        Icons.Rounded.Movie,
+        R.string.settings_home_top_movies,
+        R.string.settings_home_top_movies_subtitle,
+    )
+    HomeSection.TOP_OVAS -> HomeSectionMeta(
+        Icons.Rounded.VideoLibrary,
+        R.string.settings_home_top_ovas,
+        R.string.settings_home_top_ovas_subtitle,
+    )
+    HomeSection.TOP_ONAS -> HomeSectionMeta(
+        Icons.Rounded.OndemandVideo,
+        R.string.settings_home_top_onas,
+        R.string.settings_home_top_onas_subtitle,
+    )
+    HomeSection.TOP_SPECIALS -> HomeSectionMeta(
+        Icons.Rounded.Star,
+        R.string.settings_home_top_specials,
+        R.string.settings_home_top_specials_subtitle,
+    )
     HomeSection.POPULAR_ANIME -> HomeSectionMeta(
         Icons.Rounded.LocalFireDepartment,
         R.string.settings_home_popular_anime,
         R.string.settings_home_popular_anime_subtitle,
+    )
+    HomeSection.MOST_FAVORITED_ANIME -> HomeSectionMeta(
+        Icons.Rounded.Favorite,
+        R.string.settings_home_favorited_anime,
+        R.string.settings_home_favorited_anime_subtitle,
     )
     HomeSection.TOP_MANGA -> HomeSectionMeta(
         Icons.Rounded.WorkspacePremium,
         R.string.settings_home_top_manga,
         R.string.settings_home_top_manga_subtitle,
     )
+    HomeSection.TOP_ONESHOTS -> HomeSectionMeta(
+        Icons.AutoMirrored.Rounded.ShortText,
+        R.string.settings_home_top_oneshots,
+        R.string.settings_home_top_oneshots_subtitle,
+    )
+    HomeSection.TOP_DOUJINSHI -> HomeSectionMeta(
+        Icons.Rounded.AutoStories,
+        R.string.settings_home_top_doujinshi,
+        R.string.settings_home_top_doujinshi_subtitle,
+    )
+    HomeSection.TOP_LIGHT_NOVELS -> HomeSectionMeta(
+        Icons.AutoMirrored.Rounded.MenuBook,
+        R.string.settings_home_top_light_novels,
+        R.string.settings_home_top_light_novels_subtitle,
+    )
+    HomeSection.TOP_NOVELS -> HomeSectionMeta(
+        Icons.AutoMirrored.Rounded.MenuBook,
+        R.string.settings_home_top_novels,
+        R.string.settings_home_top_novels_subtitle,
+    )
+    HomeSection.TOP_MANHWA -> HomeSectionMeta(
+        Icons.Rounded.Public,
+        R.string.settings_home_top_manhwa,
+        R.string.settings_home_top_manhwa_subtitle,
+    )
+    HomeSection.TOP_MANHUA -> HomeSectionMeta(
+        Icons.Rounded.Public,
+        R.string.settings_home_top_manhua,
+        R.string.settings_home_top_manhua_subtitle,
+    )
     HomeSection.POPULAR_MANGA -> HomeSectionMeta(
         Icons.AutoMirrored.Rounded.MenuBook,
         R.string.settings_home_popular_manga,
         R.string.settings_home_popular_manga_subtitle,
+    )
+    HomeSection.MOST_FAVORITED_MANGA -> HomeSectionMeta(
+        Icons.Rounded.Favorite,
+        R.string.settings_home_favorited_manga,
+        R.string.settings_home_favorited_manga_subtitle,
     )
 }
 
@@ -413,23 +525,28 @@ private fun HomeSectionOrderRow(
     subtitle: String,
     enabled: Boolean,
     isDragging: Boolean,
-    interactionSource: MutableInteractionSource,
     onToggle: (Boolean) -> Unit,
-    shadowElevation: Dp,
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier,
+    longPressModifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val toggleInteractionSource = remember { MutableInteractionSource() }
     val shape = if (isDragging) {
-        RoundedCornerShape(20.dp)
+        RoundedCornerShape(18.dp)
     } else {
         ListItemDefaults.segmentedShapes(index = index, count = count).shape
     }
-    val containerColor by animateColorAsState(
-        targetValue = if (isDragging) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh,
-        animationSpec = ExpressiveMotion.effectsSpec(),
-        label = "homeSectionContainerBg",
-    )
+    val containerColor = if (isDragging) {
+        scheme.surfaceContainerHighest
+    } else {
+        scheme.surfaceContainerHigh
+    }
+    val border = if (isDragging) {
+        BorderStroke(1.dp, scheme.primary.copy(alpha = 0.45f))
+    } else {
+        null
+    }
     val iconBg by animateColorAsState(
         targetValue = if (enabled) scheme.primary else scheme.surfaceContainerHighest,
         animationSpec = ExpressiveMotion.effectsSpec(),
@@ -448,79 +565,93 @@ private fun HomeSectionOrderRow(
     val contentAlpha = if (enabled) 1f else 0.56f
 
     Surface(
-        onClick = { onToggle(!enabled) },
-        interactionSource = interactionSource,
         shape = shape,
         color = containerColor,
         contentColor = scheme.onSurface,
-        shadowElevation = shadowElevation,
+        border = border,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 6.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         ) {
-            Surface(
-                shape = RoundedCornerShape(iconCorner.coerceAtLeast(0.dp)),
-                color = iconBg,
-                contentColor = iconFg,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .padding(9.dp)
-                        .size(20.dp),
-                )
-            }
-
-            Spacer(Modifier.width(12.dp))
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = scheme.onSurface.copy(alpha = contentAlpha),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant.copy(alpha = contentAlpha),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(width = 36.dp, height = 44.dp)
                     .then(dragHandleModifier),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.DragHandle,
+                    imageVector = Icons.Rounded.DragIndicator,
                     contentDescription = null,
                     tint = if (isDragging) {
                         scheme.primary
                     } else {
-                        scheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        scheme.onSurfaceVariant.copy(alpha = 0.55f)
                     },
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
 
-            Switch(
-                checked = enabled,
-                onCheckedChange = onToggle,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .then(longPressModifier)
+                    .toggleable(
+                        value = enabled,
+                        role = Role.Switch,
+                        interactionSource = toggleInteractionSource,
+                        indication = null,
+                        onValueChange = onToggle,
+                    ),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(iconCorner.coerceAtLeast(0.dp)),
+                    color = iconBg,
+                    contentColor = iconFg,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(9.dp)
+                            .size(20.dp),
+                    )
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.onSurface.copy(alpha = contentAlpha),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant.copy(alpha = contentAlpha),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = null,
+                )
+            }
         }
     }
 }
