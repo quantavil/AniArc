@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.PermanentSyncException
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
 import com.quantavil.aniarc.core.domain.repository.TrackerRepository
@@ -63,12 +64,23 @@ class MalTrackerRepository @Inject constructor(
             _syncProgress.update { it.copy(activeType = null) }
         }
 
-    override suspend fun pushEntryUpdate(entry: UserEntry): Result<UserEntry> = runCatchingCancellable {
-        apiClient.patchEntry(entry)
-    }
+    override suspend fun pushEntryUpdate(entry: UserEntry): Result<UserEntry> =
+        runCatchingCancellable { apiClient.patchEntry(entry) }
+            .recoverCatching { throw mapPermanentSyncError(it) }
 
-    override suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit> = runCatchingCancellable {
-        apiClient.deleteEntry(malId, type)
+    override suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit> =
+        runCatchingCancellable { apiClient.deleteEntry(malId, type) }
+            .recoverCatching { throw mapPermanentSyncError(it) }
+
+    private fun mapPermanentSyncError(error: Throwable): Throwable {
+        if (error is MalApiException && error.statusCode in PERMANENT_SYNC_STATUS_CODES) {
+            return PermanentSyncException(
+                statusCode = error.statusCode,
+                message = error.message,
+                cause = error,
+            )
+        }
+        return error
     }
 
     override suspend fun searchMedia(
@@ -114,4 +126,8 @@ class MalTrackerRepository @Inject constructor(
         } catch (t: Throwable) {
             Result.failure(t)
         }
+
+    private companion object {
+        val PERMANENT_SYNC_STATUS_CODES = setOf(400, 403, 404, 422)
+    }
 }

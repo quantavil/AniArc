@@ -13,10 +13,15 @@ import com.google.crypto.tink.RegistryConfiguration
 import com.google.crypto.tink.aead.AeadConfig
 import com.google.crypto.tink.integration.android.AndroidKeysetManager
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import timber.log.Timber
 import java.nio.charset.StandardCharsets
+import java.security.KeyStore
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -63,45 +68,59 @@ class TinkEncryptedTokenStore @Inject constructor(
     @Volatile
     private var cachedAead: Aead? = null
 
+    private fun buildAead(): Aead {
+        val keysetHandle = AndroidKeysetManager.Builder()
+            .withSharedPref(context, KEYSET_NAME, KEYSET_PREF_FILE)
+            .withKeyTemplate(KeyTemplates.get(AES_GCM_KEY_TEMPLATE))
+            .withMasterKeyUri(MASTER_KEY_URI)
+            .build()
+            .keysetHandle
+        return keysetHandle.getPrimitive(RegistryConfiguration.get(), Aead::class.java)
+    }
+
     private fun getAead(): Aead {
         cachedAead?.let { return it }
         return synchronized(aeadLock) {
             cachedAead?.let { return@synchronized it }
             AeadConfig.register()
-            val keysetHandle = AndroidKeysetManager.Builder()
-                .withSharedPref(context, KEYSET_NAME, KEYSET_PREF_FILE)
-                .withKeyTemplate(KeyTemplates.get(AES_GCM_KEY_TEMPLATE))
-                .withMasterKeyUri(MASTER_KEY_URI)
-                .build()
-                .keysetHandle
-            keysetHandle.getPrimitive(RegistryConfiguration.get(), Aead::class.java).also {
-                cachedAead = it
-            }
+            runCatching { buildAead() }.getOrElse { err ->
+                Timber.e(err, "Tink keyset corrupted; resetting secure token store")
+                context.deleteSharedPreferences(KEYSET_PREF_FILE)
+                runCatching {
+                    KeyStore.getInstance(ANDROID_KEYSTORE).apply {
+                        load(null)
+                        deleteEntry(MASTER_KEY_ALIAS)
+                    }
+                }.onFailure { ksErr ->
+                    Timber.w(ksErr, "Failed to delete stale AndroidKeyStore master key")
+                }
+                buildAead()
+            }.also { cachedAead = it }
         }
     }
 
     override suspend fun readTokens(): TokenPair? =
         (readTokenResult() as? TokenReadResult.Valid)?.tokens
 
-    override suspend fun readTokenResult(): TokenReadResult {
+    override suspend fun readTokenResult(): TokenReadResult = withContext(Dispatchers.IO) {
         val prefs = context.aniArcSecureTokenDataStore.data.first()
-        val accessEncrypted = prefs[Keys.ACCESS_TOKEN] ?: return TokenReadResult.Missing
-        val refreshEncrypted = prefs[Keys.REFRESH_TOKEN] ?: return TokenReadResult.Missing
-        val expiresEncrypted = prefs[Keys.EXPIRES_AT_EPOCH_MS] ?: return TokenReadResult.Missing
+        val accessEncrypted = prefs[Keys.ACCESS_TOKEN] ?: return@withContext TokenReadResult.Missing
+        val refreshEncrypted = prefs[Keys.REFRESH_TOKEN] ?: return@withContext TokenReadResult.Missing
+        val expiresEncrypted = prefs[Keys.EXPIRES_AT_EPOCH_MS] ?: return@withContext TokenReadResult.Missing
 
         val accessToken = decryptResult(accessEncrypted, AAD_ACCESS_TOKEN)
-            .getOrElse { return TokenReadResult.Corrupted(it) }
+            .getOrElse { return@withContext TokenReadResult.Corrupted(it) }
         val refreshToken = decryptResult(refreshEncrypted, AAD_REFRESH_TOKEN)
-            .getOrElse { return TokenReadResult.Corrupted(it) }
+            .getOrElse { return@withContext TokenReadResult.Corrupted(it) }
         val expiresRaw = decryptResult(expiresEncrypted, AAD_EXPIRES_AT)
-            .getOrElse { return TokenReadResult.Corrupted(it) }
+            .getOrElse { return@withContext TokenReadResult.Corrupted(it) }
         val expiresAt = expiresRaw.toLongOrNull()
-            ?: return TokenReadResult.Corrupted(IllegalStateException("Malformed token expiration"))
+            ?: return@withContext TokenReadResult.Corrupted(IllegalStateException("Malformed token expiration"))
         if (accessToken.isBlank() || refreshToken.isBlank()) {
-            return TokenReadResult.Corrupted(IllegalStateException("Stored token payload is blank"))
+            return@withContext TokenReadResult.Corrupted(IllegalStateException("Stored token payload is blank"))
         }
 
-        return TokenReadResult.Valid(
+        TokenReadResult.Valid(
             TokenPair(
                 accessToken = accessToken,
                 refreshToken = refreshToken,
@@ -110,7 +129,7 @@ class TinkEncryptedTokenStore @Inject constructor(
         )
     }
 
-    override suspend fun saveTokens(tokens: TokenPair) {
+    override suspend fun saveTokens(tokens: TokenPair): Unit = withContext(Dispatchers.IO) {
         val accessCipher = encrypt(tokens.accessToken, AAD_ACCESS_TOKEN)
         val refreshCipher = encrypt(tokens.refreshToken, AAD_REFRESH_TOKEN)
         val expiresCipher = encrypt(tokens.expiresAtEpochMs.toString(), AAD_EXPIRES_AT)
@@ -122,7 +141,7 @@ class TinkEncryptedTokenStore @Inject constructor(
         }
     }
 
-    override suspend fun clearTokens() {
+    override suspend fun clearTokens(): Unit = withContext(Dispatchers.IO) {
         context.aniArcSecureTokenDataStore.edit { prefs ->
             prefs.remove(Keys.ACCESS_TOKEN)
             prefs.remove(Keys.REFRESH_TOKEN)
@@ -132,34 +151,35 @@ class TinkEncryptedTokenStore @Inject constructor(
         }
     }
 
-    override suspend fun savePkceSession(codeVerifier: String, state: String) {
-        val verifierCipher = encrypt(codeVerifier, AAD_PKCE_VERIFIER)
-        val stateCipher = encrypt(state, AAD_PKCE_STATE)
+    override suspend fun savePkceSession(codeVerifier: String, state: String): Unit =
+        withContext(Dispatchers.IO) {
+            val verifierCipher = encrypt(codeVerifier, AAD_PKCE_VERIFIER)
+            val stateCipher = encrypt(state, AAD_PKCE_STATE)
 
-        context.aniArcSecureTokenDataStore.edit { prefs ->
-            prefs[Keys.PENDING_CODE_VERIFIER] = verifierCipher
-            prefs[Keys.PENDING_STATE] = stateCipher
+            context.aniArcSecureTokenDataStore.edit { prefs ->
+                prefs[Keys.PENDING_CODE_VERIFIER] = verifierCipher
+                prefs[Keys.PENDING_STATE] = stateCipher
+            }
         }
-    }
 
-    override suspend fun readPkceSession(): PkceSession? {
+    override suspend fun readPkceSession(): PkceSession? = withContext(Dispatchers.IO) {
         val prefs = context.aniArcSecureTokenDataStore.data.first()
-        val vCipher = prefs[Keys.PENDING_CODE_VERIFIER] ?: return null
-        val sCipher = prefs[Keys.PENDING_STATE] ?: return null
-        val verifier = decrypt(vCipher, AAD_PKCE_VERIFIER) ?: return null
-        val state = decrypt(sCipher, AAD_PKCE_STATE) ?: return null
-        if (verifier.isBlank() || state.isBlank()) return null
-        return PkceSession(codeVerifier = verifier, state = state)
+        val vCipher = prefs[Keys.PENDING_CODE_VERIFIER] ?: return@withContext null
+        val sCipher = prefs[Keys.PENDING_STATE] ?: return@withContext null
+        val verifier = decrypt(vCipher, AAD_PKCE_VERIFIER) ?: return@withContext null
+        val state = decrypt(sCipher, AAD_PKCE_STATE) ?: return@withContext null
+        if (verifier.isBlank() || state.isBlank()) return@withContext null
+        PkceSession(codeVerifier = verifier, state = state)
     }
 
-    override suspend fun clearPkceSession() {
+    override suspend fun clearPkceSession(): Unit = withContext(Dispatchers.IO) {
         context.aniArcSecureTokenDataStore.edit { prefs ->
             prefs.remove(Keys.PENDING_CODE_VERIFIER)
             prefs.remove(Keys.PENDING_STATE)
         }
     }
 
-    override suspend fun consumePkceSession(): PkceSession? {
+    override suspend fun consumePkceSession(): PkceSession? = withContext(Dispatchers.IO) {
         var verifierCipher: String? = null
         var stateCipher: String? = null
 
@@ -170,13 +190,13 @@ class TinkEncryptedTokenStore @Inject constructor(
             prefs.remove(Keys.PENDING_STATE)
         }
 
-        val vCipher = verifierCipher ?: return null
-        val sCipher = stateCipher ?: return null
-        val verifier = decrypt(vCipher, AAD_PKCE_VERIFIER) ?: return null
-        val state = decrypt(sCipher, AAD_PKCE_STATE) ?: return null
-        if (verifier.isBlank() || state.isBlank()) return null
+        val vCipher = verifierCipher ?: return@withContext null
+        val sCipher = stateCipher ?: return@withContext null
+        val verifier = decrypt(vCipher, AAD_PKCE_VERIFIER) ?: return@withContext null
+        val state = decrypt(sCipher, AAD_PKCE_STATE) ?: return@withContext null
+        if (verifier.isBlank() || state.isBlank()) return@withContext null
 
-        return PkceSession(codeVerifier = verifier, state = state)
+        PkceSession(codeVerifier = verifier, state = state)
     }
 
     override fun observeHasTokens(): Flow<Boolean> =
@@ -188,7 +208,7 @@ class TinkEncryptedTokenStore @Inject constructor(
             val refresh = decrypt(refreshCipher, AAD_REFRESH_TOKEN) ?: return@map false
             val expires = decrypt(expiresCipher, AAD_EXPIRES_AT)?.toLongOrNull() ?: return@map false
             access.isNotBlank() && refresh.isNotBlank() && expires >= 0L
-        }
+        }.flowOn(Dispatchers.IO)
 
     private fun encrypt(plaintext: String, associatedData: ByteArray): String {
         val ciphertext = getAead().encrypt(
@@ -219,7 +239,9 @@ class TinkEncryptedTokenStore @Inject constructor(
     private companion object {
         const val KEYSET_NAME = "aniarc_token_keyset"
         const val KEYSET_PREF_FILE = "aniarc_token_keyset_prefs"
-        const val MASTER_KEY_URI = "android-keystore://aniarc_master_key"
+        const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        const val MASTER_KEY_ALIAS = "aniarc_master_key"
+        const val MASTER_KEY_URI = "android-keystore://$MASTER_KEY_ALIAS"
         const val AES_GCM_KEY_TEMPLATE = "AES256_GCM"
 
         val AAD_ACCESS_TOKEN = "aniarc:access_token".toByteArray(StandardCharsets.UTF_8)

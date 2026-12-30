@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -807,6 +810,7 @@ private fun TasteInsightsSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TasteDeltaCard(
     deltaItem: RatingDeltaItem,
@@ -817,13 +821,15 @@ private fun TasteDeltaCard(
     val title = item.media.displayTitle(titleLanguage)
     val isPositive = deltaItem.delta >= 0f
     val deltaText = formatSignedDelta(deltaItem.delta, decimals = 1)
+    val fontScale = LocalDensity.current.fontScale
+    val cardWidth = if (fontScale >= 1.3f) 144.dp else 132.dp
 
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-        modifier = Modifier.width(126.dp),
+        modifier = Modifier.width(cardWidth),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -843,9 +849,9 @@ private fun TasteDeltaCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .fillMaxHeight(0.32f)
+                        .fillMaxHeight(0.44f)
                         .align(Alignment.BottomCenter)
-                        .background(Brush.verticalGradient(listOf(HeroScrimStart, HeroScrimEnd.copy(alpha = 0.8f)))),
+                        .background(Brush.verticalGradient(listOf(HeroScrimStart, HeroScrimEnd.copy(alpha = 0.86f)))),
                 )
                 Surface(
                     shape = CircleShape,
@@ -870,19 +876,31 @@ private fun TasteDeltaCard(
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                     )
                 }
-                Text(
-                    text = "${stringResource(R.string.stats_taste_your_score, deltaItem.userScore)} • ${
-                        stringResource(R.string.stats_taste_mal_score, formatScore(deltaItem.communityScore))
-                    }",
-                    style = MaterialTheme.typography.labelSmall.tabular(),
-                    fontWeight = FontWeight.SemiBold,
-                    color = OnScrimColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
                     modifier = Modifier
+                        .fillMaxWidth()
                         .align(Alignment.BottomStart)
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
-                )
+                        .padding(horizontal = 7.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.stats_taste_your_score, deltaItem.userScore),
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        fontWeight = FontWeight.SemiBold,
+                        color = OnScrimColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.stats_taste_mal_score, formatScore(deltaItem.communityScore)),
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        fontWeight = FontWeight.Medium,
+                        color = OnScrimColor.copy(alpha = 0.9f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Text(
                 text = title,

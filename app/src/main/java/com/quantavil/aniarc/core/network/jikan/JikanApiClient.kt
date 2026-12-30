@@ -1,6 +1,7 @@
 package com.quantavil.aniarc.core.network.jikan
 
 import com.quantavil.aniarc.core.common.clockMsToTimeSource
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.di.BaseHttpClient
 import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
@@ -42,8 +43,9 @@ import kotlin.time.Duration.Companion.milliseconds
  *
  * Uses Tenrai (`https://api.tenrai.org/v1`) as the primary endpoint with automatic failover to
  * Jikan (`https://api.jikan.moe/v4`) on timeout, network error, 5xx, 404, or 429 after retry.
- * Applies a token-bucket rate limiter, retries once on HTTP 429 per host, and caches responses
- * in memory for 15 minutes per `(endpoint, type, malId)` key so tab switches are instantaneous.
+ * Applies separate token-bucket rate limiters per host so a Tenrai 429 penalty never delays Jikan
+ * failover, retries once on HTTP 429 per host, and caches responses in memory for 15 minutes per
+ * `(endpoint, type, malId)` key so tab switches are instantaneous.
  */
 @Singleton
 class JikanApiClient internal constructor(
@@ -53,6 +55,12 @@ class JikanApiClient internal constructor(
     private val fallbackBaseUrl: String? = FALLBACK_BASE_URL,
     private val clockMs: () -> Long,
     private val delayFn: suspend (Long) -> Unit,
+    private val fallbackRateLimiter: TokenBucketRateLimiter = TokenBucketRateLimiter(
+        capacity = DEFAULT_RATE_CAPACITY,
+        refillWindowMs = DEFAULT_RATE_WINDOW_MS,
+        clockMs = clockMs,
+        delayFn = delayFn,
+    ),
 ) {
     @Inject
     constructor(
@@ -69,6 +77,12 @@ class JikanApiClient internal constructor(
         fallbackBaseUrl = FALLBACK_BASE_URL,
         clockMs = { System.currentTimeMillis() },
         delayFn = { ms -> delay(ms) },
+        fallbackRateLimiter = TokenBucketRateLimiter(
+            capacity = DEFAULT_RATE_CAPACITY,
+            refillWindowMs = DEFAULT_RATE_WINDOW_MS,
+            clockMs = { System.currentTimeMillis() },
+            delayFn = { ms -> delay(ms) },
+        ),
     )
 
     constructor(
@@ -83,6 +97,12 @@ class JikanApiClient internal constructor(
         fallbackBaseUrl = fallbackBaseUrl,
         clockMs = { System.currentTimeMillis() },
         delayFn = { ms -> delay(ms) },
+        fallbackRateLimiter = TokenBucketRateLimiter(
+            capacity = DEFAULT_RATE_CAPACITY,
+            refillWindowMs = DEFAULT_RATE_WINDOW_MS,
+            clockMs = { System.currentTimeMillis() },
+            delayFn = { ms -> delay(ms) },
+        ),
     )
 
     private data class CacheKey(
@@ -91,14 +111,33 @@ class JikanApiClient internal constructor(
         val malId: Int,
     )
 
-    private val cache = Cache.Builder<CacheKey, Any>()
+    private sealed interface JikanCacheValue {
+        data class Reviews(val items: List<MediaReview>) : JikanCacheValue
+        data class Characters(val items: List<MediaCharacter>) : JikanCacheValue
+        data class ScoreStats(val stats: MediaScoreStats) : JikanCacheValue
+        data class Videos(val items: List<MediaVideo>) : JikanCacheValue
+        data class Themes(val themes: MediaThemeSongs) : JikanCacheValue
+        data class ExternalLinks(val items: List<ExternalMediaLink>) : JikanCacheValue
+        data class TopOna(val items: List<MediaItem>) : JikanCacheValue
+    }
+
+    private val cache = Cache.Builder<CacheKey, JikanCacheValue>()
         .timeSource(clockMsToTimeSource(clockMs))
         .expireAfterWrite(CACHE_TTL_MS.milliseconds)
         .maximumCacheSize(MAX_CACHE_ENTRIES)
         .build()
 
-    suspend fun fetchReviews(malId: Int, type: MediaType): Result<List<MediaReview>> =
-        cachedCall(CacheKey("reviews", type, malId)) {
+    suspend fun fetchReviews(
+        malId: Int,
+        type: MediaType,
+        forceRefresh: Boolean = false,
+    ): Result<List<MediaReview>> =
+        cachedCall(
+            key = CacheKey("reviews", type, malId),
+            forceRefresh = forceRefresh,
+            extract = { (it as? JikanCacheValue.Reviews)?.items },
+            wrap = JikanCacheValue::Reviews,
+        ) {
             val dto = getWithRetry<JikanReviewsResponseDto>(
                 path = "${typeSegment(type)}/$malId/reviews",
                 queryParams = mapOf("spoiler" to "true"),
@@ -132,8 +171,17 @@ class JikanApiClient internal constructor(
             }
         }
 
-    suspend fun fetchCharacters(malId: Int, type: MediaType): Result<List<MediaCharacter>> =
-        cachedCall(CacheKey("characters", type, malId)) {
+    suspend fun fetchCharacters(
+        malId: Int,
+        type: MediaType,
+        forceRefresh: Boolean = false,
+    ): Result<List<MediaCharacter>> =
+        cachedCall(
+            key = CacheKey("characters", type, malId),
+            forceRefresh = forceRefresh,
+            extract = { (it as? JikanCacheValue.Characters)?.items },
+            wrap = JikanCacheValue::Characters,
+        ) {
             val dto = getWithRetry<JikanCharactersResponseDto>(
                 path = "${typeSegment(type)}/$malId/characters",
             )
@@ -175,8 +223,17 @@ class JikanApiClient internal constructor(
                 .take(MAX_CHARACTERS)
         }
 
-    suspend fun fetchScoreStats(malId: Int, type: MediaType): Result<MediaScoreStats> =
-        cachedCall(CacheKey("statistics", type, malId)) {
+    suspend fun fetchScoreStats(
+        malId: Int,
+        type: MediaType,
+        forceRefresh: Boolean = false,
+    ): Result<MediaScoreStats> =
+        cachedCall(
+            key = CacheKey("statistics", type, malId),
+            forceRefresh = forceRefresh,
+            extract = { (it as? JikanCacheValue.ScoreStats)?.stats },
+            wrap = JikanCacheValue::ScoreStats,
+        ) {
             val dto = getWithRetry<JikanStatisticsResponseDto>(
                 path = "${typeSegment(type)}/$malId/statistics",
             )
@@ -214,8 +271,16 @@ class JikanApiClient internal constructor(
             }
         }
 
-    suspend fun fetchVideos(malId: Int): Result<List<MediaVideo>> =
-        cachedCall(CacheKey("videos", MediaType.ANIME, malId)) {
+    suspend fun fetchVideos(
+        malId: Int,
+        forceRefresh: Boolean = false,
+    ): Result<List<MediaVideo>> =
+        cachedCall(
+            key = CacheKey("videos", MediaType.ANIME, malId),
+            forceRefresh = forceRefresh,
+            extract = { (it as? JikanCacheValue.Videos)?.items },
+            wrap = JikanCacheValue::Videos,
+        ) {
             val dto = getWithRetry<JikanVideosResponseDto>(
                 path = "anime/$malId/videos",
             )
@@ -287,8 +352,16 @@ class JikanApiClient internal constructor(
             promos + musicVideos + episodes
         }
 
-    suspend fun fetchThemes(malId: Int): Result<MediaThemeSongs> =
-        cachedCall(CacheKey("themes", MediaType.ANIME, malId)) {
+    suspend fun fetchThemes(
+        malId: Int,
+        forceRefresh: Boolean = false,
+    ): Result<MediaThemeSongs> =
+        cachedCall(
+            key = CacheKey("themes", MediaType.ANIME, malId),
+            forceRefresh = forceRefresh,
+            extract = { (it as? JikanCacheValue.Themes)?.themes },
+            wrap = JikanCacheValue::Themes,
+        ) {
             val dto = getWithRetry<JikanThemesResponseDto>(
                 path = "anime/$malId/themes",
             )
@@ -298,8 +371,17 @@ class JikanApiClient internal constructor(
             )
         }
 
-    suspend fun fetchExternalLinks(malId: Int, type: MediaType): Result<List<ExternalMediaLink>> =
-        cachedCall(CacheKey("external", type, malId)) {
+    suspend fun fetchExternalLinks(
+        malId: Int,
+        type: MediaType,
+        forceRefresh: Boolean = false,
+    ): Result<List<ExternalMediaLink>> =
+        cachedCall(
+            key = CacheKey("external", type, malId),
+            forceRefresh = forceRefresh,
+            extract = { (it as? JikanCacheValue.ExternalLinks)?.items },
+            wrap = JikanCacheValue::ExternalLinks,
+        ) {
             val dto = getWithRetry<JikanExternalResponseDto>(
                 path = "${typeSegment(type)}/$malId/external",
             )
@@ -310,9 +392,18 @@ class JikanApiClient internal constructor(
             }
         }
 
-    suspend fun fetchTopOna(limit: Int = 25): Result<List<MediaItem>> {
+    suspend fun fetchTopOna(
+        limit: Int = 25,
+        forceRefresh: Boolean = false,
+    ): Result<List<MediaItem>> {
         val safeLimit = limit.coerceIn(1, 25)
-        return cachedCall(CacheKey("top_ona", MediaType.ANIME, safeLimit)) {
+        return cachedCall(
+            key = CacheKey("top_ona", MediaType.ANIME, safeLimit),
+            forceRefresh = forceRefresh,
+            extract = { (it as? JikanCacheValue.TopOna)?.items },
+            wrap = JikanCacheValue::TopOna,
+            shouldCache = { it.isNotEmpty() },
+        ) {
             val dto = getWithRetry<JikanTopAnimeResponseDto>(
                 path = "top/anime",
                 queryParams = mapOf(
@@ -357,23 +448,26 @@ class JikanApiClient internal constructor(
         )
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private suspend fun <T : Any> cachedCall(
+    private suspend fun <T> cachedCall(
         key: CacheKey,
+        forceRefresh: Boolean = false,
+        extract: (JikanCacheValue) -> T?,
+        wrap: (T) -> JikanCacheValue,
+        shouldCache: (T) -> Boolean = { true },
         block: suspend () -> T,
     ): Result<T> {
-        cache.get(key)?.let { cached ->
-            return Result.success(cached as T)
+        if (!forceRefresh) {
+            cache.get(key)?.let(extract)?.let { cached ->
+                return Result.success(cached)
+            }
         }
 
-        return try {
+        return runCatchingNonCancel {
             val result = block()
-            cache.put(key, result)
-            Result.success(result)
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (t: Throwable) {
-            Result.failure(t)
+            if (shouldCache(result)) {
+                cache.put(key, wrap(result))
+            }
+            result
         }
     }
 
@@ -383,24 +477,31 @@ class JikanApiClient internal constructor(
     ): T {
         val normalizedPrimary = baseUrl.trimEnd('/')
         val candidates = buildList {
-            add(normalizedPrimary)
+            add(normalizedPrimary to rateLimiter)
             fallbackBaseUrl
                 ?.trimEnd('/')
                 ?.takeIf { it.isNotEmpty() && !it.equals(normalizedPrimary, ignoreCase = true) }
-                ?.let(::add)
+                ?.let { add(it to fallbackRateLimiter) }
         }
 
         var lastError: Throwable? = null
-        for (candidateBase in candidates) {
+        for ((candidateBase, limiter) in candidates) {
             try {
-                return fetchFromBase(candidateBase, path, queryParams)
+                return fetchFromBase(candidateBase, limiter, path, queryParams)
             } catch (timeout: TimeoutCancellationException) {
                 if (!coroutineContext.isActive) throw timeout
                 lastError = timeout
+            } catch (e: JikanApiException) {
+                if (e.statusCode == HttpStatusCode.BadRequest.value ||
+                    e.statusCode == HttpStatusCode.UnprocessableEntity.value
+                ) {
+                    throw e
+                }
+                lastError = e
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (t: Throwable) {
-                lastError = t
+            } catch (e: Exception) {
+                lastError = e
             }
         }
 
@@ -412,18 +513,19 @@ class JikanApiClient internal constructor(
 
     private suspend inline fun <reified T> fetchFromBase(
         targetBaseUrl: String,
+        limiter: TokenBucketRateLimiter,
         path: String,
         queryParams: Map<String, String>,
     ): T {
         val url = "${targetBaseUrl.trimEnd('/')}/${path.trimStart('/')}"
-        rateLimiter.acquire()
+        limiter.acquire()
         var response = executeGet(url, queryParams)
 
         if (response.status == HttpStatusCode.TooManyRequests) {
             val retryAfterMs = parseRetryAfterMs(response) ?: DEFAULT_RETRY_AFTER_MS
-            rateLimiter.recordRetryAfter(retryAfterMs)
+            limiter.recordRetryAfter(retryAfterMs)
             delayFn(retryAfterMs)
-            rateLimiter.acquire()
+            limiter.acquire()
             response = executeGet(url, queryParams)
         }
 

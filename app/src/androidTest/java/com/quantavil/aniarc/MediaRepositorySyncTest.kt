@@ -8,6 +8,8 @@ import com.quantavil.aniarc.core.database.MediaRepositoryImpl
 import com.quantavil.aniarc.core.database.entity.MediaEntity
 import com.quantavil.aniarc.core.database.entity.UserEntryEntity
 import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.DubConfidence
+import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaDetail
@@ -211,6 +213,9 @@ class MediaRepositorySyncTest {
         override suspend fun setOledBlack(enabled: Boolean) { flow.value = flow.value.copy(oledBlack = enabled) }
         override suspend fun setPerTitleAccent(enabled: Boolean) { flow.value = flow.value.copy(perTitleAccent = enabled) }
         override suspend fun setTitleLanguage(language: TitleLanguage) { flow.value = flow.value.copy(titleLanguage = language) }
+        override suspend fun setShowDubBadge(enabled: Boolean) { flow.value = flow.value.copy(showDubBadge = enabled) }
+        override suspend fun setDubLanguage(language: DubLanguage) { flow.value = flow.value.copy(dubLanguage = language) }
+        override suspend fun setDubConfidence(confidence: DubConfidence) { flow.value = flow.value.copy(dubConfidence = confidence) }
         override suspend fun setAutoStartDate(enabled: Boolean) { flow.value = flow.value.copy(autoStartDate = enabled) }
         override suspend fun setAutoComplete(enabled: Boolean) { flow.value = flow.value.copy(autoComplete = enabled) }
         override suspend fun setAiringNotifications(enabled: Boolean) { flow.value = flow.value.copy(airingNotifications = enabled) }

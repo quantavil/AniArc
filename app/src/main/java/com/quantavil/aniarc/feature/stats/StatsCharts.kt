@@ -29,8 +29,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -51,16 +52,17 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
@@ -196,7 +198,7 @@ internal fun RadarMetricChart(
         return
     }
 
-    var selectedIndex by remember(items.map { it.id }) { mutableStateOf<Int?>(null) }
+    var selectedIndex by remember(items) { mutableStateOf<Int?>(null) }
     val safeSelected = selectedIndex?.takeIf { it in items.indices }
     val currentItems by rememberUpdatedState(items)
     val safeMax = maxValue.coerceAtLeast(0.01f)
@@ -221,6 +223,32 @@ internal fun RadarMetricChart(
     val defaultLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val surfaceDotBorder = MaterialTheme.colorScheme.surfaceContainer
     val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val maxLabelWidthPx = remember(density) { with(density) { 80.dp.roundToPx() } }
+    val measuredLabels = remember(
+        items,
+        safeSelected,
+        labelStyle,
+        selectedLabelColor,
+        defaultLabelColor,
+        textMeasurer,
+        maxLabelWidthPx,
+    ) {
+        items.mapIndexed { i, datum ->
+            val isSelected = safeSelected == i
+            textMeasurer.measure(
+                text = formatRadarAxisLabel(datum.label),
+                style = labelStyle.copy(
+                    color = if (isSelected) selectedLabelColor else defaultLabelColor,
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                ),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                constraints = Constraints(maxWidth = maxLabelWidthPx),
+            )
+        }
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -235,7 +263,7 @@ internal fun RadarMetricChart(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(252.dp)
+                .height(280.dp)
                 .semantics { contentDescription = contentDescriptionText }
                 .pointerInput(Unit) {
                     detectTapGestures { offset ->
@@ -258,7 +286,7 @@ internal fun RadarMetricChart(
         ) {
             val count = items.size
             val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = (size.minDimension / 2f) - 44.dp.toPx()
+            val radius = (size.minDimension / 2f) - 60.dp.toPx()
             if (radius <= 16f) return@Canvas
             val stepAngle = (2.0 * PI) / count
 
@@ -315,7 +343,7 @@ internal fun RadarMetricChart(
                 style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round),
             )
 
-            // Data vertices + outer labels.
+            // Data vertices + hoisted outer labels.
             for (i in 0 until count) {
                 val isSelected = safeSelected == i
                 val pt = pointAt(i, radius * animatedRatios[i])
@@ -330,52 +358,74 @@ internal fun RadarMetricChart(
                     center = pt,
                 )
 
-                val label = items[i].label.let { if (it.length > 11) "${it.take(10)}…" else it }
-                val measured = textMeasurer.measure(
-                    text = label,
-                    style = labelStyle.copy(
-                        color = if (isSelected) selectedLabelColor else defaultLabelColor,
-                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    ),
-                )
-                val labelPos = pointAt(i, radius + 22.dp.toPx())
-                val tx = (labelPos.x - measured.size.width / 2f)
+                val measured = measuredLabels[i]
+                val angle = -PI / 2.0 + i * stepAngle
+                val cosA = cos(angle).toFloat()
+                val sinA = sin(angle).toFloat()
+                val labelPos = pointAt(i, radius + 28.dp.toPx())
+                val xAnchor = when {
+                    cosA > 0.35f -> measured.size.width * 0.22f
+                    cosA < -0.35f -> measured.size.width * 0.78f
+                    else -> measured.size.width / 2f
+                }
+                val yAnchor = when {
+                    sinA > 0.65f -> measured.size.height * 0.25f
+                    sinA < -0.65f -> measured.size.height * 0.75f
+                    else -> measured.size.height / 2f
+                }
+                val tx = (labelPos.x - xAnchor)
                     .coerceIn(0f, (size.width - measured.size.width).coerceAtLeast(0f))
-                val ty = (labelPos.y - measured.size.height / 2f)
+                val ty = (labelPos.y - yAnchor)
                     .coerceIn(0f, (size.height - measured.size.height).coerceAtLeast(0f))
                 drawText(measured, topLeft = Offset(tx, ty))
             }
         }
 
-        // Tappable accessible chips below the radar so TalkBack & thumb users can inspect effortlessly.
+        // Accessible M3 FilterChips (48dp min touch target) for TalkBack & thumb inspection.
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             items.forEachIndexed { idx, datum ->
                 val selected = safeSelected == idx
-                Surface(
+                FilterChip(
+                    selected = selected,
                     onClick = { selectedIndex = if (selected) null else idx },
-                    shape = CircleShape,
-                    color = if (selected) {
-                        accentColor.copy(alpha = 0.18f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    label = {
+                        Text(
+                            text = datum.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     },
-                    contentColor = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                ) {
-                    Text(
-                        text = datum.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                }
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = accentColor.copy(alpha = 0.18f),
+                        selectedLabelColor = accentColor,
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = selected,
+                        selectedBorderColor = accentColor.copy(alpha = 0.45f),
+                    ),
+                )
             }
         }
     }
+}
+
+private fun formatRadarAxisLabel(raw: String): String = when (raw) {
+    "Award Winning" -> "Awards"
+    "Slice of Life" -> "Slice"
+    "Boys Love" -> "BL"
+    "Girls Love" -> "GL"
+    "Avant Garde" -> "Avant-G."
+    "Supernatural" -> "Supernat."
+    "Psychological" -> "Psych."
+    "Mahou Shoujo" -> "Magical"
+    else -> raw
 }
 
 /**
@@ -408,7 +458,7 @@ internal fun DonutBreakdownChart(
         }
     }
     val total = remember(grouped) { grouped.sumOf { it.value.toDouble() }.toFloat().coerceAtLeast(1f) }
-    var selectedIndex by remember(grouped.map { it.id }) { mutableStateOf<Int?>(null) }
+    var selectedIndex by remember(grouped) { mutableStateOf<Int?>(null) }
     val safeSelected = selectedIndex?.takeIf { it in grouped.indices }
 
     val sweepAngles = remember(grouped, total) {
@@ -600,7 +650,7 @@ internal fun TimelineColumnChart(
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) return
-    var selectedIndex by remember(items.map { it.id }) { mutableStateOf<Int?>(null) }
+    var selectedIndex by remember(items) { mutableStateOf<Int?>(null) }
     val safeSelected = selectedIndex?.takeIf { it in items.indices }
     val currentItems by rememberUpdatedState(items)
 

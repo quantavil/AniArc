@@ -15,20 +15,18 @@ import com.quantavil.aniarc.core.network.jikan.JikanApiClient
 import com.quantavil.aniarc.core.sync.SyncCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 @Immutable
@@ -47,7 +45,6 @@ data class RankingsUiState(
         enrichmentsMap[item.malId to item.mediaType]
 }
 
-@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class RankingsViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
@@ -66,9 +63,12 @@ class RankingsViewModel @Inject constructor(
     private val _events = Channel<QuickAddEvent>(Channel.BUFFERED)
     val events: Flow<QuickAddEvent> = _events.receiveAsFlow()
 
+    private val allEntriesByType = MutableStateFlow<Pair<Map<Int, UserEntry>, Map<Int, UserEntry>>>(
+        emptyMap<Int, UserEntry>() to emptyMap(),
+    )
     private var loadJob: Job? = null
     private var initializedRoute: Pair<MediaType, String>? = null
-    private val pendingAdds = mutableSetOf<Pair<Int, MediaType>>()
+    private val pendingAdds: MutableSet<Pair<Int, MediaType>> = ConcurrentHashMap.newKeySet()
 
     init {
         viewModelScope.launch {
@@ -78,13 +78,18 @@ class RankingsViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            _uiState
-                .map { it.mediaType }
-                .distinctUntilChanged()
-                .flatMapLatest { type -> mediaRepository.observeAllEntriesMap(type) }
-                .collect { entriesMap ->
-                    _uiState.update { it.copy(libraryEntriesMap = entriesMap) }
+            combine(
+                mediaRepository.observeAllEntriesMap(MediaType.ANIME),
+                mediaRepository.observeAllEntriesMap(MediaType.MANGA),
+            ) { animeMap, mangaMap ->
+                animeMap to mangaMap
+            }.collect { (animeMap, mangaMap) ->
+                allEntriesByType.value = animeMap to mangaMap
+                _uiState.update { state ->
+                    val activeMap = if (state.mediaType == MediaType.ANIME) animeMap else mangaMap
+                    if (state.libraryEntriesMap == activeMap) state else state.copy(libraryEntriesMap = activeMap)
                 }
+            }
         }
 
         viewModelScope.launch {
@@ -147,10 +152,13 @@ class RankingsViewModel @Inject constructor(
 
     private fun loadRankings(type: MediaType, rankingType: String) {
         loadJob?.cancel()
+        val (animeMap, mangaMap) = allEntriesByType.value
+        val activeMap = if (type == MediaType.ANIME) animeMap else mangaMap
         _uiState.update { state ->
             state.copy(
                 mediaType = type,
                 selectedRanking = rankingType,
+                libraryEntriesMap = activeMap,
                 items = if (state.mediaType == type && state.selectedRanking == rankingType) {
                     state.items
                 } else {

@@ -1,9 +1,7 @@
 package com.quantavil.aniarc.feature.settings
 
-import android.content.Intent
 import android.text.format.DateUtils
 import android.text.format.Formatter
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -103,6 +101,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.quantavil.aniarc.BuildConfig
+import com.quantavil.aniarc.core.common.isSafeGithubReleaseUrl
+import com.quantavil.aniarc.core.common.openUrlSafely
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.components.ConnectedChoiceGroup
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
@@ -539,7 +539,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Restore,
                         title = stringResource(R.string.settings_import_backup),
                         supporting = stringResource(R.string.settings_import_backup_subtitle),
-                        onClick = { importLauncher.launch(arrayOf("application/json")) },
+                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                     )
                 }
             }
@@ -617,8 +617,8 @@ fun SettingsScreen(
                     Button(
                         onClick = {
                             showReleaseDialog = false
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, targetUrl.toUri()))
+                            if (isSafeGithubReleaseUrl(targetUrl)) {
+                                openUrlSafely(context, targetUrl)
                             }
                         },
                     ) {

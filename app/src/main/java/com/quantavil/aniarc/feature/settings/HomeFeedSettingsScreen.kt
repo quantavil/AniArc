@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.ShortText
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -42,7 +44,6 @@ import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.ShortText
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Upcoming
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -78,6 +79,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,6 +96,7 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 private const val SECTION_KEY_PREFIX = "section_"
+private const val HIDDEN_SECTION_KEY_PREFIX = "hidden_section_"
 
 @Composable
 fun HomeFeedSettingsScreen(
@@ -173,7 +176,15 @@ internal fun HomeFeedSettingsContent(
         }
     }
 
+    val activeSections = remember(localOrder, localDisabled) {
+        localOrder.filter { it.name !in localDisabled }
+    }
+    val hiddenSections = remember(localOrder, localDisabled) {
+        localOrder.filter { it.name in localDisabled }
+    }
+
     val latestOrder by rememberUpdatedState(localOrder)
+    val latestActiveSections by rememberUpdatedState(activeSections)
     val latestOnReorder by rememberUpdatedState(onReorder)
     val latestHaptics by rememberUpdatedState(haptics)
 
@@ -212,13 +223,31 @@ internal fun HomeFeedSettingsContent(
     }
 
     val toggleSectionOptimistic: (HomeSection, Boolean) -> Unit = { section, checked ->
-        val updated = if (checked) {
-            localDisabled - section.name
+        val previousDisabled = localDisabled
+        val updatedDisabled = if (checked) {
+            previousDisabled - section.name
         } else {
-            localDisabled + section.name
+            previousDisabled + section.name
         }
-        localDisabled = updated
-        pendingDisabled = updated
+        localDisabled = updatedDisabled
+        pendingDisabled = updatedDisabled
+
+        if (checked) {
+            // Place newly enabled section at the end of Active Sections while keeping existing order intact.
+            val currentOrder = localOrder
+            val fromIndex = currentOrder.indexOf(section)
+            if (fromIndex != -1) {
+                val reordered = currentOrder.toMutableList().apply { removeAt(fromIndex) }
+                val lastActiveAfterRemove = reordered.indexOfLast { it.name !in previousDisabled }
+                val insertIndex = (lastActiveAfterRemove + 1).coerceIn(0, reordered.size)
+                if (insertIndex != fromIndex) {
+                    reordered.add(insertIndex, section)
+                    localOrder = reordered
+                    pendingOrder = reordered.toList()
+                    onReorder(reordered.toList())
+                }
+            }
+        }
         onToggleSection(section, checked)
     }
 
@@ -296,94 +325,141 @@ internal fun HomeFeedSettingsContent(
                 }
             }
 
-            itemsIndexed(
-                items = localOrder,
-                key = { _, section -> "$SECTION_KEY_PREFIX${section.name}" },
-            ) { index, section ->
-                val enabled = section.name !in localDisabled
-                val meta = homeSectionMeta(section)
-                val title = stringResource(meta.titleRes)
-                val moveUpLabel = stringResource(R.string.settings_home_move_up_cd, title)
-                val moveDownLabel = stringResource(R.string.settings_home_move_down_cd, title)
-
-                ReorderableItem(
-                    state = reorderableState,
-                    key = "$SECTION_KEY_PREFIX${section.name}",
-                ) { isDragging ->
-                    val dragInteractionSource = remember { MutableInteractionSource() }
-                    val longPressInteractionSource = remember { MutableInteractionSource() }
-                    val dragElevationPx = with(density) { (if (isDragging) 10.dp else 0.dp).toPx() }
-                    val dragScale by animateFloatAsState(
-                        targetValue = if (isDragging) 1.02f else 1f,
-                        animationSpec = ExpressiveMotion.spatialSpec(),
-                        label = "homeSectionDragScale",
+            if (activeSections.isNotEmpty()) {
+                item(key = "header_active") {
+                    SectionGroupHeader(
+                        title = stringResource(R.string.settings_home_active_sections),
+                        count = activeSections.size,
                     )
+                }
 
-                    val moveSection: (Int) -> Boolean = { delta ->
-                        val currentIndex = latestOrder.indexOf(section)
-                        val targetIndex = (currentIndex + delta).coerceIn(0, latestOrder.lastIndex)
-                        if (currentIndex != -1 && targetIndex != currentIndex) {
-                            val updated = latestOrder.toMutableList().apply {
-                                add(targetIndex, removeAt(currentIndex))
+                itemsIndexed(
+                    items = activeSections,
+                    key = { _, section -> "$SECTION_KEY_PREFIX${section.name}" },
+                ) { index, section ->
+                    val meta = homeSectionMeta(section)
+                    val title = stringResource(meta.titleRes)
+                    val moveUpLabel = stringResource(R.string.settings_home_move_up_cd, title)
+                    val moveDownLabel = stringResource(R.string.settings_home_move_down_cd, title)
+
+                    ReorderableItem(
+                        state = reorderableState,
+                        key = "$SECTION_KEY_PREFIX${section.name}",
+                    ) { isDragging ->
+                        val dragInteractionSource = remember { MutableInteractionSource() }
+                        val longPressInteractionSource = remember { MutableInteractionSource() }
+                        val dragElevationPx = with(density) { (if (isDragging) 10.dp else 0.dp).toPx() }
+                        val dragScale by animateFloatAsState(
+                            targetValue = if (isDragging) 1.02f else 1f,
+                            animationSpec = ExpressiveMotion.spatialSpec(),
+                            label = "homeSectionDragScale",
+                        )
+
+                        val moveActiveSection: (Int) -> Boolean = { delta ->
+                            val active = latestActiveSections
+                            val currentActiveIndex = active.indexOf(section)
+                            val targetActiveIndex = (currentActiveIndex + delta).coerceIn(0, active.lastIndex)
+                            if (currentActiveIndex == -1 || targetActiveIndex == currentActiveIndex) {
+                                false
+                            } else {
+                                val targetSection = active[targetActiveIndex]
+                                val currentOrder = latestOrder
+                                val fromOrderIndex = currentOrder.indexOf(section)
+                                val toOrderIndex = currentOrder.indexOf(targetSection)
+                                if (fromOrderIndex != -1 && toOrderIndex != -1) {
+                                    val updated = currentOrder.toMutableList().apply {
+                                        add(toOrderIndex, removeAt(fromOrderIndex))
+                                    }
+                                    localOrder = updated
+                                    pendingOrder = updated.toList()
+                                    latestOnReorder(updated.toList())
+                                    true
+                                } else {
+                                    false
+                                }
                             }
-                            localOrder = updated
-                            pendingOrder = updated.toList()
-                            latestOnReorder(updated.toList())
-                            true
-                        } else {
-                            false
                         }
-                    }
 
-                    HomeSectionOrderRow(
+                        HomeSectionOrderRow(
+                            index = index,
+                            count = activeSections.size,
+                            icon = meta.icon,
+                            title = title,
+                            subtitle = stringResource(meta.subtitleRes),
+                            enabled = true,
+                            isDragging = isDragging,
+                            dragHandleModifier = Modifier.draggableHandle(
+                                interactionSource = dragInteractionSource,
+                                onDragStarted = onDragStarted,
+                                onDragStopped = onDragStopped,
+                            ),
+                            longPressModifier = Modifier.longPressDraggableHandle(
+                                interactionSource = longPressInteractionSource,
+                                onDragStarted = onDragStarted,
+                                onDragStopped = onDragStopped,
+                            ),
+                            onToggle = { checked -> toggleSectionOptimistic(section, checked) },
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    scaleX = dragScale
+                                    scaleY = dragScale
+                                    shadowElevation = dragElevationPx
+                                }
+                                .then(
+                                    if (isDragging) {
+                                        Modifier
+                                    } else {
+                                        Modifier.semantics {
+                                            customActions = buildList {
+                                                if (index > 0) {
+                                                    add(
+                                                        CustomAccessibilityAction(moveUpLabel) {
+                                                            moveActiveSection(-1)
+                                                        },
+                                                    )
+                                                }
+                                                if (index < activeSections.lastIndex) {
+                                                    add(
+                                                        CustomAccessibilityAction(moveDownLabel) {
+                                                            moveActiveSection(+1)
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    },
+                                ),
+                        )
+                    }
+                }
+            }
+
+            if (hiddenSections.isNotEmpty()) {
+                item(key = "header_hidden") {
+                    SectionGroupHeader(
+                        title = stringResource(R.string.settings_home_hidden_sections),
+                        count = hiddenSections.size,
+                        modifier = Modifier.padding(top = if (activeSections.isNotEmpty()) 20.dp else 0.dp),
+                    )
+                }
+
+                itemsIndexed(
+                    items = hiddenSections,
+                    key = { _, section -> "$HIDDEN_SECTION_KEY_PREFIX${section.name}" },
+                ) { index, section ->
+                    val meta = homeSectionMeta(section)
+                    val title = stringResource(meta.titleRes)
+                    HiddenSectionRow(
                         index = index,
-                        count = localOrder.size,
+                        count = hiddenSections.size,
                         icon = meta.icon,
                         title = title,
                         subtitle = stringResource(meta.subtitleRes),
-                        enabled = enabled,
-                        isDragging = isDragging,
-                        dragHandleModifier = Modifier.draggableHandle(
-                            interactionSource = dragInteractionSource,
-                            onDragStarted = onDragStarted,
-                            onDragStopped = onDragStopped,
-                        ),
-                        longPressModifier = Modifier.longPressDraggableHandle(
-                            interactionSource = longPressInteractionSource,
-                            onDragStarted = onDragStarted,
-                            onDragStopped = onDragStopped,
-                        ),
-                        onToggle = { checked -> toggleSectionOptimistic(section, checked) },
-                        modifier = Modifier
-                            .graphicsLayer {
-                                scaleX = dragScale
-                                scaleY = dragScale
-                                shadowElevation = dragElevationPx
-                            }
-                            .then(
-                                if (isDragging) {
-                                    Modifier
-                                } else {
-                                    Modifier.semantics {
-                                        customActions = buildList {
-                                            if (index > 0) {
-                                                add(
-                                                    CustomAccessibilityAction(moveUpLabel) {
-                                                        moveSection(-1)
-                                                    },
-                                                )
-                                            }
-                                            if (index < localOrder.lastIndex) {
-                                                add(
-                                                    CustomAccessibilityAction(moveDownLabel) {
-                                                        moveSection(+1)
-                                                    },
-                                                )
-                                            }
-                                        }
-                                    }
-                                },
-                            ),
+                        enableLabel = stringResource(R.string.settings_home_add_cd, title),
+                        onEnable = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            toggleSectionOptimistic(section, true)
+                        },
                     )
                 }
             }
@@ -580,7 +656,7 @@ private fun HomeSectionOrderRow(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(width = 36.dp, height = 44.dp)
+                    .size(48.dp)
                     .then(dragHandleModifier),
             ) {
                 Icon(
@@ -651,6 +727,129 @@ private fun HomeSectionOrderRow(
                     checked = enabled,
                     onCheckedChange = null,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionGroupHeader(
+    title: String,
+    count: Int,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 6.dp)
+            .semantics { heading() },
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HiddenSectionRow(
+    index: Int,
+    count: Int,
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    enableLabel: String,
+    onEnable: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = ListItemDefaults.segmentedShapes(index = index, count = count).shape,
+        color = scheme.surfaceContainerHigh,
+        contentColor = scheme.onSurface,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = enableLabel,
+                    onClick = onEnable,
+                )
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = scheme.surfaceContainerHighest,
+                contentColor = scheme.onSurfaceVariant,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(9.dp)
+                        .size(20.dp),
+                )
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Surface(
+                shape = CircleShape,
+                color = scheme.secondaryContainer,
+                contentColor = scheme.onSecondaryContainer,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }

@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.core.net.toUri
 import com.quantavil.aniarc.BuildConfig
 import com.quantavil.aniarc.core.di.BaseHttpClient
+import com.quantavil.aniarc.core.domain.model.AuthRequiredException
 import com.quantavil.aniarc.core.security.TokenPair
 import com.quantavil.aniarc.core.security.TokenStore
 import io.ktor.client.HttpClient
@@ -14,8 +15,11 @@ import io.ktor.http.Parameters
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -56,6 +60,10 @@ class MalAuthManager internal constructor(
     )
 
     private val refreshMutex = Mutex()
+    private val callbackMutex = Mutex()
+
+    private val _sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val sessionExpired: SharedFlow<Unit> = _sessionExpired.asSharedFlow()
 
     private val _pendingCallbackUri = MutableStateFlow<Uri?>(null)
     val pendingCallbackUri: StateFlow<Uri?> = _pendingCallbackUri.asStateFlow()
@@ -106,7 +114,7 @@ class MalAuthManager internal constructor(
         code: String?,
         returnedState: String?,
         error: String?,
-    ): Result<TokenPair> {
+    ): Result<TokenPair> = callbackMutex.withLock {
         val pkceSession = tokenStore.readPkceSession()
 
         if (!error.isNullOrBlank()) {
@@ -114,7 +122,7 @@ class MalAuthManager internal constructor(
             if (pkceSession != null && !returnedState.isNullOrBlank() && constantTimeEquals(returnedState, pkceSession.state)) {
                 tokenStore.clearPkceSession()
             }
-            return if (error == "access_denied") {
+            return@withLock if (error == "access_denied") {
                 Result.failure(AuthCancelledException())
             } else {
                 Result.failure(MalApiException(400, error))
@@ -122,37 +130,44 @@ class MalAuthManager internal constructor(
         }
 
         if (pkceSession == null) {
-            return Result.failure(IllegalStateException("Missing PKCE session. Please try signing in again."))
+            return@withLock Result.failure(IllegalStateException("Missing PKCE session. Please try signing in again."))
         }
 
         // Ignore unsolicited/mismatched callbacks without erasing the active PKCE login state.
         if (returnedState.isNullOrBlank() || !constantTimeEquals(returnedState, pkceSession.state)) {
-            return Result.failure(MalStateMismatchException())
+            return@withLock Result.failure(MalStateMismatchException())
         }
 
         if (code.isNullOrBlank()) {
-            return Result.failure(IllegalArgumentException("Missing authorization code in callback."))
+            return@withLock Result.failure(IllegalArgumentException("Missing authorization code in callback."))
         }
 
         val clientId = clientIdProvider()
         if (clientId.isBlank()) {
-            return Result.failure(IllegalStateException("MAL_CLIENT_ID is not configured."))
+            return@withLock Result.failure(IllegalStateException("MAL_CLIENT_ID is not configured."))
         }
 
-        return try {
+        // Atomically consume PKCE session before token exchange so duplicate redirects cannot race.
+        val consumedSession = tokenStore.consumePkceSession()
+            ?: return@withLock Result.failure(IllegalStateException("Missing PKCE session. Please try signing in again."))
+        if (!constantTimeEquals(returnedState, consumedSession.state)) {
+            return@withLock Result.failure(MalStateMismatchException())
+        }
+
+        try {
             val response = httpClient.submitForm(
                 url = TOKEN_URL,
                 formParameters = Parameters.build {
                     append("client_id", clientId)
                     append("grant_type", "authorization_code")
                     append("code", code)
-                    append("code_verifier", pkceSession.codeVerifier)
+                    append("code_verifier", consumedSession.codeVerifier)
                     append("redirect_uri", redirectUri)
                 },
             )
             if (!response.status.isSuccess()) {
                 val body = runCatching { response.bodyAsText() }.getOrDefault("")
-                return Result.failure(MalApiException(response.status.value, body.ifBlank { response.status.description }))
+                return@withLock Result.failure(MalApiException(response.status.value, body.ifBlank { response.status.description }))
             }
             val tokenDto: MalTokenResponse = response.body()
             val pair = TokenPair(
@@ -161,7 +176,6 @@ class MalAuthManager internal constructor(
                 expiresAtEpochMs = clockMs() + tokenDto.expiresIn * 1000L,
             )
             tokenStore.saveTokens(pair)
-            tokenStore.clearPkceSession()
             Result.success(pair)
         } catch (ce: CancellationException) {
             throw ce
@@ -197,9 +211,25 @@ class MalAuthManager internal constructor(
                 )
                 if (!response.status.isSuccess()) {
                     val body = runCatching { response.bodyAsText() }.getOrDefault("")
-                    return@withLock Result.failure(
-                        MalApiException(response.status.value, body.ifBlank { response.status.description }),
-                    )
+                    val statusCode = response.status.value
+                    val errorMsg = body.ifBlank { response.status.description }
+                    val isTerminalAuthFailure = statusCode == 401 ||
+                        (statusCode == 400 && (
+                            body.contains("invalid_grant", ignoreCase = true) ||
+                                body.contains("invalid_token", ignoreCase = true)
+                            ))
+                    if (isTerminalAuthFailure) {
+                        tokenStore.clearTokens()
+                        _pendingCallbackUri.value = null
+                        _sessionExpired.tryEmit(Unit)
+                        return@withLock Result.failure(
+                            AuthRequiredException(
+                                message = "MyAnimeList session expired. Please sign in again.",
+                                cause = MalApiException(statusCode, errorMsg),
+                            ),
+                        )
+                    }
+                    return@withLock Result.failure(MalApiException(statusCode, errorMsg))
                 }
                 val tokenDto: MalTokenResponse = response.body()
                 val updated = TokenPair(

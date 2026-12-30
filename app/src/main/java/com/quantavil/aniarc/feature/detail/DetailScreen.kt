@@ -3,6 +3,8 @@ package com.quantavil.aniarc.feature.detail
 import android.app.Activity
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +53,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -60,6 +63,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -68,7 +72,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -107,9 +110,10 @@ import com.quantavil.aniarc.feature.detail.tabs.computeFilteredCharacters
 import com.quantavil.aniarc.feature.detail.tabs.computeFilteredReviews
 import com.quantavil.aniarc.feature.detail.tabs.reviewsSectionItemCount
 import com.quantavil.aniarc.feature.detail.tabs.reviewsSectionItems
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @OptIn(
     ExperimentalMaterial3ExpressiveApi::class,
@@ -252,6 +256,7 @@ fun DetailScreen(
     }
     val stickyTopOffsetPx = topOverlayHeightPx + effectiveTabBarHeightPx
     val anchorLineSlopPx = remember(density) { with(density) { 48.dp.roundToPx() } }
+    val anchorCorrectionSlopPx = remember(density) { with(density) { 8.dp.roundToPx() } }
 
     // Precompute filtered lists & exact section anchor indices so LazyColumn and scroll-spy stay 100% in sync.
     val filteredReviews = remember(state.reviews, reviewSort, selectedReviewScore, selectedReviewTag, preliminaryTag) {
@@ -314,9 +319,74 @@ fun DetailScreen(
     val statsMediaIndex = charactersIndex + charactersItemCount
 
     var activeSectionTab by remember { mutableStateOf(state.selectedTab) }
+    var pendingTargetTab by remember { mutableStateOf<DetailTab?>(null) }
     var isProgrammaticScroll by remember { mutableStateOf(false) }
     var scrollRequestId by remember { mutableIntStateOf(0) }
-    var programmaticScrollJob by remember { mutableStateOf<Job?>(null) }
+
+    val indexForTab: (DetailTab) -> Int = { tab ->
+        when (tab) {
+            DetailTab.OVERVIEW -> overviewIndex
+            DetailTab.REVIEWS -> reviewsIndex
+            DetailTab.CHARACTERS -> charactersIndex
+            DetailTab.MEDIA_STATS -> statsMediaIndex
+        }
+    }
+    val hasLoadingAboveTab: (DetailTab) -> Boolean = { tab ->
+        when (tab) {
+            DetailTab.OVERVIEW, DetailTab.REVIEWS -> false
+            DetailTab.CHARACTERS -> state.isReviewsLoading
+            DetailTab.MEDIA_STATS -> state.isReviewsLoading || state.isCharactersLoading
+        }
+    }
+    val activeTargetIndex = pendingTargetTab?.let(indexForTab)
+    val currentStickyTopOffsetPx by rememberUpdatedState(stickyTopOffsetPx)
+    val currentHasLoadingAbove by rememberUpdatedState(hasLoadingAboveTab)
+
+    // Cancel any pending tab jump as soon as the user begins dragging the list.
+    LaunchedEffect(activeListState) {
+        activeListState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                pendingTargetTab = null
+                isProgrammaticScroll = false
+                scrollRequestId++
+            }
+        }
+    }
+
+    // Drive programmatic tab jumps reactively so expanding sections above the viewport
+    // re-snap smoothly to the live anchor index instead of landing at a stale offset.
+    LaunchedEffect(pendingTargetTab, scrollRequestId, activeTargetIndex, wide) {
+        val target = pendingTargetTab ?: return@LaunchedEffect
+        val targetIdx = activeTargetIndex ?: return@LaunchedEffect
+        val reqId = scrollRequestId
+        isProgrammaticScroll = true
+        try {
+            val offset = if (wide) 0 else -currentStickyTopOffsetPx
+            activeListState.animateScrollToItem(
+                index = targetIdx,
+                scrollOffset = offset,
+            )
+            if (!wide && activeListState.canScrollForward) {
+                val visible = activeListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIdx }
+                if (visible != null && abs(visible.offset - currentStickyTopOffsetPx) > anchorCorrectionSlopPx) {
+                    activeListState.animateScrollToItem(
+                        index = targetIdx,
+                        scrollOffset = -currentStickyTopOffsetPx,
+                    )
+                }
+            }
+        } finally {
+            if (scrollRequestId == reqId) {
+                isProgrammaticScroll = false
+            }
+        }
+        if (currentHasLoadingAbove(target)) {
+            delay(1_500L)
+        }
+        if (scrollRequestId == reqId && pendingTargetTab == target) {
+            pendingTargetTab = null
+        }
+    }
 
     val showCollapsedBar by remember(heroHeightPx, wide) {
         derivedStateOf {
@@ -388,7 +458,7 @@ fun DetailScreen(
         }
             .distinctUntilChanged()
             .collect { detectedTab ->
-                if (!isProgrammaticScroll) {
+                if (!isProgrammaticScroll && pendingTargetTab == null) {
                     activeSectionTab = detectedTab
                     viewModel.selectTab(detectedTab)
                 }
@@ -419,28 +489,8 @@ fun DetailScreen(
     val onSelectTab: (DetailTab) -> Unit = { tab ->
         activeSectionTab = tab
         viewModel.selectTab(tab)
-        val targetIndex = when (tab) {
-            DetailTab.OVERVIEW -> overviewIndex
-            DetailTab.REVIEWS -> reviewsIndex
-            DetailTab.CHARACTERS -> charactersIndex
-            DetailTab.MEDIA_STATS -> statsMediaIndex
-        }
-        val scrollOffset = if (wide) 0 else -stickyTopOffsetPx
-        val reqId = ++scrollRequestId
-        isProgrammaticScroll = true
-        programmaticScrollJob?.cancel()
-        programmaticScrollJob = coroutineScope.launch {
-            try {
-                activeListState.animateScrollToItem(
-                    index = targetIndex,
-                    scrollOffset = scrollOffset,
-                )
-            } finally {
-                if (scrollRequestId == reqId) {
-                    isProgrammaticScroll = false
-                }
-            }
-        }
+        pendingTargetTab = tab
+        scrollRequestId++
     }
 
     val onOpenUrl: (String) -> Unit = { url ->
@@ -1120,11 +1170,24 @@ private fun DetailTabBar(
     val reviewsLabel = stringResource(R.string.detail_tab_reviews)
     val charactersLabel = stringResource(R.string.detail_tab_characters)
     val statsMediaLabel = stringResource(R.string.detail_tab_stats_media)
+    val scrollState = rememberScrollState()
+    var viewportWidthPx by remember { mutableIntStateOf(0) }
+    val tabBounds = remember { mutableMapOf<DetailTab, Pair<Int, Int>>() }
+
+    LaunchedEffect(selectedTab, viewportWidthPx) {
+        val bounds = tabBounds[selectedTab] ?: return@LaunchedEffect
+        if (viewportWidthPx <= 0) return@LaunchedEffect
+        val (left, width) = bounds
+        val targetScroll = (left - (viewportWidthPx - width) / 2).coerceIn(0, scrollState.maxValue)
+        scrollState.animateScrollTo(targetScroll)
+    }
 
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .fillMaxWidth()
+            .onGloballyPositioned { coords -> viewportWidthPx = coords.size.width }
+            .horizontalScroll(scrollState)
             .padding(horizontal = 16.dp),
     ) {
         DetailTab.entries.forEach { tab ->
@@ -1151,19 +1214,21 @@ private fun DetailTabBar(
                 contentColor = fg,
                 onClick = { onSelectTab(tab) },
                 modifier = Modifier
-                    .weight(if (tab == DetailTab.CHARACTERS) 1.15f else 1f)
-                    .heightIn(min = 40.dp),
+                    .heightIn(min = 44.dp)
+                    .onGloballyPositioned { coords ->
+                        tabBounds[tab] = coords.positionInParent().x.toInt() to coords.size.width
+                    },
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
                     )
                 }
             }

@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 internal fun aniArcDarkColorScheme(): ColorScheme = darkColorScheme(
     primary = AniArcPrimaryDark,
@@ -59,6 +60,11 @@ internal fun aniArcLightColorScheme(): ColorScheme = lightColorScheme(
     outlineVariant = AniArcOutlineVariantLight,
 )
 
+/**
+ * Applies true OLED black background surfaces while preserving tonal containers.
+ * Lifts [ColorScheme.outlineVariant] slightly toward [OledOutline] so subtle card
+ * borders (typically drawn at 25–28% alpha) remain visible against pure black.
+ */
 internal fun ColorScheme.withOledSurfaces(): ColorScheme = copy(
     background = OledBackground,
     onBackground = OledOnSurface,
@@ -77,7 +83,7 @@ internal fun ColorScheme.withOledSurfaces(): ColorScheme = copy(
     inverseSurface = OledInverseSurface,
     inverseOnSurface = OledInverseOnSurface,
     outline = OledOutline,
-    outlineVariant = OledOutlineVariant,
+    outlineVariant = lerp(OledOutlineVariant, OledOutline, 0.28f),
     scrim = OledBackground,
 )
 

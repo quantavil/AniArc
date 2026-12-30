@@ -22,6 +22,7 @@
     <string name="auth_error_token_exchange">Unable to connect to MyAnimeList right now. Check your connection and try again.</string>
     <string name="auth_error_initial_sync">Connected to MyAnimeList, but initial list sync failed. Tap retry to finish syncing.</string>
     <string name="auth_error_browser_unavailable">No browser is available to open MyAnimeList login. You can continue with the demo library.</string>
+    <string name="auth_session_expired">Session expired. Please sign in to MyAnimeList again.</string>
     <string name="auth_retry_sync">Retry Sync</string>
     <string name="auth_demo_username">Demo Explorer</string>
     <string name="auth_emblem_content_desc">AniArc logo</string>

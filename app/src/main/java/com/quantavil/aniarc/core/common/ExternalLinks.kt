@@ -8,14 +8,48 @@ import android.content.Intent
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
 import timber.log.Timber
+import java.net.URI
 import java.util.Locale
 
 private const val YOUTUBE_PACKAGE = "com.google.android.youtube"
 private val validYoutubeIdRegex = Regex("^[A-Za-z0-9_-]{6,20}$")
 
+fun isSafeHttpUrl(url: String): Boolean {
+    val trimmed = url.trim()
+    if (trimmed.isEmpty()) return false
+    val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
+    val scheme = uri.scheme?.lowercase(Locale.US)
+    val host = uri.host
+    return (scheme == "https" || scheme == "http") && !host.isNullOrBlank()
+}
+
+fun isSafeGithubReleaseUrl(url: String): Boolean {
+    val trimmed = url.trim()
+    if (trimmed.isEmpty()) return false
+    val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
+    val scheme = uri.scheme?.lowercase(Locale.US)
+    val host = uri.host?.lowercase(Locale.US) ?: return false
+    return scheme == "https" && (
+        host == "github.com" ||
+            host.endsWith(".github.com") ||
+            host.endsWith(".githubusercontent.com")
+        )
+}
+
+private fun parseSafeHttpUri(url: String): android.net.Uri? {
+    val trimmed = url.trim()
+    if (!isSafeHttpUrl(trimmed)) return null
+    val uri = runCatching { trimmed.toUri() }.getOrNull() ?: return null
+    val scheme = uri.scheme?.lowercase(Locale.US)
+    return if ((scheme == "https" || scheme == "http") && !uri.host.isNullOrBlank()) uri else null
+}
+
 fun openUrlSafely(context: Context, url: String) {
-    if (url.isBlank()) return
-    val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+    val uri = parseSafeHttpUri(url) ?: run {
+        if (url.isNotBlank()) Timber.w("Blocked unsafe URL scheme or host")
+        return
+    }
+    val intent = Intent(Intent.ACTION_VIEW, uri)
     try {
         context.startActivity(intent)
     } catch (e: ActivityNotFoundException) {
@@ -24,8 +58,10 @@ fun openUrlSafely(context: Context, url: String) {
 }
 
 fun openUrlInCustomTabOrBrowser(context: Context, url: String) {
-    if (url.isBlank()) return
-    val uri = url.toUri()
+    val uri = parseSafeHttpUri(url) ?: run {
+        if (url.isNotBlank()) Timber.w("Blocked unsafe URL scheme or host for Custom Tab")
+        return
+    }
     try {
         CustomTabsIntent.Builder()
             .setShowTitle(true)
@@ -38,13 +74,15 @@ fun openUrlInCustomTabOrBrowser(context: Context, url: String) {
 }
 
 fun isYoutubeUrl(url: String): Boolean {
-    val host = url.toUri().host?.lowercase(Locale.US) ?: return false
+    val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
+    val scheme = uri.scheme?.lowercase(Locale.US) ?: return false
+    if (scheme != "https" && scheme != "http") return false
+    val host = uri.host?.lowercase(Locale.US) ?: return false
     return host == "youtu.be" || host == "youtube.com" || host.endsWith(".youtube.com")
 }
 
 fun openYoutubeUrl(context: Context, url: String) {
-    if (url.isBlank()) return
-    val uri = url.toUri()
+    val uri = parseSafeHttpUri(url) ?: return
     val youtubeAppIntent = Intent(Intent.ACTION_VIEW, uri).apply {
         setPackage(YOUTUBE_PACKAGE)
     }

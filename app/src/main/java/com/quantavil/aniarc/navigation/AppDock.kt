@@ -54,13 +54,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 
 internal data class DockTabItem(
@@ -142,7 +145,10 @@ internal fun rememberDockState(): DockState {
 
 private val DOCK_PADDING = 6.dp
 private val CLOSED_TAB = 54.dp
+private val MIN_CLOSED_TAB = 48.dp
 private val FOLDED_TAB = 50.dp
+private val MAX_OPEN_TAB = 240.dp
+private val DOCK_SCREEN_MARGIN = 16.dp
 
 @Composable
 internal fun AppFloatingDock(
@@ -154,9 +160,11 @@ internal fun AppFloatingDock(
 ) {
     val haptics = LocalHapticFeedback.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val density = LocalDensity.current
     val compact = state.folded
-    val openTab = if (compact) FOLDED_TAB else measureOpenTabWidth(tabs)
-    val closedTab = if (compact) FOLDED_TAB else CLOSED_TAB
+    val measuredSizing = measureDockTabSizing(tabs)
+    val openTab = if (compact) FOLDED_TAB else measuredSizing.openTab
+    val closedTab = if (compact) FOLDED_TAB else measuredSizing.closedTab
     val openWeight = openTab / closedTab
 
     val latestSelected by rememberUpdatedState(selectedRoute)
@@ -197,8 +205,12 @@ internal fun AppFloatingDock(
         animationSpec = ExpressiveMotion.spatialSpec(),
         label = "dockTabsWidth",
     )
+    val labelLineHeightDp = with(density) {
+        val lh = MaterialTheme.typography.labelLarge.lineHeight
+        if (lh.isSpecified) lh.toDp() else 20.dp
+    }
     val barHeight by animateDpAsState(
-        targetValue = if (compact) 46.dp else 54.dp,
+        targetValue = if (compact) 46.dp else maxOf(54.dp, labelLineHeightDp + 18.dp),
         animationSpec = ExpressiveMotion.spatialSpec(),
         label = "dockBarHeight",
     )
@@ -325,6 +337,7 @@ internal fun AppFloatingDock(
                                 color = activeContent,
                                 maxLines = 1,
                                 softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(start = 6.dp),
                             )
                         }
@@ -335,16 +348,36 @@ internal fun AppFloatingDock(
     }
 }
 
+private data class DockTabSizing(
+    val openTab: Dp,
+    val closedTab: Dp,
+)
+
 @Composable
-private fun measureOpenTabWidth(tabs: List<DockTabItem>): Dp {
+private fun measureDockTabSizing(tabs: List<DockTabItem>): DockTabSizing {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
     val names = tabs.map { stringResource(it.labelRes) }
     val density = LocalDensity.current
+    val containerWidthPx = LocalWindowInfo.current.containerSize.width
     val longest = remember(names, style, density) {
         with(density) {
             names.maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }.toDp()
         }
     }
-    return (longest + 22.dp + 6.dp + 30.dp).coerceIn(104.dp, 168.dp)
+    val containerWidthDp = with(density) { containerWidthPx.toDp() }
+    val desiredOpen = (longest + 22.dp + 6.dp + 30.dp).coerceAtLeast(104.dp)
+    val inactiveCount = (tabs.size - 1).coerceAtLeast(1)
+    val availableForTabs = (containerWidthDp - DOCK_SCREEN_MARGIN - DOCK_PADDING * 2).coerceAtLeast(0.dp)
+    val maxOpenDefault = (availableForTabs - CLOSED_TAB * inactiveCount).coerceAtLeast(104.dp)
+    return if (desiredOpen <= minOf(MAX_OPEN_TAB, maxOpenDefault)) {
+        DockTabSizing(openTab = desiredOpen, closedTab = CLOSED_TAB)
+    } else {
+        // Gently tighten inactive tabs down to 48dp (still meeting touch target) at large font scales.
+        val maxOpenCompact = (availableForTabs - MIN_CLOSED_TAB * inactiveCount).coerceAtLeast(104.dp)
+        DockTabSizing(
+            openTab = desiredOpen.coerceIn(104.dp, minOf(MAX_OPEN_TAB, maxOpenCompact)),
+            closedTab = MIN_CLOSED_TAB,
+        )
+    }
 }

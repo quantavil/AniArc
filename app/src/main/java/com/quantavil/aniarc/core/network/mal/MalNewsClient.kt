@@ -1,6 +1,7 @@
 package com.quantavil.aniarc.core.network.mal
 
 import com.quantavil.aniarc.core.common.clockMsToTimeSource
+import com.quantavil.aniarc.core.common.isSafeHttpUrl
 import com.quantavil.aniarc.core.di.BaseHttpClient
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.NewsArticle
@@ -12,6 +13,8 @@ import io.github.reactivecircus.cache4k.Cache
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.URLProtocol
+import io.ktor.http.Url
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -93,7 +96,9 @@ class MalNewsClient internal constructor(
             }
 
             val parsed = parseRss(xml = xml, nowMs = clockMs())
-            feedCache.put(FEED_CACHE_KEY, parsed)
+            if (parsed.isNotEmpty()) {
+                feedCache.put(FEED_CACHE_KEY, parsed)
+            }
             Result.success(parsed.take(safeLimit))
         } catch (ce: CancellationException) {
             throw ce
@@ -104,9 +109,7 @@ class MalNewsClient internal constructor(
 
     suspend fun fetchArticleDetail(url: String): Result<NewsArticleDetail> {
         val normalizedUrl = normalizeArticleUrl(url)
-        if (!normalizedUrl.startsWith("http://", ignoreCase = true) &&
-            !normalizedUrl.startsWith("https://", ignoreCase = true)
-        ) {
+        if (!isPinnedMalNewsUrl(normalizedUrl)) {
             return Result.failure(IllegalArgumentException("Invalid article URL"))
         }
 
@@ -236,7 +239,7 @@ class MalNewsClient internal constructor(
                 val start = out.length
                 out.append(label)
                 val end = out.length
-                if (href.isNotEmpty()) {
+                if (href.isNotEmpty() && isSafeHttpUrl(href)) {
                     val malMatch = MAL_MEDIA_URL_REGEX.find(href)
                     val mediaType = when (malMatch?.groupValues?.getOrNull(1)?.lowercase(Locale.ROOT)) {
                         "anime" -> MediaType.ANIME
@@ -522,6 +525,13 @@ class MalNewsClient internal constructor(
         private val PV_WORD_REGEX = Regex("""\bpv\b""", RegexOption.IGNORE_CASE)
         private val SHORT_DATE_FORMATTER = DateTimeFormatter.ofPattern("MMM d", Locale.US)
 
+        internal fun isPinnedMalNewsUrl(rawUrl: String): Boolean {
+            val parsed = runCatching { Url(rawUrl.trim()) }.getOrNull() ?: return false
+            val host = parsed.host.lowercase(Locale.ROOT)
+            return parsed.protocol == URLProtocol.HTTPS &&
+                (host == "myanimelist.net" || host == "www.myanimelist.net")
+        }
+
         internal fun normalizeArticleUrl(rawUrl: String): String {
             val trimmed = rawUrl.trim()
             if (trimmed.isEmpty()) return ""
@@ -545,8 +555,7 @@ class MalNewsClient internal constructor(
             val firstDecoded = Parser.unescapeEntities(raw, false)
             val withSpaces = LINE_BREAK_TAG_REGEX.replace(firstDecoded, " ")
             val stripped = Jsoup.parseBodyFragment(withSpaces).text()
-            val secondDecoded = Parser.unescapeEntities(stripped, false)
-            return normalizeWhitespace(secondDecoded)
+            return normalizeWhitespace(stripped)
         }
 
         internal fun inferCategory(title: String): String {

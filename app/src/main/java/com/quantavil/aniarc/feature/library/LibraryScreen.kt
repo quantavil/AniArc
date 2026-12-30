@@ -12,6 +12,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -44,12 +46,15 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.FilterListOff
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -58,7 +63,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -90,6 +94,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -113,7 +118,6 @@ import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveSearchField
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
-import com.quantavil.aniarc.core.designsystem.components.PendingSyncDot
 import com.quantavil.aniarc.core.designsystem.components.ScoreBadge
 import com.quantavil.aniarc.core.designsystem.components.SettingsIconButton
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
@@ -708,13 +712,14 @@ internal fun LibraryPosterGridCard(
                     modifier = Modifier.fillMaxSize(),
                 )
 
-                val hasPendingSync = item.entry.syncState == SyncState.PENDING_UPDATE
+                val hasSyncBadge = item.entry.syncState == SyncState.PENDING_UPDATE ||
+                    item.entry.syncState == SyncState.SYNC_FAILED
                 val showDubPill = showDubBadge &&
                     item.media.mediaType == MediaType.ANIME &&
                     (dubStatus == DubStatus.DUBBED || dubStatus == DubStatus.PARTIAL_DUB)
 
                 // Subtle bottom gradient scrim so badges and the flat progress bar pop cleanly
-                if (hasPendingSync || showDubPill || animatedProgress > 0f) {
+                if (hasSyncBadge || showDubPill || animatedProgress > 0f) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -752,20 +757,17 @@ internal fun LibraryPosterGridCard(
                     )
                 }
 
-                // Pending sync dot & dub status pill (bottom-left above progress bar)
-                if (hasPendingSync || showDubPill) {
+                // Sync state icon & dub status pill (bottom-left above flat progress bar)
+                if (hasSyncBadge || showDubPill) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(start = 6.dp, end = 6.dp, bottom = 7.dp),
+                            .padding(start = 6.dp, end = 6.dp, bottom = 8.dp),
                     ) {
-                        if (hasPendingSync) {
-                            PendingSyncDot(
-                                size = 8.dp,
-                                borderColor = HeroScrimEnd,
-                            )
+                        if (hasSyncBadge) {
+                            LibrarySyncBadge(syncState = item.entry.syncState)
                         }
                         if (showDubPill) {
                             Surface(
@@ -806,7 +808,7 @@ internal fun LibraryPosterGridCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
             ) {
                 Text(
                     text = displayTitle,
@@ -816,91 +818,173 @@ internal fun LibraryPosterGridCard(
                     maxLines = 2,
                     minLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 2.dp),
                 )
 
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isCompleted) {
-                        statusTone.copy(alpha = 0.08f)
-                    } else {
-                        scheme.surfaceContainerHigh
-                    },
-                    border = BorderStroke(
-                        width = 1.dp,
+                val fontScale = LocalDensity.current.fontScale
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val stackStepper = fontScale >= 1.3f && maxWidth < 120.dp
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
                         color = if (isCompleted) {
-                            statusTone.copy(alpha = 0.30f)
+                            statusTone.copy(alpha = 0.08f)
                         } else {
-                            scheme.outlineVariant.copy(alpha = 0.28f)
+                            scheme.surfaceContainerHigh
                         },
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(32.dp),
-                    ) {
-                        Surface(
-                            onClick = onDecrement,
-                            enabled = canDecrement,
-                            interactionSource = minusInteraction,
-                            shape = RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp),
-                            color = scheme.surfaceContainerHigh.copy(alpha = 0f),
-                            contentColor = if (canDecrement) {
-                                scheme.onSurfaceVariant
-                            } else {
-                                scheme.onSurfaceVariant.copy(alpha = 0.32f)
-                            },
-                            modifier = Modifier
-                                .size(width = 30.dp, height = 32.dp)
-                                .expressiveSquish(minusInteraction, 0.86f)
-                                .testTag("library_grid_minus_one_${item.media.malId}"),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Remove,
-                                    contentDescription = decrementContentDescription,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                            }
-                        }
-
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = countAnnotated,
-                                style = MaterialTheme.typography.labelSmall.tabular(),
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Clip,
-                            )
-                        }
-
-                        Surface(
-                            onClick = onPlusOne,
-                            enabled = canIncrement,
-                            interactionSource = plusInteraction,
-                            shape = RoundedCornerShape(topEnd = 9.dp, bottomEnd = 9.dp),
+                        border = BorderStroke(
+                            width = 1.dp,
                             color = if (isCompleted) {
-                                statusTone.copy(alpha = 0f)
+                                statusTone.copy(alpha = 0.30f)
                             } else {
-                                statusTone.copy(alpha = 0.14f)
+                                scheme.outlineVariant.copy(alpha = 0.28f)
                             },
-                            contentColor = statusTone,
-                            modifier = Modifier
-                                .size(width = 30.dp, height = 32.dp)
-                                .expressiveSquish(plusInteraction, 0.86f)
-                                .testTag("library_grid_plus_one_${item.media.malId}"),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
-                                    contentDescription = plusOneContentDescription,
-                                    modifier = Modifier.size(15.dp),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (stackStepper) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = countAnnotated,
+                                    style = MaterialTheme.typography.labelSmall.tabular(),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                                 )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 38.dp),
+                                ) {
+                                    Surface(
+                                        onClick = onDecrement,
+                                        enabled = canDecrement,
+                                        interactionSource = minusInteraction,
+                                        shape = RoundedCornerShape(bottomStart = 9.dp),
+                                        color = scheme.surfaceContainerHigh.copy(alpha = 0f),
+                                        contentColor = if (canDecrement) {
+                                            scheme.onSurfaceVariant
+                                        } else {
+                                            scheme.onSurfaceVariant.copy(alpha = 0.32f)
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 38.dp)
+                                            .expressiveSquish(minusInteraction, 0.86f)
+                                            .testTag("library_grid_minus_one_${item.media.malId}"),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Remove,
+                                                contentDescription = decrementContentDescription,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        onClick = onPlusOne,
+                                        enabled = canIncrement,
+                                        interactionSource = plusInteraction,
+                                        shape = RoundedCornerShape(bottomEnd = 9.dp),
+                                        color = if (isCompleted) {
+                                            statusTone.copy(alpha = 0f)
+                                        } else {
+                                            statusTone.copy(alpha = 0.14f)
+                                        },
+                                        contentColor = statusTone,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 38.dp)
+                                            .expressiveSquish(plusInteraction, 0.86f)
+                                            .testTag("library_grid_plus_one_${item.media.malId}"),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
+                                                contentDescription = plusOneContentDescription,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 40.dp),
+                            ) {
+                                Surface(
+                                    onClick = onDecrement,
+                                    enabled = canDecrement,
+                                    interactionSource = minusInteraction,
+                                    shape = RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp),
+                                    color = scheme.surfaceContainerHigh.copy(alpha = 0f),
+                                    contentColor = if (canDecrement) {
+                                        scheme.onSurfaceVariant
+                                    } else {
+                                        scheme.onSurfaceVariant.copy(alpha = 0.32f)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .widthIn(min = 32.dp)
+                                        .heightIn(min = 40.dp)
+                                        .expressiveSquish(minusInteraction, 0.86f)
+                                        .testTag("library_grid_minus_one_${item.media.malId}"),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Remove,
+                                            contentDescription = decrementContentDescription,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                }
+
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 2.dp),
+                                ) {
+                                    Text(
+                                        text = countAnnotated,
+                                        style = MaterialTheme.typography.labelSmall.tabular(),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+
+                                Surface(
+                                    onClick = onPlusOne,
+                                    enabled = canIncrement,
+                                    interactionSource = plusInteraction,
+                                    shape = RoundedCornerShape(topEnd = 9.dp, bottomEnd = 9.dp),
+                                    color = if (isCompleted) {
+                                        statusTone.copy(alpha = 0f)
+                                    } else {
+                                        statusTone.copy(alpha = 0.14f)
+                                    },
+                                    contentColor = statusTone,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .widthIn(min = 32.dp)
+                                        .heightIn(min = 40.dp)
+                                        .expressiveSquish(plusInteraction, 0.86f)
+                                        .testTag("library_grid_plus_one_${item.media.malId}"),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
+                                            contentDescription = plusOneContentDescription,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1017,14 +1101,15 @@ internal fun LibrarySegmentedListRow(
                     crossfadeMs = 0,
                     modifier = Modifier.fillMaxSize(),
                 )
-                if (item.entry.syncState == SyncState.PENDING_UPDATE) {
-                    Box(
+                if (item.entry.syncState == SyncState.PENDING_UPDATE ||
+                    item.entry.syncState == SyncState.SYNC_FAILED
+                ) {
+                    LibrarySyncBadge(
+                        syncState = item.entry.syncState,
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(4.dp),
-                    ) {
-                        PendingSyncDot(size = 7.dp, borderColor = scheme.scrim)
-                    }
+                    )
                 }
             }
 
@@ -1085,18 +1170,39 @@ internal fun LibrarySegmentedListRow(
                         color = scheme.onSurfaceVariant,
                     )
                     if (isManga) {
+                        val toggleCd = if (useVolumeMode) {
+                            "Switch to chapters for $displayTitle"
+                        } else {
+                            "Switch to volumes for $displayTitle"
+                        }
                         Surface(
                             onClick = { useVolumeMode = !useVolumeMode },
                             shape = CircleShape,
                             color = scheme.surfaceContainerHighest,
+                            border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .heightIn(min = 32.dp)
+                                .semantics { contentDescription = toggleCd },
                         ) {
-                            Text(
-                                text = if (useVolumeMode) "Vol" else "Ch",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = scheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            ) {
+                                Text(
+                                    text = if (useVolumeMode) "Vol" else "Ch",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.SwapHoriz,
+                                    contentDescription = null,
+                                    tint = scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                            }
                         }
                     }
                     if (showDubBadge &&
@@ -1128,7 +1234,7 @@ internal fun LibrarySegmentedListRow(
                     progress = { animatedProgress },
                     color = statusTone,
                     trackColor = statusTone.copy(alpha = 0.18f),
-                    strokeCap = StrokeCap.Round,
+                    strokeCap = StrokeCap.Butt,
                     gapSize = 0.dp,
                     drawStopIndicator = {},
                     modifier = Modifier
@@ -1140,75 +1246,70 @@ internal fun LibrarySegmentedListRow(
 
             val minusInteraction = remember { MutableInteractionSource() }
             val plusInteraction = remember { MutableInteractionSource() }
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = scheme.surfaceContainerHighest.copy(alpha = 0.7f),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isCompleted) {
-                        statusTone.copy(alpha = 0.30f)
-                    } else {
-                        scheme.outlineVariant.copy(alpha = 0.28f)
-                    },
-                ),
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.width(48.dp),
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(38.dp),
+                Surface(
+                    onClick = if (isVolumeStep) onDecrementVolume else onDecrement,
+                    enabled = canDecrement,
+                    interactionSource = minusInteraction,
+                    shape = RoundedCornerShape(12.dp),
+                    color = scheme.surfaceContainerHighest.copy(alpha = 0.7f),
+                    contentColor = if (canDecrement) {
+                        scheme.onSurfaceVariant
+                    } else {
+                        scheme.onSurfaceVariant.copy(alpha = 0.32f)
+                    },
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = scheme.outlineVariant.copy(alpha = 0.28f),
+                    ),
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 44.dp)
+                        .expressiveSquish(minusInteraction, 0.88f)
+                        .testTag("library_list_minus_one_${item.media.malId}"),
                 ) {
-                    Surface(
-                        onClick = if (isVolumeStep) onDecrementVolume else onDecrement,
-                        enabled = canDecrement,
-                        interactionSource = minusInteraction,
-                        shape = RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp),
-                        color = scheme.surfaceContainerHighest.copy(alpha = 0f),
-                        contentColor = if (canDecrement) {
-                            scheme.onSurfaceVariant
-                        } else {
-                            scheme.onSurfaceVariant.copy(alpha = 0.32f)
-                        },
-                        modifier = Modifier
-                            .size(width = 38.dp, height = 36.dp)
-                            .expressiveSquish(minusInteraction, 0.88f)
-                            .testTag("library_list_minus_one_${item.media.malId}"),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Remove,
-                                contentDescription = minusContentDescription,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Remove,
+                            contentDescription = minusContentDescription,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
+                }
 
-                    HorizontalDivider(
-                        thickness = 1.dp,
-                        color = scheme.outlineVariant.copy(alpha = 0.25f),
-                    )
-
-                    Surface(
-                        onClick = if (isVolumeStep) onPlusOneVolume else onPlusOne,
-                        enabled = canIncrement,
-                        interactionSource = plusInteraction,
-                        shape = RoundedCornerShape(bottomStart = 13.dp, bottomEnd = 13.dp),
+                Surface(
+                    onClick = if (isVolumeStep) onPlusOneVolume else onPlusOne,
+                    enabled = canIncrement,
+                    interactionSource = plusInteraction,
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isCompleted) {
+                        statusTone.copy(alpha = 0.08f)
+                    } else {
+                        statusTone.copy(alpha = 0.16f)
+                    },
+                    contentColor = statusTone,
+                    border = BorderStroke(
+                        width = 1.dp,
                         color = if (isCompleted) {
-                            statusTone.copy(alpha = 0.08f)
+                            statusTone.copy(alpha = 0.30f)
                         } else {
-                            statusTone.copy(alpha = 0.16f)
+                            statusTone.copy(alpha = 0.22f)
                         },
-                        contentColor = statusTone,
-                        modifier = Modifier
-                            .size(width = 38.dp, height = 36.dp)
-                            .expressiveSquish(plusInteraction, 0.88f)
-                            .testTag("library_list_plus_one_${item.media.malId}"),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
-                                contentDescription = plusContentDescription,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                    ),
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 44.dp)
+                        .expressiveSquish(plusInteraction, 0.88f)
+                        .testTag("library_list_plus_one_${item.media.malId}"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
+                            contentDescription = plusContentDescription,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
@@ -1421,6 +1522,41 @@ private fun LibraryQuickEditSheet(
                     fontWeight = FontWeight.Bold,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun LibrarySyncBadge(
+    syncState: SyncState,
+    modifier: Modifier = Modifier,
+) {
+    val isFailed = syncState == SyncState.SYNC_FAILED
+    val containerColor = if (isFailed) {
+        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.94f)
+    } else {
+        HeroScrimEnd.copy(alpha = 0.80f)
+    }
+    val tint = if (isFailed) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.tertiary
+    }
+    val description = if (isFailed) "Sync failed" else "Pending sync"
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = tint,
+        modifier = modifier
+            .size(18.dp)
+            .semantics { contentDescription = description },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (isFailed) Icons.Rounded.CloudOff else Icons.Rounded.Sync,
+                contentDescription = null,
+                modifier = Modifier.size(11.dp),
+            )
         }
     }
 }

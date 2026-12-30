@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 @Immutable
@@ -85,6 +86,7 @@ class SettingsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val transientState = MutableStateFlow(SettingsTransientState())
+    private val isBackupInFlight = AtomicBoolean(false)
 
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
     val events: Flow<SettingsEvent> = eventChannel.receiveAsFlow()
@@ -287,19 +289,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun moveHomeSection(section: HomeSection, delta: Int) {
-        viewModelScope.launch {
-            val currentOrder = preferencesRepository.preferences.first().resolvedHomeSectionOrder().toMutableList()
-            val index = currentOrder.indexOf(section)
-            if (index == -1) return@launch
-            val target = (index + delta).coerceIn(0, currentOrder.lastIndex)
-            if (target == index) return@launch
-            val item = currentOrder.removeAt(index)
-            currentOrder.add(target, item)
-            preferencesRepository.setHomeSectionOrder(currentOrder)
-        }
-    }
-
     fun resetHomeFeedSettings() {
         viewModelScope.launch {
             preferencesRepository.resetHomeFeedSettings()
@@ -347,91 +336,105 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun exportBackup(uri: Uri) {
+        if (!isBackupInFlight.compareAndSet(false, true)) return
         viewModelScope.launch {
-            val prefs = preferencesRepository.preferences.first()
-            val entries = mediaRepository.getEntriesSnapshot(null)
-            val media = mediaRepository.getMediaSnapshot(entries)
-            val enrichments = mediaRepository.getEnrichmentsSnapshot(entries)
-            backupManager.exportToUri(uri, prefs, media, enrichments, entries)
-                .onSuccess { count ->
-                    transientState.update {
-                        it.copy(
-                            statusMessage = context.resources.getQuantityString(
-                                R.plurals.settings_msg_backup_exported,
-                                count,
-                                count,
-                            ),
-                        )
+            try {
+                val prefs = preferencesRepository.preferences.first()
+                val entries = mediaRepository.getEntriesSnapshot(null)
+                val media = mediaRepository.getMediaSnapshot(entries)
+                val enrichments = mediaRepository.getEnrichmentsSnapshot(entries)
+                backupManager.exportToUri(uri, prefs, media, enrichments, entries)
+                    .onSuccess { count ->
+                        transientState.update {
+                            it.copy(
+                                statusMessage = context.resources.getQuantityString(
+                                    R.plurals.settings_msg_backup_exported,
+                                    count,
+                                    count,
+                                ),
+                            )
+                        }
                     }
-                }
-                .onFailure { error ->
-                    transientState.update {
-                        it.copy(
-                            statusMessage = context.getString(
-                                R.string.settings_msg_backup_failed,
-                                error.message ?: error.javaClass.simpleName,
-                            ),
-                        )
+                    .onFailure { error ->
+                        transientState.update {
+                            it.copy(
+                                statusMessage = context.getString(
+                                    R.string.settings_msg_backup_failed,
+                                    error.message ?: error.javaClass.simpleName,
+                                ),
+                            )
+                        }
                     }
-                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } finally {
+                isBackupInFlight.set(false)
+            }
         }
     }
 
     fun importBackup(uri: Uri) {
+        if (!isBackupInFlight.compareAndSet(false, true)) return
         viewModelScope.launch {
-            val currentPrefs = preferencesRepository.preferences.first()
-            backupManager.importFromUri(uri, currentPrefs)
-                .onSuccess { payload ->
-                    val restoreResult = mediaRepository.restoreBackupAtomic(
-                        media = payload.media,
-                        enrichments = payload.enrichments,
-                        entries = payload.entries,
-                        onBeforeApplyPreferences = payload.preferences?.let { imported ->
-                            {
-                                preferencesRepository.applyBackupPreferences(imported)
-                                workManagerSyncScheduler.scheduleAiringNotifications(imported.airingNotifications)
-                            }
-                        },
-                    )
-                    restoreResult
-                        .onSuccess { summary ->
-                            val message = if (summary.skippedCount > 0) {
-                                context.resources.getQuantityString(
-                                    R.plurals.settings_msg_backup_imported_partial,
-                                    summary.restoredCount,
-                                    summary.restoredCount,
-                                    summary.skippedCount,
-                                )
-                            } else {
-                                context.resources.getQuantityString(
-                                    R.plurals.settings_msg_backup_imported,
-                                    summary.restoredCount,
-                                    summary.restoredCount,
-                                )
-                            }
-                            transientState.update { it.copy(statusMessage = message) }
-                        }
-                        .onFailure { error ->
-                            transientState.update {
-                                it.copy(
-                                    statusMessage = context.getString(
-                                        R.string.settings_msg_backup_failed,
-                                        error.message ?: error.javaClass.simpleName,
-                                    ),
-                                )
-                            }
-                        }
-                }
-                .onFailure { error ->
-                    transientState.update {
-                        it.copy(
-                            statusMessage = context.getString(
-                                R.string.settings_msg_backup_failed,
-                                error.message ?: error.javaClass.simpleName,
-                            ),
+            try {
+                val currentPrefs = preferencesRepository.preferences.first()
+                backupManager.importFromUri(uri, currentPrefs)
+                    .onSuccess { payload ->
+                        val restoreResult = mediaRepository.restoreBackupAtomic(
+                            media = payload.media,
+                            enrichments = payload.enrichments,
+                            entries = payload.entries,
+                            onBeforeApplyPreferences = payload.preferences?.let { imported ->
+                                {
+                                    preferencesRepository.applyBackupPreferences(imported)
+                                    workManagerSyncScheduler.scheduleAiringNotifications(imported.airingNotifications)
+                                }
+                            },
                         )
+                        restoreResult
+                            .onSuccess { summary ->
+                                val message = if (summary.skippedCount > 0) {
+                                    context.resources.getQuantityString(
+                                        R.plurals.settings_msg_backup_imported_partial,
+                                        summary.restoredCount,
+                                        summary.restoredCount,
+                                        summary.skippedCount,
+                                    )
+                                } else {
+                                    context.resources.getQuantityString(
+                                        R.plurals.settings_msg_backup_imported,
+                                        summary.restoredCount,
+                                        summary.restoredCount,
+                                    )
+                                }
+                                transientState.update { it.copy(statusMessage = message) }
+                            }
+                            .onFailure { error ->
+                                transientState.update {
+                                    it.copy(
+                                        statusMessage = context.getString(
+                                            R.string.settings_msg_backup_failed,
+                                            error.message ?: error.javaClass.simpleName,
+                                        ),
+                                    )
+                                }
+                            }
                     }
-                }
+                    .onFailure { error ->
+                        transientState.update {
+                            it.copy(
+                                statusMessage = context.getString(
+                                    R.string.settings_msg_backup_failed,
+                                    error.message ?: error.javaClass.simpleName,
+                                ),
+                            )
+                        }
+                    }
+            } catch (ce: CancellationException) {
+                throw ce
+            } finally {
+                isBackupInFlight.set(false)
+            }
         }
     }
 

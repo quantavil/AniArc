@@ -47,6 +47,9 @@
     <string name="settings_home_reset_done">Home feed reset to default layout</string>
     <string name="settings_home_move_up_cd">Move %1$s up</string>
     <string name="settings_home_move_down_cd">Move %1$s down</string>
+    <string name="settings_home_active_sections">Active Sections</string>
+    <string name="settings_home_hidden_sections">Hidden Sections</string>
+    <string name="settings_home_add_cd">Enable %1$s</string>
     <string name="settings_home_hero">Featured Hero Banner</string>
     <string name="settings_home_hero_subtitle">Spotlight carousel at the top of Home</string>
     <string name="settings_home_news">News</string>

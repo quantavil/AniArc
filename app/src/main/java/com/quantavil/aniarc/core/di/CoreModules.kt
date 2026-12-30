@@ -40,6 +40,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.flow.first
@@ -52,6 +53,10 @@ import javax.inject.Singleton
 @Retention(AnnotationRetention.BINARY)
 annotation class BaseHttpClient
 
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class ImageHttpClient
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
@@ -59,6 +64,7 @@ object DatabaseModule {
     @Singleton
     fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "aniarc.db")
+            .addMigrations(AppDatabase.MIGRATION_1_2)
             .build()
 
     @Provides
@@ -89,6 +95,11 @@ object NetworkModule {
     @Singleton
     @BaseHttpClient
     fun provideBaseHttpClient(json: Json): HttpClient = HttpClient(OkHttp) {
+        install(HttpTimeout) {
+            connectTimeoutMillis = 10_000L
+            socketTimeoutMillis = 15_000L
+            requestTimeoutMillis = 20_000L
+        }
         install(ContentNegotiation) {
             json(json)
         }
@@ -96,9 +107,20 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    @ImageHttpClient
+    fun provideImageHttpClient(): HttpClient = HttpClient(OkHttp) {
+        install(HttpTimeout) {
+            connectTimeoutMillis = 10_000L
+            socketTimeoutMillis = 15_000L
+            requestTimeoutMillis = 20_000L
+        }
+    }
+
+    @Provides
+    @Singleton
     fun provideImageLoader(
         @ApplicationContext context: Context,
-        @BaseHttpClient httpClient: HttpClient,
+        @ImageHttpClient httpClient: HttpClient,
     ): ImageLoader = ImageLoader.Builder(context)
         .components {
             add(KtorNetworkFetcherFactory(httpClient = { httpClient }))

@@ -870,7 +870,7 @@ private fun HomeOverlayTopBar(
                     .union(WindowInsets.displayCutout)
                     .only(WindowInsetsSides.Horizontal),
             )
-            .padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+            .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -886,13 +886,16 @@ private fun HomeOverlayTopBar(
                 color = contentColor,
             )
 
-            // Outer unclipped Box keeps PendingSyncDot crisp above the avatar border.
+            // 48dp accessible hit target wrapping the 40dp visual avatar; inner Box stays
+            // unclipped so PendingSyncDot renders cleanly above the avatar border.
             Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .semantics { contentDescription = settingsLabel }
                     .clickable(onClick = onOpenSettings, role = Role.Button),
             ) {
+                Box(modifier = Modifier.size(40.dp)) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -949,6 +952,7 @@ private fun HomeOverlayTopBar(
                         )
                     }
                 }
+            }
         }
     }
 }

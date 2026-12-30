@@ -1,6 +1,7 @@
 package com.quantavil.aniarc.core.network.dub
 
 import android.content.Context
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.di.BaseHttpClient
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubIndex
@@ -14,18 +15,22 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import timber.log.Timber
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.coroutineContext
 
 @Serializable
 internal data class DubListPayloadDto(
@@ -98,15 +103,22 @@ class DubInfoClient internal constructor(
             }
 
             try {
-                val url = "${baseRoot.trimEnd('/')}/${confidence.slug}/dubbed_${language.code}.json"
-                val response = httpClient.get(url)
-                if (!response.status.isSuccess()) {
-                    return
-                }
-                val raw = response.bodyAsText()
+                val raw = withContext(Dispatchers.IO) {
+                    withTimeout(FETCH_TIMEOUT_MS) {
+                        val url = "${baseRoot.trimEnd('/')}/${confidence.slug}/dubbed_${language.code}.json"
+                        val response = httpClient.get(url)
+                        if (!response.status.isSuccess()) {
+                            return@withTimeout null
+                        }
+                        response.bodyAsText()
+                    }
+                } ?: return
                 val parsed = parsePayload(raw, language, confidence)
                 _dubIndex.value = parsed
                 writeToDiskCache(language, confidence, raw)
+            } catch (timeout: TimeoutCancellationException) {
+                if (!coroutineContext.isActive) throw timeout
+                Timber.w(timeout, "Timed out refreshing dub info list for %s (%s)", language, confidence)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -137,19 +149,16 @@ class DubInfoClient internal constructor(
     ): DubIndex? {
         val dir = cacheDir ?: return null
         return withContext(Dispatchers.IO) {
-            try {
+            runCatchingNonCancel {
                 val file = cacheFile(dir, language, confidence)
-                if (!file.exists()) return@withContext null
+                if (!file.exists()) return@runCatchingNonCancel null
                 val ageMs = clockMs() - file.lastModified()
-                if (ageMs < 0L || ageMs > CACHE_TTL_MS) return@withContext null
+                if (ageMs < 0L || ageMs > CACHE_TTL_MS) return@runCatchingNonCancel null
                 val raw = file.readText()
                 parsePayload(raw, language, confidence)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
+            }.onFailure { e ->
                 Timber.w(e, "Failed to read dub info disk cache for %s (%s)", language, confidence)
-                null
-            }
+            }.getOrNull()
         }
     }
 
@@ -160,14 +169,29 @@ class DubInfoClient internal constructor(
     ) {
         val dir = cacheDir ?: return
         withContext(Dispatchers.IO) {
+            val target = cacheFile(dir, language, confidence)
+            val temp = File(dir, "${target.name}.tmp")
             try {
                 if (!dir.exists()) {
                     dir.mkdirs()
                 }
-                cacheFile(dir, language, confidence).writeText(raw)
+                temp.writeText(raw)
+                if (!temp.renameTo(target)) {
+                    if (target.exists() && !target.delete()) {
+                        temp.delete()
+                        Timber.w("Failed to replace dub info disk cache for %s (%s)", language, confidence)
+                        return@withContext
+                    }
+                    if (!temp.renameTo(target)) {
+                        temp.delete()
+                        Timber.w("Failed to rename dub info temp cache file for %s (%s)", language, confidence)
+                    }
+                }
             } catch (ce: CancellationException) {
+                temp.delete()
                 throw ce
             } catch (e: Exception) {
+                temp.delete()
                 Timber.w(e, "Failed to write dub info disk cache for %s (%s)", language, confidence)
                 // Disk cache write is best-effort.
             }
@@ -185,5 +209,6 @@ class DubInfoClient internal constructor(
             "https://raw.githubusercontent.com/Joelis57/MyDubList/main/dubs/confidence"
         const val CACHE_DIR_NAME = "dub_info"
         const val CACHE_TTL_MS = 6L * 60L * 60L * 1_000L
+        const val FETCH_TIMEOUT_MS = 15_000L
     }
 }

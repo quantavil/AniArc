@@ -159,6 +159,7 @@ class HomeViewModel @Inject constructor(
     private val trailerCache = MutableStateFlow<Map<Int, HeroTrailerInfo>>(emptyMap())
     private val loadingTrailerMalId = MutableStateFlow<Int?>(null)
     private val fetchedGroups = mutableSetOf<HomeCatalogGroup>()
+    private val inFlightGroups = mutableSetOf<HomeCatalogGroup>()
     private var trailersPrefetched = false
 
     private val _events = MutableSharedFlow<HomeEvent>(extraBufferCapacity = 8)
@@ -441,7 +442,7 @@ class HomeViewModel @Inject constructor(
                 .map { prefs -> computeEnabledSections(prefs) to prefs.useDemoMode }
                 .distinctUntilChanged()
                 .collect { (enabledSections, demoMode) ->
-                    val missingGroups = requiredGroupsFor(enabledSections) - fetchedGroups
+                    val missingGroups = requiredGroupsFor(enabledSections) - fetchedGroups - inFlightGroups
                     if (missingGroups.isNotEmpty()) {
                         fetchHomeCatalogs(
                             useDemoMode = demoMode,
@@ -556,7 +557,7 @@ class HomeViewModel @Inject constructor(
     ) {
         val targetGroups = requiredGroupsFor(enabledSections).let { required ->
             if (onlyGroups != null) required.intersect(onlyGroups) else required
-        }
+        } - inFlightGroups
         if (targetGroups.isEmpty()) return
 
         val fetchSeasonal = HomeCatalogGroup.SEASONAL in targetGroups
@@ -569,127 +570,145 @@ class HomeViewModel @Inject constructor(
         val fetchPopularManga = HomeCatalogGroup.POPULAR_MANGA in targetGroups
         val fetchNews = HomeCatalogGroup.NEWS in targetGroups
 
-        fetchedGroups.addAll(targetGroups)
+        inFlightGroups.addAll(targetGroups)
 
         val currentSeason = AnimeSeason.current()
-        val bundle = coroutineScope {
-            val seasonalDeferred = if (fetchSeasonal) {
-                async {
-                    runCatchingNonCancel {
-                        mediaRepository.fetchSeasonalAnime(currentSeason.year, currentSeason.season).getOrThrow()
-                    }
-                }
-            } else {
-                null
-            }
-            val airingDeferred = if (fetchAiring) {
-                async {
-                    runCatchingNonCancel {
-                        mediaRepository.fetchRankings(MediaType.ANIME, AIRING_RANKING).getOrThrow()
-                    }
-                }
-            } else {
-                null
-            }
-            val suggestedAnimeDeferred = if (fetchSuggestedAnime) {
-                async {
-                    if (useDemoMode) {
-                        Result.success(emptyList())
-                    } else {
+        val bundle = try {
+            coroutineScope {
+                val seasonalDeferred = if (fetchSeasonal) {
+                    async {
                         runCatchingNonCancel {
-                            mediaRepository.fetchSuggestions(limit = SUGGESTIONS_LIMIT).getOrThrow()
+                            mediaRepository.fetchSeasonalAnime(currentSeason.year, currentSeason.season).getOrThrow()
+                        }
+                    }
+                } else {
+                    null
+                }
+                val airingDeferred = if (fetchAiring) {
+                    async {
+                        runCatchingNonCancel {
+                            mediaRepository.fetchRankings(MediaType.ANIME, AIRING_RANKING).getOrThrow()
+                        }
+                    }
+                } else {
+                    null
+                }
+                val suggestedAnimeDeferred = if (fetchSuggestedAnime) {
+                    async {
+                        if (useDemoMode) {
+                            Result.success(emptyList())
+                        } else {
+                            runCatchingNonCancel {
+                                mediaRepository.fetchSuggestions(limit = SUGGESTIONS_LIMIT).getOrThrow()
+                            }
+                        }
+                    }
+                } else {
+                    null
+                }
+                val upcomingDeferred = if (fetchUpcoming) {
+                    async {
+                        runCatchingNonCancel {
+                            mediaRepository.fetchRankings(MediaType.ANIME, UPCOMING_RANKING).getOrThrow()
+                        }
+                    }
+                } else {
+                    null
+                }
+                val topAnimeDeferred = if (fetchTopAnime) {
+                    async {
+                        runCatchingNonCancel {
+                            mediaRepository.fetchRankings(MediaType.ANIME, ALL_RANKING).getOrThrow()
+                        }
+                    }
+                } else {
+                    null
+                }
+                val popularAnimeDeferred = if (fetchPopularAnime) {
+                    async {
+                        runCatchingNonCancel {
+                            mediaRepository.fetchRankings(MediaType.ANIME, POPULAR_RANKING).getOrThrow()
+                        }
+                    }
+                } else {
+                    null
+                }
+                val topMangaDeferred = if (fetchTopManga) {
+                    async {
+                        runCatchingNonCancel {
+                            mediaRepository.fetchRankings(MediaType.MANGA, ALL_RANKING).getOrThrow()
+                        }
+                    }
+                } else {
+                    null
+                }
+                val popularMangaDeferred = if (fetchPopularManga) {
+                    async {
+                        runCatchingNonCancel {
+                            mediaRepository.fetchRankings(MediaType.MANGA, POPULAR_RANKING).getOrThrow()
+                        }
+                    }
+                } else {
+                    null
+                }
+                val extraSpecsToFetch = EXTRA_RANKING_SPECS.filter { it.group in targetGroups }
+                val extraDeferreds = extraSpecsToFetch.map { spec ->
+                    spec to async {
+                        if (spec.section == HomeSection.TOP_ONAS) {
+                            runCatchingNonCancel {
+                                jikanApiClient.fetchTopOna(limit = RAIL_LIMIT).getOrThrow()
+                            }
+                        } else {
+                            runCatchingNonCancel {
+                                mediaRepository.fetchRankings(spec.mediaType, spec.rankingType).getOrThrow()
+                            }
                         }
                     }
                 }
-            } else {
-                null
-            }
-            val upcomingDeferred = if (fetchUpcoming) {
-                async {
-                    runCatchingNonCancel {
-                        mediaRepository.fetchRankings(MediaType.ANIME, UPCOMING_RANKING).getOrThrow()
-                    }
-                }
-            } else {
-                null
-            }
-            val topAnimeDeferred = if (fetchTopAnime) {
-                async {
-                    runCatchingNonCancel {
-                        mediaRepository.fetchRankings(MediaType.ANIME, ALL_RANKING).getOrThrow()
-                    }
-                }
-            } else {
-                null
-            }
-            val popularAnimeDeferred = if (fetchPopularAnime) {
-                async {
-                    runCatchingNonCancel {
-                        mediaRepository.fetchRankings(MediaType.ANIME, POPULAR_RANKING).getOrThrow()
-                    }
-                }
-            } else {
-                null
-            }
-            val topMangaDeferred = if (fetchTopManga) {
-                async {
-                    runCatchingNonCancel {
-                        mediaRepository.fetchRankings(MediaType.MANGA, ALL_RANKING).getOrThrow()
-                    }
-                }
-            } else {
-                null
-            }
-            val popularMangaDeferred = if (fetchPopularManga) {
-                async {
-                    runCatchingNonCancel {
-                        mediaRepository.fetchRankings(MediaType.MANGA, POPULAR_RANKING).getOrThrow()
-                    }
-                }
-            } else {
-                null
-            }
-            val extraSpecsToFetch = EXTRA_RANKING_SPECS.filter { it.group in targetGroups }
-            val extraDeferreds = extraSpecsToFetch.map { spec ->
-                spec to async {
-                    if (spec.section == HomeSection.TOP_ONAS) {
-                        runCatchingNonCancel {
-                            jikanApiClient.fetchTopOna(limit = RAIL_LIMIT).getOrThrow()
-                        }
-                    } else {
-                        runCatchingNonCancel {
-                            mediaRepository.fetchRankings(spec.mediaType, spec.rankingType).getOrThrow()
+                val newsDeferred = if (fetchNews) {
+                    async {
+                        if (useDemoMode) {
+                            Result.success(FakeDetailExtras.newsArticles())
+                        } else {
+                            runCatchingNonCancel {
+                                malNewsClient.fetchNews(limit = NEWS_LIMIT).getOrThrow()
+                            }
                         }
                     }
+                } else {
+                    null
                 }
+                CatalogFetchBundle(
+                    seasonal = seasonalDeferred?.await(),
+                    airing = airingDeferred?.await(),
+                    suggestedAnime = suggestedAnimeDeferred?.await(),
+                    upcoming = upcomingDeferred?.await(),
+                    topAnime = topAnimeDeferred?.await(),
+                    popularAnime = popularAnimeDeferred?.await(),
+                    topManga = topMangaDeferred?.await(),
+                    popularManga = popularMangaDeferred?.await(),
+                    news = newsDeferred?.await(),
+                    extraRankings = extraDeferreds.map { (spec, deferred) ->
+                        spec to deferred.await()
+                    },
+                )
             }
-            val newsDeferred = if (fetchNews) {
-                async {
-                    if (useDemoMode) {
-                        Result.success(FakeDetailExtras.newsArticles())
-                    } else {
-                        runCatchingNonCancel {
-                            malNewsClient.fetchNews(limit = NEWS_LIMIT).getOrThrow()
-                        }
-                    }
-                }
-            } else {
-                null
-            }
-            CatalogFetchBundle(
-                seasonal = seasonalDeferred?.await(),
-                airing = airingDeferred?.await(),
-                suggestedAnime = suggestedAnimeDeferred?.await(),
-                upcoming = upcomingDeferred?.await(),
-                topAnime = topAnimeDeferred?.await(),
-                popularAnime = popularAnimeDeferred?.await(),
-                topManga = topMangaDeferred?.await(),
-                popularManga = popularMangaDeferred?.await(),
-                news = newsDeferred?.await(),
-                extraRankings = extraDeferreds.map { (spec, deferred) ->
-                    spec to deferred.await()
-                },
-            )
+        } finally {
+            inFlightGroups.removeAll(targetGroups)
+        }
+
+        // Only mark groups as fetched once their request succeeds so failed cold starts retry later.
+        if (bundle.seasonal?.isSuccess == true) fetchedGroups.add(HomeCatalogGroup.SEASONAL)
+        if (bundle.airing?.isSuccess == true) fetchedGroups.add(HomeCatalogGroup.AIRING)
+        if (bundle.suggestedAnime?.isSuccess == true) fetchedGroups.add(HomeCatalogGroup.SUGGESTED_ANIME)
+        if (bundle.upcoming?.isSuccess == true) fetchedGroups.add(HomeCatalogGroup.UPCOMING)
+        if (bundle.topAnime?.isSuccess == true) fetchedGroups.add(HomeCatalogGroup.TOP_ANIME)
+        if (bundle.popularAnime?.isSuccess == true) fetchedGroups.add(HomeCatalogGroup.POPULAR_ANIME)
+        if (bundle.topManga?.isSuccess == true) fetchedGroups.add(HomeCatalogGroup.TOP_MANGA)
+        if (bundle.popularManga?.isSuccess == true) fetchedGroups.add(HomeCatalogGroup.POPULAR_MANGA)
+        if (bundle.news?.isSuccess == true) fetchedGroups.add(HomeCatalogGroup.NEWS)
+        bundle.extraRankings.forEach { (spec, result) ->
+            if (result.isSuccess) fetchedGroups.add(spec.group)
         }
 
         val current = remoteState.value
@@ -748,7 +767,7 @@ class HomeViewModel @Inject constructor(
         )
 
         // Best-effort enrichment for non-library catalog cards on Home.
-        val knownEnrichments = uiState.value.enrichmentsByKey
+        val knownEnrichments = mediaRepository.observeAllEnrichmentsMap().first()
         val missingAnimeIds = buildList {
             fetchedAiring?.forEach { add(it.malId) }
             fetchedSuggestedAnime?.forEach { add(it.malId) }
@@ -808,8 +827,12 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private fun prefetchHeroTrailers() {
-        val candidateIds = uiState.value.heroItems
+    private suspend fun prefetchHeroTrailers() {
+        val snapshot = mediaSnapshotFlow.first()
+        val candidateIds = selectHeroCandidates(
+            seasonalAnime = remoteState.value.seasonalAnime,
+            libraryItems = snapshot.libraryItems,
+        )
             .asSequence()
             .filter { it.mediaType == MediaType.ANIME }
             .map { it.malId }
@@ -835,14 +858,10 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private fun buildHeroItems(
+    private fun selectHeroCandidates(
         seasonalAnime: List<MediaItem>,
         libraryItems: List<LibraryItem>,
-        libraryByKey: Map<Pair<Int, MediaType>, LibraryItem>,
-        allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
-        trailerInfoByMalId: Map<Int, HeroTrailerInfo>,
-        titleLanguage: TitleLanguage,
-    ): List<HeroBannerItem> {
+    ): List<MediaItem> {
         val candidates = mutableListOf<MediaItem>()
         val seen = HashSet<Pair<Int, MediaType>>()
 
@@ -869,7 +888,18 @@ class HomeViewModel @Inject constructor(
             }
         }
 
-        return candidates.take(MAX_HERO_ITEMS).map { media ->
+        return candidates.take(MAX_HERO_ITEMS)
+    }
+
+    private fun buildHeroItems(
+        seasonalAnime: List<MediaItem>,
+        libraryItems: List<LibraryItem>,
+        libraryByKey: Map<Pair<Int, MediaType>, LibraryItem>,
+        allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
+        trailerInfoByMalId: Map<Int, HeroTrailerInfo>,
+        titleLanguage: TitleLanguage,
+    ): List<HeroBannerItem> {
+        return selectHeroCandidates(seasonalAnime, libraryItems).map { media ->
             val libraryMatch = libraryByKey[media.malId to media.mediaType]
             val enrichment = libraryMatch?.enrichment ?: allEnrichments[media.malId to media.mediaType]
             val entry = libraryMatch?.entry

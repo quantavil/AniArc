@@ -15,7 +15,6 @@ import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.sync.SyncCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -24,14 +23,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 @Immutable
@@ -57,7 +56,7 @@ data class ExploreUiState(
         enrichmentsMap[item.malId to item.mediaType]
 }
 
-@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+@OptIn(FlowPreview::class)
 @HiltViewModel
 class ExploreViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
@@ -82,13 +81,17 @@ class ExploreViewModel @Inject constructor(
         val query: String,
         val mediaType: MediaType,
         val immediate: Boolean = false,
+        val requestId: Long = 0L,
     )
 
+    private val requestSeq = AtomicLong(0L)
     private val searchRequests = MutableStateFlow<SearchRequest?>(null)
+    private val allEntriesByType = MutableStateFlow<Pair<Map<Int, UserEntry>, Map<Int, UserEntry>>>(
+        emptyMap<Int, UserEntry>() to emptyMap(),
+    )
 
     private var seasonalJob: Job? = null
-    private var searchJob: Job? = null
-    private var pendingAdds = mutableSetOf<Pair<Int, MediaType>>()
+    private val pendingAdds: MutableSet<Pair<Int, MediaType>> = ConcurrentHashMap.newKeySet()
 
     init {
         viewModelScope.launch {
@@ -102,15 +105,20 @@ class ExploreViewModel @Inject constructor(
             }
         }
 
-        // Keep Room library cross-check map live for whichever media type is active.
+        // Keep both anime and manga Room library maps warm so switching tabs never flashes mismatched IDs.
         viewModelScope.launch {
-            _uiState
-                .map { it.mediaType }
-                .distinctUntilChanged()
-                .flatMapLatest { type -> mediaRepository.observeAllEntriesMap(type) }
-                .collect { entriesMap ->
-                    _uiState.update { it.copy(libraryEntriesMap = entriesMap) }
+            combine(
+                mediaRepository.observeAllEntriesMap(MediaType.ANIME),
+                mediaRepository.observeAllEntriesMap(MediaType.MANGA),
+            ) { animeMap, mangaMap ->
+                animeMap to mangaMap
+            }.collect { (animeMap, mangaMap) ->
+                allEntriesByType.value = animeMap to mangaMap
+                _uiState.update { state ->
+                    val activeMap = if (state.mediaType == MediaType.ANIME) animeMap else mangaMap
+                    if (state.libraryEntriesMap == activeMap) state else state.copy(libraryEntriesMap = activeMap)
                 }
+            }
         }
 
         // Observe ALL AniList enrichments keyed by (malId, mediaType) so non-library Explore cards also get HD art.
@@ -126,7 +134,6 @@ class ExploreViewModel @Inject constructor(
                 .debounce { req -> if (req == null || req.immediate || req.query.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
                 .collectLatest { req ->
                     if (req == null || req.query.isBlank()) {
-                        searchJob?.cancel()
                         _uiState.update {
                             it.copy(
                                 isSearching = false,
@@ -148,7 +155,6 @@ class ExploreViewModel @Inject constructor(
     fun onQueryChange(newQuery: String) {
         val trimmed = newQuery.trim()
         if (trimmed.isEmpty()) {
-            searchJob?.cancel()
             searchRequests.value = null
             _uiState.update {
                 it.copy(
@@ -166,12 +172,12 @@ class ExploreViewModel @Inject constructor(
                 query = trimmed,
                 mediaType = type,
                 immediate = false,
+                requestId = requestSeq.incrementAndGet(),
             )
         }
     }
 
     fun clearQuery() {
-        searchJob?.cancel()
         searchRequests.value = null
         _uiState.update {
             it.copy(
@@ -200,6 +206,7 @@ class ExploreViewModel @Inject constructor(
             query = trimmed,
             mediaType = mediaType,
             immediate = true,
+            requestId = requestSeq.incrementAndGet(),
         )
     }
 
@@ -210,16 +217,19 @@ class ExploreViewModel @Inject constructor(
             query = trimmed,
             mediaType = _uiState.value.mediaType,
             immediate = true,
+            requestId = requestSeq.incrementAndGet(),
         )
     }
 
     fun onMediaTypeChange(newType: MediaType) {
         val current = _uiState.value
         if (current.mediaType == newType) return
-        searchJob?.cancel()
+        val (animeMap, mangaMap) = allEntriesByType.value
+        val activeMap = if (newType == MediaType.ANIME) animeMap else mangaMap
         _uiState.update {
             it.copy(
                 mediaType = newType,
+                libraryEntriesMap = activeMap,
                 isSearching = false,
                 hasSearchError = false,
                 searchError = null,
@@ -232,6 +242,7 @@ class ExploreViewModel @Inject constructor(
                 query = trimmed,
                 mediaType = newType,
                 immediate = true,
+                requestId = requestSeq.incrementAndGet(),
             )
         } else {
             searchRequests.value = null

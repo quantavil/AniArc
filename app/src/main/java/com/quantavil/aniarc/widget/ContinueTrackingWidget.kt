@@ -48,7 +48,11 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 class ContinueTrackingWidget : GlanceAppWidget() {
@@ -70,14 +74,19 @@ class ContinueTrackingWidget : GlanceAppWidget() {
             .first()
             .titleLanguage
         val imageLoader = entryPoint.imageLoader()
-        val posterBitmaps: Map<Pair<Int, MediaType>, Bitmap> = buildMap {
-            for (item in items) {
+        val posterBitmaps: Map<Pair<Int, MediaType>, Bitmap> = coroutineScope {
+            items.mapNotNull { item ->
                 val url = item.enrichment?.hdCoverUrl?.takeIf { it.isNotBlank() }
                     ?: item.media.posterUrl?.takeIf { it.isNotBlank() }
-                    ?: continue
-                val bitmap = loadPosterBitmap(context, imageLoader, url) ?: continue
-                put(item.media.malId to item.media.mediaType, bitmap)
-            }
+                    ?: return@mapNotNull null
+                val key = item.media.malId to item.media.mediaType
+                async {
+                    val bitmap = withTimeoutOrNull(POSTER_LOAD_TIMEOUT_MS) {
+                        loadPosterBitmap(context, imageLoader, url)
+                    }
+                    bitmap?.let { key to it }
+                }
+            }.awaitAll().filterNotNull().toMap()
         }
         val headerTitle = context.getString(R.string.widget_continue_title)
         val emptyTitle = context.getString(R.string.widget_continue_empty)
@@ -320,5 +329,6 @@ class ContinueTrackingWidget : GlanceAppWidget() {
         val SIZE_WIDE = DpSize(250.dp, 110.dp)
         private const val MAX_ITEMS_COMPACT = 2
         private const val MAX_ITEMS_WIDE = 3
+        private const val POSTER_LOAD_TIMEOUT_MS = 3_000L
     }
 }

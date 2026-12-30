@@ -23,6 +23,7 @@ enum class SyncState {
     SYNCED,
     PENDING_UPDATE,
     PENDING_DELETE,
+    SYNC_FAILED,
 }
 
 @Serializable
@@ -124,6 +125,9 @@ data class UserEntry(
     val isFavorite: Boolean = false,
     val updatedAtEpochMs: Long = 0L,
     val syncState: SyncState = SyncState.SYNCED,
+    val mutationVersion: Long = 0L,
+    val retryCount: Int = 0,
+    val lastSyncError: String? = null,
 )
 
 @Immutable
@@ -358,6 +362,12 @@ data class BackupRestoreSummary(
 
 class AuthRequiredException(
     message: String = "Authentication required to contact MyAnimeList",
+    cause: Throwable? = null,
+) : Exception(message, cause)
+
+class PermanentSyncException(
+    val statusCode: Int,
+    override val message: String,
     cause: Throwable? = null,
 ) : Exception(message, cause)
 

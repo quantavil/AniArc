@@ -1,6 +1,7 @@
 package com.quantavil.aniarc.core.network.mal
 
 import com.quantavil.aniarc.core.di.BaseHttpClient
+import com.quantavil.aniarc.core.domain.model.AuthRequiredException
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -21,6 +22,8 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Parameters
+import io.ktor.http.URLProtocol
+import io.ktor.http.Url
 import io.ktor.http.isSuccess
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -49,13 +52,14 @@ class MalApiClient internal constructor(
                     }
                     refreshTokens {
                         val staleRefresh = oldTokens?.refreshToken
-                        val refreshed = authManager.refreshToken(staleRefresh).getOrNull()
-                        refreshed?.let { tokens ->
-                            BearerTokens(
-                                accessToken = tokens.accessToken,
-                                refreshToken = tokens.refreshToken,
-                            )
+                        val refreshed = authManager.refreshToken(staleRefresh).getOrElse { err ->
+                            if (err is AuthRequiredException) return@refreshTokens null
+                            throw err
                         }
+                        BearerTokens(
+                            accessToken = refreshed.accessToken,
+                            refreshToken = refreshed.refreshToken,
+                        )
                     }
                     sendWithoutRequest { request ->
                         request.url.host == MAL_API_HOST
@@ -97,6 +101,9 @@ class MalApiClient internal constructor(
                 firstPageResponse
             } else {
                 val cursorUrl = nextUrl ?: break
+                if (!isPinnedMalApiUrl(cursorUrl)) {
+                    throw SecurityException("Rejected unexpected MAL paging URL")
+                }
                 client.get(cursorUrl)
             }
             ensureSuccess(response)
@@ -137,6 +144,9 @@ class MalApiClient internal constructor(
             response.status == HttpStatusCode.NoContent
         ) {
             return
+        }
+        if (response.status == HttpStatusCode.Unauthorized) {
+            throw AuthRequiredException("MyAnimeList authentication expired (401)")
         }
         val body = runCatching { response.bodyAsText() }.getOrDefault("")
         throw MalApiException(response.status.value, body.ifBlank { response.status.description })
@@ -221,7 +231,14 @@ class MalApiClient internal constructor(
     private suspend fun ensureSuccess(response: HttpResponse) {
         if (!response.status.isSuccess()) {
             val body = runCatching { response.bodyAsText() }.getOrDefault("")
-            throw MalApiException(response.status.value, body.ifBlank { response.status.description })
+            val message = body.ifBlank { response.status.description }
+            if (response.status == HttpStatusCode.Unauthorized) {
+                throw AuthRequiredException(
+                    message = "MyAnimeList authentication expired (401)",
+                    cause = MalApiException(response.status.value, message),
+                )
+            }
+            throw MalApiException(response.status.value, message)
         }
     }
 
@@ -257,6 +274,12 @@ class MalApiClient internal constructor(
                 "start_date,authors{first_name,last_name},serialization,my_list_status{status,score,num_chapters_read,num_volumes_read,num_times_reread,start_date,finish_date,comments,updated_at}," +
                 "related_anime{main_picture,mean,media_type,num_list_users},related_manga{main_picture,mean,media_type,num_list_users}," +
                 "recommendations{alternative_titles,main_picture,mean,media_type,num_chapters,num_list_users}"
+
+        internal fun isPinnedMalApiUrl(rawUrl: String): Boolean {
+            val parsed = runCatching { Url(rawUrl.trim()) }.getOrNull() ?: return false
+            return parsed.protocol == URLProtocol.HTTPS &&
+                parsed.host.equals(MAL_API_HOST, ignoreCase = true)
+        }
 
         internal fun createForTesting(httpClient: HttpClient): MalApiClient = MalApiClient(httpClient)
     }

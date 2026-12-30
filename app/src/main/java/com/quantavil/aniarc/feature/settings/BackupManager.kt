@@ -2,6 +2,8 @@ package com.quantavil.aniarc.feature.settings
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.BackupPayload
@@ -17,9 +19,13 @@ import com.quantavil.aniarc.core.domain.model.UserEntry
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
 import java.io.IOException
+import java.io.InputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -100,6 +106,7 @@ internal data class BackupMediaDto(
     val meanScore: Float? = null,
     val rank: Int? = null,
     val popularity: Int? = null,
+    val memberCount: Int? = null,
     val releaseYear: Int? = null,
     val season: String? = null,
     val studiosOrAuthors: List<String> = emptyList(),
@@ -123,6 +130,7 @@ internal data class BackupMediaDto(
         meanScore = meanScore,
         rank = rank,
         popularity = popularity,
+        memberCount = memberCount,
         releaseYear = releaseYear,
         season = season,
         studiosOrAuthors = studiosOrAuthors,
@@ -148,6 +156,7 @@ internal data class BackupMediaDto(
             meanScore = item.meanScore,
             rank = item.rank,
             popularity = item.popularity,
+            memberCount = item.memberCount,
             releaseYear = item.releaseYear,
             season = item.season,
             studiosOrAuthors = item.studiosOrAuthors,
@@ -276,6 +285,7 @@ class BackupManager @Inject constructor(
         encodeDefaults = true
     }
 
+    @OptIn(ExperimentalSerializationApi::class)
     suspend fun exportToUri(
         uri: Uri,
         preferences: AppPreferences,
@@ -283,7 +293,7 @@ class BackupManager @Inject constructor(
         enrichments: List<AiringEnrichment>,
         entries: List<UserEntry>,
     ): Result<Int> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingNonCancel {
             val dto = BackupDto(
                 version = BackupDto.CURRENT_VERSION,
                 exportedAtEpochMs = System.currentTimeMillis(),
@@ -292,29 +302,37 @@ class BackupManager @Inject constructor(
                 enrichments = enrichments.map(BackupEnrichmentDto::fromDomain),
                 entries = entries.map(BackupEntryDto::fromDomain),
             )
-            val serialized = prettyJson.encodeToString(BackupDto.serializer(), dto)
             val stream = context.contentResolver.openOutputStream(uri, "wt")
                 ?: throw IOException("Unable to open destination file for writing")
-            stream.use { output ->
-                output.write(serialized.toByteArray(Charsets.UTF_8))
+            stream.buffered().use { output ->
+                prettyJson.encodeToStream(dto, output)
                 output.flush()
             }
             entries.size
         }
     }
 
+    @OptIn(ExperimentalSerializationApi::class)
     suspend fun importFromUri(uri: Uri, currentPreferences: AppPreferences): Result<BackupPayload> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingNonCancel {
+                val reportedSize = queryFileSizeBytes(uri)
+                if (reportedSize != null && reportedSize > MAX_BACKUP_BYTES) {
+                    throw IOException("Backup file exceeds maximum supported size (20 MB)")
+                }
                 val stream = context.contentResolver.openInputStream(uri)
                     ?: throw IOException("Unable to open backup file for reading")
-                val raw = stream.use { input ->
-                    input.bufferedReader(Charsets.UTF_8).readText()
+                val dto = stream.use { rawInput ->
+                    val limited = LimitedInputStream(rawInput, MAX_BACKUP_BYTES)
+                    val buffered = limited.buffered()
+                    buffered.mark(1)
+                    val firstByte = buffered.read()
+                    if (firstByte == -1) {
+                        throw IOException("Backup file is empty")
+                    }
+                    buffered.reset()
+                    prettyJson.decodeFromStream<BackupDto>(buffered)
                 }
-                if (raw.isBlank()) {
-                    throw IOException("Backup file is empty")
-                }
-                val dto = prettyJson.decodeFromString(BackupDto.serializer(), raw)
                 if (dto.version !in 1..BackupDto.CURRENT_VERSION) {
                     throw IOException("Unsupported backup version: ${dto.version}")
                 }
@@ -328,4 +346,62 @@ class BackupManager @Inject constructor(
                 )
             }
         }
+
+    private fun queryFileSizeBytes(uri: Uri): Long? =
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.SIZE),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (sizeIndex >= 0 && cursor.moveToFirst() && !cursor.isNull(sizeIndex)) {
+                    cursor.getLong(sizeIndex)
+                } else {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+
+    private class LimitedInputStream(
+        private val delegate: InputStream,
+        private val maxBytes: Long,
+    ) : InputStream() {
+        private var bytesRead: Long = 0L
+
+        override fun read(): Int {
+            val b = delegate.read()
+            if (b != -1) {
+                recordRead(1L)
+            }
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            val count = delegate.read(b, off, len)
+            if (count > 0) {
+                recordRead(count.toLong())
+            }
+            return count
+        }
+
+        override fun close() {
+            delegate.close()
+        }
+
+        private fun recordRead(count: Long) {
+            bytesRead += count
+            if (bytesRead > maxBytes) {
+                throw IOException("Backup file exceeds maximum supported size (20 MB)")
+            }
+        }
+    }
+
+    companion object {
+        internal const val MAX_BACKUP_BYTES: Long = 20L * 1024L * 1024L
+    }
 }

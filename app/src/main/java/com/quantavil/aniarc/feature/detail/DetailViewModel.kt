@@ -36,6 +36,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -335,9 +339,30 @@ class DetailViewModel @Inject constructor(
                 }
             }
             launch {
-                mediaRepository.observeAllEnrichmentsMap().collect { map ->
-                    _uiState.update { state -> state.copy(enrichmentsMap = map) }
+                val relevantKeysFlow = _uiState
+                    .map { state ->
+                        buildSet {
+                            add(malId to mediaType)
+                            state.relations.forEach { add(it.targetMalId to it.targetType) }
+                            state.recommendations.forEach { add(it.malId to it.mediaType) }
+                        }
+                    }
+                    .distinctUntilChanged()
+
+                combine(
+                    mediaRepository.observeAllEnrichmentsMap(),
+                    relevantKeysFlow,
+                ) { allMap, relevantKeys ->
+                    buildMap {
+                        for (k in relevantKeys) {
+                            allMap[k]?.let { put(k, it) }
+                        }
+                    }
                 }
+                    .distinctUntilChanged()
+                    .collect { filteredMap ->
+                        _uiState.update { state -> state.copy(enrichmentsMap = filteredMap) }
+                    }
             }
         }
 
@@ -717,13 +742,13 @@ class DetailViewModel @Inject constructor(
         }
 
         val needScores = !snapshot.scoreStatsLoaded && !snapshot.isScoreStatsLoading &&
-            (!onlyFailed || snapshot.scoreStatsError != null || !snapshot.scoreStatsLoaded)
+            (!onlyFailed || snapshot.scoreStatsError != null)
         val needVideos = isAnime && !snapshot.videosLoaded && !snapshot.isVideosLoading &&
-            (!onlyFailed || snapshot.videosError != null || !snapshot.videosLoaded)
+            (!onlyFailed || snapshot.videosError != null)
         val needThemes = isAnime && !snapshot.themesLoaded && !snapshot.isThemesLoading &&
-            (!onlyFailed || snapshot.themesError != null || !snapshot.themesLoaded)
+            (!onlyFailed || snapshot.themesError != null)
         val needLinks = !snapshot.externalLinksLoaded && !snapshot.isExternalLinksLoading &&
-            (!onlyFailed || snapshot.externalLinksError != null || !snapshot.externalLinksLoaded)
+            (!onlyFailed || snapshot.externalLinksError != null)
 
         if (!isAnime) {
             _uiState.update {
@@ -927,11 +952,11 @@ class DetailViewModel @Inject constructor(
         }
     }
 
-    private fun enrichRelatedAndRecommendations(
+    private suspend fun enrichRelatedAndRecommendations(
         relations: List<MediaRelation>,
         recommendations: List<MediaItem>,
     ) {
-        val known = _uiState.value.enrichmentsMap
+        val known = mediaRepository.observeAllEnrichmentsMap().first()
         val missingAnime = buildList {
             relations.filter { it.targetType == MediaType.ANIME }.forEach { add(it.targetMalId) }
             recommendations.filter { it.mediaType == MediaType.ANIME }.forEach { add(it.malId) }

@@ -105,16 +105,16 @@ fun EntryEditorSheet(
     val haptics = LocalHapticFeedback.current
     val today = remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
 
-    var status by remember(entry) { mutableStateOf(entry.status) }
-    var progress by remember(entry) { mutableIntStateOf(entry.progress) }
-    var progressText by remember(entry) { mutableStateOf(entry.progress.toString()) }
-    var volumesProgress by remember(entry) { mutableIntStateOf(entry.volumesProgress) }
-    var volumesText by remember(entry) { mutableStateOf(entry.volumesProgress.toString()) }
-    var score by remember(entry) { mutableIntStateOf(entry.score) }
-    var startDate by remember(entry) { mutableStateOf(entry.startDate.orEmpty()) }
-    var finishDate by remember(entry) { mutableStateOf(entry.finishDate.orEmpty()) }
-    var repeatCount by remember(entry) { mutableIntStateOf(entry.repeatCount) }
-    var notes by remember(entry) { mutableStateOf(entry.notes.orEmpty()) }
+    var status by remember(entry.malId, entry.mediaType) { mutableStateOf(entry.status) }
+    var progress by remember(entry.malId, entry.mediaType) { mutableIntStateOf(entry.progress) }
+    var progressText by remember(entry.malId, entry.mediaType) { mutableStateOf(entry.progress.toString()) }
+    var volumesProgress by remember(entry.malId, entry.mediaType) { mutableIntStateOf(entry.volumesProgress) }
+    var volumesText by remember(entry.malId, entry.mediaType) { mutableStateOf(entry.volumesProgress.toString()) }
+    var score by remember(entry.malId, entry.mediaType) { mutableIntStateOf(entry.score) }
+    var startDate by remember(entry.malId, entry.mediaType) { mutableStateOf(entry.startDate.orEmpty()) }
+    var finishDate by remember(entry.malId, entry.mediaType) { mutableStateOf(entry.finishDate.orEmpty()) }
+    var repeatCount by remember(entry.malId, entry.mediaType) { mutableIntStateOf(entry.repeatCount) }
+    var notes by remember(entry.malId, entry.mediaType) { mutableStateOf(entry.notes.orEmpty()) }
 
     val startDateError = startDate.isNotBlank() && !isValidCalendarDate(startDate)
     val finishDateError = finishDate.isNotBlank() && !isValidCalendarDate(finishDate)

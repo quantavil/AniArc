@@ -27,3 +27,6 @@
 # Keep Navigation 3 route keys for serialization
 -keep,includedescriptorclasses interface com.quantavil.aniarc.navigation.AppRoute { *; }
 -keep,includedescriptorclasses class com.quantavil.aniarc.navigation.AppRoute$** { *; }
+
+# Keep Glance ActionCallback instantiated via reflection
+-keep class com.quantavil.aniarc.widget.IncrementProgressAction { <init>(); }

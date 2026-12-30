@@ -1,10 +1,11 @@
 package com.quantavil.aniarc
 
-import android.content.pm.ActivityInfo
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewTreeObserver
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,11 +17,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantavil.aniarc.core.designsystem.theme.AniArcTheme
+import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
+import com.quantavil.aniarc.core.network.mal.MalAuthManager
+import com.quantavil.aniarc.core.sync.AiringNotificationWorker
 import com.quantavil.aniarc.core.sync.WorkManagerSyncScheduler
 import com.quantavil.aniarc.navigation.AppNavDisplay
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.MutableStateFlow
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -32,13 +37,18 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var workManagerSyncScheduler: WorkManagerSyncScheduler
 
+    @Inject
+    lateinit var malAuthManager: MalAuthManager
+
     @Volatile
     private var isFirstPrefsReady: Boolean = false
+
+    private val pendingDeepLink = MutableStateFlow<Pair<Int, MediaType>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        window.colorMode = ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+        consumeDeepLinkIntent(intent)
 
         isFirstPrefsReady = preferencesRepository.currentPreferences != null
         val contentView: View = findViewById(android.R.id.content)
@@ -64,6 +74,7 @@ class MainActivity : ComponentActivity() {
             val prefsOrNull by preferencesRepository.preferences.collectAsStateWithLifecycle(
                 initialValue = preferencesRepository.currentPreferences,
             )
+            val deepLink by pendingDeepLink.collectAsStateWithLifecycle()
             val prefs = prefsOrNull
 
             LaunchedEffect(prefs) {
@@ -76,6 +87,18 @@ class MainActivity : ComponentActivity() {
                 if (prefs != null) {
                     workManagerSyncScheduler.scheduleAiringNotifications(prefs.airingNotifications)
                     workManagerSyncScheduler.schedulePeriodicSync(prefs.isSignedIn && !prefs.useDemoMode)
+                }
+            }
+
+            LaunchedEffect(malAuthManager) {
+                malAuthManager.sessionExpired.collect {
+                    workManagerSyncScheduler.cancelAllSyncWork()
+                    preferencesRepository.clearAuthSession()
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.auth_session_expired),
+                        Toast.LENGTH_LONG,
+                    ).show()
                 }
             }
 
@@ -94,12 +117,33 @@ class MainActivity : ComponentActivity() {
                     if (prefs != null) {
                         AppNavDisplay(
                             startSignedIn = prefs.isSignedIn,
+                            sessionExpired = malAuthManager.sessionExpired,
+                            deepLinkDetail = if (prefs.isSignedIn) deepLink else null,
+                            onConsumeDeepLink = { pendingDeepLink.value = null },
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeDeepLinkIntent(intent)
+    }
+
+    private fun consumeDeepLinkIntent(intent: Intent?) {
+        if (intent == null) return
+        val malId = intent.getIntExtra(AiringNotificationWorker.EXTRA_MAL_ID, -1)
+        if (malId <= 0) return
+        val mediaTypeRaw = intent.getStringExtra(AiringNotificationWorker.EXTRA_MEDIA_TYPE)
+        val mediaType = mediaTypeRaw?.let { runCatching { MediaType.valueOf(it) }.getOrNull() }
+            ?: MediaType.ANIME
+        pendingDeepLink.value = malId to mediaType
+        intent.removeExtra(AiringNotificationWorker.EXTRA_MAL_ID)
+        intent.removeExtra(AiringNotificationWorker.EXTRA_MEDIA_TYPE)
     }
 
     private companion object {

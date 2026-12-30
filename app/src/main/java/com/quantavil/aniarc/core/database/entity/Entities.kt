@@ -9,10 +9,48 @@ import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.UserEntry
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 internal val roomJson = Json { ignoreUnknownKeys = true }
+private const val STRING_LIST_DELIMITER_CHAR = '\u001F'
+private const val STRING_LIST_DELIMITER = "\u001F"
+
+internal fun encodeStringCollection(values: Collection<String>): String {
+    if (values.isEmpty()) return ""
+    return values.asSequence()
+        .map { it.replace(STRING_LIST_DELIMITER_CHAR, ' ').trim() }
+        .filter { it.isNotEmpty() }
+        .joinToString(separator = STRING_LIST_DELIMITER)
+}
+
+internal fun decodeStringList(raw: String): List<String> {
+    val firstNonWs = raw.indexOfFirst { !it.isWhitespace() }
+    if (firstNonWs == -1) return emptyList()
+    if (raw[firstNonWs] == '[') {
+        return runCatching { roomJson.decodeFromString<List<String>>(raw.trim()) }
+            .getOrDefault(emptyList())
+    }
+    return raw.split(STRING_LIST_DELIMITER_CHAR)
+        .mapNotNull { part -> part.trim().takeIf { it.isNotEmpty() } }
+}
+
+internal fun decodeStringSet(raw: String): Set<String> {
+    val firstNonWs = raw.indexOfFirst { !it.isWhitespace() }
+    if (firstNonWs == -1) return emptySet()
+    if (raw[firstNonWs] == '[') {
+        return runCatching { roomJson.decodeFromString<Set<String>>(raw.trim()) }
+            .getOrDefault(emptySet())
+    }
+    val parts = raw.split(STRING_LIST_DELIMITER_CHAR)
+    val result = LinkedHashSet<String>(parts.size)
+    for (part in parts) {
+        val cleaned = part.trim()
+        if (cleaned.isNotEmpty()) {
+            result.add(cleaned)
+        }
+    }
+    return result
+}
 
 @Entity(
     tableName = "media_items",
@@ -38,6 +76,7 @@ data class MediaEntity(
     val meanScore: Float?,
     val rank: Int?,
     val popularity: Int?,
+    val memberCount: Int? = null,
     val releaseYear: Int?,
     val season: String?,
     val studiosOrAuthorsJson: String,
@@ -61,10 +100,11 @@ data class MediaEntity(
         meanScore = meanScore,
         rank = rank,
         popularity = popularity,
+        memberCount = memberCount,
         releaseYear = releaseYear,
         season = season,
-        studiosOrAuthors = runCatching { roomJson.decodeFromString<List<String>>(studiosOrAuthorsJson) }.getOrDefault(emptyList()),
-        genres = runCatching { roomJson.decodeFromString<Set<String>>(genresJson) }.getOrDefault(emptySet()),
+        studiosOrAuthors = decodeStringList(studiosOrAuthorsJson),
+        genres = decodeStringSet(genresJson),
         synopsis = synopsis,
         updatedAtEpochMs = updatedAtEpochMs,
     )
@@ -86,10 +126,11 @@ data class MediaEntity(
             meanScore = item.meanScore,
             rank = item.rank,
             popularity = item.popularity,
+            memberCount = item.memberCount,
             releaseYear = item.releaseYear,
             season = item.season,
-            studiosOrAuthorsJson = roomJson.encodeToString(item.studiosOrAuthors),
-            genresJson = roomJson.encodeToString(item.genres),
+            studiosOrAuthorsJson = encodeStringCollection(item.studiosOrAuthors),
+            genresJson = encodeStringCollection(item.genres),
             synopsis = item.synopsis,
             updatedAtEpochMs = item.updatedAtEpochMs,
         )
@@ -119,6 +160,10 @@ data class UserEntryEntity(
     val isFavorite: Boolean,
     val updatedAtEpochMs: Long,
     val syncState: SyncState,
+    val mutationVersion: Long = 0L,
+    val retryCount: Int = 0,
+    val lastSyncError: String? = null,
+    val syncGenerationId: Long = 0L,
 ) {
     fun toDomain(): UserEntry = UserEntry(
         malId = malId,
@@ -135,10 +180,16 @@ data class UserEntryEntity(
         isFavorite = isFavorite,
         updatedAtEpochMs = updatedAtEpochMs,
         syncState = syncState,
+        mutationVersion = mutationVersion,
+        retryCount = retryCount,
+        lastSyncError = lastSyncError,
     )
 
     companion object {
-        fun fromDomain(entry: UserEntry): UserEntryEntity = UserEntryEntity(
+        fun fromDomain(
+            entry: UserEntry,
+            syncGenerationId: Long = 0L,
+        ): UserEntryEntity = UserEntryEntity(
             malId = entry.malId,
             mediaType = entry.mediaType,
             status = entry.status,
@@ -153,6 +204,10 @@ data class UserEntryEntity(
             isFavorite = entry.isFavorite,
             updatedAtEpochMs = entry.updatedAtEpochMs,
             syncState = entry.syncState,
+            mutationVersion = entry.mutationVersion,
+            retryCount = entry.retryCount,
+            lastSyncError = entry.lastSyncError,
+            syncGenerationId = syncGenerationId,
         )
     }
 }

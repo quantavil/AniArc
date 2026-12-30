@@ -69,6 +69,8 @@ import com.quantavil.aniarc.feature.news.NewsArticleScreen
 import com.quantavil.aniarc.feature.settings.HomeFeedSettingsScreen
 import com.quantavil.aniarc.feature.settings.SettingsScreen
 import com.quantavil.aniarc.feature.stats.StatsScreen
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 private val TopLevelTabs = listOf(
     DockTabItem(
@@ -101,6 +103,9 @@ private val TopLevelTabs = listOf(
 fun AppNavDisplay(
     startSignedIn: Boolean,
     modifier: Modifier = Modifier,
+    sessionExpired: Flow<Unit> = emptyFlow(),
+    deepLinkDetail: Pair<Int, MediaType>? = null,
+    onConsumeDeepLink: () -> Unit = {},
 ) {
     val startRoute: AppRoute = if (startSignedIn) AppRoute.MainTabs else AppRoute.Auth
     val backStack = rememberNavBackStack(startRoute)
@@ -152,6 +157,23 @@ fun AppNavDisplay(
         activeTabName = "HOME"
         backStack.clear()
         backStack.add(target)
+    }
+
+    LaunchedEffect(sessionExpired) {
+        sessionExpired.collect {
+            if (backStack.lastOrNull() != AppRoute.Auth) {
+                resetTo(AppRoute.Auth)
+            }
+        }
+    }
+
+    LaunchedEffect(deepLinkDetail) {
+        val target = deepLinkDetail ?: return@LaunchedEffect
+        val route = AppRoute.Detail(malId = target.first, mediaType = target.second)
+        if (backStack.lastOrNull() != route) {
+            backStack.add(route)
+        }
+        onConsumeDeepLink()
     }
 
     val reducedMotion = ExpressiveMotion.reducedMotion()
