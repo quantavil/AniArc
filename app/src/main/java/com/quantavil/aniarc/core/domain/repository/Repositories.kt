@@ -3,6 +3,7 @@ package com.quantavil.aniarc.core.domain.repository
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.BackupRestoreSummary
+import com.quantavil.aniarc.core.domain.model.BadgeCorner
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.HomeSection
@@ -92,6 +93,13 @@ interface PreferencesRepository {
     suspend fun setAiringNotifications(enabled: Boolean)
     suspend fun setLastLibraryMediaType(type: MediaType)
     suspend fun setLibraryGridMode(gridMode: Boolean)
+    suspend fun setLibraryGridColumns(columns: Int)
+    suspend fun setShowMalScoreBadge(enabled: Boolean)
+    suspend fun setMalScoreBadgeCorner(corner: BadgeCorner)
+    suspend fun setShowUserScoreBadge(enabled: Boolean)
+    suspend fun setUserScoreBadgeCorner(corner: BadgeCorner)
+    suspend fun setDubBadgeCorner(corner: BadgeCorner)
+    suspend fun resetLibraryCardSettings()
     suspend fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean)
     suspend fun setHomeSectionOrder(order: List<HomeSection>)
     suspend fun resetHomeFeedSettings()

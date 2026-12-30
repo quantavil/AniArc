@@ -140,7 +140,7 @@ fun SeasonalChartScreen(
                                         viewModel.loadSeasonalChart(displayedYear - 1, displayedSeason)
                                     },
                                     shapes = IconButtonDefaults.shapes(),
-                                    modifier = Modifier.size(40.dp),
+                                    modifier = Modifier.size(48.dp),
                                 ) {
                                     Icon(
                                         Icons.Rounded.ChevronLeft,
@@ -163,7 +163,7 @@ fun SeasonalChartScreen(
                                         viewModel.loadSeasonalChart(displayedYear + 1, displayedSeason)
                                     },
                                     shapes = IconButtonDefaults.shapes(),
-                                    modifier = Modifier.size(40.dp),
+                                    modifier = Modifier.size(48.dp),
                                 ) {
                                     Icon(
                                         Icons.Rounded.ChevronRight,

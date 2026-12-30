@@ -72,7 +72,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -82,11 +81,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.R
-import com.quantavil.aniarc.core.common.formatCompactCount
 import com.quantavil.aniarc.core.designsystem.components.AiringCountdownPill
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
@@ -102,6 +101,7 @@ import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.DubStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.StudioRef
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import java.util.Locale
@@ -121,6 +121,8 @@ internal fun DetailHeroHeader(
     onCycleTitleLanguage: () -> Unit,
     onOpenTitleLanguagePicker: () -> Unit,
     modifier: Modifier = Modifier,
+    studios: List<StudioRef> = emptyList(),
+    onStudioClick: (StudioRef) -> Unit = {},
 ) {
     val heroImage = enrichment?.hdCoverUrl ?: media.posterUrl ?: enrichment?.bannerUrl
     val epSuffix = stringResource(R.string.detail_facts_ep_suffix)
@@ -172,30 +174,75 @@ internal fun DetailHeroHeader(
                 ),
             )
 
-            val membersText = media.memberCount?.takeIf { it > 0 }?.let {
-                stringResource(R.string.detail_stats_total_members, formatCompactCount(it))
-            }
-            val factsLine = remember(media, epSuffix, chSuffix, membersText) {
+            val baseFacts = remember(media, epSuffix, chSuffix) {
                 buildList {
                     media.meanScore?.takeIf { it > 0f }?.let { add("★ ${formatScore(it)}") }
                     media.releaseYear?.let { add(it.toString()) }
                     media.format.takeIf { it.isNotBlank() }?.let { add(it.uppercase(Locale.US)) }
                     val unitSuffix = if (media.mediaType == MediaType.ANIME) epSuffix else chSuffix
                     media.totalUnits?.let { add("$it $unitSuffix") }
-                    membersText?.let { add(it) }
-                }.joinToString("  ·  ")
+                }
             }
-            if (factsLine.isNotEmpty()) {
-                Text(
-                    text = factsLine,
-                    style = MaterialTheme.typography.labelLarge.tabular(),
-                    fontWeight = FontWeight.SemiBold,
-                    color = onArtwork.copy(alpha = 0.88f),
-                    textAlign = if (wide) TextAlign.Start else TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+            val heroStudio = remember(media.mediaType, media.studiosOrAuthors, studios) {
+                if (media.mediaType == MediaType.ANIME) {
+                    studios.firstOrNull()
+                        ?: media.studiosOrAuthors.firstOrNull()?.let { StudioRef(malId = 0, name = it) }
+                } else {
+                    null
+                }
+            }
+            if (baseFacts.isNotEmpty() || heroStudio != null) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(
+                        space = 6.dp,
+                        alignment = if (wide) Alignment.Start else Alignment.CenterHorizontally,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = 10.dp),
-                )
+                ) {
+                    if (baseFacts.isNotEmpty()) {
+                        Text(
+                            text = baseFacts.joinToString("  ·  "),
+                            style = MaterialTheme.typography.labelLarge.tabular(),
+                            fontWeight = FontWeight.SemiBold,
+                            color = onArtwork.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (heroStudio != null) {
+                        if (baseFacts.isNotEmpty()) {
+                            Text(
+                                text = "·",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = onArtwork.copy(alpha = 0.65f),
+                            )
+                        }
+                        val canClickStudio = heroStudio.malId > 0
+                        Text(
+                            text = heroStudio.name,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                textDecoration = if (canClickStudio) TextDecoration.Underline else TextDecoration.None,
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = if (canClickStudio) onArtwork else onArtwork.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .clip(AniArcShapeTokens.Chip)
+                                .then(
+                                    if (canClickStudio) {
+                                        Modifier.clickable { onStudioClick(heroStudio) }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .padding(horizontal = 2.dp, vertical = 1.dp),
+                        )
+                    }
+                }
             }
 
             val showDub = showDubBadge &&
@@ -467,19 +514,17 @@ internal fun DetailActionStack(
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
     onEditClick: () -> Unit,
-    onShare: () -> Unit,
-    onOpenInMal: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
-    val buttonHeight = 58.dp
+    val actionHeight = 52.dp
     val canIncrement = entry != null && (media.totalUnits == null || entry.progress < media.totalUnits)
     val unknownTotal = stringResource(R.string.detail_unknown_total)
 
-    Column(
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier,
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.fillMaxWidth(),
     ) {
         if (entry == null) {
             Button(
@@ -487,15 +532,15 @@ internal fun DetailActionStack(
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onAddCurrent()
                 },
-                shapes = ButtonDefaults.shapesFor(buttonHeight),
+                shapes = ButtonDefaults.shapesFor(actionHeight),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = buttonHeight),
+                    .weight(1f)
+                    .height(actionHeight),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -506,29 +551,40 @@ internal fun DetailActionStack(
                             R.string.detail_action_start_reading
                         },
                     ),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                modifier = Modifier.fillMaxWidth(),
+
+            val planLabel = stringResource(R.string.detail_action_plan)
+            val planInteraction = remember { MutableInteractionSource() }
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .size(actionHeight)
+                    .pressScale(planInteraction, targetScale = 0.92f)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = planInteraction,
+                        indication = null,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onAddPlanning()
+                        },
+                    )
+                    .semantics { contentDescription = planLabel },
             ) {
-                DetailCircleAction(
-                    icon = Icons.Rounded.BookmarkAdd,
-                    label = stringResource(R.string.detail_action_plan),
-                    onClick = onAddPlanning,
-                )
-                DetailCircleAction(
-                    icon = Icons.Rounded.Share,
-                    label = stringResource(R.string.detail_share),
-                    onClick = onShare,
-                )
-                DetailCircleAction(
-                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                    label = stringResource(R.string.detail_action_mal),
-                    onClick = onOpenInMal,
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.BookmarkAdd,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         } else {
             val totalLabel = media.totalUnits?.toString() ?: unknownTotal
@@ -546,168 +602,110 @@ internal fun DetailActionStack(
             } else {
                 stringResource(R.string.detail_action_completed_short)
             }
-            val splitHeight = 52.dp
             val minusEnabled = entry.progress > 0
             val minusCd = stringResource(R.string.detail_action_minus_one_cd)
             val editLabel = stringResource(R.string.detail_action_edit)
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth(),
+            Surface(
+                shape = AniArcShapeTokens.Pill,
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(actionHeight),
             ) {
-                Surface(
-                    shape = AniArcShapeTokens.Pill,
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(splitHeight),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .width(52.dp)
-                                .fillMaxHeight()
-                                .clickable(enabled = minusEnabled) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onDecrement()
-                                }
-                                .semantics { contentDescription = minusCd },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Remove,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary.copy(
-                                    alpha = if (minusEnabled) 1f else 0.38f,
-                                ),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-
-                        VerticalDivider(
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f),
-                            modifier = Modifier.fillMaxHeight(),
-                        )
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable {
-                                    if (canIncrement) {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onIncrement()
-                                    } else {
-                                        onEditClick()
-                                    }
-                                }
-                                .padding(horizontal = 12.dp)
-                                .testTag("detail_fab_plus_one"),
-                        ) {
-                            if (!canIncrement) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .width(52.dp)
+                            .fillMaxHeight()
+                            .clickable(enabled = minusEnabled) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onDecrement()
                             }
-                            Text(
-                                text = primaryText,
-                                style = MaterialTheme.typography.titleSmall.tabular(),
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-
-                val editInteraction = remember { MutableInteractionSource() }
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .size(splitHeight)
-                        .pressScale(editInteraction, targetScale = 0.92f)
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = editInteraction,
-                            indication = null,
-                            onClick = onEditClick,
-                        )
-                        .semantics { contentDescription = editLabel }
-                        .testTag("detail_fab_edit"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
+                            .semantics { contentDescription = minusCd },
+                    ) {
                         Icon(
-                            imageVector = Icons.Rounded.Edit,
+                            imageVector = Icons.Rounded.Remove,
                             contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary.copy(
+                                alpha = if (minusEnabled) 1f else 0.38f,
+                            ),
                             modifier = Modifier.size(20.dp),
                         )
                     }
+
+                    VerticalDivider(
+                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f),
+                        modifier = Modifier.fillMaxHeight(),
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable {
+                                if (canIncrement) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onIncrement()
+                                } else {
+                                    onEditClick()
+                                }
+                            }
+                            .padding(horizontal = 12.dp)
+                            .testTag("detail_fab_plus_one"),
+                    ) {
+                        if (!canIncrement) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = primaryText,
+                            style = MaterialTheme.typography.titleSmall.tabular(),
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            val editInteraction = remember { MutableInteractionSource() }
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .size(actionHeight)
+                    .pressScale(editInteraction, targetScale = 0.92f)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = editInteraction,
+                        indication = null,
+                        onClick = onEditClick,
+                    )
+                    .semantics { contentDescription = editLabel }
+                    .testTag("detail_fab_edit"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun DetailCircleAction(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier
-            .pressScale(interaction, targetScale = 0.92f)
-            .clickable(
-                enabled = enabled,
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick,
-            ),
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(
-                alpha = if (enabled) 0.9f else 0.42f,
-            ),
-            contentColor = MaterialTheme.colorScheme.onSurface.copy(
-                alpha = if (enabled) 1f else 0.45f,
-            ),
-            modifier = Modifier.size(56.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.tabular(),
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                alpha = if (enabled) 1f else 0.45f,
-            ),
-            maxLines = 1,
-        )
     }
 }
 

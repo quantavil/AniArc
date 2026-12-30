@@ -268,6 +268,7 @@ class DetailViewModel @Inject constructor(
                         },
                         relations = if (detail.relations.isNotEmpty()) detail.relations.toImmutableList() else state.relations,
                         recommendations = detail.recommendations.toImmutableList(),
+                        studios = if (detail.studios.isNotEmpty()) detail.studios.toImmutableList() else state.studios,
                         broadcastInfo = detail.broadcastInfo,
                         sourceMaterial = detail.sourceMaterial,
                         serialization = detail.serialization,

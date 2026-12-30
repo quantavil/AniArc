@@ -51,6 +51,24 @@ enum class SortField {
 }
 
 @Serializable
+enum class BadgeCorner {
+    TOP_START,
+    TOP_END,
+    BOTTOM_START,
+    BOTTOM_END,
+}
+
+@Immutable
+data class CardBadgeConfig(
+    val showMalScore: Boolean = true,
+    val malScoreCorner: BadgeCorner = BadgeCorner.TOP_START,
+    val showUserScore: Boolean = true,
+    val userScoreCorner: BadgeCorner = BadgeCorner.TOP_END,
+    val showDubBadge: Boolean = true,
+    val dubBadgeCorner: BadgeCorner = BadgeCorner.BOTTOM_START,
+)
+
+@Serializable
 enum class HomeSection {
     HERO,
     NEWS,
@@ -178,11 +196,18 @@ data class LibraryItem(
 }
 
 @Immutable
+data class StudioRef(
+    val malId: Int,
+    val name: String,
+)
+
+@Immutable
 data class MediaDetail(
     val media: MediaItem,
     val enrichment: AiringEnrichment? = null,
     val relations: List<MediaRelation> = emptyList(),
     val recommendations: List<MediaItem> = emptyList(),
+    val studios: List<StudioRef> = emptyList(),
     val broadcastInfo: String? = null,
     val sourceMaterial: String? = null,
     val serialization: String? = null,
@@ -281,6 +306,12 @@ data class AppPreferences(
     val airingNotifications: Boolean = true,
     val lastLibraryMediaType: MediaType = MediaType.ANIME,
     val libraryGridMode: Boolean = true,
+    val libraryGridColumns: Int = DEFAULT_LIBRARY_GRID_COLUMNS,
+    val showMalScoreBadge: Boolean = true,
+    val malScoreBadgeCorner: BadgeCorner = BadgeCorner.TOP_START,
+    val showUserScoreBadge: Boolean = true,
+    val userScoreBadgeCorner: BadgeCorner = BadgeCorner.TOP_END,
+    val dubBadgeCorner: BadgeCorner = BadgeCorner.BOTTOM_START,
     val disabledHomeSections: Set<String> = DEFAULT_DISABLED_HOME_SECTIONS,
     val homeSectionOrder: List<String> = emptyList(),
     val recentSearches: List<String> = emptyList(),
@@ -301,6 +332,8 @@ data class AppPreferences(
     }
 
     companion object {
+        const val DEFAULT_LIBRARY_GRID_COLUMNS: Int = 3
+
         val DEFAULT_DISABLED_HOME_SECTIONS: Set<String> = setOf(
             HomeSection.TOP_ANIME.name,
             HomeSection.TOP_TV_SERIES.name,

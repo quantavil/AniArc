@@ -20,7 +20,6 @@ enum class DubConfidence(
     LOW("low", 1, "Any source"),
     NORMAL("normal", 2, "Normal (2+)"),
     HIGH("high", 3, "High (3+)"),
-    VERY_HIGH("very-high", 4, "Very High (4+)"),
 }
 
 @Serializable

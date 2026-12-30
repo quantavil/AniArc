@@ -7,6 +7,7 @@ import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.BackupPayload
+import com.quantavil.aniarc.core.domain.model.BadgeCorner
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.ListStatus
@@ -20,7 +21,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
@@ -28,6 +34,19 @@ import java.io.IOException
 import java.io.InputStream
 import javax.inject.Inject
 import javax.inject.Singleton
+
+internal object DubConfidenceCompatSerializer : KSerializer<DubConfidence> {
+    override val descriptor = PrimitiveSerialDescriptor("DubConfidence", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: DubConfidence) {
+        encoder.encodeString(value.name)
+    }
+
+    override fun deserialize(decoder: Decoder): DubConfidence = when (val raw = decoder.decodeString()) {
+        "VERY_HIGH" -> DubConfidence.HIGH
+        else -> runCatching { DubConfidence.valueOf(raw) }.getOrNull() ?: DubConfidence.NORMAL
+    }
+}
 
 @Serializable
 internal data class BackupPreferencesDto(
@@ -38,12 +57,19 @@ internal data class BackupPreferencesDto(
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
     val showDubBadge: Boolean = true,
     val dubLanguage: DubLanguage = DubLanguage.ENGLISH,
+    @Serializable(with = DubConfidenceCompatSerializer::class)
     val dubConfidence: DubConfidence = DubConfidence.NORMAL,
     val autoStartDate: Boolean = true,
     val autoComplete: Boolean = true,
     val airingNotifications: Boolean = true,
     val lastLibraryMediaType: MediaType = MediaType.ANIME,
     val libraryGridMode: Boolean = true,
+    val libraryGridColumns: Int = AppPreferences.DEFAULT_LIBRARY_GRID_COLUMNS,
+    val showMalScoreBadge: Boolean = true,
+    val malScoreBadgeCorner: BadgeCorner = BadgeCorner.TOP_START,
+    val showUserScoreBadge: Boolean = true,
+    val userScoreBadgeCorner: BadgeCorner = BadgeCorner.TOP_END,
+    val dubBadgeCorner: BadgeCorner = BadgeCorner.BOTTOM_START,
     val disabledHomeSections: Set<String> = AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS,
     val homeSectionOrder: List<String> = emptyList(),
     val recentSearches: List<String> = emptyList(),
@@ -62,6 +88,12 @@ internal data class BackupPreferencesDto(
         airingNotifications = airingNotifications,
         lastLibraryMediaType = lastLibraryMediaType,
         libraryGridMode = libraryGridMode,
+        libraryGridColumns = if (libraryGridColumns == 2) 2 else 3,
+        showMalScoreBadge = showMalScoreBadge,
+        malScoreBadgeCorner = malScoreBadgeCorner,
+        showUserScoreBadge = showUserScoreBadge,
+        userScoreBadgeCorner = userScoreBadgeCorner,
+        dubBadgeCorner = dubBadgeCorner,
         disabledHomeSections = disabledHomeSections,
         homeSectionOrder = homeSectionOrder,
         recentSearches = recentSearches.take(8),
@@ -82,6 +114,12 @@ internal data class BackupPreferencesDto(
             airingNotifications = preferences.airingNotifications,
             lastLibraryMediaType = preferences.lastLibraryMediaType,
             libraryGridMode = preferences.libraryGridMode,
+            libraryGridColumns = preferences.libraryGridColumns,
+            showMalScoreBadge = preferences.showMalScoreBadge,
+            malScoreBadgeCorner = preferences.malScoreBadgeCorner,
+            showUserScoreBadge = preferences.showUserScoreBadge,
+            userScoreBadgeCorner = preferences.userScoreBadgeCorner,
+            dubBadgeCorner = preferences.dubBadgeCorner,
             disabledHomeSections = preferences.disabledHomeSections,
             homeSectionOrder = preferences.homeSectionOrder,
             recentSearches = preferences.recentSearches.take(8),

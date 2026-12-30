@@ -5,10 +5,12 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.BadgeCorner
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.HomeSection
@@ -56,6 +58,12 @@ class PreferencesRepositoryImpl @Inject constructor(
         val AIRING_NOTIFICATIONS = booleanPreferencesKey("airing_notifications")
         val LAST_LIBRARY_MEDIA_TYPE = stringPreferencesKey("last_library_media_type")
         val LIBRARY_GRID_MODE = booleanPreferencesKey("library_grid_mode")
+        val LIBRARY_GRID_COLUMNS = intPreferencesKey("library_grid_columns")
+        val SHOW_MAL_SCORE_BADGE = booleanPreferencesKey("show_mal_score_badge")
+        val MAL_SCORE_BADGE_CORNER = stringPreferencesKey("mal_score_badge_corner")
+        val SHOW_USER_SCORE_BADGE = booleanPreferencesKey("show_user_score_badge")
+        val USER_SCORE_BADGE_CORNER = stringPreferencesKey("user_score_badge_corner")
+        val DUB_BADGE_CORNER = stringPreferencesKey("dub_badge_corner")
         val DISABLED_HOME_SECTIONS = stringPreferencesKey("disabled_home_sections")
         val HOME_SECTION_ORDER = stringPreferencesKey("home_section_order")
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
@@ -76,12 +84,33 @@ class PreferencesRepositoryImpl @Inject constructor(
                 titleLanguage = prefs[Keys.TITLE_LANGUAGE]?.let { runCatching { TitleLanguage.valueOf(it) }.getOrNull() } ?: TitleLanguage.ENGLISH,
                 showDubBadge = prefs[Keys.SHOW_DUB_BADGE] ?: true,
                 dubLanguage = prefs[Keys.DUB_LANGUAGE]?.let { runCatching { DubLanguage.valueOf(it) }.getOrNull() } ?: DubLanguage.ENGLISH,
-                dubConfidence = prefs[Keys.DUB_CONFIDENCE]?.let { runCatching { DubConfidence.valueOf(it) }.getOrNull() } ?: DubConfidence.NORMAL,
+                dubConfidence = when (val raw = prefs[Keys.DUB_CONFIDENCE]) {
+                    "VERY_HIGH" -> DubConfidence.HIGH
+                    null -> DubConfidence.NORMAL
+                    else -> runCatching { DubConfidence.valueOf(raw) }.getOrNull() ?: DubConfidence.NORMAL
+                },
                 autoStartDate = prefs[Keys.AUTO_START_DATE] ?: true,
                 autoComplete = prefs[Keys.AUTO_COMPLETE] ?: true,
                 airingNotifications = prefs[Keys.AIRING_NOTIFICATIONS] ?: true,
                 lastLibraryMediaType = prefs[Keys.LAST_LIBRARY_MEDIA_TYPE]?.let { runCatching { MediaType.valueOf(it) }.getOrNull() } ?: MediaType.ANIME,
                 libraryGridMode = prefs[Keys.LIBRARY_GRID_MODE] ?: true,
+                libraryGridColumns = prefs[Keys.LIBRARY_GRID_COLUMNS]
+                    ?.let { if (it == 2) 2 else 3 }
+                    ?: AppPreferences.DEFAULT_LIBRARY_GRID_COLUMNS,
+                showMalScoreBadge = prefs[Keys.SHOW_MAL_SCORE_BADGE] ?: true,
+                malScoreBadgeCorner = parseBadgeCorner(
+                    raw = prefs[Keys.MAL_SCORE_BADGE_CORNER],
+                    fallback = BadgeCorner.TOP_START,
+                ),
+                showUserScoreBadge = prefs[Keys.SHOW_USER_SCORE_BADGE] ?: true,
+                userScoreBadgeCorner = parseBadgeCorner(
+                    raw = prefs[Keys.USER_SCORE_BADGE_CORNER],
+                    fallback = BadgeCorner.TOP_END,
+                ),
+                dubBadgeCorner = parseBadgeCorner(
+                    raw = prefs[Keys.DUB_BADGE_CORNER],
+                    fallback = BadgeCorner.BOTTOM_START,
+                ),
                 disabledHomeSections = prefs[Keys.DISABLED_HOME_SECTIONS]?.let { raw ->
                     runCatching { json.decodeFromString<Set<String>>(raw) }.getOrDefault(AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS)
                 } ?: AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS,
@@ -161,6 +190,43 @@ class PreferencesRepositoryImpl @Inject constructor(
         context.aniArcPrefsDataStore.edit { it[Keys.LIBRARY_GRID_MODE] = gridMode }
     }
 
+    override suspend fun setLibraryGridColumns(columns: Int) {
+        val normalized = if (columns == 2) 2 else 3
+        context.aniArcPrefsDataStore.edit { it[Keys.LIBRARY_GRID_COLUMNS] = normalized }
+    }
+
+    override suspend fun setShowMalScoreBadge(enabled: Boolean) {
+        context.aniArcPrefsDataStore.edit { it[Keys.SHOW_MAL_SCORE_BADGE] = enabled }
+    }
+
+    override suspend fun setMalScoreBadgeCorner(corner: BadgeCorner) {
+        context.aniArcPrefsDataStore.edit { it[Keys.MAL_SCORE_BADGE_CORNER] = corner.name }
+    }
+
+    override suspend fun setShowUserScoreBadge(enabled: Boolean) {
+        context.aniArcPrefsDataStore.edit { it[Keys.SHOW_USER_SCORE_BADGE] = enabled }
+    }
+
+    override suspend fun setUserScoreBadgeCorner(corner: BadgeCorner) {
+        context.aniArcPrefsDataStore.edit { it[Keys.USER_SCORE_BADGE_CORNER] = corner.name }
+    }
+
+    override suspend fun setDubBadgeCorner(corner: BadgeCorner) {
+        context.aniArcPrefsDataStore.edit { it[Keys.DUB_BADGE_CORNER] = corner.name }
+    }
+
+    override suspend fun resetLibraryCardSettings() {
+        context.aniArcPrefsDataStore.edit { prefs ->
+            prefs[Keys.LIBRARY_GRID_COLUMNS] = AppPreferences.DEFAULT_LIBRARY_GRID_COLUMNS
+            prefs[Keys.SHOW_MAL_SCORE_BADGE] = true
+            prefs[Keys.MAL_SCORE_BADGE_CORNER] = BadgeCorner.TOP_START.name
+            prefs[Keys.SHOW_USER_SCORE_BADGE] = true
+            prefs[Keys.USER_SCORE_BADGE_CORNER] = BadgeCorner.TOP_END.name
+            prefs[Keys.SHOW_DUB_BADGE] = true
+            prefs[Keys.DUB_BADGE_CORNER] = BadgeCorner.BOTTOM_START.name
+        }
+    }
+
     override suspend fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean) {
         context.aniArcPrefsDataStore.edit { prefs ->
             val current = prefs[Keys.DISABLED_HOME_SECTIONS]?.let { raw ->
@@ -238,6 +304,12 @@ class PreferencesRepositoryImpl @Inject constructor(
             prefs[Keys.AIRING_NOTIFICATIONS] = imported.airingNotifications
             prefs[Keys.LAST_LIBRARY_MEDIA_TYPE] = imported.lastLibraryMediaType.name
             prefs[Keys.LIBRARY_GRID_MODE] = imported.libraryGridMode
+            prefs[Keys.LIBRARY_GRID_COLUMNS] = if (imported.libraryGridColumns == 2) 2 else 3
+            prefs[Keys.SHOW_MAL_SCORE_BADGE] = imported.showMalScoreBadge
+            prefs[Keys.MAL_SCORE_BADGE_CORNER] = imported.malScoreBadgeCorner.name
+            prefs[Keys.SHOW_USER_SCORE_BADGE] = imported.showUserScoreBadge
+            prefs[Keys.USER_SCORE_BADGE_CORNER] = imported.userScoreBadgeCorner.name
+            prefs[Keys.DUB_BADGE_CORNER] = imported.dubBadgeCorner.name
             prefs[Keys.DISABLED_HOME_SECTIONS] = json.encodeToString(imported.disabledHomeSections)
             prefs[Keys.HOME_SECTION_ORDER] = json.encodeToString(imported.homeSectionOrder)
             prefs[Keys.RECENT_SEARCHES] = json.encodeToString(imported.recentSearches.take(8))
@@ -253,4 +325,8 @@ class PreferencesRepositoryImpl @Inject constructor(
             it[Keys.LAST_SYNCED_MS] = 0L
         }
     }
+
+    private fun parseBadgeCorner(raw: String?, fallback: BadgeCorner): BadgeCorner = raw
+        ?.let { runCatching { BadgeCorner.valueOf(it) }.getOrNull() }
+        ?: fallback
 }

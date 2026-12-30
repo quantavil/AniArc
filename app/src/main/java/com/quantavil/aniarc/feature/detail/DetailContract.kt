@@ -12,6 +12,7 @@ import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
+import com.quantavil.aniarc.core.domain.model.StudioRef
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import kotlinx.collections.immutable.ImmutableList
@@ -59,6 +60,7 @@ data class DetailUiState(
     val entry: UserEntry? = null,
     val relations: ImmutableList<MediaRelation> = persistentListOf(),
     val recommendations: ImmutableList<MediaItem> = persistentListOf(),
+    val studios: ImmutableList<StudioRef> = persistentListOf(),
     val enrichmentsMap: ImmutableMap<Pair<Int, MediaType>, AiringEnrichment> = persistentMapOf(),
     val broadcastInfo: String? = null,
     val sourceMaterial: String? = null,

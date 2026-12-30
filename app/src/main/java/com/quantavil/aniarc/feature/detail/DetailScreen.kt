@@ -68,9 +68,11 @@ import com.quantavil.aniarc.core.designsystem.components.rememberArtworkScheme
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.LocalOverArtworkStatusBar
 import com.quantavil.aniarc.core.domain.model.ListStatus
+import com.quantavil.aniarc.core.domain.model.MalEntityKind
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
+import com.quantavil.aniarc.core.domain.model.StudioRef
 import com.quantavil.aniarc.feature.detail.components.DetailLoadingSkeleton
 import com.quantavil.aniarc.feature.detail.components.DetailTopOverlayBar
 import com.quantavil.aniarc.feature.detail.components.FloatingQuickTrackPill
@@ -104,6 +106,7 @@ fun DetailScreen(
     onBack: () -> Unit,
     onOpenDetail: (Int, MediaType) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenEntity: (MalEntityKind, Int, String, String) -> Unit = { _, _, _, _ -> },
     viewModel: DetailViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(malId, mediaType) {
@@ -533,6 +536,16 @@ fun DetailScreen(
                         }
 
                         media != null && wide -> {
+                            val onStudioClick: (StudioRef) -> Unit = { studio ->
+                                if (studio.malId > 0) {
+                                    onOpenEntity(
+                                        MalEntityKind.PRODUCER,
+                                        studio.malId,
+                                        studio.name,
+                                        "https://myanimelist.net/anime/producer/${studio.malId}",
+                                    )
+                                }
+                            }
                             WideDetailLayout(
                                 state = state,
                                 media = media,
@@ -559,10 +572,9 @@ fun DetailScreen(
                                 onIncrement = viewModel::incrementProgress,
                                 onDecrement = viewModel::decrementProgress,
                                 onEditClick = viewModel::openEditor,
-                                onShare = { shareMedia(context, displayTitle, malUrl) },
-                                onOpenInMal = { openUrlSafely(context, malUrl) },
                                 onToggleSynopsis = viewModel::toggleSynopsis,
                                 onOpenDetail = onOpenDetail,
+                                onStudioClick = onStudioClick,
                                 onReviewSortChange = { reviewSort = it },
                                 onReviewScoreChange = { selectedReviewScore = it },
                                 onReviewTagChange = { selectedReviewTag = it },
@@ -593,6 +605,16 @@ fun DetailScreen(
                         }
 
                         media != null -> {
+                            val onStudioClick: (StudioRef) -> Unit = { studio ->
+                                if (studio.malId > 0) {
+                                    onOpenEntity(
+                                        MalEntityKind.PRODUCER,
+                                        studio.malId,
+                                        studio.name,
+                                        "https://myanimelist.net/anime/producer/${studio.malId}",
+                                    )
+                                }
+                            }
                             CompactDetailLayout(
                                 state = state,
                                 media = media,
@@ -622,10 +644,9 @@ fun DetailScreen(
                                 onIncrement = viewModel::incrementProgress,
                                 onDecrement = viewModel::decrementProgress,
                                 onEditClick = viewModel::openEditor,
-                                onShare = { shareMedia(context, displayTitle, malUrl) },
-                                onOpenInMal = { openUrlSafely(context, malUrl) },
                                 onToggleSynopsis = viewModel::toggleSynopsis,
                                 onOpenDetail = onOpenDetail,
+                                onStudioClick = onStudioClick,
                                 onReviewSortChange = { reviewSort = it },
                                 onReviewScoreChange = { selectedReviewScore = it },
                                 onReviewTagChange = { selectedReviewTag = it },

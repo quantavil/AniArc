@@ -85,6 +85,9 @@ val StatusCompletedLightColor = Color(0xFF6D28D9)
 val StatusPausedLightColor = Color(0xFFB45309)
 val StatusDroppedLightColor = Color(0xFFB91C1C)
 
+// High-contrast ink for solid dark-mode vibrant status pills (5.9:1 - 10.9:1)
+val StatusOnVibrantColor = Color(0xFF131218)
+
 // Scrim & hero overlay colors
 val HeroScrimStart = Color(0x00000000)
 val HeroScrimMid = Color(0x73000000)

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
@@ -54,7 +55,6 @@ import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -120,6 +120,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onSignedOut: () -> Unit,
     onOpenHomeFeedSettings: () -> Unit,
+    onOpenLibraryCardsSettings: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -394,9 +395,23 @@ fun SettingsScreen(
                 }
             }
 
-            // Content & Feed group (Home Feed opens dedicated toggle + reorder screen)
+            // Content & Feed group (Home Feed & Library Cards open dedicated customization screens)
             item(key = "group_content") {
-                val contentRowCount = if (prefs.showDubBadge) 5 else 3
+                val contentRowCount = if (prefs.showDubBadge) 6 else 4
+                val badgeLabels = buildList {
+                    if (prefs.showMalScoreBadge) add(stringResource(R.string.settings_library_cards_badge_short_mal))
+                    if (prefs.showUserScoreBadge) add(stringResource(R.string.settings_library_cards_badge_short_user))
+                    if (prefs.showDubBadge) add(stringResource(R.string.settings_library_cards_badge_short_dub))
+                }
+                val libraryCardsSummary = if (badgeLabels.isEmpty()) {
+                    stringResource(R.string.settings_library_cards_summary_none, prefs.libraryGridColumns)
+                } else {
+                    stringResource(
+                        R.string.settings_library_cards_summary_cols_badges,
+                        prefs.libraryGridColumns,
+                        badgeLabels.joinToString(", "),
+                    )
+                }
                 ExpressiveSettingsGroup(title = stringResource(R.string.settings_section_content)) {
                     SettingsNavRow(
                         index = 0,
@@ -406,8 +421,16 @@ fun SettingsScreen(
                         supporting = stringResource(R.string.settings_home_nav_subtitle),
                         onClick = onOpenHomeFeedSettings,
                     )
-                    SettingsChoiceRow(
+                    SettingsNavRow(
                         index = 1,
+                        count = contentRowCount,
+                        icon = Icons.Rounded.GridView,
+                        title = stringResource(R.string.settings_library_cards_title),
+                        supporting = libraryCardsSummary,
+                        onClick = onOpenLibraryCardsSettings,
+                    )
+                    SettingsChoiceRow(
+                        index = 2,
                         count = contentRowCount,
                         icon = Icons.Rounded.Translate,
                         title = stringResource(R.string.settings_section_language),
@@ -428,7 +451,7 @@ fun SettingsScreen(
                         onSelect = viewModel::setTitleLanguage,
                     )
                     SettingsSwitchRow(
-                        index = 2,
+                        index = 3,
                         count = contentRowCount,
                         icon = Icons.Rounded.Subtitles,
                         title = stringResource(R.string.settings_show_dub_badge),
@@ -443,8 +466,8 @@ fun SettingsScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                             SettingsFlowChoiceRow(
-                                index = 3,
-                                count = 5,
+                                index = 4,
+                                count = 6,
                                 icon = Icons.Rounded.RecordVoiceOver,
                                 title = stringResource(R.string.settings_dub_language),
                                 supporting = stringResource(R.string.settings_dub_language_subtitle),
@@ -454,8 +477,8 @@ fun SettingsScreen(
                                 onSelect = viewModel::setDubLanguage,
                             )
                             SettingsFlowChoiceRow(
-                                index = 4,
-                                count = 5,
+                                index = 5,
+                                count = 6,
                                 icon = Icons.Rounded.VerifiedUser,
                                 title = stringResource(R.string.settings_dub_confidence),
                                 supporting = stringResource(R.string.settings_dub_confidence_subtitle),
@@ -748,7 +771,13 @@ private fun SettingsSwitchRow(
         shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
         colors = settingsItemColors(),
         leadingContent = { MorphingRowIcon(icon, active = checked) },
-        supportingContent = { Text(supporting) },
+        supportingContent = {
+            Text(
+                text = supporting,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
         trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
     ) {
         Text(title, fontWeight = FontWeight.SemiBold)
@@ -765,7 +794,6 @@ private fun SettingsNavRow(
     supporting: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
-    badge: String? = null,
 ) {
     SegmentedListItem(
         onClick = onClick,
@@ -773,16 +801,19 @@ private fun SettingsNavRow(
         enabled = enabled,
         colors = settingsItemColors(),
         leadingContent = { MorphingRowIcon(icon) },
-        supportingContent = { Text(supporting) },
+        supportingContent = {
+            Text(
+                text = supporting,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
         trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                badge?.let { Badge { Text(it) } }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         },
     ) {
         Text(title, fontWeight = FontWeight.SemiBold)
@@ -828,6 +859,8 @@ private fun <T> SettingsChoiceRow(
                             text = supporting,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -890,6 +923,8 @@ private fun <T> SettingsFlowChoiceRow(
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
                                 alpha = if (enabled) 1f else 0.6f,
                             ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

@@ -6,6 +6,7 @@ import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.StudioRef
 import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
@@ -219,10 +220,20 @@ object MalMappers {
             .joinToString(", ")
             .takeIf { it.isNotEmpty() }
 
+        val studios = if (type == MediaType.ANIME) {
+            node.studios.mapNotNull { dto ->
+                val trimmed = dto.name.trim()
+                if (dto.id > 0 && trimmed.isNotEmpty()) StudioRef(dto.id, trimmed) else null
+            }
+        } else {
+            emptyList()
+        }
+
         return MediaDetail(
             media = media,
             relations = animeRelations + mangaRelations,
             recommendations = recommendations,
+            studios = studios,
             broadcastInfo = broadcastInfo,
             sourceMaterial = node.source?.takeIf { it.isNotBlank() }?.replace('_', ' '),
             serialization = serialization,

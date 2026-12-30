@@ -93,6 +93,7 @@ import com.quantavil.aniarc.core.common.DateFormatters
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
+import com.quantavil.aniarc.core.designsystem.components.onStatusColor
 import com.quantavil.aniarc.core.designsystem.components.pressScale
 import com.quantavil.aniarc.core.designsystem.components.statusColor
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
@@ -505,8 +506,8 @@ internal fun EntryEditorSheetContent(
                     placeholder = {
                         Text(stringResource(R.string.editor_notes_placeholder))
                     },
-                    minLines = 3,
-                    maxLines = 6,
+                    minLines = 1,
+                    maxLines = 4,
                     shape = AniArcShapeTokens.PosterCard,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -768,7 +769,6 @@ private fun EditorStatusPillRow(
     mediaType: MediaType,
     onSelect: (ListStatus) -> Unit,
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
@@ -778,34 +778,30 @@ private fun EditorStatusPillRow(
         ListStatus.entries.forEach { option ->
             val isSelected = selectedStatus == option
             val accent = statusColor(option)
+            val onAccent = onStatusColor(option)
             val containerColor by animateColorAsState(
                 targetValue = if (isSelected) {
-                    accent.copy(alpha = if (isDark) 0.20f else 0.14f)
+                    accent
                 } else {
                     MaterialTheme.colorScheme.surfaceContainerHigh
                 },
                 animationSpec = ExpressiveMotion.fastEffectsSpec(),
                 label = "editorStatusBg_${option.name}",
             )
-            val borderColor by animateColorAsState(
+            val contentColor by animateColorAsState(
                 targetValue = if (isSelected) {
-                    accent.copy(alpha = if (isDark) 0.52f else 0.48f)
+                    onAccent
                 } else {
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                    MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 animationSpec = ExpressiveMotion.fastEffectsSpec(),
-                label = "editorStatusBorder_${option.name}",
+                label = "editorStatusFg_${option.name}",
             )
             Surface(
                 onClick = { onSelect(option) },
                 shape = AniArcShapeTokens.Pill,
                 color = containerColor,
-                border = BorderStroke(1.dp, borderColor),
-                contentColor = if (isSelected) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                contentColor = contentColor,
                 modifier = Modifier
                     .heightIn(min = 38.dp)
                     .semantics {

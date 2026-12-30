@@ -74,6 +74,7 @@ import com.quantavil.aniarc.feature.library.LibraryScreen
 import com.quantavil.aniarc.feature.news.MalEntityScreen
 import com.quantavil.aniarc.feature.news.NewsArticleScreen
 import com.quantavil.aniarc.feature.settings.HomeFeedSettingsScreen
+import com.quantavil.aniarc.feature.settings.LibraryCardsSettingsScreen
 import com.quantavil.aniarc.feature.settings.SettingsScreen
 import com.quantavil.aniarc.feature.stats.StatsScreen
 import kotlinx.coroutines.flow.Flow
@@ -354,10 +355,16 @@ fun AppNavDisplay(
                         onBack = ::navigateUp,
                         onSignedOut = { resetTo(AppRoute.Auth) },
                         onOpenHomeFeedSettings = { backStack.add(AppRoute.HomeFeedSettings) },
+                        onOpenLibraryCardsSettings = { backStack.add(AppRoute.LibraryCardsSettings) },
                     )
                 }
                 entry<AppRoute.HomeFeedSettings> {
                     HomeFeedSettingsScreen(
+                        onBack = ::navigateUp,
+                    )
+                }
+                entry<AppRoute.LibraryCardsSettings> {
+                    LibraryCardsSettingsScreen(
                         onBack = ::navigateUp,
                     )
                 }
@@ -367,6 +374,16 @@ fun AppNavDisplay(
                         mediaType = key.mediaType,
                         onBack = ::navigateUp,
                         onOpenDetail = ::openDetail,
+                        onOpenEntity = { kind, malId, name, entityUrl ->
+                            backStack.add(
+                                AppRoute.MalEntity(
+                                    kind = kind,
+                                    malId = malId,
+                                    name = name,
+                                    url = entityUrl,
+                                ),
+                            )
+                        },
                     )
                 }
                 entry<AppRoute.SeasonalChart> { key ->

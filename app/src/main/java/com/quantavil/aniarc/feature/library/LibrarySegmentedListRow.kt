@@ -62,6 +62,7 @@ import com.quantavil.aniarc.core.designsystem.components.formatProgressText
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
 import com.quantavil.aniarc.core.designsystem.components.statusColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
+import com.quantavil.aniarc.core.domain.model.CardBadgeConfig
 import com.quantavil.aniarc.core.domain.model.DubStatus
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
@@ -76,7 +77,7 @@ internal fun LibrarySegmentedListRow(
     index: Int,
     count: Int,
     titleLanguage: TitleLanguage,
-    showDubBadge: Boolean,
+    badgeConfig: CardBadgeConfig,
     dubStatus: DubStatus,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -115,8 +116,8 @@ internal fun LibrarySegmentedListRow(
         formatProgressText(item.entry.progress, item.media.totalUnits, item.media.mediaType)
     }
 
-    val communityScore = item.media.meanScore?.takeIf { it > 0f }
-    val userScore = item.entry.score.takeIf { it > 0 }
+    val communityScore = item.media.meanScore?.takeIf { badgeConfig.showMalScore && it > 0f }
+    val userScore = item.entry.score.takeIf { badgeConfig.showUserScore && it > 0 }
     val totalStepMax = if (isVolumeStep) {
         item.media.totalVolumes?.takeIf { it > 0 }
     } else {
@@ -259,7 +260,7 @@ internal fun LibrarySegmentedListRow(
                             color = scheme.surfaceContainerHighest,
                             border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
                             modifier = Modifier
-                                .heightIn(min = 32.dp)
+                                .heightIn(min = 36.dp)
                                 .semantics { contentDescription = toggleCd },
                         ) {
                             Row(
@@ -283,10 +284,8 @@ internal fun LibrarySegmentedListRow(
                             }
                         }
                     }
-                    if (showDubBadge &&
-                        item.media.mediaType == MediaType.ANIME &&
-                        (dubStatus == DubStatus.DUBBED || dubStatus == DubStatus.PARTIAL_DUB)
-                    ) {
+                    val hasDub = dubStatus == DubStatus.DUBBED || dubStatus == DubStatus.PARTIAL_DUB
+                    if (badgeConfig.showDubBadge && !isManga && hasDub) {
                         Surface(
                             shape = CircleShape,
                             color = scheme.secondaryContainer,
@@ -345,7 +344,7 @@ internal fun LibrarySegmentedListRow(
                         color = scheme.outlineVariant.copy(alpha = 0.28f),
                     ),
                     modifier = Modifier
-                        .size(width = 48.dp, height = 44.dp)
+                        .size(width = 48.dp, height = 46.dp)
                         .expressiveSquish(minusInteraction, 0.88f)
                         .testTag("library_list_minus_one_${item.media.malId}"),
                 ) {
@@ -378,7 +377,7 @@ internal fun LibrarySegmentedListRow(
                         },
                     ),
                     modifier = Modifier
-                        .size(width = 48.dp, height = 44.dp)
+                        .size(width = 48.dp, height = 46.dp)
                         .expressiveSquish(plusInteraction, 0.88f)
                         .testTag("library_list_plus_one_${item.media.malId}"),
                 ) {

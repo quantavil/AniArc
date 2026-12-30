@@ -32,6 +32,7 @@ import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
+import com.quantavil.aniarc.core.domain.model.StudioRef
 import com.quantavil.aniarc.feature.detail.components.DetailActionStack
 import com.quantavil.aniarc.feature.detail.components.DetailHeroHeader
 import com.quantavil.aniarc.feature.detail.tabs.DetailMetadataSection
@@ -69,10 +70,9 @@ internal fun WideDetailLayout(
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
     onEditClick: () -> Unit,
-    onShare: () -> Unit,
-    onOpenInMal: () -> Unit,
     onToggleSynopsis: () -> Unit,
     onOpenDetail: (Int, MediaType) -> Unit,
+    onStudioClick: (StudioRef) -> Unit,
     onReviewSortChange: (ReviewSort) -> Unit,
     onReviewScoreChange: (Int?) -> Unit,
     onReviewTagChange: (String?) -> Unit,
@@ -116,6 +116,8 @@ internal fun WideDetailLayout(
                 parallaxOffsetProvider = { 0f },
                 onCycleTitleLanguage = onCycleTitleLanguage,
                 onOpenTitleLanguagePicker = onOpenTitleLanguagePicker,
+                studios = state.studios,
+                onStudioClick = onStudioClick,
             )
             DetailActionStack(
                 media = media,
@@ -125,8 +127,6 @@ internal fun WideDetailLayout(
                 onIncrement = onIncrement,
                 onDecrement = onDecrement,
                 onEditClick = onEditClick,
-                onShare = onShare,
-                onOpenInMal = onOpenInMal,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 14.dp),

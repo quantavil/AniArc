@@ -4,6 +4,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,11 +30,13 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -57,14 +61,16 @@ import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
-import com.quantavil.aniarc.core.designsystem.components.ScoreBadge
-import com.quantavil.aniarc.core.designsystem.components.UserScoreBadge
+import com.quantavil.aniarc.core.designsystem.components.PosterBadgeOverlay
 import com.quantavil.aniarc.core.designsystem.components.expressiveSquish
 import com.quantavil.aniarc.core.designsystem.components.statusColor
+import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimStart
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
+import com.quantavil.aniarc.core.domain.model.BadgeCorner
+import com.quantavil.aniarc.core.domain.model.CardBadgeConfig
 import com.quantavil.aniarc.core.domain.model.DubStatus
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
@@ -77,7 +83,7 @@ import com.quantavil.aniarc.core.domain.model.TitleLanguage
 internal fun LibraryPosterGridCard(
     item: LibraryItem,
     titleLanguage: TitleLanguage,
-    showDubBadge: Boolean,
+    badgeConfig: CardBadgeConfig,
     dubStatus: DubStatus,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -93,14 +99,13 @@ internal fun LibraryPosterGridCard(
         (totalUnits != null && item.entry.progress >= totalUnits)
     val canDecrement = item.entry.progress > 0
     val canIncrement = !isCompleted
+    val targetFraction = if (isCompleted) 1f else item.progressFraction
     val animatedProgress by animateFloatAsState(
-        targetValue = item.progressFraction,
+        targetValue = targetFraction,
         animationSpec = ExpressiveMotion.spatialSpec(),
         label = "libGridProgress",
     )
     val interactionSource = remember { MutableInteractionSource() }
-    val minusInteraction = remember { MutableInteractionSource() }
-    val plusInteraction = remember { MutableInteractionSource() }
     val haptics = LocalHapticFeedback.current
     val decrementContentDescription = if (item.media.mediaType == MediaType.ANIME) {
         stringResource(R.string.library_decrement_episode_cd, displayTitle)
@@ -125,7 +130,7 @@ internal fun LibraryPosterGridCard(
             }
             withStyle(
                 SpanStyle(
-                    color = if (isCompleted) statusTone.copy(alpha = 0.8f) else scheme.onSurfaceVariant,
+                    color = if (isCompleted) statusTone.copy(alpha = 0.85f) else scheme.onSurfaceVariant,
                     fontWeight = FontWeight.Medium,
                 ),
             ) {
@@ -140,8 +145,8 @@ internal fun LibraryPosterGridCard(
 
     Surface(
         shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+        color = scheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.25f)),
         modifier = modifier
             .fillMaxWidth()
             .expressiveSquish(interactionSource, 0.96f)
@@ -161,7 +166,7 @@ internal fun LibraryPosterGridCard(
                     .fillMaxWidth()
                     .aspectRatio(0.68f)
                     .clip(posterShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    .background(scheme.surfaceContainerHighest),
             ) {
                 MediaArtwork(
                     malId = item.media.malId,
@@ -174,16 +179,19 @@ internal fun LibraryPosterGridCard(
 
                 val hasSyncBadge = item.entry.syncState == SyncState.PENDING_UPDATE ||
                     item.entry.syncState == SyncState.SYNC_FAILED
-                val showDubPill = showDubBadge &&
+                val showDubPill = badgeConfig.showDubBadge &&
                     item.media.mediaType == MediaType.ANIME &&
                     (dubStatus == DubStatus.DUBBED || dubStatus == DubStatus.PARTIAL_DUB)
+                val hasBottomBadge = hasSyncBadge ||
+                    (showDubPill && badgeConfig.dubBadgeCorner in BOTTOM_CORNERS) ||
+                    (badgeConfig.showMalScore && (item.media.meanScore ?: 0f) > 0f && badgeConfig.malScoreCorner in BOTTOM_CORNERS) ||
+                    (badgeConfig.showUserScore && item.entry.score > 0 && badgeConfig.userScoreCorner in BOTTOM_CORNERS)
 
-                // Subtle bottom gradient scrim so badges and the flat progress bar pop cleanly
-                if (hasSyncBadge || showDubPill || animatedProgress > 0f) {
+                if (hasBottomBadge || item.progressFraction > 0f) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .fillMaxHeight(0.30f)
+                            .fillMaxHeight(0.32f)
                             .align(Alignment.BottomCenter)
                             .background(
                                 Brush.verticalGradient(
@@ -193,62 +201,21 @@ internal fun LibraryPosterGridCard(
                     )
                 }
 
-                // Community rating badge (top-left)
-                val communityScore = item.media.meanScore
-                if (communityScore != null && communityScore > 0f) {
-                    ScoreBadge(
-                        score = communityScore,
-                        compact = true,
-                        onScrim = true,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp),
-                    )
-                }
+                PosterBadgeOverlay(
+                    config = badgeConfig,
+                    communityScore = item.media.meanScore,
+                    userScore = item.entry.score,
+                    dubStatus = dubStatus,
+                    isAnime = item.media.mediaType == MediaType.ANIME,
+                    hasBottomProgressBar = item.progressFraction > 0f,
+                    syncBadge = if (hasSyncBadge) {
+                        { LibrarySyncBadge(syncState = item.entry.syncState) }
+                    } else {
+                        null
+                    },
+                )
 
-                // User score badge (top-right)
-                if (item.entry.score > 0) {
-                    UserScoreBadge(
-                        score = item.entry.score,
-                        compact = true,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp),
-                    )
-                }
-
-                // Sync state icon & dub status pill (bottom-left above flat progress bar)
-                if (hasSyncBadge || showDubPill) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 6.dp, end = 6.dp, bottom = 8.dp),
-                    ) {
-                        if (hasSyncBadge) {
-                            LibrarySyncBadge(syncState = item.entry.syncState)
-                        }
-                        if (showDubPill) {
-                            Surface(
-                                shape = CircleShape,
-                                color = HeroScrimEnd.copy(alpha = 0.78f),
-                                contentColor = OnScrimColor,
-                            ) {
-                                Text(
-                                    text = if (dubStatus == DubStatus.DUBBED) "DUB" else "DUB~",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = OnScrimColor,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Crisp flat status-colored progress bar flush along bottom edge
-                if (animatedProgress > 0f) {
+                if (item.progressFraction > 0f) {
                     LinearProgressIndicator(
                         progress = { animatedProgress },
                         color = statusTone,
@@ -274,7 +241,7 @@ internal fun LibraryPosterGridCard(
                     text = displayTitle,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = scheme.onSurface,
                     maxLines = 2,
                     minLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -282,28 +249,46 @@ internal fun LibraryPosterGridCard(
                 )
 
                 val stackStepper = LocalDensity.current.fontScale >= 1.3f
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isCompleted) {
-                        statusTone.copy(alpha = 0.08f)
-                    } else {
-                        scheme.surfaceContainerHigh
-                    },
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (isCompleted) {
-                            statusTone.copy(alpha = 0.30f)
-                        } else {
-                            scheme.outlineVariant.copy(alpha = 0.28f)
-                        },
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (stackStepper) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                val meterFill = statusTone.copy(alpha = if (isCompleted) 0.18f else 0.22f)
+                val dividerColor = if (isCompleted) {
+                    statusTone.copy(alpha = 0.26f)
+                } else {
+                    scheme.outlineVariant.copy(alpha = 0.34f)
+                }
+                val borderColor = if (isCompleted) {
+                    statusTone.copy(alpha = 0.32f)
+                } else {
+                    scheme.outlineVariant.copy(alpha = 0.26f)
+                }
+                val stepperShape = if (stackStepper) RoundedCornerShape(14.dp) else AniArcShapeTokens.Pill
+
+                if (stackStepper) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(stepperShape)
+                            .background(scheme.surfaceContainerHigh)
+                            .border(1.dp, borderColor, stepperShape),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
+                            if (animatedProgress > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .padding(end = 0.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .fillMaxWidth(animatedProgress.coerceIn(0f, 1f))
+                                            .background(meterFill),
+                                    )
+                                }
+                            }
                             Text(
                                 text = countAnnotated,
                                 style = MaterialTheme.typography.labelSmall.tabular(),
@@ -312,101 +297,109 @@ internal fun LibraryPosterGridCard(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                             )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        }
+                        HorizontalDivider(color = dividerColor)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 38.dp),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 38.dp),
+                                    .weight(1f)
+                                    .heightIn(min = 38.dp)
+                                    .clickable(enabled = canDecrement, onClick = onDecrement)
+                                    .testTag("library_grid_minus_one_${item.media.malId}")
+                                    .semantics { contentDescription = decrementContentDescription },
                             ) {
-                                Surface(
-                                    onClick = onDecrement,
-                                    enabled = canDecrement,
-                                    interactionSource = minusInteraction,
-                                    shape = RoundedCornerShape(bottomStart = 9.dp),
-                                    color = scheme.surfaceContainerHigh.copy(alpha = 0f),
-                                    contentColor = if (canDecrement) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Remove,
+                                    contentDescription = null,
+                                    tint = if (canDecrement) {
                                         scheme.onSurfaceVariant
                                     } else {
                                         scheme.onSurfaceVariant.copy(alpha = 0.32f)
                                     },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 38.dp)
-                                        .expressiveSquish(minusInteraction, 0.86f)
-                                        .testTag("library_grid_minus_one_${item.media.malId}"),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Remove,
-                                            contentDescription = decrementContentDescription,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
-                                Surface(
-                                    onClick = onPlusOne,
-                                    enabled = canIncrement,
-                                    interactionSource = plusInteraction,
-                                    shape = RoundedCornerShape(bottomEnd = 9.dp),
-                                    color = if (isCompleted) {
-                                        statusTone.copy(alpha = 0f)
-                                    } else {
-                                        statusTone.copy(alpha = 0.14f)
-                                    },
-                                    contentColor = statusTone,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 38.dp)
-                                        .expressiveSquish(plusInteraction, 0.86f)
-                                        .testTag("library_grid_plus_one_${item.media.malId}"),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
-                                            contentDescription = plusOneContentDescription,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
+                                    modifier = Modifier.size(16.dp),
+                                )
                             }
-                        }
-                    } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 40.dp),
-                        ) {
-                            Surface(
-                                onClick = onDecrement,
-                                enabled = canDecrement,
-                                interactionSource = minusInteraction,
-                                shape = RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp),
-                                color = scheme.surfaceContainerHigh.copy(alpha = 0f),
-                                contentColor = if (canDecrement) {
-                                    scheme.onSurfaceVariant
-                                } else {
-                                    scheme.onSurfaceVariant.copy(alpha = 0.32f)
-                                },
+                            VerticalDivider(
+                                color = dividerColor,
+                                modifier = Modifier.height(38.dp),
+                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .widthIn(min = 32.dp)
-                                    .heightIn(min = 40.dp)
-                                    .expressiveSquish(minusInteraction, 0.86f)
-                                    .testTag("library_grid_minus_one_${item.media.malId}"),
+                                    .heightIn(min = 38.dp)
+                                    .clickable(enabled = canIncrement, onClick = onPlusOne)
+                                    .testTag("library_grid_plus_one_${item.media.malId}")
+                                    .semantics { contentDescription = plusOneContentDescription },
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Remove,
-                                        contentDescription = decrementContentDescription,
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                }
+                                Icon(
+                                    imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    tint = statusTone,
+                                    modifier = Modifier.size(16.dp),
+                                )
                             }
+                        }
+                    }
+                } else {
+                    // Compact Fill-Meter Pill matching EntryEditorSheet's flat hairline-divided stepper
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(36.dp)
+                            .clip(stepperShape)
+                            .background(scheme.surfaceContainerHigh)
+                            .border(1.dp, borderColor, stepperShape),
+                    ) {
+                        if (animatedProgress > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(animatedProgress.coerceIn(0f, 1f))
+                                    .background(meterFill),
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .width(30.dp)
+                                    .fillMaxHeight()
+                                    .clickable(enabled = canDecrement, onClick = onDecrement)
+                                    .testTag("library_grid_minus_one_${item.media.malId}")
+                                    .semantics { contentDescription = decrementContentDescription },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Remove,
+                                    contentDescription = null,
+                                    tint = if (canDecrement) {
+                                        scheme.onSurface
+                                    } else {
+                                        scheme.onSurface.copy(alpha = 0.30f)
+                                    },
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+
+                            VerticalDivider(
+                                color = dividerColor,
+                                modifier = Modifier.fillMaxHeight(),
+                            )
 
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 2.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 2.dp),
                             ) {
                                 Text(
                                     text = countAnnotated,
@@ -417,31 +410,26 @@ internal fun LibraryPosterGridCard(
                                 )
                             }
 
-                            Surface(
-                                onClick = onPlusOne,
-                                enabled = canIncrement,
-                                interactionSource = plusInteraction,
-                                shape = RoundedCornerShape(topEnd = 9.dp, bottomEnd = 9.dp),
-                                color = if (isCompleted) {
-                                    statusTone.copy(alpha = 0f)
-                                } else {
-                                    statusTone.copy(alpha = 0.14f)
-                                },
-                                contentColor = statusTone,
+                            VerticalDivider(
+                                color = dividerColor,
+                                modifier = Modifier.fillMaxHeight(),
+                            )
+
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .widthIn(min = 32.dp)
-                                    .heightIn(min = 40.dp)
-                                    .expressiveSquish(plusInteraction, 0.86f)
-                                    .testTag("library_grid_plus_one_${item.media.malId}"),
+                                    .width(30.dp)
+                                    .fillMaxHeight()
+                                    .clickable(enabled = canIncrement, onClick = onPlusOne)
+                                    .testTag("library_grid_plus_one_${item.media.malId}")
+                                    .semantics { contentDescription = plusOneContentDescription },
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
-                                        contentDescription = plusOneContentDescription,
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                }
+                                Icon(
+                                    imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    tint = statusTone,
+                                    modifier = Modifier.size(15.dp),
+                                )
                             }
                         }
                     }
@@ -450,6 +438,11 @@ internal fun LibraryPosterGridCard(
         }
     }
 }
+
+private val BOTTOM_CORNERS = setOf(
+    BadgeCorner.BOTTOM_START,
+    BadgeCorner.BOTTOM_END,
+)
 
 @Composable
 internal fun LibrarySyncBadge(

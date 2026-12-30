@@ -1,9 +1,6 @@
 package com.quantavil.aniarc.feature.library
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,7 +13,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -43,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,7 +47,7 @@ import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
 import com.quantavil.aniarc.core.designsystem.components.formatProgressText
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
-import com.quantavil.aniarc.core.designsystem.components.isDarkPage
+import com.quantavil.aniarc.core.designsystem.components.onStatusColor
 import com.quantavil.aniarc.core.designsystem.components.statusColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.LibraryItem
@@ -153,7 +148,6 @@ internal fun LibraryQuickEditSheet(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                val isDark = isDarkPage
                 val scheme = MaterialTheme.colorScheme
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -162,31 +156,17 @@ internal fun LibraryQuickEditSheet(
                     ListStatus.entries.forEach { status ->
                         val selected = item.entry.status == status
                         val accent = statusColor(status)
+                        val onAccent = onStatusColor(status)
                         ToggleButton(
                             checked = selected,
                             onCheckedChange = { onStatusSelect(status) },
                             colors = ToggleButtonDefaults.colors(
                                 containerColor = scheme.surfaceContainerHigh,
                                 contentColor = scheme.onSurfaceVariant,
-                                checkedContainerColor = accent.copy(alpha = if (isDark) 0.22f else 0.16f),
-                                checkedContentColor = scheme.onSurface,
+                                checkedContainerColor = accent,
+                                checkedContentColor = onAccent,
                             ),
-                            border = if (selected) {
-                                BorderStroke(
-                                    width = 1.dp,
-                                    color = accent.copy(alpha = if (isDark) 0.50f else 0.45f),
-                                )
-                            } else {
-                                null
-                            },
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(accent),
-                            )
-                            Spacer(Modifier.width(6.dp))
                             Text(
                                 text = formatStatusLabel(status, item.media.mediaType),
                                 style = MaterialTheme.typography.labelMedium,

@@ -6,8 +6,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -76,6 +75,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.theme.LocalOledBlack
+import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
+import com.quantavil.aniarc.core.designsystem.theme.StatusOnVibrantColor
 import com.quantavil.aniarc.core.designsystem.theme.artworkColorScheme
 import com.quantavil.aniarc.core.designsystem.theme.withOledSurfaces
 
@@ -377,9 +378,8 @@ fun <T> ExpressiveChoicePills(
     keyFor: (T) -> Any = { it.toString() },
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
     accentFor: (@Composable (T) -> Color?)? = null,
-    leadingDotColor: (@Composable (T) -> Color?)? = null,
+    accentContentFor: (@Composable (T) -> Color?)? = null,
 ) {
-    val isDark = isDarkPage
     val scheme = MaterialTheme.colorScheme
     LazyRow(
         modifier = modifier,
@@ -389,13 +389,14 @@ fun <T> ExpressiveChoicePills(
         items(options, key = keyFor) { option ->
             val checked = option == selected
             val accent = accentFor?.invoke(option)
-            val dotColor = leadingDotColor?.invoke(option)
             val colors = if (accent != null) {
+                val onAccent = accentContentFor?.invoke(option)
+                    ?: if (accent.luminance() > 0.22f) StatusOnVibrantColor else OnScrimColor
                 ToggleButtonDefaults.colors(
                     containerColor = scheme.surfaceContainerHigh,
                     contentColor = scheme.onSurfaceVariant,
-                    checkedContainerColor = accent.copy(alpha = if (isDark) 0.22f else 0.16f),
-                    checkedContentColor = scheme.onSurface,
+                    checkedContainerColor = accent,
+                    checkedContentColor = onAccent,
                 )
             } else {
                 ToggleButtonDefaults.colors(
@@ -405,33 +406,15 @@ fun <T> ExpressiveChoicePills(
                     checkedContentColor = scheme.onSecondaryContainer,
                 )
             }
-            val border = if (checked && accent != null) {
-                BorderStroke(
-                    width = 1.dp,
-                    color = accent.copy(alpha = if (isDark) 0.50f else 0.45f),
-                )
-            } else {
-                null
-            }
             ToggleButton(
                 checked = checked,
                 onCheckedChange = { onSelect(option) },
                 colors = colors,
-                border = border,
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 modifier = Modifier
-                    .heightIn(min = 42.dp)
+                    .heightIn(min = 44.dp)
                     .semantics { role = Role.RadioButton },
             ) {
-                if (dotColor != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(dotColor),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                }
                 Text(
                     text = label(option),
                     style = MaterialTheme.typography.labelLarge,
@@ -459,7 +442,7 @@ fun SettingsIconButton(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
-        modifier = modifier.size(44.dp),
+        modifier = modifier.size(48.dp),
     ) {
         Icon(
             imageVector = Icons.Rounded.Settings,

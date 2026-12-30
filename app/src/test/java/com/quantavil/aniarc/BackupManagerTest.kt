@@ -2,6 +2,7 @@ package com.quantavil.aniarc
 
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.BadgeCorner
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.HomeSection
@@ -57,6 +58,12 @@ class BackupManagerTest {
             airingNotifications = false,
             lastLibraryMediaType = MediaType.MANGA,
             libraryGridMode = false,
+            libraryGridColumns = 2,
+            showMalScoreBadge = false,
+            malScoreBadgeCorner = BadgeCorner.TOP_END,
+            showUserScoreBadge = true,
+            userScoreBadgeCorner = BadgeCorner.BOTTOM_END,
+            dubBadgeCorner = BadgeCorner.TOP_START,
             disabledHomeSections = setOf(HomeSection.NEWS.name, HomeSection.TOP_OVAS.name),
             homeSectionOrder = listOf(HomeSection.AIRING_THIS_WEEK.name, HomeSection.HERO.name),
             recentSearches = listOf("Frieren", "Berserk", "Vagabond"),
@@ -170,5 +177,12 @@ class BackupManagerTest {
             ),
             instanceFieldNames(BackupPreferencesDto::class.java),
         )
+    }
+
+    @Test
+    fun backupPreferences_mapsRemovedVeryHighDubConfidenceToHigh() {
+        val raw = """{"dubConfidence":"VERY_HIGH"}"""
+        val decoded = json.decodeFromString(BackupPreferencesDto.serializer(), raw)
+        assertEquals(DubConfidence.HIGH, decoded.dubConfidence)
     }
 }

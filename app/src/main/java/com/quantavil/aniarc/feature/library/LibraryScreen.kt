@@ -1,5 +1,6 @@
 package com.quantavil.aniarc.feature.library
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,21 +38,26 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.window.core.layout.WindowSizeClass
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
@@ -73,10 +79,30 @@ fun LibraryScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val haptics = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val undoLabel = stringResource(R.string.action_undo)
     val completedTemplate = stringResource(R.string.library_snackbar_completed)
     val errorFallback = stringResource(R.string.library_snackbar_update_failed)
     var quickActionItem by remember { mutableStateOf<LibraryItem?>(null) }
+    // Keep text input synchronous on the main thread so BasicTextField never lags or corrupts cursor
+    // behind the Dispatchers.Default filtering combine pipeline.
+    var searchQuery by rememberSaveable { mutableStateOf(uiState.filter.query) }
+    var isSearchFocused by remember { mutableStateOf(false) }
+
+    fun dismissSearch(clearQuery: Boolean) {
+        if (clearQuery && searchQuery.isNotEmpty()) {
+            searchQuery = ""
+            viewModel.onQueryChange("")
+        }
+        keyboardController?.hide()
+        focusManager.clearFocus(force = true)
+        isSearchFocused = false
+    }
+
+    BackHandler(enabled = isSearchFocused || searchQuery.isNotEmpty()) {
+        dismissSearch(clearQuery = true)
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -119,7 +145,7 @@ fun LibraryScreen(
     }
 
     val activeFilterCount = uiState.filter.activeFilterCount
-    val hasActiveQueryOrFilters = uiState.filter.query.isNotBlank() || activeFilterCount > 0
+    val hasActiveQueryOrFilters = searchQuery.isNotBlank() || activeFilterCount > 0
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -150,8 +176,15 @@ fun LibraryScreen(
                 modifier = Modifier.fillMaxSize(),
             ) { isGrid ->
                 if (isGrid) {
+                    val isCompactWidth = !currentWindowAdaptiveInfoV2().windowSizeClass
+                        .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+                    val gridColumns = when {
+                        isCompactWidth -> GridCells.Fixed(if (uiState.libraryGridColumns == 2) 2 else 3)
+                        uiState.libraryGridColumns == 2 -> GridCells.Adaptive(minSize = 172.dp)
+                        else -> GridCells.Adaptive(minSize = 124.dp)
+                    }
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 114.dp),
+                        columns = gridColumns,
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
@@ -170,7 +203,9 @@ fun LibraryScreen(
                                 subtitle = subtitle,
                                 mediaType = uiState.mediaType,
                                 gridMode = uiState.gridMode,
-                                query = uiState.filter.query,
+                                query = searchQuery,
+                                isSearchFocused = isSearchFocused,
+                                onSearchFocusChange = { isSearchFocused = it },
                                 activeFilterCount = activeFilterCount,
                                 selectedStatus = uiState.filter.status,
                                 statusCounts = uiState.statusCounts,
@@ -178,7 +213,14 @@ fun LibraryScreen(
                                 onToggleGridMode = viewModel::toggleGridMode,
                                 onOpenFilters = viewModel::openFilterSheet,
                                 onOpenSettings = onOpenSettings,
-                                onQueryChange = viewModel::onQueryChange,
+                                onQueryChange = { next ->
+                                    searchQuery = next
+                                    viewModel.onQueryChange(next)
+                                },
+                                onClearSearch = {
+                                    searchQuery = ""
+                                    viewModel.onQueryChange("")
+                                },
                                 onSelectStatus = viewModel::selectStatus,
                                 bleedHorizontal = 16.dp,
                             )
@@ -209,7 +251,7 @@ fun LibraryScreen(
                                     LibraryEmptySection(
                                         hasActiveFilters = hasActiveQueryOrFilters,
                                         onClearFilters = {
-                                            viewModel.onQueryChange("")
+                                            dismissSearch(clearQuery = true)
                                             viewModel.clearAllFilters()
                                         },
                                     )
@@ -225,7 +267,7 @@ fun LibraryScreen(
                                     LibraryPosterGridCard(
                                         item = item,
                                         titleLanguage = uiState.titleLanguage,
-                                        showDubBadge = uiState.showDubBadge,
+                                        badgeConfig = uiState.badgeConfig,
                                         dubStatus = uiState.dubIndex.statusFor(item.media.malId, item.media.mediaType),
                                         onClick = { onOpenDetail(item.media.malId, item.media.mediaType) },
                                         onLongClick = { quickActionItem = item },
@@ -256,7 +298,9 @@ fun LibraryScreen(
                                 subtitle = subtitle,
                                 mediaType = uiState.mediaType,
                                 gridMode = uiState.gridMode,
-                                query = uiState.filter.query,
+                                query = searchQuery,
+                                isSearchFocused = isSearchFocused,
+                                onSearchFocusChange = { isSearchFocused = it },
                                 activeFilterCount = activeFilterCount,
                                 selectedStatus = uiState.filter.status,
                                 statusCounts = uiState.statusCounts,
@@ -264,7 +308,14 @@ fun LibraryScreen(
                                 onToggleGridMode = viewModel::toggleGridMode,
                                 onOpenFilters = viewModel::openFilterSheet,
                                 onOpenSettings = onOpenSettings,
-                                onQueryChange = viewModel::onQueryChange,
+                                onQueryChange = { next ->
+                                    searchQuery = next
+                                    viewModel.onQueryChange(next)
+                                },
+                                onClearSearch = {
+                                    searchQuery = ""
+                                    viewModel.onQueryChange("")
+                                },
                                 onSelectStatus = viewModel::selectStatus,
                                 bleedHorizontal = 0.dp,
                             )
@@ -292,7 +343,7 @@ fun LibraryScreen(
                                     LibraryEmptySection(
                                         hasActiveFilters = hasActiveQueryOrFilters,
                                         onClearFilters = {
-                                            viewModel.onQueryChange("")
+                                            dismissSearch(clearQuery = true)
                                             viewModel.clearAllFilters()
                                         },
                                     )
@@ -310,7 +361,7 @@ fun LibraryScreen(
                                         index = index,
                                         count = uiState.filteredItems.size,
                                         titleLanguage = uiState.titleLanguage,
-                                        showDubBadge = uiState.showDubBadge,
+                                        badgeConfig = uiState.badgeConfig,
                                         dubStatus = uiState.dubIndex.statusFor(item.media.malId, item.media.mediaType),
                                         onClick = { onOpenDetail(item.media.malId, item.media.mediaType) },
                                         onLongClick = { quickActionItem = item },

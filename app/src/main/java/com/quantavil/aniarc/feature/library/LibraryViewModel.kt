@@ -3,6 +3,9 @@ package com.quantavil.aniarc.feature.library
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.BadgeCorner
+import com.quantavil.aniarc.core.domain.model.CardBadgeConfig
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubIndex
 import com.quantavil.aniarc.core.domain.model.DubLanguage
@@ -46,8 +49,10 @@ data class LibraryUiState(
     val isLoading: Boolean = true,
     val mediaType: MediaType = MediaType.ANIME,
     val gridMode: Boolean = true,
+    val libraryGridColumns: Int = AppPreferences.DEFAULT_LIBRARY_GRID_COLUMNS,
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
     val showDubBadge: Boolean = true,
+    val badgeConfig: CardBadgeConfig = CardBadgeConfig(),
     val dubIndex: DubIndex = DubIndex(),
     val filter: FilterState = FilterState(status = ListStatus.CURRENT),
     val filteredItems: ImmutableList<LibraryItem> = persistentListOf(),
@@ -91,8 +96,17 @@ class LibraryViewModel @Inject constructor(
                 LibraryPrefs(
                     mediaType = prefs.lastLibraryMediaType,
                     gridMode = prefs.libraryGridMode,
+                    libraryGridColumns = prefs.libraryGridColumns,
                     titleLanguage = prefs.titleLanguage,
                     showDubBadge = prefs.showDubBadge,
+                    badgeConfig = CardBadgeConfig(
+                        showMalScore = prefs.showMalScoreBadge,
+                        malScoreCorner = prefs.malScoreBadgeCorner,
+                        showUserScore = prefs.showUserScoreBadge,
+                        userScoreCorner = prefs.userScoreBadgeCorner,
+                        showDubBadge = prefs.showDubBadge,
+                        dubBadgeCorner = prefs.dubBadgeCorner,
+                    ),
                     dubLanguage = prefs.dubLanguage,
                     dubConfidence = prefs.dubConfidence,
                     useDemoMode = prefs.useDemoMode,
@@ -175,8 +189,10 @@ class LibraryViewModel @Inject constructor(
             isLoading = false,
             mediaType = prefs.mediaType,
             gridMode = prefs.gridMode,
+            libraryGridColumns = prefs.libraryGridColumns,
             titleLanguage = prefs.titleLanguage,
             showDubBadge = prefs.showDubBadge,
+            badgeConfig = prefs.badgeConfig,
             dubIndex = dubIndex,
             filter = filter,
             filteredItems = filtered.toImmutableList(),
@@ -195,8 +211,17 @@ class LibraryViewModel @Inject constructor(
                 isLoading = true,
                 mediaType = initialPrefs?.lastLibraryMediaType ?: MediaType.ANIME,
                 gridMode = initialPrefs?.libraryGridMode ?: true,
+                libraryGridColumns = initialPrefs?.libraryGridColumns ?: AppPreferences.DEFAULT_LIBRARY_GRID_COLUMNS,
                 titleLanguage = initialPrefs?.titleLanguage ?: TitleLanguage.ENGLISH,
                 showDubBadge = initialPrefs?.showDubBadge ?: true,
+                badgeConfig = CardBadgeConfig(
+                    showMalScore = initialPrefs?.showMalScoreBadge ?: true,
+                    malScoreCorner = initialPrefs?.malScoreBadgeCorner ?: BadgeCorner.TOP_START,
+                    showUserScore = initialPrefs?.showUserScoreBadge ?: true,
+                    userScoreCorner = initialPrefs?.userScoreBadgeCorner ?: BadgeCorner.TOP_END,
+                    showDubBadge = initialPrefs?.showDubBadge ?: true,
+                    dubBadgeCorner = initialPrefs?.dubBadgeCorner ?: BadgeCorner.BOTTOM_START,
+                ),
             ),
         )
 
@@ -426,8 +451,10 @@ class LibraryViewModel @Inject constructor(
     private data class LibraryPrefs(
         val mediaType: MediaType,
         val gridMode: Boolean,
+        val libraryGridColumns: Int,
         val titleLanguage: TitleLanguage,
         val showDubBadge: Boolean,
+        val badgeConfig: CardBadgeConfig,
         val dubLanguage: DubLanguage,
         val dubConfidence: DubConfidence,
         val useDemoMode: Boolean,

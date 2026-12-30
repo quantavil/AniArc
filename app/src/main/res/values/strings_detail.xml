@@ -7,7 +7,6 @@
     <string name="detail_action_start_watching">Start Watching</string>
     <string name="detail_action_start_reading">Start Reading</string>
     <string name="detail_action_plan">Plan</string>
-    <string name="detail_action_mal">MAL</string>
     <string name="detail_action_minus_one_cd">Decrement progress</string>
     <string name="detail_action_plus_one">+1</string>
     <string name="detail_action_edit">Edit</string>

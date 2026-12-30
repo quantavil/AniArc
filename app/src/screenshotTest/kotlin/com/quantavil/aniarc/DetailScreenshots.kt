@@ -99,8 +99,6 @@ fun DetailDarkPreview() {
                         onIncrement = {},
                         onDecrement = {},
                         onEditClick = {},
-                        onShare = {},
-                        onOpenInMal = {},
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 14.dp),

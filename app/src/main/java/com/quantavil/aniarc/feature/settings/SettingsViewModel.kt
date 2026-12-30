@@ -9,6 +9,7 @@ import coil3.ImageLoader
 import com.quantavil.aniarc.BuildConfig
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.BadgeCorner
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.HomeSection
@@ -286,6 +287,51 @@ class SettingsViewModel @Inject constructor(
     fun setHomeSectionOrder(order: List<HomeSection>) {
         viewModelScope.launch {
             preferencesRepository.setHomeSectionOrder(order)
+        }
+    }
+
+    fun setLibraryGridColumns(columns: Int) {
+        viewModelScope.launch {
+            preferencesRepository.setLibraryGridColumns(columns)
+        }
+    }
+
+    fun setShowMalScoreBadge(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setShowMalScoreBadge(enabled)
+        }
+    }
+
+    fun setMalScoreBadgeCorner(corner: BadgeCorner) {
+        viewModelScope.launch {
+            preferencesRepository.setMalScoreBadgeCorner(corner)
+        }
+    }
+
+    fun setShowUserScoreBadge(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setShowUserScoreBadge(enabled)
+        }
+    }
+
+    fun setUserScoreBadgeCorner(corner: BadgeCorner) {
+        viewModelScope.launch {
+            preferencesRepository.setUserScoreBadgeCorner(corner)
+        }
+    }
+
+    fun setDubBadgeCorner(corner: BadgeCorner) {
+        viewModelScope.launch {
+            preferencesRepository.setDubBadgeCorner(corner)
+        }
+    }
+
+    fun resetLibraryCardSettings() {
+        viewModelScope.launch {
+            preferencesRepository.resetLibraryCardSettings()
+            transientState.update {
+                it.copy(statusMessage = context.getString(R.string.settings_library_cards_reset_done))
+            }
         }
     }
 

@@ -37,6 +37,7 @@ import com.quantavil.aniarc.core.designsystem.theme.StatusCurrentColor
 import com.quantavil.aniarc.core.designsystem.theme.StatusCurrentLightColor
 import com.quantavil.aniarc.core.designsystem.theme.StatusDroppedColor
 import com.quantavil.aniarc.core.designsystem.theme.StatusDroppedLightColor
+import com.quantavil.aniarc.core.designsystem.theme.StatusOnVibrantColor
 import com.quantavil.aniarc.core.designsystem.theme.StatusPausedColor
 import com.quantavil.aniarc.core.designsystem.theme.StatusPausedLightColor
 import com.quantavil.aniarc.core.designsystem.theme.StatusPlanningColor
@@ -67,6 +68,32 @@ fun statusColor(status: ListStatus): Color {
         }
     }
 }
+
+@Composable
+fun onStatusColor(status: ListStatus): Color = if (statusColor(status).luminance() > 0.22f) StatusOnVibrantColor else OnScrimColor
+
+@Composable
+fun ratingBandColor(score: Int): Color {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return if (isDark) {
+        when {
+            score >= 9 -> StatusCurrentColor
+            score >= 7 -> StatusPlanningColor
+            score >= 5 -> StatusPausedColor
+            else -> StatusDroppedColor
+        }
+    } else {
+        when {
+            score >= 9 -> StatusCurrentLightColor
+            score >= 7 -> StatusPlanningLightColor
+            score >= 5 -> StatusPausedLightColor
+            else -> StatusDroppedLightColor
+        }
+    }
+}
+
+@Composable
+fun onRatingBandColor(score: Int): Color = if (ratingBandColor(score).luminance() > 0.22f) StatusOnVibrantColor else OnScrimColor
 
 fun formatStatusLabel(status: ListStatus, type: MediaType): String = when (status) {
     ListStatus.CURRENT -> if (type == MediaType.ANIME) "Watching" else "Reading"
@@ -190,14 +217,25 @@ fun UserScoreBadge(
     score: Int,
     modifier: Modifier = Modifier,
     compact: Boolean = true,
+    colorCoded: Boolean = true,
 ) {
     if (score <= 0) return
+    val container = if (colorCoded) {
+        ratingBandColor(score).copy(alpha = 0.96f)
+    } else {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
+    }
+    val content = if (colorCoded) {
+        onRatingBandColor(score)
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         modifier = modifier
             .clip(AniArcShapeTokens.Pill)
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f))
+            .background(container)
             .padding(
                 horizontal = if (compact) 7.dp else 9.dp,
                 vertical = if (compact) 3.dp else 4.dp,
@@ -206,14 +244,14 @@ fun UserScoreBadge(
         Icon(
             imageVector = Icons.Rounded.Star,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            tint = content,
             modifier = Modifier.size(if (compact) 11.dp else 13.dp),
         )
         Text(
             text = score.toString(),
             style = (if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium).tabular(),
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            color = content,
             maxLines = 1,
         )
     }

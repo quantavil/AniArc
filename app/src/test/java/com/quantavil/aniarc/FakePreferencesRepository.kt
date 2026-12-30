@@ -1,6 +1,7 @@
 package com.quantavil.aniarc
 
 import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.BadgeCorner
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.HomeSection
@@ -56,6 +57,35 @@ internal class FakePreferencesRepository(
     }
     override suspend fun setLibraryGridMode(gridMode: Boolean) {
         flow.value = flow.value.copy(libraryGridMode = gridMode)
+    }
+    override suspend fun setLibraryGridColumns(columns: Int) {
+        flow.value = flow.value.copy(libraryGridColumns = if (columns == 2) 2 else 3)
+    }
+    override suspend fun setShowMalScoreBadge(enabled: Boolean) {
+        flow.value = flow.value.copy(showMalScoreBadge = enabled)
+    }
+    override suspend fun setMalScoreBadgeCorner(corner: BadgeCorner) {
+        flow.value = flow.value.copy(malScoreBadgeCorner = corner)
+    }
+    override suspend fun setShowUserScoreBadge(enabled: Boolean) {
+        flow.value = flow.value.copy(showUserScoreBadge = enabled)
+    }
+    override suspend fun setUserScoreBadgeCorner(corner: BadgeCorner) {
+        flow.value = flow.value.copy(userScoreBadgeCorner = corner)
+    }
+    override suspend fun setDubBadgeCorner(corner: BadgeCorner) {
+        flow.value = flow.value.copy(dubBadgeCorner = corner)
+    }
+    override suspend fun resetLibraryCardSettings() {
+        flow.value = flow.value.copy(
+            libraryGridColumns = AppPreferences.DEFAULT_LIBRARY_GRID_COLUMNS,
+            showMalScoreBadge = true,
+            malScoreBadgeCorner = BadgeCorner.TOP_START,
+            showUserScoreBadge = true,
+            userScoreBadgeCorner = BadgeCorner.TOP_END,
+            showDubBadge = true,
+            dubBadgeCorner = BadgeCorner.BOTTOM_START,
+        )
     }
     override suspend fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean) = Unit
     override suspend fun setHomeSectionOrder(order: List<HomeSection>) = Unit

@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.quantavil.aniarc.core.designsystem.theme.AniArcTheme
 import com.quantavil.aniarc.core.domain.fake.SeedFixtures
+import com.quantavil.aniarc.core.domain.model.CardBadgeConfig
 import com.quantavil.aniarc.core.domain.model.DubStatus
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
@@ -89,7 +90,7 @@ private fun LibraryGridPreviewContent(
                                 LibraryPosterGridCard(
                                     item = item,
                                     titleLanguage = TitleLanguage.ENGLISH,
-                                    showDubBadge = true,
+                                    badgeConfig = CardBadgeConfig(),
                                     dubStatus = dub,
                                     onClick = {},
                                     onLongClick = {},
@@ -129,7 +130,7 @@ private fun LibraryListPreviewContent(
                         index = index,
                         count = samples.size,
                         titleLanguage = TitleLanguage.ENGLISH,
-                        showDubBadge = true,
+                        badgeConfig = CardBadgeConfig(),
                         dubStatus = dub,
                         onClick = {},
                         onLongClick = {},
@@ -170,6 +171,42 @@ fun LibraryGridLightPreview() {
 @Composable
 fun LibraryListDarkPreview() {
     LibraryListPreviewContent(darkTheme = true, oledBlack = false)
+}
+
+@PreviewTest
+@Preview(name = "library_grid_3col_dark", showBackground = true, widthDp = 412, heightDp = 360)
+@Composable
+fun LibraryGrid3ColDarkPreview() {
+    val samples = pickGridSamples().take(3)
+    AniArcTheme(
+        darkTheme = true,
+        dynamicColor = false,
+        oledBlack = false,
+    ) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                samples.forEach { (item, dub) ->
+                    Box(modifier = Modifier.weight(1f)) {
+                        LibraryPosterGridCard(
+                            item = item,
+                            titleLanguage = TitleLanguage.ENGLISH,
+                            badgeConfig = CardBadgeConfig(),
+                            dubStatus = dub,
+                            onClick = {},
+                            onLongClick = {},
+                            onDecrement = {},
+                            onPlusOne = {},
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

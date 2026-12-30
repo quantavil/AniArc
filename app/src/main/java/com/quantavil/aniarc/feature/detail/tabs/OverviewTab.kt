@@ -109,7 +109,8 @@ internal fun OverviewTabContent(
             )
         }
 
-        if (media.genres.isNotEmpty() || media.studiosOrAuthors.isNotEmpty()) {
+        val showAuthorPills = media.mediaType == MediaType.MANGA && media.studiosOrAuthors.isNotEmpty()
+        if (media.genres.isNotEmpty() || showAuthorPills) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -136,22 +137,24 @@ internal fun OverviewTabContent(
                         )
                     }
                 }
-                media.studiosOrAuthors.take(2).forEach { creator ->
-                    Surface(
-                        shape = AniArcShapeTokens.Pill,
-                        color = Color.Transparent,
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.48f),
-                        ),
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.detail_by_creator, creator),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
+                if (showAuthorPills) {
+                    media.studiosOrAuthors.take(2).forEach { creator ->
+                        Surface(
+                            shape = AniArcShapeTokens.Pill,
+                            color = Color.Transparent,
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.48f),
+                            ),
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.detail_by_creator, creator),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
                     }
                 }
             }
