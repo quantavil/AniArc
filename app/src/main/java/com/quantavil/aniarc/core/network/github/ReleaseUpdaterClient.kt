@@ -2,13 +2,13 @@ package com.quantavil.aniarc.core.network.github
 
 import com.quantavil.aniarc.BuildConfig
 import com.quantavil.aniarc.core.di.BaseHttpClient
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -65,35 +65,27 @@ class ReleaseUpdaterClient internal constructor(
 
     suspend fun fetchLatestRelease(): Result<ReleaseInfo> {
         val url = "https://api.github.com/repos/$repo/releases/latest"
-        return try {
+        return runCatchingNonCancel {
             val response = httpClient.get(url) {
                 header(HttpHeaders.Accept, GITHUB_ACCEPT_HEADER)
                 header(HttpHeaders.UserAgent, USER_AGENT)
             }
             if (!response.status.isSuccess()) {
-                return Result.failure(
-                    IOException("GitHub release check failed (HTTP ${response.status.value})"),
-                )
+                throw IOException("GitHub release check failed (HTTP ${response.status.value})")
             }
             val dto = json.decodeFromString<GitHubReleaseDto>(response.bodyAsText())
             val apkAsset = dto.assets.firstOrNull { asset ->
                 asset.contentType == APK_CONTENT_TYPE ||
                     asset.name.endsWith(".apk", ignoreCase = true)
             }
-            Result.success(
-                ReleaseInfo(
-                    tagName = dto.tagName,
-                    name = dto.name?.takeIf { it.isNotBlank() } ?: dto.tagName,
-                    body = dto.body.orEmpty(),
-                    htmlUrl = dto.htmlUrl,
-                    apkDownloadUrl = apkAsset?.browserDownloadUrl?.takeIf { it.isNotBlank() },
-                    apkSizeBytes = apkAsset?.size?.takeIf { it > 0L },
-                ),
+            ReleaseInfo(
+                tagName = dto.tagName,
+                name = dto.name?.takeIf { it.isNotBlank() } ?: dto.tagName,
+                body = dto.body.orEmpty(),
+                htmlUrl = dto.htmlUrl,
+                apkDownloadUrl = apkAsset?.browserDownloadUrl?.takeIf { it.isNotBlank() },
+                apkSizeBytes = apkAsset?.size?.takeIf { it > 0L },
             )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 

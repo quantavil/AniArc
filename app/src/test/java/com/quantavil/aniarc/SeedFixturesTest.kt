@@ -1,6 +1,6 @@
 package com.quantavil.aniarc
 
-import com.quantavil.aniarc.core.database.MediaRepositoryImpl
+import com.quantavil.aniarc.core.domain.StatsCalculator
 import com.quantavil.aniarc.core.domain.fake.SeedFixtures
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
@@ -35,7 +35,7 @@ class SeedFixturesTest {
             media[e.malId to e.mediaType]?.let { LibraryItem(it, e) }
         }
         val expectedRated = entries.map { it.score }.filter { it > 0 }
-        val stats = MediaRepositoryImpl.computeStats(library)
+        val stats = StatsCalculator.compute(library)
         assertEquals(expectedRated.average().toFloat(), stats.meanScore, 0.001f)
         assertEquals(entries.count { it.score == 0 }, stats.unratedCount)
         assertEquals(entries.size, stats.statusCounts.values.sum())

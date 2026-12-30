@@ -3,6 +3,7 @@ package com.quantavil.aniarc.feature.explore
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AnimeSeason
 import com.quantavil.aniarc.core.domain.model.ListStatus
@@ -14,18 +15,20 @@ import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.sync.SyncCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -64,15 +67,13 @@ class ExploreViewModel @Inject constructor(
     private val syncCoordinator: SyncCoordinator,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(
-        preferencesRepository.currentPreferences.let { prefs ->
-            ExploreUiState(
-                titleLanguage = prefs?.titleLanguage ?: TitleLanguage.ENGLISH,
-                recentSearches = prefs?.recentSearches?.take(MAX_RECENT_SEARCHES) ?: emptyList(),
-            )
-        },
+    private val initialPrefs = preferencesRepository.currentPreferences
+    private val _localState = MutableStateFlow(
+        ExploreUiState(
+            titleLanguage = initialPrefs?.titleLanguage ?: TitleLanguage.ENGLISH,
+            recentSearches = initialPrefs?.recentSearches?.take(MAX_RECENT_SEARCHES) ?: emptyList(),
+        ),
     )
-    val uiState: StateFlow<ExploreUiState> = _uiState.asStateFlow()
 
     private val _events = Channel<QuickAddEvent>(Channel.BUFFERED)
     val events: Flow<QuickAddEvent> = _events.receiveAsFlow()
@@ -86,55 +87,50 @@ class ExploreViewModel @Inject constructor(
 
     private val requestSeq = AtomicLong(0L)
     private val searchRequests = MutableStateFlow<SearchRequest?>(null)
-    private val allEntriesByType = MutableStateFlow<Pair<Map<Int, UserEntry>, Map<Int, UserEntry>>>(
-        emptyMap<Int, UserEntry>() to emptyMap(),
+
+    private val entriesByTypeFlow = combine(
+        mediaRepository.observeAllEntriesMap(MediaType.ANIME),
+        mediaRepository.observeAllEntriesMap(MediaType.MANGA),
+    ) { animeMap, mangaMap ->
+        animeMap to mangaMap
+    }
+
+    private val prefsSliceFlow = preferencesRepository.preferences
+        .map { prefs -> prefs.titleLanguage to prefs.recentSearches.take(MAX_RECENT_SEARCHES) }
+        .distinctUntilChanged()
+
+    private val enrichmentsFlow = mediaRepository.observeAllEnrichmentsMap()
+
+    val uiState: StateFlow<ExploreUiState> = combine(
+        _localState,
+        prefsSliceFlow,
+        entriesByTypeFlow,
+        enrichmentsFlow,
+    ) { local, (titleLang, recentSearches), (animeMap, mangaMap), enrichments ->
+        val activeMap = if (local.mediaType == MediaType.ANIME) animeMap else mangaMap
+        local.copy(
+            titleLanguage = titleLang,
+            recentSearches = recentSearches,
+            libraryEntriesMap = activeMap,
+            enrichmentsMap = enrichments,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = _localState.value,
     )
 
     private var seasonalJob: Job? = null
     private val pendingAdds: MutableSet<Pair<Int, MediaType>> = ConcurrentHashMap.newKeySet()
 
     init {
-        viewModelScope.launch {
-            preferencesRepository.preferences.collect { prefs ->
-                _uiState.update { state ->
-                    state.copy(
-                        titleLanguage = prefs.titleLanguage,
-                        recentSearches = prefs.recentSearches.take(MAX_RECENT_SEARCHES),
-                    )
-                }
-            }
-        }
-
-        // Keep both anime and manga Room library maps warm so switching tabs never flashes mismatched IDs.
-        viewModelScope.launch {
-            combine(
-                mediaRepository.observeAllEntriesMap(MediaType.ANIME),
-                mediaRepository.observeAllEntriesMap(MediaType.MANGA),
-            ) { animeMap, mangaMap ->
-                animeMap to mangaMap
-            }.collect { (animeMap, mangaMap) ->
-                allEntriesByType.value = animeMap to mangaMap
-                _uiState.update { state ->
-                    val activeMap = if (state.mediaType == MediaType.ANIME) animeMap else mangaMap
-                    if (state.libraryEntriesMap == activeMap) state else state.copy(libraryEntriesMap = activeMap)
-                }
-            }
-        }
-
-        // Observe ALL AniList enrichments keyed by (malId, mediaType) so non-library Explore cards also get HD art.
-        viewModelScope.launch {
-            mediaRepository.observeAllEnrichmentsMap().collect { map ->
-                _uiState.update { it.copy(enrichmentsMap = map) }
-            }
-        }
-
         // Single cancellable search pipeline: immediate submits bypass debounce; typing debounces 300ms.
         viewModelScope.launch {
             searchRequests
                 .debounce { req -> if (req == null || req.immediate || req.query.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
                 .collectLatest { req ->
                     if (req == null || req.query.isBlank()) {
-                        _uiState.update {
+                        _localState.update {
                             it.copy(
                                 isSearching = false,
                                 searchResults = emptyList(),
@@ -156,7 +152,7 @@ class ExploreViewModel @Inject constructor(
         val trimmed = newQuery.trim()
         if (trimmed.isEmpty()) {
             searchRequests.value = null
-            _uiState.update {
+            _localState.update {
                 it.copy(
                     query = newQuery,
                     isSearching = false,
@@ -166,8 +162,8 @@ class ExploreViewModel @Inject constructor(
                 )
             }
         } else {
-            val type = _uiState.value.mediaType
-            _uiState.update { it.copy(query = newQuery, hasSearchError = false, searchError = null) }
+            val type = _localState.value.mediaType
+            _localState.update { it.copy(query = newQuery, hasSearchError = false, searchError = null) }
             searchRequests.value = SearchRequest(
                 query = trimmed,
                 mediaType = type,
@@ -179,7 +175,7 @@ class ExploreViewModel @Inject constructor(
 
     fun clearQuery() {
         searchRequests.value = null
-        _uiState.update {
+        _localState.update {
             it.copy(
                 query = "",
                 isSearching = false,
@@ -191,14 +187,14 @@ class ExploreViewModel @Inject constructor(
     }
 
     fun submitSearch(queryOverride: String? = null) {
-        val raw = queryOverride ?: _uiState.value.query
+        val raw = queryOverride ?: _localState.value.query
         val trimmed = raw.trim()
         if (trimmed.isBlank()) {
             clearQuery()
             return
         }
-        val mediaType = _uiState.value.mediaType
-        _uiState.update { it.copy(query = trimmed, hasSearchError = false, searchError = null) }
+        val mediaType = _localState.value.mediaType
+        _localState.update { it.copy(query = trimmed, hasSearchError = false, searchError = null) }
         viewModelScope.launch {
             preferencesRepository.addRecentSearch(trimmed)
         }
@@ -211,25 +207,22 @@ class ExploreViewModel @Inject constructor(
     }
 
     fun retrySearch() {
-        val trimmed = _uiState.value.query.trim()
+        val trimmed = _localState.value.query.trim()
         if (trimmed.isBlank()) return
         searchRequests.value = SearchRequest(
             query = trimmed,
-            mediaType = _uiState.value.mediaType,
+            mediaType = _localState.value.mediaType,
             immediate = true,
             requestId = requestSeq.incrementAndGet(),
         )
     }
 
     fun onMediaTypeChange(newType: MediaType) {
-        val current = _uiState.value
+        val current = _localState.value
         if (current.mediaType == newType) return
-        val (animeMap, mangaMap) = allEntriesByType.value
-        val activeMap = if (newType == MediaType.ANIME) animeMap else mangaMap
-        _uiState.update {
+        _localState.update {
             it.copy(
                 mediaType = newType,
-                libraryEntriesMap = activeMap,
                 isSearching = false,
                 hasSearchError = false,
                 searchError = null,
@@ -252,7 +245,7 @@ class ExploreViewModel @Inject constructor(
     fun initializeSeasonalChart(year: Int, season: String) {
         val normalizedSeason = normalizeSeason(season)
         val clampedYear = year.coerceIn(MIN_SEASON_YEAR, MAX_SEASON_YEAR)
-        val current = _uiState.value
+        val current = _localState.value
         if (current.seasonalYear == clampedYear &&
             current.seasonalSeason == normalizedSeason &&
             (current.seasonalItems.isNotEmpty() || current.isLoadingSeasonal)
@@ -266,7 +259,7 @@ class ExploreViewModel @Inject constructor(
         val normalizedSeason = normalizeSeason(season)
         val clampedYear = year.coerceIn(MIN_SEASON_YEAR, MAX_SEASON_YEAR)
         seasonalJob?.cancel()
-        _uiState.update {
+        _localState.update {
             it.copy(
                 seasonalYear = clampedYear,
                 seasonalSeason = normalizedSeason,
@@ -280,7 +273,7 @@ class ExploreViewModel @Inject constructor(
                 val result = mediaRepository.fetchSeasonalAnime(clampedYear, normalizedSeason)
                 result
                     .onSuccess { items ->
-                        _uiState.update {
+                        _localState.update {
                             it.copy(
                                 seasonalItems = items,
                                 isLoadingSeasonal = false,
@@ -291,7 +284,7 @@ class ExploreViewModel @Inject constructor(
                         enrichMissingItems(items, MediaType.ANIME)
                     }
                     .onFailure { err ->
-                        _uiState.update {
+                        _localState.update {
                             it.copy(
                                 isLoadingSeasonal = false,
                                 hasSeasonalError = true,
@@ -299,10 +292,8 @@ class ExploreViewModel @Inject constructor(
                             )
                         }
                     }
-            } catch (ce: CancellationException) {
-                throw ce
             } finally {
-                _uiState.update { state ->
+                _localState.update { state ->
                     if (state.seasonalYear == clampedYear && state.seasonalSeason == normalizedSeason) {
                         state.copy(isLoadingSeasonal = false)
                     } else {
@@ -314,7 +305,7 @@ class ExploreViewModel @Inject constructor(
     }
 
     fun retrySeasonalChart() {
-        val current = _uiState.value
+        val current = _localState.value
         loadSeasonalChart(current.seasonalYear, current.seasonalSeason)
     }
 
@@ -335,7 +326,7 @@ class ExploreViewModel @Inject constructor(
         if (!pendingAdds.add(key)) return
         viewModelScope.launch {
             try {
-                val title = media.displayTitle(_uiState.value.titleLanguage)
+                val title = media.displayTitle(uiState.value.titleLanguage)
                 val result = mediaRepository.addToLibrary(media, ListStatus.PLANNING)
                 result
                     .onSuccess {
@@ -351,14 +342,14 @@ class ExploreViewModel @Inject constructor(
     }
 
     private suspend fun executeSearch(trimmedQuery: String, mediaType: MediaType) {
-        _uiState.update { it.copy(isSearching = true, hasSearchError = false, searchError = null) }
+        _localState.update { it.copy(isSearching = true, hasSearchError = false, searchError = null) }
         try {
             val result = mediaRepository.searchMedia(trimmedQuery, mediaType)
-            val latest = _uiState.value
+            val latest = _localState.value
             if (latest.query.trim() != trimmedQuery || latest.mediaType != mediaType) return
             result
                 .onSuccess { items ->
-                    _uiState.update {
+                    _localState.update {
                         it.copy(
                             isSearching = false,
                             searchResults = items,
@@ -369,7 +360,7 @@ class ExploreViewModel @Inject constructor(
                     enrichMissingItems(items, mediaType)
                 }
                 .onFailure { err ->
-                    _uiState.update {
+                    _localState.update {
                         it.copy(
                             isSearching = false,
                             hasSearchError = true,
@@ -377,15 +368,13 @@ class ExploreViewModel @Inject constructor(
                         )
                     }
                 }
-        } catch (ce: CancellationException) {
-            throw ce
         } finally {
-            _uiState.update { it.copy(isSearching = false) }
+            _localState.update { it.copy(isSearching = false) }
         }
     }
 
     private fun enrichMissingItems(items: List<MediaItem>, type: MediaType) {
-        val currentMap = _uiState.value.enrichmentsMap
+        val currentMap = uiState.value.enrichmentsMap
         val missingIds = items
             .asSequence()
             .filter { it.mediaType == type }
@@ -396,11 +385,9 @@ class ExploreViewModel @Inject constructor(
             .toList()
         if (missingIds.isEmpty()) return
         viewModelScope.launch {
-            try {
+            runCatchingNonCancel {
                 syncCoordinator.enrichMediaIds(missingIds, type)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
+            }.onFailure { e ->
                 Timber.w(e, "Failed to enrich explore items for %s", type)
             }
         }

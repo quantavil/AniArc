@@ -5,6 +5,10 @@
     <string name="library_toggle_grid_view">Switch to grid view</string>
     <string name="library_toggle_list_view">Switch to list view</string>
     <string name="library_open_filters">Filter and sort</string>
+    <plurals name="library_active_filters_cd">
+        <item quantity="one">%1$d active filter</item>
+        <item quantity="other">%1$d active filters</item>
+    </plurals>
 
     <string name="library_status_count_format">%1$s (%2$d)</string>
     <string name="library_plus_one">+1</string>
@@ -15,6 +19,10 @@
     <string name="library_increment_volume_cd">Add 1 volume to %1$s</string>
     <string name="library_decrement_volume_cd">Remove 1 volume from %1$s</string>
     <string name="library_completed_cd">%1$s completed</string>
+    <string name="library_switch_to_chapters_cd">Switch to chapters for %1$s</string>
+    <string name="library_switch_to_volumes_cd">Switch to volumes for %1$s</string>
+    <string name="library_sync_failed_cd">Sync failed</string>
+    <string name="library_sync_pending_cd">Pending sync</string>
 
     <string name="library_empty_status_title">No items in this status</string>
     <string name="library_empty_status_body">Titles you add to this list will appear here and sync with MyAnimeList.</string>

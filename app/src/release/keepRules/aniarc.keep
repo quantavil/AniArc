@@ -1,10 +1,7 @@
 # kotlinx-serialization
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.AnnotationsKt
--keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
--keepclasseswithmembers class kotlinx.serialization.json.** { kotlinx.serialization.KSerializer serializer(...); }
 -keep,includedescriptorclasses class com.quantavil.aniarc.**$$serializer { *; }
--keepclassmembers class com.quantavil.aniarc.** { *** Companion; }
 -keepclasseswithmembers class com.quantavil.aniarc.** { kotlinx.serialization.KSerializer serializer(...); }
 
 # Room
@@ -22,7 +19,6 @@
 # Tink
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn javax.annotation.**
--keepclassmembers class com.google.crypto.tink.** { *; }
 
 # Keep Navigation 3 route keys for serialization
 -keep,includedescriptorclasses interface com.quantavil.aniarc.navigation.AppRoute { *; }

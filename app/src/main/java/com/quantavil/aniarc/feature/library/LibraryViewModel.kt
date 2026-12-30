@@ -3,7 +3,6 @@ package com.quantavil.aniarc.feature.library
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.quantavil.aniarc.core.domain.fake.FakeDetailExtras
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubIndex
 import com.quantavil.aniarc.core.domain.model.DubLanguage
@@ -14,9 +13,9 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.SortField
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
+import com.quantavil.aniarc.core.domain.repository.DubRepository
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
-import com.quantavil.aniarc.core.network.dub.DubInfoClient
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -69,7 +68,7 @@ sealed interface LibraryUiEvent {
 class LibraryViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
     private val preferencesRepository: PreferencesRepository,
-    private val dubInfoClient: DubInfoClient,
+    private val dubRepository: DubRepository,
 ) : ViewModel() {
 
     private val _selectedMediaType = MutableStateFlow<MediaType?>(null)
@@ -110,7 +109,7 @@ class LibraryViewModel @Inject constructor(
                 .distinctUntilChanged()
                 .collectLatest { (shouldFetch, language, confidence) ->
                     if (shouldFetch) {
-                        dubInfoClient.ensureLoaded(language, confidence)
+                        dubRepository.ensureLoaded(language, confidence)
                     }
                 }
         }
@@ -143,12 +142,7 @@ class LibraryViewModel @Inject constructor(
 
     private val allMetaFlow = combine(animeMetaFlow, mangaMetaFlow, ::Pair)
 
-    private val effectiveDubIndexFlow = combine(
-        libraryPrefsFlow,
-        dubInfoClient.dubIndex,
-    ) { prefs, liveIndex ->
-        if (prefs.useDemoMode) FakeDetailExtras.demoDubIndex() else liveIndex
-    }
+    private val effectiveDubIndexFlow = dubRepository.observeDubIndex()
 
     private val initialPrefs = preferencesRepository.currentPreferences
 

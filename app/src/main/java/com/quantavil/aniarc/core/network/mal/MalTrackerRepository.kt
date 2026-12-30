@@ -1,6 +1,6 @@
 package com.quantavil.aniarc.core.network.mal
 
-import androidx.compose.runtime.Immutable
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -8,7 +8,6 @@ import com.quantavil.aniarc.core.domain.model.PermanentSyncException
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
 import com.quantavil.aniarc.core.domain.repository.TrackerRepository
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,7 +15,6 @@ import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
 
-@Immutable
 data class MalSyncProgress(
     val activeType: MediaType? = null,
     val animeCount: Int = 0,
@@ -36,12 +34,12 @@ class MalTrackerRepository @Inject constructor(
         _syncProgress.value = MalSyncProgress()
     }
 
-    override suspend fun fetchCurrentUser(): Result<UserProfile> = runCatchingCancellable {
+    override suspend fun fetchCurrentUser(): Result<UserProfile> = runCatchingNonCancel {
         MalMappers.mapUserProfile(apiClient.fetchCurrentUser())
     }
 
     override suspend fun syncFullUserList(type: MediaType): Result<List<Pair<MediaItem, UserEntry>>> =
-        runCatchingCancellable {
+        runCatchingNonCancel {
             _syncProgress.update { current ->
                 current.copy(activeType = type)
             }
@@ -65,11 +63,11 @@ class MalTrackerRepository @Inject constructor(
         }
 
     override suspend fun pushEntryUpdate(entry: UserEntry): Result<UserEntry> =
-        runCatchingCancellable { apiClient.patchEntry(entry) }
+        runCatchingNonCancel { apiClient.patchEntry(entry) }
             .recoverCatching { throw mapPermanentSyncError(it) }
 
     override suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit> =
-        runCatchingCancellable { apiClient.deleteEntry(malId, type) }
+        runCatchingNonCancel { apiClient.deleteEntry(malId, type) }
             .recoverCatching { throw mapPermanentSyncError(it) }
 
     private fun mapPermanentSyncError(error: Throwable): Throwable {
@@ -88,7 +86,7 @@ class MalTrackerRepository @Inject constructor(
         type: MediaType,
         limit: Int,
         offset: Int,
-    ): Result<List<MediaItem>> = runCatchingCancellable {
+    ): Result<List<MediaItem>> = runCatchingNonCancel {
         apiClient.searchMedia(query = query, type = type, limit = limit, offset = offset)
     }
 
@@ -96,12 +94,12 @@ class MalTrackerRepository @Inject constructor(
         year: Int,
         season: String,
         limit: Int,
-    ): Result<List<MediaItem>> = runCatchingCancellable {
+    ): Result<List<MediaItem>> = runCatchingNonCancel {
         apiClient.fetchSeasonalAnime(year = year, season = season, limit = limit)
     }
 
     override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> =
-        runCatchingCancellable {
+        runCatchingNonCancel {
             apiClient.fetchSuggestions(limit = limit)
         }
 
@@ -109,22 +107,13 @@ class MalTrackerRepository @Inject constructor(
         type: MediaType,
         rankingType: String,
         limit: Int,
-    ): Result<List<MediaItem>> = runCatchingCancellable {
+    ): Result<List<MediaItem>> = runCatchingNonCancel {
         apiClient.fetchRankings(type = type, rankingType = rankingType, limit = limit)
     }
 
     override suspend fun fetchMediaDetail(malId: Int, type: MediaType): Result<MediaDetail> =
-        runCatchingCancellable {
+        runCatchingNonCancel {
             apiClient.fetchMediaDetail(malId, type)
-        }
-
-    private suspend inline fun <T> runCatchingCancellable(block: suspend () -> T): Result<T> =
-        try {
-            Result.success(block())
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (t: Throwable) {
-            Result.failure(t)
         }
 
     private companion object {

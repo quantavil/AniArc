@@ -2,29 +2,19 @@ package com.quantavil.aniarc.feature.detail
 
 import android.app.Activity
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,7 +31,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -59,11 +48,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -72,7 +59,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -82,12 +68,9 @@ import com.quantavil.aniarc.core.designsystem.components.rememberArtworkScheme
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.LocalOverArtworkStatusBar
 import com.quantavil.aniarc.core.domain.model.ListStatus
-import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
-import com.quantavil.aniarc.feature.detail.components.DetailActionStack
-import com.quantavil.aniarc.feature.detail.components.DetailHeroHeader
 import com.quantavil.aniarc.feature.detail.components.DetailLoadingSkeleton
 import com.quantavil.aniarc.feature.detail.components.DetailTopOverlayBar
 import com.quantavil.aniarc.feature.detail.components.FloatingQuickTrackPill
@@ -100,16 +83,10 @@ import com.quantavil.aniarc.feature.detail.components.openUrlSafely
 import com.quantavil.aniarc.feature.detail.components.openYoutubeUrl
 import com.quantavil.aniarc.feature.detail.components.openYoutubeVideo
 import com.quantavil.aniarc.feature.detail.components.shareMedia
-import com.quantavil.aniarc.feature.detail.tabs.DetailMetadataSection
-import com.quantavil.aniarc.feature.detail.tabs.DetailSectionHeading
-import com.quantavil.aniarc.feature.detail.tabs.OverviewTabContent
-import com.quantavil.aniarc.feature.detail.tabs.StatsMediaTabContent
 import com.quantavil.aniarc.feature.detail.tabs.charactersSectionItemCount
-import com.quantavil.aniarc.feature.detail.tabs.charactersSectionItems
 import com.quantavil.aniarc.feature.detail.tabs.computeFilteredCharacters
 import com.quantavil.aniarc.feature.detail.tabs.computeFilteredReviews
 import com.quantavil.aniarc.feature.detail.tabs.reviewsSectionItemCount
-import com.quantavil.aniarc.feature.detail.tabs.reviewsSectionItems
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -614,171 +591,66 @@ fun DetailScreen(
                         }
 
                         media != null -> {
-                            LazyColumn(
-                                state = listState,
-                                contentPadding = PaddingValues(bottom = 112.dp),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .navigationBarsPadding(),
-                            ) {
-                                // 0: Hero
-                                item(key = "hero_and_header") {
-                                    DetailHeroHeader(
-                                        media = media,
-                                        enrichment = state.enrichment,
-                                        displayTitle = displayTitle,
-                                        effectiveTitleLanguage = state.effectiveTitleLanguage,
-                                        dubStatus = state.dubStatus,
-                                        showDubBadge = state.showDubBadge,
-                                        heroHeight = detailHeroHeight,
-                                        wide = false,
-                                        parallaxOffsetProvider = {
-                                            if (listState.firstVisibleItemIndex == 0) {
-                                                listState.firstVisibleItemScrollOffset * 0.36f
-                                            } else {
-                                                heroHeightPx * 0.36f
-                                            }
-                                        },
-                                        onCycleTitleLanguage = viewModel::cycleTitleLanguage,
-                                        onOpenTitleLanguagePicker = viewModel::openTitleLanguagePicker,
-                                    )
-                                }
-
-                                // 1: Actions bar
-                                item(key = "primary_actions") {
-                                    DetailActionStack(
-                                        media = media,
-                                        entry = state.entry,
-                                        onAddCurrent = { viewModel.addToLibrary(ListStatus.CURRENT) },
-                                        onAddPlanning = { viewModel.addToLibrary(ListStatus.PLANNING) },
-                                        onIncrement = viewModel::incrementProgress,
-                                        onDecrement = viewModel::decrementProgress,
-                                        onEditClick = viewModel::openEditor,
-                                        onShare = { shareMedia(context, displayTitle, malUrl) },
-                                        onOpenInMal = { openUrlSafely(context, malUrl) },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                                    )
-                                }
-
-                                // 2: Inline anchor tab bar (hands off seamlessly to pinned bar below collapsed top bar)
-                                item(key = "detail_tabs") {
-                                    DetailTabBar(
-                                        selectedTab = activeSectionTab,
-                                        onSelectTab = onSelectTab,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .graphicsLayer {
-                                                alpha = if (showPinnedTabBar) 0f else 1f
-                                            }
-                                            .padding(top = 4.dp, bottom = 14.dp)
-                                            .onGloballyPositioned { coords ->
-                                                inlineTabBarHeightPx = coords.size.height
-                                            },
-                                    )
-                                }
-
-                                // 3: Overview
-                                item(key = "anchor_overview") {
-                                    OverviewTabContent(
-                                        media = media,
-                                        sourceMaterial = state.sourceMaterial,
-                                        broadcastInfo = state.broadcastInfo,
-                                        serialization = state.serialization,
-                                        membersCount = state.scoreStats?.total,
-                                        relations = state.relations,
-                                        recommendations = state.recommendations,
-                                        enrichmentsMap = state.enrichmentsMap,
-                                        effectiveTitleLanguage = state.effectiveTitleLanguage,
-                                        isSynopsisExpanded = state.isSynopsisExpanded,
-                                        onToggleSynopsis = viewModel::toggleSynopsis,
-                                        onOpenDetail = onOpenDetail,
-                                        showMetadata = true,
-                                    )
-                                }
-
-                                // Reviews section (anchor + bounded preview + expand toggle)
-                                reviewsSectionItems(
-                                    reviews = state.reviews,
-                                    filteredReviews = filteredReviews,
-                                    isLoading = state.isReviewsLoading,
-                                    error = state.reviewsError,
-                                    sort = reviewSort,
-                                    selectedScore = selectedReviewScore,
-                                    selectedTag = selectedReviewTag,
-                                    expanded = reviewsExpanded,
-                                    preliminaryTag = preliminaryTag,
-                                    onSortChange = { reviewSort = it },
-                                    onScoreChange = { selectedReviewScore = it },
-                                    onTagChange = { selectedReviewTag = it },
-                                    onClearFilters = {
-                                        selectedReviewScore = null
-                                        selectedReviewTag = null
-                                    },
-                                    onToggleExpanded = { reviewsExpanded = !reviewsExpanded },
-                                    onRetry = viewModel::retryReviews,
-                                    onOpenUrl = onOpenUrl,
-                                    onOpenReader = { reviews, idx ->
-                                        readerReviews = reviews
-                                        readerInitialIndex = idx
-                                    },
-                                )
-
-                                // Characters section (anchor + bounded preview + expand toggle)
-                                charactersSectionItems(
-                                    malId = media.malId,
-                                    mediaType = media.mediaType,
-                                    characters = state.characters,
-                                    filteredCharacters = filteredCharacters,
-                                    isLoading = state.isCharactersLoading,
-                                    error = state.charactersError,
-                                    roleFilter = characterRoleFilter,
-                                    vaFilter = vaLanguageFilter,
-                                    isGridMode = charactersGridMode,
-                                    expanded = charactersExpanded,
-                                    onRoleFilterChange = { characterRoleFilter = it },
-                                    onVaFilterChange = { vaLanguageFilter = it },
-                                    onToggleGridMode = { charactersGridMode = !charactersGridMode },
-                                    onToggleExpanded = { charactersExpanded = !charactersExpanded },
-                                    onRetry = viewModel::retryCharacters,
-                                    onOpenUrl = onOpenUrl,
-                                )
-
-                                // Stats & Media section
-                                item(key = "anchor_stats_media") {
-                                    DetailSectionHeading(
-                                        title = stringResource(R.string.detail_section_stats_media),
-                                        showTopDivider = true,
-                                        modifier = Modifier.padding(top = 12.dp, bottom = 14.dp),
-                                    )
-                                }
-                                item(key = "stats_media_body") {
-                                    StatsMediaTabContent(
-                                        mediaType = media.mediaType,
-                                        scoreStats = state.scoreStats,
-                                        isScoreStatsLoading = state.isScoreStatsLoading,
-                                        scoreStatsError = state.scoreStatsError,
-                                        onRetryScoreStats = viewModel::retryScoreStats,
-                                        videos = state.videos,
-                                        isVideosLoading = state.isVideosLoading,
-                                        videosError = state.videosError,
-                                        onRetryVideos = viewModel::retryVideos,
-                                        themes = state.themes,
-                                        isThemesLoading = state.isThemesLoading,
-                                        themesError = state.themesError,
-                                        onRetryThemes = viewModel::retryThemes,
-                                        externalLinks = state.externalLinks,
-                                        isExternalLinksLoading = state.isExternalLinksLoading,
-                                        externalLinksError = state.externalLinksError,
-                                        onRetryExternalLinks = viewModel::retryExternalLinks,
-                                        onRetryAllFailed = viewModel::retryMediaStats,
-                                        onOpenUrl = onOpenUrl,
-                                        onPlayVideo = onPlayVideo,
-                                        onCopyText = onCopyText,
-                                    )
-                                }
-                            }
+                            CompactDetailLayout(
+                                state = state,
+                                media = media,
+                                displayTitle = displayTitle,
+                                heroHeight = detailHeroHeight,
+                                heroHeightPx = heroHeightPx,
+                                listState = listState,
+                                selectedTab = activeSectionTab,
+                                showPinnedTabBar = showPinnedTabBar,
+                                filteredReviews = filteredReviews,
+                                reviewSort = reviewSort,
+                                selectedReviewScore = selectedReviewScore,
+                                selectedReviewTag = selectedReviewTag,
+                                reviewsExpanded = reviewsExpanded,
+                                preliminaryTag = preliminaryTag,
+                                filteredCharacters = filteredCharacters,
+                                characterRoleFilter = characterRoleFilter,
+                                vaLanguageFilter = vaLanguageFilter,
+                                charactersGridMode = charactersGridMode,
+                                charactersExpanded = charactersExpanded,
+                                onInlineTabBarHeightMeasured = { inlineTabBarHeightPx = it },
+                                onSelectTab = onSelectTab,
+                                onCycleTitleLanguage = viewModel::cycleTitleLanguage,
+                                onOpenTitleLanguagePicker = viewModel::openTitleLanguagePicker,
+                                onAddCurrent = { viewModel.addToLibrary(ListStatus.CURRENT) },
+                                onAddPlanning = { viewModel.addToLibrary(ListStatus.PLANNING) },
+                                onIncrement = viewModel::incrementProgress,
+                                onDecrement = viewModel::decrementProgress,
+                                onEditClick = viewModel::openEditor,
+                                onShare = { shareMedia(context, displayTitle, malUrl) },
+                                onOpenInMal = { openUrlSafely(context, malUrl) },
+                                onToggleSynopsis = viewModel::toggleSynopsis,
+                                onOpenDetail = onOpenDetail,
+                                onReviewSortChange = { reviewSort = it },
+                                onReviewScoreChange = { selectedReviewScore = it },
+                                onReviewTagChange = { selectedReviewTag = it },
+                                onClearReviewFilters = {
+                                    selectedReviewScore = null
+                                    selectedReviewTag = null
+                                },
+                                onToggleReviewsExpanded = { reviewsExpanded = !reviewsExpanded },
+                                onRetryReviews = viewModel::retryReviews,
+                                onCharacterRoleFilterChange = { characterRoleFilter = it },
+                                onVaLanguageFilterChange = { vaLanguageFilter = it },
+                                onToggleCharactersGridMode = { charactersGridMode = !charactersGridMode },
+                                onToggleCharactersExpanded = { charactersExpanded = !charactersExpanded },
+                                onRetryCharacters = viewModel::retryCharacters,
+                                onRetryScoreStats = viewModel::retryScoreStats,
+                                onRetryVideos = viewModel::retryVideos,
+                                onRetryThemes = viewModel::retryThemes,
+                                onRetryExternalLinks = viewModel::retryExternalLinks,
+                                onRetryMediaStats = viewModel::retryMediaStats,
+                                onOpenUrl = onOpenUrl,
+                                onOpenReviewReader = { reviews, idx ->
+                                    readerReviews = reviews
+                                    readerInitialIndex = idx
+                                },
+                                onPlayVideo = onPlayVideo,
+                                onCopyText = onCopyText,
+                            )
                         }
                     }
 
@@ -924,313 +796,6 @@ fun DetailScreen(
                         }
                     },
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun WideDetailLayout(
-    state: DetailUiState,
-    media: MediaItem,
-    displayTitle: String,
-    heroHeight: Dp,
-    rightListState: androidx.compose.foundation.lazy.LazyListState,
-    selectedTab: DetailTab,
-    filteredReviews: List<MediaReview>,
-    reviewSort: ReviewSort,
-    selectedReviewScore: Int?,
-    selectedReviewTag: String?,
-    reviewsExpanded: Boolean,
-    preliminaryTag: String,
-    filteredCharacters: List<com.quantavil.aniarc.core.domain.model.MediaCharacter>,
-    characterRoleFilter: CharacterRoleFilter,
-    vaLanguageFilter: VaLanguageFilter,
-    charactersGridMode: Boolean,
-    charactersExpanded: Boolean,
-    onSelectTab: (DetailTab) -> Unit,
-    onCycleTitleLanguage: () -> Unit,
-    onOpenTitleLanguagePicker: () -> Unit,
-    onAddCurrent: () -> Unit,
-    onAddPlanning: () -> Unit,
-    onIncrement: () -> Unit,
-    onDecrement: () -> Unit,
-    onEditClick: () -> Unit,
-    onShare: () -> Unit,
-    onOpenInMal: () -> Unit,
-    onToggleSynopsis: () -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
-    onReviewSortChange: (ReviewSort) -> Unit,
-    onReviewScoreChange: (Int?) -> Unit,
-    onReviewTagChange: (String?) -> Unit,
-    onClearReviewFilters: () -> Unit,
-    onToggleReviewsExpanded: () -> Unit,
-    onRetryReviews: () -> Unit,
-    onCharacterRoleFilterChange: (CharacterRoleFilter) -> Unit,
-    onVaLanguageFilterChange: (VaLanguageFilter) -> Unit,
-    onToggleCharactersGridMode: () -> Unit,
-    onToggleCharactersExpanded: () -> Unit,
-    onRetryCharacters: () -> Unit,
-    onRetryScoreStats: () -> Unit,
-    onRetryVideos: () -> Unit,
-    onRetryThemes: () -> Unit,
-    onRetryExternalLinks: () -> Unit,
-    onRetryMediaStats: () -> Unit,
-    onOpenUrl: (String) -> Unit,
-    onOpenReviewReader: (List<MediaReview>, Int) -> Unit,
-    onPlayVideo: (MediaVideo) -> Unit,
-    onCopyText: (String) -> Unit,
-) {
-    Row(modifier = Modifier.fillMaxSize()) {
-        // Left fixed scrollable summary pane
-        Column(
-            modifier = Modifier
-                .width(376.dp)
-                .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(bottom = 32.dp),
-        ) {
-            DetailHeroHeader(
-                media = media,
-                enrichment = state.enrichment,
-                displayTitle = displayTitle,
-                effectiveTitleLanguage = state.effectiveTitleLanguage,
-                dubStatus = state.dubStatus,
-                showDubBadge = state.showDubBadge,
-                heroHeight = heroHeight,
-                wide = true,
-                parallaxOffsetProvider = { 0f },
-                onCycleTitleLanguage = onCycleTitleLanguage,
-                onOpenTitleLanguagePicker = onOpenTitleLanguagePicker,
-            )
-            DetailActionStack(
-                media = media,
-                entry = state.entry,
-                onAddCurrent = onAddCurrent,
-                onAddPlanning = onAddPlanning,
-                onIncrement = onIncrement,
-                onDecrement = onDecrement,
-                onEditClick = onEditClick,
-                onShare = onShare,
-                onOpenInMal = onOpenInMal,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-            )
-            DetailMetadataSection(
-                media = media,
-                sourceMaterial = state.sourceMaterial,
-                broadcastInfo = state.broadcastInfo,
-                serialization = state.serialization,
-                membersCount = state.scoreStats?.total,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 8.dp),
-            )
-        }
-
-        VerticalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-            modifier = Modifier.fillMaxHeight(),
-        )
-
-        // Right continuous vertical content pane with sticky anchor tabs above the scroll viewport
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding(),
-        ) {
-            Spacer(modifier = Modifier.height(52.dp))
-            DetailTabBar(
-                selectedTab = selectedTab,
-                onSelectTab = onSelectTab,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 10.dp),
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f))
-
-            LazyColumn(
-                state = rightListState,
-                contentPadding = PaddingValues(top = 18.dp, bottom = 48.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .navigationBarsPadding(),
-            ) {
-                // 0: Overview
-                item(key = "anchor_overview") {
-                    OverviewTabContent(
-                        media = media,
-                        sourceMaterial = state.sourceMaterial,
-                        broadcastInfo = state.broadcastInfo,
-                        serialization = state.serialization,
-                        membersCount = state.scoreStats?.total,
-                        relations = state.relations,
-                        recommendations = state.recommendations,
-                        enrichmentsMap = state.enrichmentsMap,
-                        effectiveTitleLanguage = state.effectiveTitleLanguage,
-                        isSynopsisExpanded = state.isSynopsisExpanded,
-                        onToggleSynopsis = onToggleSynopsis,
-                        onOpenDetail = onOpenDetail,
-                        showMetadata = false,
-                    )
-                }
-
-                // Reviews section
-                reviewsSectionItems(
-                    reviews = state.reviews,
-                    filteredReviews = filteredReviews,
-                    isLoading = state.isReviewsLoading,
-                    error = state.reviewsError,
-                    sort = reviewSort,
-                    selectedScore = selectedReviewScore,
-                    selectedTag = selectedReviewTag,
-                    expanded = reviewsExpanded,
-                    preliminaryTag = preliminaryTag,
-                    onSortChange = onReviewSortChange,
-                    onScoreChange = onReviewScoreChange,
-                    onTagChange = onReviewTagChange,
-                    onClearFilters = onClearReviewFilters,
-                    onToggleExpanded = onToggleReviewsExpanded,
-                    onRetry = onRetryReviews,
-                    onOpenUrl = onOpenUrl,
-                    onOpenReader = onOpenReviewReader,
-                )
-
-                // Characters section
-                charactersSectionItems(
-                    malId = media.malId,
-                    mediaType = media.mediaType,
-                    characters = state.characters,
-                    filteredCharacters = filteredCharacters,
-                    isLoading = state.isCharactersLoading,
-                    error = state.charactersError,
-                    roleFilter = characterRoleFilter,
-                    vaFilter = vaLanguageFilter,
-                    isGridMode = charactersGridMode,
-                    expanded = charactersExpanded,
-                    onRoleFilterChange = onCharacterRoleFilterChange,
-                    onVaFilterChange = onVaLanguageFilterChange,
-                    onToggleGridMode = onToggleCharactersGridMode,
-                    onToggleExpanded = onToggleCharactersExpanded,
-                    onRetry = onRetryCharacters,
-                    onOpenUrl = onOpenUrl,
-                )
-
-                // Stats & Media section
-                item(key = "anchor_stats_media") {
-                    DetailSectionHeading(
-                        title = stringResource(R.string.detail_section_stats_media),
-                        showTopDivider = true,
-                        modifier = Modifier.padding(top = 12.dp, bottom = 14.dp),
-                    )
-                }
-                item(key = "stats_media_body") {
-                    StatsMediaTabContent(
-                        mediaType = media.mediaType,
-                        scoreStats = state.scoreStats,
-                        isScoreStatsLoading = state.isScoreStatsLoading,
-                        scoreStatsError = state.scoreStatsError,
-                        onRetryScoreStats = onRetryScoreStats,
-                        videos = state.videos,
-                        isVideosLoading = state.isVideosLoading,
-                        videosError = state.videosError,
-                        onRetryVideos = onRetryVideos,
-                        themes = state.themes,
-                        isThemesLoading = state.isThemesLoading,
-                        themesError = state.themesError,
-                        onRetryThemes = onRetryThemes,
-                        externalLinks = state.externalLinks,
-                        isExternalLinksLoading = state.isExternalLinksLoading,
-                        externalLinksError = state.externalLinksError,
-                        onRetryExternalLinks = onRetryExternalLinks,
-                        onRetryAllFailed = onRetryMediaStats,
-                        onOpenUrl = onOpenUrl,
-                        onPlayVideo = onPlayVideo,
-                        onCopyText = onCopyText,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DetailTabBar(
-    selectedTab: DetailTab,
-    onSelectTab: (DetailTab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val overviewLabel = stringResource(R.string.detail_tab_overview)
-    val reviewsLabel = stringResource(R.string.detail_tab_reviews)
-    val charactersLabel = stringResource(R.string.detail_tab_characters)
-    val statsMediaLabel = stringResource(R.string.detail_tab_stats_media)
-    val scrollState = rememberScrollState()
-    var viewportWidthPx by remember { mutableIntStateOf(0) }
-    val tabBounds = remember { mutableMapOf<DetailTab, Pair<Int, Int>>() }
-
-    LaunchedEffect(selectedTab, viewportWidthPx) {
-        val bounds = tabBounds[selectedTab] ?: return@LaunchedEffect
-        if (viewportWidthPx <= 0) return@LaunchedEffect
-        val (left, width) = bounds
-        val targetScroll = (left - (viewportWidthPx - width) / 2).coerceIn(0, scrollState.maxValue)
-        scrollState.animateScrollTo(targetScroll)
-    }
-
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .onGloballyPositioned { coords -> viewportWidthPx = coords.size.width }
-            .horizontalScroll(scrollState)
-            .padding(horizontal = 16.dp),
-    ) {
-        DetailTab.entries.forEach { tab ->
-            val selected = tab == selectedTab
-            val label = when (tab) {
-                DetailTab.OVERVIEW -> overviewLabel
-                DetailTab.REVIEWS -> reviewsLabel
-                DetailTab.CHARACTERS -> charactersLabel
-                DetailTab.MEDIA_STATS -> statsMediaLabel
-            }
-            val bg = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            }
-            val fg = if (selected) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            Surface(
-                shape = AniArcShapeTokens.Pill,
-                color = bg,
-                contentColor = fg,
-                onClick = { onSelectTab(tab) },
-                modifier = Modifier
-                    .heightIn(min = 44.dp)
-                    .onGloballyPositioned { coords ->
-                        tabBounds[tab] = coords.positionInParent().x.toInt() to coords.size.width
-                    },
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
             }
         }
     }

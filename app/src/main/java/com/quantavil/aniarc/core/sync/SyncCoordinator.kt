@@ -1,10 +1,10 @@
 package com.quantavil.aniarc.core.sync
 
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.network.anilist.AniListEnrichmentClient
-import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,11 +26,9 @@ class SyncCoordinator @Inject constructor(
         val syncResult = mediaRepository.syncWithTracker()
         if (syncResult.isFailure) return syncResult
 
-        try {
+        runCatchingNonCancel {
             refreshEnrichment(force = false)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.onFailure { e ->
             Timber.w(e, "Best-effort enrichment refresh failed during sync")
             // Best-effort enrichment must never fail list sync.
         }
@@ -59,7 +57,7 @@ class SyncCoordinator @Inject constructor(
         var failedCount = 0
         var lastError: Throwable? = null
 
-        val animeIds = try {
+        val animeIds = runCatchingNonCancel {
             val staleBanners = mediaRepository.getMediaIdsNeedingEnrichment(
                 type = MediaType.ANIME,
                 staleBeforeMs = bannerStaleBeforeMs,
@@ -70,9 +68,7 @@ class SyncCoordinator @Inject constructor(
                 limit = MAX_ENRICH_IDS_PER_PASS,
             )
             (staleBanners + staleAiring).distinct()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             Timber.w(e, "Failed to query anime IDs needing enrichment")
             lastError = e
             emptyList()
@@ -85,15 +81,13 @@ class SyncCoordinator @Inject constructor(
             if (result.third != null) lastError = result.third
         }
 
-        val mangaIds = try {
+        val mangaIds = runCatchingNonCancel {
             mediaRepository.getMediaIdsNeedingEnrichment(
                 type = MediaType.MANGA,
                 staleBeforeMs = bannerStaleBeforeMs,
                 limit = MAX_ENRICH_IDS_PER_PASS,
             )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             Timber.w(e, "Failed to query manga IDs needing enrichment")
             lastError = e
             emptyList()

@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -176,7 +177,7 @@ class P0HardeningTest {
                 clockMs = { 5_000L },
             )
             var expiredCount = 0
-            val job = launch {
+            val job = launch(UnconfinedTestDispatcher(testScheduler)) {
                 manager.sessionExpired.collect { expiredCount += 1 }
             }
             val result = manager.refreshToken("old-r")

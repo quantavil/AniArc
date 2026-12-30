@@ -3,8 +3,6 @@ package com.quantavil.aniarc
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.View
-import android.view.ViewTreeObserver
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantavil.aniarc.core.designsystem.theme.AniArcTheme
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -40,35 +39,20 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var malAuthManager: MalAuthManager
 
-    @Volatile
-    private var isFirstPrefsReady: Boolean = false
-
     private val pendingDeepLink = MutableStateFlow<Pair<Int, MediaType>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        val startedAtMs = SystemClock.uptimeMillis()
+        splashScreen.setKeepOnScreenCondition {
+            preferencesRepository.currentPreferences == null &&
+                (SystemClock.uptimeMillis() - startedAtMs) < PREFS_SPLASH_TIMEOUT_MS
+        }
+
         enableEdgeToEdge()
         consumeDeepLinkIntent(intent)
-
-        isFirstPrefsReady = preferencesRepository.currentPreferences != null
-        val contentView: View = findViewById(android.R.id.content)
-        if (!isFirstPrefsReady) {
-            val startedAtMs = SystemClock.uptimeMillis()
-            val preDrawListener = object : ViewTreeObserver.OnPreDrawListener {
-                override fun onPreDraw(): Boolean {
-                    val ready = isFirstPrefsReady ||
-                        preferencesRepository.currentPreferences != null ||
-                        (SystemClock.uptimeMillis() - startedAtMs) > PREFS_SPLASH_TIMEOUT_MS
-                    return if (ready) {
-                        contentView.viewTreeObserver.removeOnPreDrawListener(this)
-                        true
-                    } else {
-                        false
-                    }
-                }
-            }
-            contentView.viewTreeObserver.addOnPreDrawListener(preDrawListener)
-        }
 
         setContent {
             val prefsOrNull by preferencesRepository.preferences.collectAsStateWithLifecycle(
@@ -76,19 +60,6 @@ class MainActivity : ComponentActivity() {
             )
             val deepLink by pendingDeepLink.collectAsStateWithLifecycle()
             val prefs = prefsOrNull
-
-            LaunchedEffect(prefs) {
-                if (prefs != null) {
-                    isFirstPrefsReady = true
-                }
-            }
-
-            LaunchedEffect(prefs?.airingNotifications, prefs?.isSignedIn, prefs?.useDemoMode) {
-                if (prefs != null) {
-                    workManagerSyncScheduler.scheduleAiringNotifications(prefs.airingNotifications)
-                    workManagerSyncScheduler.schedulePeriodicSync(prefs.isSignedIn && !prefs.useDemoMode)
-                }
-            }
 
             LaunchedEffect(malAuthManager) {
                 malAuthManager.sessionExpired.collect {

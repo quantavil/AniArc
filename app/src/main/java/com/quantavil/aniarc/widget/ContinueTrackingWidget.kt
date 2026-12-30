@@ -43,11 +43,11 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import com.quantavil.aniarc.MainActivity
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import dagger.hilt.android.EntryPointAccessors
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -112,7 +112,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
         context: Context,
         imageLoader: ImageLoader,
         url: String,
-    ): Bitmap? = try {
+    ): Bitmap? = runCatchingNonCancel {
         val request = ImageRequest.Builder(context)
             .data(url)
             .size(96, 144)
@@ -120,9 +120,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
             .build()
         val result = imageLoader.execute(request)
         if (result is SuccessResult) result.image.toBitmap() else null
-    } catch (ce: CancellationException) {
-        throw ce
-    } catch (e: Exception) {
+    }.getOrElse { e ->
         Timber.w(e, "Failed to load poster bitmap for widget")
         null
     }

@@ -1,5 +1,6 @@
 package com.quantavil.aniarc.core.network.mal
 
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.common.clockMsToTimeSource
 import com.quantavil.aniarc.core.common.isSafeHttpUrl
 import com.quantavil.aniarc.core.di.BaseHttpClient
@@ -16,7 +17,6 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -81,7 +81,7 @@ class MalNewsClient internal constructor(
             return Result.success(cached.take(safeLimit))
         }
 
-        return try {
+        return runCatchingNonCancel {
             val xml = withContext(Dispatchers.IO) {
                 withTimeout(REQUEST_TIMEOUT_MS) {
                     val response = httpClient.get(feedUrl)
@@ -99,11 +99,7 @@ class MalNewsClient internal constructor(
             if (parsed.isNotEmpty()) {
                 feedCache.put(FEED_CACHE_KEY, parsed)
             }
-            Result.success(parsed.take(safeLimit))
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (t: Throwable) {
-            Result.failure(t)
+            parsed.take(safeLimit)
         }
     }
 
@@ -117,7 +113,7 @@ class MalNewsClient internal constructor(
             return Result.success(cached)
         }
 
-        return try {
+        return runCatchingNonCancel {
             val html = withContext(Dispatchers.IO) {
                 withTimeout(REQUEST_TIMEOUT_MS) {
                     val response = httpClient.get(normalizedUrl)
@@ -133,11 +129,7 @@ class MalNewsClient internal constructor(
 
             val parsed = parseArticleHtml(url = normalizedUrl, html = html)
             articleCache.put(normalizedUrl, parsed)
-            Result.success(parsed)
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (t: Throwable) {
-            Result.failure(t)
+            parsed
         }
     }
 

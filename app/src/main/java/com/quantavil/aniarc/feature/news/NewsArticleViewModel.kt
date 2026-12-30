@@ -3,12 +3,11 @@ package com.quantavil.aniarc.feature.news
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.quantavil.aniarc.core.domain.fake.FakeDetailExtras
 import com.quantavil.aniarc.core.domain.model.NewsBodyBlock
 import com.quantavil.aniarc.core.domain.model.NewsRelatedMedia
+import com.quantavil.aniarc.core.domain.repository.NewsRepository
 import com.quantavil.aniarc.core.network.mal.MalNewsClient
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +35,7 @@ data class NewsArticleUiState(
 
 @HiltViewModel
 class NewsArticleViewModel @Inject constructor(
-    private val malNewsClient: MalNewsClient,
+    private val newsRepository: NewsRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NewsArticleUiState())
@@ -75,59 +74,37 @@ class NewsArticleViewModel @Inject constructor(
         )
         _uiState.value = initialState
 
-        if (normalizedUrl.trimEnd('/') == DEMO_NEWS_URL) {
-            val demo = FakeDetailExtras.demoArticleDetail(
-                url = normalizedUrl,
-                title = fallbackTitle,
-                summary = fallbackSummary,
-                imageUrl = fallbackImageUrl,
-                publishedAt = fallbackPublishedAt,
-            )
-            _uiState.update { state ->
-                state.copy(
-                    title = demo.title ?: state.title,
-                    author = demo.author,
-                    publishedAt = demo.publishedLabel ?: state.publishedAt,
-                    commentsCount = demo.commentsCount,
-                    imageUrl = state.imageUrl ?: demo.heroImageUrl,
-                    blocks = demo.blocks,
-                    relatedMedia = demo.relatedMedia,
-                    isLoading = false,
-                    loadFailed = false,
-                )
-            }
-            return
-        }
-
         loadJob = viewModelScope.launch {
-            try {
-                malNewsClient.fetchArticleDetail(normalizedUrl)
-                    .onSuccess { detail ->
-                        _uiState.update { state ->
-                            state.copy(
-                                title = state.title.ifBlank { detail.title.orEmpty() },
-                                author = detail.author,
-                                publishedAt = detail.publishedLabel ?: state.publishedAt,
-                                commentsCount = detail.commentsCount,
-                                imageUrl = state.imageUrl ?: detail.heroImageUrl,
-                                blocks = detail.blocks,
-                                relatedMedia = detail.relatedMedia,
-                                isLoading = false,
-                                loadFailed = detail.blocks.isEmpty(),
-                            )
-                        }
+            newsRepository.fetchArticleDetail(
+                url = normalizedUrl,
+                fallbackTitle = fallbackTitle,
+                fallbackSummary = fallbackSummary,
+                fallbackImageUrl = fallbackImageUrl,
+                fallbackPublishedAt = fallbackPublishedAt,
+            )
+                .onSuccess { detail ->
+                    _uiState.update { state ->
+                        state.copy(
+                            title = state.title.ifBlank { detail.title.orEmpty() },
+                            author = detail.author,
+                            publishedAt = detail.publishedLabel ?: state.publishedAt,
+                            commentsCount = detail.commentsCount,
+                            imageUrl = state.imageUrl ?: detail.heroImageUrl,
+                            blocks = detail.blocks,
+                            relatedMedia = detail.relatedMedia,
+                            isLoading = false,
+                            loadFailed = detail.blocks.isEmpty(),
+                        )
                     }
-                    .onFailure {
-                        _uiState.update { state ->
-                            state.copy(
-                                isLoading = false,
-                                loadFailed = true,
-                            )
-                        }
+                }
+                .onFailure {
+                    _uiState.update { state ->
+                        state.copy(
+                            isLoading = false,
+                            loadFailed = true,
+                        )
                     }
-            } catch (ce: CancellationException) {
-                throw ce
-            }
+                }
         }
     }
 
@@ -144,9 +121,5 @@ class NewsArticleViewModel @Inject constructor(
             source = state.source,
             forceRetry = true,
         )
-    }
-
-    private companion object {
-        const val DEMO_NEWS_URL = "https://myanimelist.net/news"
     }
 }

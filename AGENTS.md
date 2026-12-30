@@ -49,32 +49,34 @@ Feature-packaged Unidirectional Data Flow (UDF): `Room Flow -> Repository -> Vie
 app/src/main/java/com/quantavil/aniarc/
 ├── core/
 │   ├── common/            # runCatchingNonCancel, DateFormatters, compact count formatter, ExternalLinks, TimeSources
-│   ├── database/          # Room 2.8.5 AppDatabase, DAOs, entities, MediaRepositoryImpl, PreferencesRepositoryImpl
+│   ├── data/              # SwitchingTrackerRepository, DefaultDetailExtrasRepository, DefaultNewsRepository, DefaultDubRepository
+│   ├── database/          # Room 2.8.5 AppDatabase (v2 + MIGRATION_1_2), DAOs, entities, MediaRepositoryImpl, MediaSyncEngine, MediaMergePolicy, MediaChunkedStore, PreferencesRepositoryImpl
 │   ├── designsystem/
 │   │   ├── components/    # M3 Expressive cards, carousel, badges, format labels, sliders, shimmer
 │   │   └── theme/         # Dynamic color, OLED dark scheme, artwork schemes, shapes, typography
-│   ├── di/                # Hilt bindings (CoreModules, SwitchingTrackerRepository)
+│   ├── di/                # Hilt bindings (CoreModules, debug/release HttpLoggingInstaller)
 │   ├── domain/
 │   │   ├── fake/          # SeedFixtures, FakeTrackerRepository, FakeDetailExtras
 │   │   ├── model/         # Tracker-agnostic models, AnimeSeason, DetailExtras, HomeSection
-│   │   └── repository/    # TrackerRepository, MediaRepository, PreferencesRepository
+│   │   ├── repository/    # TrackerRepository, MediaRepository, PreferencesRepository, DetailExtrasRepository, NewsRepository, DubRepository
+│   │   └── StatsCalculator.kt
 │   ├── network/
 │   │   ├── anilist/       # AniList GraphQL enrichment (idMal_in batching) + TokenBucketRateLimiter
 │   │   ├── dub/           # MyDubList JSON client (6h disk cache, O(1) lookup)
 │   │   ├── github/        # GitHub Releases update checker
 │   │   ├── jikan/         # Tenrai primary / Jikan v4 fallback (reviews, chars/VAs, stats, videos, themes, links, top ONAs)
 │   │   └── mal/           # MAL API v2 OAuth2 PKCE (plain), DTOs, mappers, news RSS/HTML reader, MalTrackerRepository
-│   ├── security/          # Tink AEAD + DataStore encrypted token storage
-│   └── sync/              # WorkManager retry sync & airing notification workers
+│   ├── security/          # Tink AEAD (self-healing, IO dispatcher) + DataStore encrypted token storage
+│   └── sync/              # WorkManager retry sync (KEEP, retry cap, SYNC_FAILED) & airing notification workers
 ├── feature/
 │   ├── auth/              # Custom Tabs OAuth2 login, callback activity, demo entry
-│   ├── detail/            # Continuous vertical-scroll detail view (Overview, Reviews, Characters, Stats & Media), entry editor
+│   ├── detail/            # DetailContract, DetailSupplementalLoader, DetailViewModel, DetailScreen, DetailTabBar, CompactDetailLayout, WideDetailLayout, entry editor
 │   ├── explore/           # Omnibox-style search, RankingCategories, RankingsViewModel/Screen, SeasonalChartScreen, QuickAddSnackbarEffect
-│   ├── home/              # Hero carousel, News, This Season, Airing, Suggested, Upcoming, 17 Top/Popular/Format/Favorites rails
-│   ├── library/           # Watching/Reading first, All last; grid (AniDash -/progress/+) & list (stacked -/+, prominent scores); SinglePassFilter
+│   ├── home/              # HomeContract, HomeHeroBuilder, HomeCatalogLoader, HomeViewModel, HomeScreen, HomeHeroGlow, HomeOverlayTopBar, HomeRails, HomeEmptyStates
+│   ├── library/           # LibraryScreen, LibraryTopSection, LibraryPosterGridCard, LibrarySegmentedListRow, LibraryQuickEditSheet, SinglePassFilter
 │   ├── news/              # Native MAL News article reader screen & ViewModel (Jsoup + cache4k)
 │   ├── settings/          # Appearance, content & feed, HomeFeedSettingsScreen (drag reorder for 23 sections), backup/restore, updater
-│   └── stats/             # KPI bento, status breakdown, score histogram, taste insights, Radar/Donut/Timeline/ranked charts
+│   └── stats/             # StatsScreen, StatsKpiGrid, StatsStatusAndScoreCards, StatsTasteInsights, StatsBreakdownCards, Radar/Donut/Timeline/ranked charts
 ├── navigation/            # AppRoutes (Navigation 3, persistent MainTabs), AppNavDisplay, AppDock
 └── widget/                # Jetpack Glance home-screen widget + EntryPointAccessors action callback
 ```

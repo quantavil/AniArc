@@ -19,6 +19,7 @@ import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import dagger.assisted.Assisted
@@ -47,11 +48,9 @@ class AiringNotificationWorker @AssistedInject constructor(
             }
 
             // Refresh stale airing schedules before checking upcoming episodes.
-            try {
+            runCatchingNonCancel {
                 syncCoordinator.refreshEnrichment(force = false)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
+            }.onFailure { e ->
                 Timber.w(e, "AiringNotificationWorker enrichment refresh failed; using cached schedule")
                 // Fall back to cached enrichment timestamps when offline.
             }

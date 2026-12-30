@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quantavil.aniarc.BuildConfig
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
@@ -190,12 +191,8 @@ class AuthViewModel @Inject constructor(
                 )
             }
 
-            val tokenResult = try {
-                malAuthManager.handleCallbackUri(uri)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Result.failure(t)
+            val tokenResult = runCatchingNonCancel {
+                malAuthManager.handleCallbackUri(uri).getOrThrow()
             }
 
             if (tokenResult.isFailure) {

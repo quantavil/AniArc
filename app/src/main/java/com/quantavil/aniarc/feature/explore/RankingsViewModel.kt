@@ -3,18 +3,18 @@ package com.quantavil.aniarc.feature.explore
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
+import com.quantavil.aniarc.core.domain.repository.DetailExtrasRepository
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
-import com.quantavil.aniarc.core.network.jikan.JikanApiClient
 import com.quantavil.aniarc.core.sync.SyncCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -48,7 +48,7 @@ data class RankingsUiState(
 @HiltViewModel
 class RankingsViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
-    private val jikanApiClient: JikanApiClient,
+    private val detailExtrasRepository: DetailExtrasRepository,
     private val preferencesRepository: PreferencesRepository,
     private val syncCoordinator: SyncCoordinator,
 ) : ViewModel() {
@@ -172,7 +172,7 @@ class RankingsViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             try {
                 val result = if (type == MediaType.ANIME && rankingType == RankingCategories.RANKING_ONA) {
-                    jikanApiClient.fetchTopOna(limit = JIKAN_ONA_LIMIT).onSuccess { items ->
+                    detailExtrasRepository.fetchTopOna(limit = JIKAN_ONA_LIMIT).onSuccess { items ->
                         mediaRepository.upsertMediaItems(items)
                     }
                 } else {
@@ -201,8 +201,6 @@ class RankingsViewModel @Inject constructor(
                             )
                         }
                     }
-            } catch (ce: CancellationException) {
-                throw ce
             } finally {
                 _uiState.update { state ->
                     if (state.mediaType == type && state.selectedRanking == rankingType) {
@@ -227,11 +225,9 @@ class RankingsViewModel @Inject constructor(
             .toList()
         if (missingIds.isEmpty()) return
         viewModelScope.launch {
-            try {
+            runCatchingNonCancel {
                 syncCoordinator.enrichMediaIds(missingIds, type)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
+            }.onFailure { e ->
                 Timber.w(e, "Failed to enrich ranking items for %s", type)
             }
         }

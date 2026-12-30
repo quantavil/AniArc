@@ -3,7 +3,7 @@ package com.quantavil.aniarc.feature.stats
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.quantavil.aniarc.core.database.MediaRepositoryImpl
+import com.quantavil.aniarc.core.domain.StatsCalculator
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.StatsSnapshot
@@ -70,7 +70,7 @@ class StatsViewModel @Inject constructor(
                 if (item.media.mediaType == MediaType.ANIME) animeItems.add(item) else mangaItems.add(item)
             }
             fun computeScope(items: List<LibraryItem>): ComputedScopeStats {
-                val stats = MediaRepositoryImpl.computeStats(items)
+                val stats = StatsCalculator.compute(items)
                 val topItems = items
                     .filter { it.entry.score > 0 }
                     .sortedWith(

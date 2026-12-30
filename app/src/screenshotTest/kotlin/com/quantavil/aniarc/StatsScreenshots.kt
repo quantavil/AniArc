@@ -3,7 +3,7 @@ package com.quantavil.aniarc
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
-import com.quantavil.aniarc.core.database.MediaRepositoryImpl
+import com.quantavil.aniarc.core.domain.StatsCalculator
 import com.quantavil.aniarc.core.designsystem.theme.AniArcTheme
 import com.quantavil.aniarc.core.domain.fake.SeedFixtures
 import com.quantavil.aniarc.core.domain.model.LibraryItem
@@ -28,7 +28,7 @@ private fun buildStatsFixture(): StatsUiState {
         }
     return StatsUiState(
         selectedScope = MediaType.ANIME,
-        stats = MediaRepositoryImpl.computeStats(items),
+        stats = StatsCalculator.compute(items),
         topRatedItems = items.filter { it.entry.score > 0 }.sortedByDescending { it.entry.score }.take(10),
         titleLanguage = TitleLanguage.ENGLISH,
     )
