@@ -52,6 +52,9 @@ internal class FakePreferencesRepository(
     override suspend fun setAiringNotifications(enabled: Boolean) {
         flow.value = flow.value.copy(airingNotifications = enabled)
     }
+    override suspend fun setAllowNsfw(enabled: Boolean) {
+        flow.value = flow.value.copy(allowNsfw = enabled)
+    }
     override suspend fun setLastLibraryMediaType(type: MediaType) {
         flow.value = flow.value.copy(lastLibraryMediaType = type)
     }

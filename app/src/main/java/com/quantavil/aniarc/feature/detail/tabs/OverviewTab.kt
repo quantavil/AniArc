@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -58,6 +59,7 @@ import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
 import com.quantavil.aniarc.core.designsystem.components.ScoreBadge
 import com.quantavil.aniarc.core.designsystem.components.SectionHeader
+import com.quantavil.aniarc.core.designsystem.components.expressiveSquish
 import com.quantavil.aniarc.core.designsystem.components.formatScore
 import com.quantavil.aniarc.core.designsystem.components.pressScale
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
@@ -92,6 +94,7 @@ internal fun OverviewTabContent(
     onToggleSynopsis: () -> Unit,
     onOpenDetail: (Int, MediaType) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenGenre: (String) -> Unit = {},
     showMetadata: Boolean = true,
     featuredTrailer: MediaVideo? = null,
     onPlayVideo: (MediaVideo) -> Unit = {},
@@ -120,31 +123,47 @@ internal fun OverviewTabContent(
                     .padding(bottom = 24.dp),
             ) {
                 media.genres.forEach { genre ->
+                    val interactionSource = remember { MutableInteractionSource() }
                     Surface(
+                        onClick = { onOpenGenre(genre) },
+                        interactionSource = interactionSource,
                         shape = AniArcShapeTokens.Pill,
-                        color = Color.Transparent,
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f),
                         border = BorderStroke(
                             1.dp,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.48f),
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                         ),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.expressiveSquish(interactionSource),
                     ) {
-                        Text(
-                            text = genre,
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(start = 13.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                        ) {
+                            Text(
+                                text = genre,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.62f),
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
                     }
                 }
                 if (showAuthorPills) {
                     media.studiosOrAuthors.take(2).forEach { creator ->
                         Surface(
                             shape = AniArcShapeTokens.Pill,
-                            color = Color.Transparent,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
                             border = BorderStroke(
                                 1.dp,
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.48f),
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f),
                             ),
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ) {
@@ -152,7 +171,7 @@ internal fun OverviewTabContent(
                                 text = stringResource(R.string.detail_by_creator, creator),
                                 style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
                             )
                         }
                     }

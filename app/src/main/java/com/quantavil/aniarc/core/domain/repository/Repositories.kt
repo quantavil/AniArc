@@ -90,6 +90,7 @@ interface PreferencesRepository {
     suspend fun setAutoStartDate(enabled: Boolean)
     suspend fun setAutoComplete(enabled: Boolean)
     suspend fun setAiringNotifications(enabled: Boolean)
+    suspend fun setAllowNsfw(enabled: Boolean)
     suspend fun setLastLibraryMediaType(type: MediaType)
     suspend fun setLibraryGridMode(gridMode: Boolean)
     suspend fun setLibraryGridColumns(columns: Int)

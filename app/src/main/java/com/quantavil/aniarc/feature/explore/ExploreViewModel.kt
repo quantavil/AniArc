@@ -48,6 +48,7 @@ import javax.inject.Inject
 data class ExploreUiState(
     val query: String = "",
     val mediaType: MediaType = MediaType.ANIME,
+    val allowNsfw: Boolean = true,
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
     val isSearching: Boolean = false,
     val searchResults: ImmutableList<MediaItem> = persistentListOf(),
@@ -77,6 +78,7 @@ class ExploreViewModel @Inject constructor(
     private val initialPrefs = preferencesRepository.currentPreferences
     private val _localState = MutableStateFlow(
         ExploreUiState(
+            allowNsfw = initialPrefs?.allowNsfw ?: true,
             titleLanguage = initialPrefs?.titleLanguage ?: TitleLanguage.ENGLISH,
             recentSearches = (initialPrefs?.recentSearches?.take(MAX_RECENT_SEARCHES) ?: emptyList()).toImmutableList(),
         ),
@@ -103,7 +105,7 @@ class ExploreViewModel @Inject constructor(
     }
 
     private val prefsSliceFlow = preferencesRepository.preferences
-        .map { prefs -> prefs.titleLanguage to prefs.recentSearches.take(MAX_RECENT_SEARCHES) }
+        .map { prefs -> Triple(prefs.titleLanguage, prefs.recentSearches.take(MAX_RECENT_SEARCHES), prefs.allowNsfw) }
         .distinctUntilChanged()
 
     private val enrichmentsFlow = mediaRepository.observeAllEnrichmentsMap()
@@ -113,9 +115,10 @@ class ExploreViewModel @Inject constructor(
         prefsSliceFlow,
         entriesByTypeFlow,
         enrichmentsFlow,
-    ) { local, (titleLang, recentSearches), (animeMap, mangaMap), enrichments ->
+    ) { local, (titleLang, recentSearches, allowNsfw), (animeMap, mangaMap), enrichments ->
         val activeMap = if (local.mediaType == MediaType.ANIME) animeMap else mangaMap
         local.copy(
+            allowNsfw = allowNsfw,
             titleLanguage = titleLang,
             recentSearches = recentSearches.toImmutableList(),
             libraryEntriesMap = activeMap.toImmutableMap(),
@@ -129,6 +132,9 @@ class ExploreViewModel @Inject constructor(
         )
 
     private var seasonalJob: Job? = null
+    private val seasonalRequestSeq = AtomicLong(0L)
+    private val searchRequestSeq = AtomicLong(0L)
+    private var lastObservedAllowNsfw: Boolean = initialPrefs?.allowNsfw ?: true
     private val pendingAdds: MutableSet<Pair<Int, MediaType>> = ConcurrentHashMap.newKeySet()
 
     init {
@@ -149,6 +155,32 @@ class ExploreViewModel @Inject constructor(
                         return@collectLatest
                     }
                     executeSearch(req.query, req.mediaType)
+                }
+        }
+
+        // Reload active seasonal chart and search when NSFW preference changes.
+        viewModelScope.launch {
+            preferencesRepository.preferences
+                .map { it.allowNsfw }
+                .distinctUntilChanged()
+                .collect { allowNsfw ->
+                    val changed = allowNsfw != lastObservedAllowNsfw
+                    lastObservedAllowNsfw = allowNsfw
+                    if (!changed) return@collect
+
+                    val current = _localState.value
+                    if (current.seasonalItems.isNotEmpty() || current.hasSeasonalError || current.isLoadingSeasonal) {
+                        loadSeasonalChart(current.seasonalYear, current.seasonalSeason)
+                    }
+                    val trimmed = current.query.trim()
+                    if (trimmed.isNotEmpty()) {
+                        searchRequests.value = SearchRequest(
+                            query = trimmed,
+                            mediaType = current.mediaType,
+                            immediate = true,
+                            requestId = requestSeq.incrementAndGet(),
+                        )
+                    }
                 }
         }
     }
@@ -264,6 +296,7 @@ class ExploreViewModel @Inject constructor(
         val normalizedSeason = normalizeSeason(season)
         val clampedYear = year.coerceIn(MIN_SEASON_YEAR, MAX_SEASON_YEAR)
         seasonalJob?.cancel()
+        val requestId = seasonalRequestSeq.incrementAndGet()
         _localState.update {
             it.copy(
                 seasonalYear = clampedYear,
@@ -276,6 +309,7 @@ class ExploreViewModel @Inject constructor(
         seasonalJob = viewModelScope.launch {
             try {
                 val result = mediaRepository.fetchSeasonalAnime(clampedYear, normalizedSeason)
+                if (requestId != seasonalRequestSeq.get()) return@launch
                 result
                     .onSuccess { items ->
                         _localState.update {
@@ -298,11 +332,13 @@ class ExploreViewModel @Inject constructor(
                         }
                     }
             } finally {
-                _localState.update { state ->
-                    if (state.seasonalYear == clampedYear && state.seasonalSeason == normalizedSeason) {
-                        state.copy(isLoadingSeasonal = false)
-                    } else {
-                        state
+                if (requestId == seasonalRequestSeq.get()) {
+                    _localState.update { state ->
+                        if (state.seasonalYear == clampedYear && state.seasonalSeason == normalizedSeason) {
+                            state.copy(isLoadingSeasonal = false)
+                        } else {
+                            state
+                        }
                     }
                 }
             }
@@ -347,9 +383,11 @@ class ExploreViewModel @Inject constructor(
     }
 
     private suspend fun executeSearch(trimmedQuery: String, mediaType: MediaType) {
+        val requestId = searchRequestSeq.incrementAndGet()
         _localState.update { it.copy(isSearching = true, hasSearchError = false, searchError = null) }
         try {
             val result = mediaRepository.searchMedia(trimmedQuery, mediaType)
+            if (requestId != searchRequestSeq.get()) return
             val latest = _localState.value
             if (latest.query.trim() != trimmedQuery || latest.mediaType != mediaType) return
             result
@@ -374,7 +412,9 @@ class ExploreViewModel @Inject constructor(
                     }
                 }
         } finally {
-            _localState.update { it.copy(isSearching = false) }
+            if (requestId == searchRequestSeq.get()) {
+                _localState.update { it.copy(isSearching = false) }
+            }
         }
     }
 

@@ -201,10 +201,47 @@ data class JikanExternalLinkDto(
     val url: String? = null,
 )
 
+// --- Pagination & Genres ---
+
+@Serializable
+data class JikanPaginationDto(
+    @SerialName("last_visible_page") val lastVisiblePage: Int? = null,
+    @SerialName("has_next_page") val hasNextPage: Boolean = false,
+    @SerialName("current_page") val currentPage: Int = 1,
+)
+
+@Serializable
+data class JikanGenresResponseDto(
+    val data: List<JikanGenreDto> = emptyList(),
+)
+
+@Serializable
+data class JikanGenreDto(
+    @SerialName("mal_id") val malId: Int = 0,
+    val name: String? = null,
+    val count: Int? = null,
+)
+
+@Serializable
+data class JikanPublishedDto(
+    val prop: JikanPublishedPropDto? = null,
+)
+
+@Serializable
+data class JikanPublishedPropDto(
+    val from: JikanDatePartDto? = null,
+)
+
+@Serializable
+data class JikanDatePartDto(
+    val year: Int? = null,
+)
+
 // --- Top Anime ---
 
 @Serializable
 data class JikanTopAnimeResponseDto(
+    val pagination: JikanPaginationDto? = null,
     val data: List<JikanTopAnimeDto> = emptyList(),
 )
 
@@ -337,6 +374,7 @@ data class JikanProducerFullDto(
 
 @Serializable
 data class JikanMangaListResponseDto(
+    val pagination: JikanPaginationDto? = null,
     val data: List<JikanMangaSummaryDto> = emptyList(),
 )
 
@@ -345,9 +383,18 @@ data class JikanMangaSummaryDto(
     @SerialName("mal_id") val malId: Int = 0,
     val title: String? = null,
     @SerialName("title_english") val titleEnglish: String? = null,
+    @SerialName("title_japanese") val titleJapanese: String? = null,
     val images: JikanImagesDto? = null,
     val type: String? = null,
     val score: Float? = null,
     val status: String? = null,
     val chapters: Int? = null,
+    val volumes: Int? = null,
+    val members: Int? = null,
+    val rank: Int? = null,
+    val popularity: Int? = null,
+    val synopsis: String? = null,
+    val published: JikanPublishedDto? = null,
+    val authors: List<JikanNameDto> = emptyList(),
+    val genres: List<JikanNameDto> = emptyList(),
 )

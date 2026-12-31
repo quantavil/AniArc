@@ -56,6 +56,7 @@ class PreferencesRepositoryImpl @Inject constructor(
         val AUTO_START_DATE = booleanPreferencesKey("auto_start_date")
         val AUTO_COMPLETE = booleanPreferencesKey("auto_complete")
         val AIRING_NOTIFICATIONS = booleanPreferencesKey("airing_notifications")
+        val ALLOW_NSFW = booleanPreferencesKey("allow_nsfw")
         val LAST_LIBRARY_MEDIA_TYPE = stringPreferencesKey("last_library_media_type")
         val LIBRARY_GRID_MODE = booleanPreferencesKey("library_grid_mode")
         val LIBRARY_GRID_COLUMNS = intPreferencesKey("library_grid_columns")
@@ -92,6 +93,7 @@ class PreferencesRepositoryImpl @Inject constructor(
                 autoStartDate = prefs[Keys.AUTO_START_DATE] ?: true,
                 autoComplete = prefs[Keys.AUTO_COMPLETE] ?: true,
                 airingNotifications = prefs[Keys.AIRING_NOTIFICATIONS] ?: true,
+                allowNsfw = prefs[Keys.ALLOW_NSFW] ?: true,
                 lastLibraryMediaType = prefs[Keys.LAST_LIBRARY_MEDIA_TYPE]?.let { runCatching { MediaType.valueOf(it) }.getOrNull() } ?: MediaType.ANIME,
                 libraryGridMode = prefs[Keys.LIBRARY_GRID_MODE] ?: true,
                 libraryGridColumns = prefs[Keys.LIBRARY_GRID_COLUMNS]
@@ -180,6 +182,10 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setAiringNotifications(enabled: Boolean) {
         context.aniArcPrefsDataStore.edit { it[Keys.AIRING_NOTIFICATIONS] = enabled }
+    }
+
+    override suspend fun setAllowNsfw(enabled: Boolean) {
+        context.aniArcPrefsDataStore.edit { it[Keys.ALLOW_NSFW] = enabled }
     }
 
     override suspend fun setLastLibraryMediaType(type: MediaType) {
@@ -302,6 +308,7 @@ class PreferencesRepositoryImpl @Inject constructor(
             prefs[Keys.AUTO_START_DATE] = imported.autoStartDate
             prefs[Keys.AUTO_COMPLETE] = imported.autoComplete
             prefs[Keys.AIRING_NOTIFICATIONS] = imported.airingNotifications
+            prefs[Keys.ALLOW_NSFW] = imported.allowNsfw
             prefs[Keys.LAST_LIBRARY_MEDIA_TYPE] = imported.lastLibraryMediaType.name
             prefs[Keys.LIBRARY_GRID_MODE] = imported.libraryGridMode
             prefs[Keys.LIBRARY_GRID_COLUMNS] = if (imported.libraryGridColumns == 2) 2 else 3

@@ -124,6 +124,8 @@
     <string name="settings_home_favorited_manga">Most Favorited Manga</string>
     <string name="settings_home_favorited_manga_subtitle">Most favorited manga</string>
 
+    <string name="settings_allow_nsfw">Show NSFW Content</string>
+    <string name="settings_allow_nsfw_subtitle">Include adult-rated titles in search, charts, and genres</string>
     <string name="settings_show_dub_badge">Show Dub Badges</string>
     <string name="settings_show_dub_badge_subtitle">Show on anime cards &amp; detail</string>
     <string name="settings_dub_language">Dub Language</string>

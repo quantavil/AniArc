@@ -304,6 +304,7 @@ data class AppPreferences(
     val autoStartDate: Boolean = true,
     val autoComplete: Boolean = true,
     val airingNotifications: Boolean = true,
+    val allowNsfw: Boolean = true,
     val lastLibraryMediaType: MediaType = MediaType.ANIME,
     val libraryGridMode: Boolean = true,
     val libraryGridColumns: Int = DEFAULT_LIBRARY_GRID_COLUMNS,

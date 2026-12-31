@@ -5,9 +5,12 @@ import com.quantavil.aniarc.core.domain.model.DubIndex
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.DubStatus
 import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
+import com.quantavil.aniarc.core.domain.model.GenreCategory
+import com.quantavil.aniarc.core.domain.model.GenreMediaPage
 import com.quantavil.aniarc.core.domain.model.MalEntityDetail
 import com.quantavil.aniarc.core.domain.model.MalEntityKind
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
+import com.quantavil.aniarc.core.domain.model.MediaGenre
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
@@ -59,6 +62,21 @@ interface DetailExtrasRepository {
         limit: Int = 25,
         forceRefresh: Boolean = false,
     ): Result<List<MediaItem>>
+
+    suspend fun fetchGenres(
+        type: MediaType,
+        category: GenreCategory = GenreCategory.GENRES,
+        forceRefresh: Boolean = false,
+    ): Result<List<MediaGenre>>
+
+    suspend fun fetchMediaByGenre(
+        type: MediaType,
+        genreId: Int,
+        page: Int = 1,
+        orderBy: String = "members",
+        allowNsfw: Boolean = true,
+        forceRefresh: Boolean = false,
+    ): Result<GenreMediaPage>
 
     suspend fun fetchEntityDetail(
         kind: MalEntityKind,

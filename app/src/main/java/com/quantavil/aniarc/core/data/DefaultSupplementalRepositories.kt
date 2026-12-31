@@ -6,9 +6,12 @@ import com.quantavil.aniarc.core.domain.model.DubIndex
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.DubStatus
 import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
+import com.quantavil.aniarc.core.domain.model.GenreCategory
+import com.quantavil.aniarc.core.domain.model.GenreMediaPage
 import com.quantavil.aniarc.core.domain.model.MalEntityDetail
 import com.quantavil.aniarc.core.domain.model.MalEntityKind
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
+import com.quantavil.aniarc.core.domain.model.MediaGenre
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
@@ -40,6 +43,9 @@ class DefaultDetailExtrasRepository @Inject constructor(
 
     private suspend fun isDemoMode(): Boolean = preferencesRepository.currentPreferences?.useDemoMode
         ?: preferencesRepository.preferences.first().useDemoMode
+
+    private suspend fun allowNsfw(): Boolean = preferencesRepository.currentPreferences?.allowNsfw
+        ?: preferencesRepository.preferences.first().allowNsfw
 
     override suspend fun fetchReviews(
         malId: Int,
@@ -112,7 +118,53 @@ class DefaultDetailExtrasRepository @Inject constructor(
     override suspend fun fetchTopOna(
         limit: Int,
         forceRefresh: Boolean,
-    ): Result<List<MediaItem>> = jikanApiClient.fetchTopOna(limit = limit, forceRefresh = forceRefresh)
+    ): Result<List<MediaItem>> = jikanApiClient.fetchTopOna(
+        limit = limit,
+        allowNsfw = allowNsfw(),
+        forceRefresh = forceRefresh,
+    )
+
+    override suspend fun fetchGenres(
+        type: MediaType,
+        category: GenreCategory,
+        forceRefresh: Boolean,
+    ): Result<List<MediaGenre>> = if (isDemoMode()) {
+        Result.success(FakeDetailExtras.genresFor(type, category))
+    } else {
+        jikanApiClient.fetchGenres(
+            type = type,
+            category = category,
+            forceRefresh = forceRefresh,
+        )
+    }
+
+    override suspend fun fetchMediaByGenre(
+        type: MediaType,
+        genreId: Int,
+        page: Int,
+        orderBy: String,
+        allowNsfw: Boolean,
+        forceRefresh: Boolean,
+    ): Result<GenreMediaPage> = if (isDemoMode()) {
+        Result.success(
+            FakeDetailExtras.mediaByGenre(
+                type = type,
+                genreId = genreId,
+                page = page,
+                orderBy = orderBy,
+                allowNsfw = allowNsfw,
+            ),
+        )
+    } else {
+        jikanApiClient.fetchMediaByGenre(
+            type = type,
+            genreId = genreId,
+            page = page,
+            orderBy = orderBy,
+            allowNsfw = allowNsfw,
+            forceRefresh = forceRefresh,
+        )
+    }
 
     override suspend fun fetchEntityDetail(
         kind: MalEntityKind,

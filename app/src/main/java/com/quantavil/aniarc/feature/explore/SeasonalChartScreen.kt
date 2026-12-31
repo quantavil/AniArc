@@ -51,15 +51,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.designsystem.components.ConnectedChoiceGroup
 import com.quantavil.aniarc.core.designsystem.components.DiscoveryPosterCard
-import com.quantavil.aniarc.core.designsystem.components.ExpressiveChoicePills
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.MediaType
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -175,12 +174,12 @@ fun SeasonalChartScreen(
                         modifier = Modifier.padding(horizontal = 0.dp),
                     )
 
-                    ExpressiveChoicePills(
+                    ConnectedChoiceGroup(
                         options = ExploreViewModel.SEASON_IDS,
                         selected = displayedSeason,
                         label = { seasonShortLabel(it) },
                         onSelect = { s -> viewModel.loadSeasonalChart(displayedYear, s) },
-                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }

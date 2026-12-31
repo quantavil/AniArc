@@ -33,7 +33,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
@@ -52,13 +51,11 @@ import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.SentimentVerySatisfied
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsMartialArts
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -82,7 +79,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -92,7 +88,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -112,14 +107,9 @@ import coil3.request.crossfade
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
-import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.MediaOmnibox
 import com.quantavil.aniarc.core.designsystem.components.expressiveSquish
-import com.quantavil.aniarc.core.designsystem.components.formatMediaFormatLabel
-import com.quantavil.aniarc.core.designsystem.components.formatScore
-import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
 import com.quantavil.aniarc.core.designsystem.components.isDarkPage
-import com.quantavil.aniarc.core.designsystem.components.statusColor
 import com.quantavil.aniarc.core.designsystem.theme.GenreSeedAction
 import com.quantavil.aniarc.core.designsystem.theme.GenreSeedComedy
 import com.quantavil.aniarc.core.designsystem.theme.GenreSeedFantasy
@@ -132,31 +122,40 @@ import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSliceOfLife
 import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSports
 import com.quantavil.aniarc.core.designsystem.theme.artworkColorScheme
 import com.quantavil.aniarc.core.designsystem.theme.tabular
-import com.quantavil.aniarc.core.domain.model.AiringEnrichment
-import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.AnimeSeason
 import com.quantavil.aniarc.core.domain.model.MediaType
-import com.quantavil.aniarc.core.domain.model.TitleLanguage
-import com.quantavil.aniarc.core.domain.model.UserEntry
 
 @Immutable
 private data class ExploreGenreTileData(
-    val query: String,
+    val animeGenreId: Int,
+    val mangaGenreId: Int,
+    val matchName: String,
     val labelRes: Int,
     val icon: ImageVector,
     val seedColor: Color,
+) {
+    fun genreIdFor(mediaType: MediaType): Int = if (mediaType == MediaType.ANIME) animeGenreId else mangaGenreId
+}
+
+@Immutable
+private data class ExploreTileArtwork(
+    val seasonalUrl: String?,
+    val rankingsUrl: String?,
+    val genreUrls: Map<String, String>,
 )
 
 private val EXPLORE_GENRE_TILES: List<ExploreGenreTileData> = listOf(
-    ExploreGenreTileData("Action", R.string.explore_category_action, Icons.Rounded.LocalFireDepartment, GenreSeedAction),
-    ExploreGenreTileData("Fantasy", R.string.explore_category_fantasy, Icons.Rounded.AutoAwesome, GenreSeedFantasy),
-    ExploreGenreTileData("Sci-Fi", R.string.explore_category_scifi, Icons.Rounded.RocketLaunch, GenreSeedSciFi),
-    ExploreGenreTileData("Romance", R.string.explore_category_romance, Icons.Rounded.Favorite, GenreSeedRomance),
-    ExploreGenreTileData("Mystery", R.string.explore_category_mystery, Icons.Rounded.Psychology, GenreSeedMystery),
-    ExploreGenreTileData("Slice of Life", R.string.explore_category_slice, Icons.Rounded.Coffee, GenreSeedSliceOfLife),
-    ExploreGenreTileData("Adventure", R.string.explore_category_adventure, Icons.Rounded.Explore, GenreSeedSports),
-    ExploreGenreTileData("Comedy", R.string.explore_category_comedy, Icons.Rounded.SentimentVerySatisfied, GenreSeedComedy),
-    ExploreGenreTileData("Drama", R.string.explore_category_drama, Icons.Rounded.Visibility, GenreSeedHorror),
-    ExploreGenreTileData("Thriller", R.string.explore_category_thriller, Icons.Rounded.SportsMartialArts, GenreSeedMystery),
+    ExploreGenreTileData(1, 1, "Action", R.string.explore_category_action, Icons.Rounded.LocalFireDepartment, GenreSeedAction),
+    ExploreGenreTileData(10, 10, "Fantasy", R.string.explore_category_fantasy, Icons.Rounded.AutoAwesome, GenreSeedFantasy),
+    ExploreGenreTileData(24, 24, "Sci-Fi", R.string.explore_category_scifi, Icons.Rounded.RocketLaunch, GenreSeedSciFi),
+    ExploreGenreTileData(22, 22, "Romance", R.string.explore_category_romance, Icons.Rounded.Favorite, GenreSeedRomance),
+    ExploreGenreTileData(7, 7, "Mystery", R.string.explore_category_mystery, Icons.Rounded.Psychology, GenreSeedMystery),
+    ExploreGenreTileData(36, 36, "Slice of Life", R.string.explore_category_slice, Icons.Rounded.Coffee, GenreSeedSliceOfLife),
+    ExploreGenreTileData(2, 2, "Adventure", R.string.explore_category_adventure, Icons.Rounded.Explore, GenreSeedSports),
+    ExploreGenreTileData(4, 4, "Comedy", R.string.explore_category_comedy, Icons.Rounded.SentimentVerySatisfied, GenreSeedComedy),
+    ExploreGenreTileData(8, 8, "Drama", R.string.explore_category_drama, Icons.Rounded.Visibility, GenreSeedHorror),
+    // Suspense is 41 on Anime and 45 on Manga (41 on Manga is Seinen).
+    ExploreGenreTileData(41, 45, "Suspense", R.string.explore_category_suspense, Icons.Rounded.SportsMartialArts, GenreSeedMystery),
 )
 
 private val EXPLORE_GENRE_TILE_ROWS: List<List<ExploreGenreTileData>> =
@@ -191,6 +190,7 @@ fun ExploreScreen(
     onOpenDetail: (Int, MediaType) -> Unit,
     onOpenSeasonalChart: (Int, String) -> Unit,
     onOpenRankings: (MediaType, String) -> Unit,
+    onOpenGenreBrowse: (MediaType, Int?, String?) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     isActive: Boolean = true,
@@ -231,6 +231,11 @@ fun ExploreScreen(
             R.string.explore_search_placeholder_manga
         },
     )
+
+    LaunchedEffect(Unit) {
+        val currentSeason = AnimeSeason.current()
+        viewModel.initializeSeasonalChart(currentSeason.year, currentSeason.season)
+    }
 
     LaunchedEffect(isActive) {
         if (!isActive && isSearchFocused) {
@@ -416,37 +421,49 @@ fun ExploreScreen(
                 // Idle Browse Experience (OpenStream SearchScreen + GenreWall)
                 // Recent searches only appear in the Google/Chrome-style dropdown when the search bar is focused.
                 item(key = "genre_wall", contentType = "genre_wall") {
-                    val topSeasonal = uiState.seasonalItems.firstOrNull()
-                    val topSeasonalArt = topSeasonal?.let {
-                        val enrich = uiState.enrichmentFor(it)
-                        enrich?.bannerUrl
-                            ?: enrich?.hdCoverUrl
-                            ?: it.posterUrl
-                    }
                     val seasonalLabel = seasonLabel(uiState.seasonalSeason, uiState.seasonalYear)
-                    val artPool = remember(uiState.seasonalItems, uiState.enrichmentsMap) {
-                        uiState.seasonalItems.mapNotNull { item ->
+                    val tileArtwork = remember(uiState.seasonalItems, uiState.enrichmentsMap) {
+                        val artPool = uiState.seasonalItems.mapNotNull { item ->
                             val enrich = uiState.enrichmentFor(item)
-                            enrich?.bannerUrl ?: enrich?.hdCoverUrl ?: item.posterUrl
+                            val url = enrich?.bannerUrl ?: enrich?.hdCoverUrl ?: item.posterUrl
+                            url?.takeIf { it.isNotBlank() }?.let { item to it }
                         }
+                        val usedUrls = HashSet<String>()
+                        val seasonalUrl = artPool.firstOrNull()?.second?.also { usedUrls.add(it) }
+                        val rankingsUrl = artPool.firstOrNull { it.second !in usedUrls }?.second?.also { usedUrls.add(it) }
+                            ?: artPool.getOrNull(1)?.second
+                        val urlsOnly = artPool.map { it.second }
+                        val genreUrls = LinkedHashMap<String, String>(EXPLORE_GENRE_TILES.size)
+                        EXPLORE_GENRE_TILES.forEachIndexed { index, tile ->
+                            val matched = artPool.firstOrNull { (item, url) ->
+                                url !in usedUrls && item.genres.any { it.equals(tile.matchName, ignoreCase = true) }
+                            }?.second
+                            val fallback = artPool.firstOrNull { it.second !in usedUrls }?.second
+                                ?: if (urlsOnly.isNotEmpty()) urlsOnly[(index + 2) % urlsOnly.size] else null
+                            val chosen = matched ?: fallback
+                            if (chosen != null) {
+                                usedUrls.add(chosen)
+                                genreUrls[tile.matchName] = chosen
+                            }
+                        }
+                        ExploreTileArtwork(
+                            seasonalUrl = seasonalUrl,
+                            rankingsUrl = rankingsUrl,
+                            genreUrls = genreUrls,
+                        )
                     }
+
+                    val dividerStart = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+                    val dividerMid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)
+                    val dividerEnd = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.12f)
 
                     Column(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
-                            .padding(top = 28.dp),
+                            .padding(top = 20.dp),
                     ) {
-                        Text(
-                            text = stringResource(R.string.explore_categories_title),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier
-                                .padding(start = 4.dp, bottom = 4.dp)
-                                .semantics { heading() },
-                        )
-
                         // Dual launch cards: Seasonal + Rankings
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -459,7 +476,7 @@ fun ExploreScreen(
                                 seedColor = GenreSeedSeason,
                                 dark = darkPage,
                                 context = context,
-                                imageUrl = topSeasonalArt,
+                                imageUrl = tileArtwork.seasonalUrl,
                                 height = 122.dp,
                                 cornerRadius = 28.dp,
                                 onClick = { onOpenSeasonalChart(uiState.seasonalYear, uiState.seasonalSeason) },
@@ -472,7 +489,7 @@ fun ExploreScreen(
                                 seedColor = GenreSeedFantasy,
                                 dark = darkPage,
                                 context = context,
-                                imageUrl = artPool.getOrNull(1),
+                                imageUrl = tileArtwork.rankingsUrl,
                                 height = 122.dp,
                                 cornerRadius = 28.dp,
                                 onClick = {
@@ -485,6 +502,55 @@ fun ExploreScreen(
                             )
                         }
 
+                        // Subtle gradient divider separating primary launchers from Genres.
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp, bottom = 2.dp)
+                                .height(1.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0f to dividerStart,
+                                        0.45f to dividerMid,
+                                        1f to dividerEnd,
+                                    ),
+                                ),
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.explore_categories_title),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            TextButton(
+                                onClick = {
+                                    focusManager.clearFocus()
+                                    onOpenGenreBrowse(uiState.mediaType, null, null)
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.genres_all_btn),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+
                         // Asymmetric alternating pairs (OpenStream GenreWall rhythm: 1.25f : 1f)
                         EXPLORE_GENRE_TILE_ROWS.forEachIndexed { rowIndex, pair ->
                             Row(
@@ -493,24 +559,24 @@ fun ExploreScreen(
                             ) {
                                 pair.forEachIndexed { colIndex, tile ->
                                     val isWide = pair.size == 2 && colIndex == rowIndex % 2
-                                    val artUrl = if (artPool.isNotEmpty()) {
-                                        artPool[(rowIndex * 2 + colIndex + 1) % artPool.size]
-                                    } else {
-                                        null
-                                    }
+                                    val label = stringResource(tile.labelRes)
                                     MeltingBentoTile(
-                                        title = stringResource(tile.labelRes),
+                                        title = label,
                                         subtitle = null,
                                         icon = tile.icon,
                                         seedColor = tile.seedColor,
                                         dark = darkPage,
                                         context = context,
-                                        imageUrl = artUrl,
+                                        imageUrl = tileArtwork.genreUrls[tile.matchName],
                                         height = 114.dp,
                                         cornerRadius = 28.dp,
                                         onClick = {
                                             focusManager.clearFocus()
-                                            viewModel.submitSearch(tile.query)
+                                            onOpenGenreBrowse(
+                                                uiState.mediaType,
+                                                tile.genreIdFor(uiState.mediaType),
+                                                label,
+                                            )
                                         },
                                         modifier = Modifier.weight(if (isWide) 1.25f else 1f),
                                     )
@@ -755,101 +821,6 @@ private fun RecentSearchesDropdown(
                     )
                 }
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ExploreResultRow(
-    item: MediaItem,
-    index: Int,
-    count: Int,
-    enrichment: AiringEnrichment?,
-    entry: UserEntry?,
-    titleLanguage: TitleLanguage,
-    onClick: () -> Unit,
-    onQuickAdd: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val displayTitle = item.displayTitle(titleLanguage)
-    val posterUrl = enrichment?.hdCoverUrl ?: item.posterUrl
-    val shape = ListItemDefaults.segmentedShapes(index = index, count = count).shape
-
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(56.dp)
-                    .height(82.dp)
-                    .clip(RoundedCornerShape(14.dp)),
-            ) {
-                MediaArtwork(
-                    malId = item.malId,
-                    imageUrl = posterUrl,
-                    contentDescription = displayTitle,
-                    coverAccentHex = enrichment?.coverAccentHex,
-                    crossfadeMs = 0,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = displayTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val meta = formatMediaMeta(item)
-                if (meta.isNotBlank()) {
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                item.meanScore?.takeIf { it > 0f }?.let { score ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Star,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = formatScore(score),
-                            style = MaterialTheme.typography.labelMedium.tabular(),
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
-
-            QuickAddOrStatusAction(
-                item = item,
-                entry = entry,
-                testTagPrefix = "explore_add",
-                onQuickAdd = onQuickAdd,
-            )
         }
     }
 }

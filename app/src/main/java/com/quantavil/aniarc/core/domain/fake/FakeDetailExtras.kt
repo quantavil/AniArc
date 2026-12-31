@@ -4,10 +4,14 @@ import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubIndex
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
+import com.quantavil.aniarc.core.domain.model.GenreCategory
+import com.quantavil.aniarc.core.domain.model.GenreMediaPage
 import com.quantavil.aniarc.core.domain.model.MalEntityDetail
 import com.quantavil.aniarc.core.domain.model.MalEntityKind
 import com.quantavil.aniarc.core.domain.model.MalEntityWork
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
+import com.quantavil.aniarc.core.domain.model.MediaGenre
+import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
@@ -20,6 +24,7 @@ import com.quantavil.aniarc.core.domain.model.NewsInlineLink
 import com.quantavil.aniarc.core.domain.model.NewsRelatedMedia
 import com.quantavil.aniarc.core.domain.model.ScoreDistributionBucket
 import com.quantavil.aniarc.core.domain.model.VoiceActorCredit
+import java.util.Locale
 
 /**
  * Deterministic supplemental detail data for Demo Mode so Reviews, Characters, Stats,
@@ -554,5 +559,93 @@ object FakeDetailExtras {
                 ),
             )
         }
+    }
+
+    // Matches GenreCategory.EXPLICIT (Ecchi=9, Hentai=12, Erotica=49) in Demo Mode.
+    private val explicitGenreIds = setOf(9, 12, 49)
+
+    fun genresFor(type: MediaType, category: GenreCategory): List<MediaGenre> {
+        val countOffset = if (type == MediaType.MANGA) 1200 else 0
+        val items = when (category) {
+            GenreCategory.GENRES -> listOf(
+                MediaGenre(1, "Action", 5111 + countOffset, category),
+                MediaGenre(2, "Adventure", 4082 + countOffset, category),
+                MediaGenre(46, "Award Winning", 254 + countOffset, category),
+                MediaGenre(4, "Comedy", 7321 + countOffset, category),
+                MediaGenre(8, "Drama", 2954 + countOffset, category),
+                MediaGenre(10, "Fantasy", 5642 + countOffset, category),
+                MediaGenre(47, "Gourmet", 192 + countOffset, category),
+                MediaGenre(14, "Horror", 561 + countOffset, category),
+                MediaGenre(7, "Mystery", 936 + countOffset, category),
+                MediaGenre(22, "Romance", 2145 + countOffset, category),
+                MediaGenre(24, "Sci-Fi", 3210 + countOffset, category),
+                MediaGenre(36, "Slice of Life", 1689 + countOffset, category),
+                MediaGenre(30, "Sports", 785 + countOffset, category),
+                MediaGenre(37, "Supernatural", 1532 + countOffset, category),
+                MediaGenre(if (type == MediaType.MANGA) 45 else 41, "Suspense", 432 + countOffset, category),
+            )
+
+            GenreCategory.EXPLICIT -> listOf(
+                MediaGenre(9, "Ecchi", 812 + countOffset, category),
+                MediaGenre(49, "Erotica", 68 + countOffset, category),
+                MediaGenre(12, "Hentai", 1659 + countOffset, category),
+            )
+
+            GenreCategory.THEMES -> listOf(
+                MediaGenre(13, "Historical", 1598 + countOffset, category),
+                MediaGenre(62, "Isekai", 412 + countOffset, category),
+                MediaGenre(18, "Mecha", 1291 + countOffset, category),
+                MediaGenre(19, "Music", 4320 + countOffset, category),
+                MediaGenre(40, "Psychological", 434 + countOffset, category),
+                MediaGenre(23, "School", 2114 + countOffset, category),
+            )
+
+            GenreCategory.DEMOGRAPHICS -> listOf(
+                MediaGenre(if (type == MediaType.MANGA) 42 else 43, "Josei", 164 + countOffset, category),
+                MediaGenre(15, "Kids", 6520 + countOffset, category),
+                MediaGenre(if (type == MediaType.MANGA) 41 else 42, "Seinen", 1043 + countOffset, category),
+                MediaGenre(25, "Shoujo", 679 + countOffset, category),
+                MediaGenre(27, "Shounen", 2045 + countOffset, category),
+            )
+        }
+        return items.sortedBy { it.name.lowercase(Locale.ROOT) }
+    }
+
+    fun mediaByGenre(
+        type: MediaType,
+        genreId: Int,
+        page: Int,
+        orderBy: String,
+        allowNsfw: Boolean,
+    ): GenreMediaPage {
+        val safePage = page.coerceAtLeast(1)
+        if (safePage > 1) {
+            return GenreMediaPage(items = emptyList(), hasNextPage = false, currentPage = safePage)
+        }
+        if (!allowNsfw && genreId in explicitGenreIds) {
+            return GenreMediaPage(items = emptyList(), hasNextPage = false, currentPage = safePage)
+        }
+        val targetGenreName = GenreCategory.entries
+            .flatMap { category -> genresFor(type, category) }
+            .firstOrNull { it.id == genreId }
+            ?.name
+            ?: return GenreMediaPage(items = emptyList(), hasNextPage = false, currentPage = safePage)
+
+        val matched = SeedFixtures.seedMediaItems()
+            .filter { item ->
+                item.mediaType == type &&
+                    item.genres.any { g -> g.equals(targetGenreName, ignoreCase = true) }
+            }
+        val sorted = if (orderBy == "score") {
+            matched.sortedByDescending { it.meanScore ?: 0f }
+        } else {
+            matched.sortedWith(
+                compareBy<MediaItem>(
+                    { it.rank ?: Int.MAX_VALUE },
+                    { -(it.memberCount ?: 0) },
+                ),
+            )
+        }
+        return GenreMediaPage(items = sorted, hasNextPage = false, currentPage = safePage)
     }
 }

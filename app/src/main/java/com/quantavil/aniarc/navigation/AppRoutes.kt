@@ -43,6 +43,13 @@ sealed interface AppRoute : NavKey {
     data class Rankings(val mediaType: MediaType, val initialRanking: String) : AppRoute
 
     @Serializable
+    data class GenreBrowse(
+        val mediaType: MediaType,
+        val initialGenreId: Int? = null,
+        val initialGenreName: String? = null,
+    ) : AppRoute
+
+    @Serializable
     data class NewsArticle(
         val url: String,
         val title: String,

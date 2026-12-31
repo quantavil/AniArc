@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.Explicit
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
@@ -397,7 +398,7 @@ fun SettingsScreen(
 
             // Content & Feed group (Home Feed & Library Cards open dedicated customization screens)
             item(key = "group_content") {
-                val contentRowCount = if (prefs.showDubBadge) 6 else 4
+                val contentRowCount = if (prefs.showDubBadge) 7 else 5
                 val badgeLabels = buildList {
                     if (prefs.showMalScoreBadge) add(stringResource(R.string.settings_library_cards_badge_short_mal))
                     if (prefs.showUserScoreBadge) add(stringResource(R.string.settings_library_cards_badge_short_user))
@@ -453,6 +454,15 @@ fun SettingsScreen(
                     SettingsSwitchRow(
                         index = 3,
                         count = contentRowCount,
+                        icon = Icons.Rounded.Explicit,
+                        title = stringResource(R.string.settings_allow_nsfw),
+                        supporting = stringResource(R.string.settings_allow_nsfw_subtitle),
+                        checked = prefs.allowNsfw,
+                        onCheckedChange = viewModel::setAllowNsfw,
+                    )
+                    SettingsSwitchRow(
+                        index = 4,
+                        count = contentRowCount,
                         icon = Icons.Rounded.Subtitles,
                         title = stringResource(R.string.settings_show_dub_badge),
                         supporting = stringResource(R.string.settings_show_dub_badge_subtitle),
@@ -466,8 +476,8 @@ fun SettingsScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                             SettingsFlowChoiceRow(
-                                index = 4,
-                                count = 6,
+                                index = 5,
+                                count = 7,
                                 icon = Icons.Rounded.RecordVoiceOver,
                                 title = stringResource(R.string.settings_dub_language),
                                 supporting = stringResource(R.string.settings_dub_language_subtitle),
@@ -477,8 +487,8 @@ fun SettingsScreen(
                                 onSelect = viewModel::setDubLanguage,
                             )
                             SettingsFlowChoiceRow(
-                                index = 5,
-                                count = 6,
+                                index = 6,
+                                count = 7,
                                 icon = Icons.Rounded.VerifiedUser,
                                 title = stringResource(R.string.settings_dub_confidence),
                                 supporting = stringResource(R.string.settings_dub_confidence_subtitle),

@@ -59,7 +59,7 @@
     <string name="rankings_error_title">Could not load rankings</string>
     <string name="rankings_spotlight_tag">#1 %1$s</string>
 
-    <string name="explore_categories_title">Browse Categories</string>
+    <string name="explore_categories_title">Genres</string>
     <string name="explore_category_action">Action</string>
     <string name="explore_category_fantasy">Fantasy</string>
     <string name="explore_category_scifi">Sci-Fi</string>
@@ -69,7 +69,7 @@
     <string name="explore_category_adventure">Adventure</string>
     <string name="explore_category_comedy">Comedy</string>
     <string name="explore_category_drama">Drama</string>
-    <string name="explore_category_thriller">Thriller</string>
+    <string name="explore_category_suspense">Suspense</string>
 
     <string name="explore_add_btn">Add</string>
     <plurals name="explore_results_count">
@@ -98,4 +98,36 @@
     <string name="seasonal_empty_body">Try another season or year to explore more anime releases.</string>
     <string name="seasonal_error_title">Could not load season</string>
     <string name="seasonal_error_body">Unable to load seasonal anime. Check your connection and try again.</string>
+
+    <string name="genres_title">All Genres</string>
+    <string name="genres_all_btn">All genres</string>
+    <string name="genres_back_cd">Back</string>
+    <string name="genres_subtitle_loading">Loading categories…</string>
+    <string name="genres_filter_placeholder_anime">Filter anime genres and themes</string>
+    <string name="genres_filter_placeholder_manga">Filter manga genres and themes</string>
+    <string name="genres_filter_clear_cd">Clear filter</string>
+    <string name="genres_cat_genres">Genres</string>
+    <string name="genres_cat_themes">Themes</string>
+    <string name="genres_cat_demographics">Demo</string>
+    <string name="genres_cat_explicit">Explicit</string>
+    <string name="genres_sort_popular">Most Popular</string>
+    <string name="genres_sort_score">Top Rated</string>
+    <string name="genres_load_more">Load more</string>
+    <string name="genres_empty_title">No titles found</string>
+    <string name="genres_empty_body">Try another genre or sort order.</string>
+    <string name="genres_empty_nsfw_body">Explicit titles are currently hidden in your Content settings. Enable NSFW content to browse them.</string>
+    <string name="genres_filter_empty_title">No matching categories</string>
+    <string name="genres_filter_empty_body">Nothing matched \"%1$s\". Try a different keyword or category.</string>
+    <string name="genres_error_title">Could not load genres</string>
+    <string name="genres_error_body">Unable to load genres from MyAnimeList. Check your connection and try again.</string>
+    <string name="genres_browse_subtitle_loading">Loading titles…</string>
+    <string name="genres_title_count">%1$s titles</string>
+    <plurals name="genres_count">
+        <item quantity="one">%1$s • %2$d category</item>
+        <item quantity="other">%1$s • %2$d categories</item>
+    </plurals>
+    <plurals name="genres_browse_subtitle_count">
+        <item quantity="one">%1$s • %2$d title</item>
+        <item quantity="other">%1$s • %2$d titles</item>
+    </plurals>
 </resources>

@@ -6,6 +6,7 @@ import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.UserEntry
+import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.security.TokenStore
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -25,18 +26,21 @@ import io.ktor.http.Parameters
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class MalApiClient internal constructor(
     private val client: HttpClient,
+    private val allowNsfwProvider: suspend () -> Boolean = { true },
 ) {
     @Inject
     constructor(
         @BaseHttpClient baseHttpClient: HttpClient,
         tokenStore: TokenStore,
         authManager: MalAuthManager,
+        preferencesRepository: PreferencesRepository,
     ) : this(
         client = baseHttpClient.config {
             install(Auth) {
@@ -66,6 +70,10 @@ class MalApiClient internal constructor(
                     }
                 }
             }
+        },
+        allowNsfwProvider = {
+            preferencesRepository.currentPreferences?.allowNsfw
+                ?: preferencesRepository.preferences.first().allowNsfw
         },
     )
 
@@ -164,7 +172,7 @@ class MalApiClient internal constructor(
             parameter("q", query)
             parameter("limit", limit.coerceIn(1, 100))
             parameter("offset", offset.coerceAtLeast(0))
-            parameter("nsfw", true)
+            parameter("nsfw", allowNsfwProvider())
             parameter("fields", fields)
         }
         ensureSuccess(response)
@@ -180,7 +188,7 @@ class MalApiClient internal constructor(
         val response = client.get("$BASE_URL/anime/season/$year/${season.lowercase()}") {
             parameter("sort", "anime_num_list_users")
             parameter("limit", limit.coerceIn(1, 500))
-            parameter("nsfw", true)
+            parameter("nsfw", allowNsfwProvider())
             parameter("fields", ANIME_SUMMARY_FIELDS)
         }
         ensureSuccess(response)
@@ -191,7 +199,7 @@ class MalApiClient internal constructor(
     suspend fun fetchSuggestions(limit: Int = 20): List<MediaItem> {
         val response = client.get("$BASE_URL/anime/suggestions") {
             parameter("limit", limit.coerceIn(1, 100))
-            parameter("nsfw", true)
+            parameter("nsfw", allowNsfwProvider())
             parameter("fields", ANIME_SUMMARY_FIELDS)
         }
         ensureSuccess(response)
@@ -209,7 +217,7 @@ class MalApiClient internal constructor(
         val response = client.get("$BASE_URL/$mediaPath/ranking") {
             parameter("ranking_type", rankingType)
             parameter("limit", limit.coerceIn(1, 500))
-            parameter("nsfw", true)
+            parameter("nsfw", allowNsfwProvider())
             parameter("fields", fields)
         }
         ensureSuccess(response)
@@ -280,6 +288,9 @@ class MalApiClient internal constructor(
                 parsed.host.equals(MAL_API_HOST, ignoreCase = true)
         }
 
-        internal fun createForTesting(httpClient: HttpClient): MalApiClient = MalApiClient(httpClient)
+        internal fun createForTesting(
+            httpClient: HttpClient,
+            allowNsfwProvider: suspend () -> Boolean = { true },
+        ): MalApiClient = MalApiClient(httpClient, allowNsfwProvider)
     }
 }

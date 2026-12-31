@@ -107,6 +107,7 @@ fun DetailScreen(
     onOpenDetail: (Int, MediaType) -> Unit,
     modifier: Modifier = Modifier,
     onOpenEntity: (MalEntityKind, Int, String, String) -> Unit = { _, _, _, _ -> },
+    onOpenGenre: (MediaType, String) -> Unit = { _, _ -> },
     viewModel: DetailViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(malId, mediaType) {
@@ -574,6 +575,7 @@ fun DetailScreen(
                                 onEditClick = viewModel::openEditor,
                                 onToggleSynopsis = viewModel::toggleSynopsis,
                                 onOpenDetail = onOpenDetail,
+                                onGenreClick = { genre -> onOpenGenre(media.mediaType, genre) },
                                 onStudioClick = onStudioClick,
                                 onReviewSortChange = { reviewSort = it },
                                 onReviewScoreChange = { selectedReviewScore = it },
@@ -646,6 +648,7 @@ fun DetailScreen(
                                 onEditClick = viewModel::openEditor,
                                 onToggleSynopsis = viewModel::toggleSynopsis,
                                 onOpenDetail = onOpenDetail,
+                                onGenreClick = { genre -> onOpenGenre(media.mediaType, genre) },
                                 onStudioClick = onStudioClick,
                                 onReviewSortChange = { reviewSort = it },
                                 onReviewScoreChange = { selectedReviewScore = it },

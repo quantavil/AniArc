@@ -68,6 +68,7 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.feature.auth.AuthScreen
 import com.quantavil.aniarc.feature.detail.DetailScreen
 import com.quantavil.aniarc.feature.explore.ExploreScreen
+import com.quantavil.aniarc.feature.explore.GenresScreen
 import com.quantavil.aniarc.feature.explore.RankingsScreen
 import com.quantavil.aniarc.feature.explore.SeasonalChartScreen
 import com.quantavil.aniarc.feature.home.HomeScreen
@@ -314,6 +315,15 @@ fun AppNavDisplay(
                                             onOpenRankings = { mediaType, initialRanking ->
                                                 backStack.add(AppRoute.Rankings(mediaType = mediaType, initialRanking = initialRanking))
                                             },
+                                            onOpenGenreBrowse = { mediaType, genreId, genreName ->
+                                                backStack.add(
+                                                    AppRoute.GenreBrowse(
+                                                        mediaType = mediaType,
+                                                        initialGenreId = genreId,
+                                                        initialGenreName = genreName,
+                                                    ),
+                                                )
+                                            },
                                             onOpenSettings = { backStack.add(AppRoute.Settings) },
                                             isActive = tabKey == activeTabName,
                                         )
@@ -391,6 +401,15 @@ fun AppNavDisplay(
                                     ),
                                 )
                             },
+                            onOpenGenre = { mediaType, genreName ->
+                                backStack.add(
+                                    AppRoute.GenreBrowse(
+                                        mediaType = mediaType,
+                                        initialGenreId = null,
+                                        initialGenreName = genreName,
+                                    ),
+                                )
+                            },
                         )
                     }
                     entry<AppRoute.SeasonalChart> { key ->
@@ -405,6 +424,15 @@ fun AppNavDisplay(
                         RankingsScreen(
                             mediaType = key.mediaType,
                             initialRanking = key.initialRanking,
+                            onBack = ::navigateUp,
+                            onOpenDetail = ::openDetail,
+                        )
+                    }
+                    entry<AppRoute.GenreBrowse> { key ->
+                        GenresScreen(
+                            mediaType = key.mediaType,
+                            initialGenreId = key.initialGenreId,
+                            initialGenreName = key.initialGenreName,
                             onBack = ::navigateUp,
                             onOpenDetail = ::openDetail,
                         )

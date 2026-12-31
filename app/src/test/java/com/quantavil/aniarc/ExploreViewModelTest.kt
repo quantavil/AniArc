@@ -1,6 +1,8 @@
 package com.quantavil.aniarc
 
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
+import com.quantavil.aniarc.core.domain.model.AnimeSeason
+import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.BackupRestoreSummary
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
@@ -12,6 +14,7 @@ import com.quantavil.aniarc.core.domain.model.ProgressUpdateResult
 import com.quantavil.aniarc.core.domain.model.StatsSnapshot
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
+import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.network.anilist.AniListEnrichmentClient
 import com.quantavil.aniarc.core.network.anilist.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.sync.SyncCoordinator
@@ -23,6 +26,7 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -43,8 +47,10 @@ import java.io.IOException
 private class FakeExploreMediaRepository(
     private val animeEntries: Map<Int, UserEntry> = emptyMap(),
     private val mangaEntries: Map<Int, UserEntry> = emptyMap(),
+    private val seasonalItems: List<MediaItem> = emptyList(),
 ) : MediaRepository {
     var searchAttempts = 0
+    var seasonalAttempts = 0
     var shouldFailNextSearch = true
     var lastSearchType: MediaType? = null
 
@@ -102,9 +108,26 @@ private class FakeExploreMediaRepository(
         )
     }
 
-    override suspend fun fetchSeasonalAnime(year: Int, season: String): Result<List<MediaItem>> = Result.success(emptyList())
+    override suspend fun fetchSeasonalAnime(year: Int, season: String): Result<List<MediaItem>> {
+        seasonalAttempts += 1
+        return Result.success(seasonalItems)
+    }
     override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = Result.success(emptyList())
     override suspend fun fetchRankings(type: MediaType, rankingType: String): Result<List<MediaItem>> = Result.success(emptyList())
+}
+
+private class MutableAllowNsfwPrefs(
+    private val delegate: PreferencesRepository,
+    initial: AppPreferences = AppPreferences(),
+) : PreferencesRepository by delegate {
+    private val state = MutableStateFlow(initial)
+    override val currentPreferences: AppPreferences
+        get() = state.value
+    override val preferences: Flow<AppPreferences> = state
+
+    fun emitAllowNsfw(allow: Boolean) {
+        state.value = state.value.copy(allowNsfw = allow)
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -179,6 +202,93 @@ class ExploreViewModelTest {
                 vm.uiState.first { it.libraryEntriesMap[101]?.status == ListStatus.PLANNING }.libraryEntriesMap[101]?.status,
             )
             assertEquals(MediaType.MANGA, repo.lastSearchType)
+
+            collector.cancel()
+            advanceTimeBy(5_100L)
+            advanceUntilIdle()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun initializeSeasonalChart_loadsCurrentSeasonForArtwork() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val seasonalItem = MediaItem(
+                malId = 5114,
+                mediaType = MediaType.ANIME,
+                titleRomaji = "Fullmetal Alchemist: Brotherhood",
+                genres = setOf("Action", "Adventure"),
+            )
+            val repo = FakeExploreMediaRepository(seasonalItems = listOf(seasonalItem))
+            val prefs = FakePreferencesRepository()
+            val coordinator = SyncCoordinator(
+                mediaRepository = repo,
+                aniListEnrichmentClient = AniListEnrichmentClient(
+                    httpClient = mockHttpClient(MockEngine { error("unused") }),
+                    rateLimiter = noOpLimiter(),
+                    json = testJson,
+                ),
+            )
+            val vm = ExploreViewModel(repo, prefs, coordinator)
+            val collector = backgroundScope.launch { vm.uiState.collect {} }
+
+            val currentSeason = AnimeSeason.current()
+            vm.initializeSeasonalChart(currentSeason.year, currentSeason.season)
+            advanceUntilIdle()
+            assertEquals(1, repo.seasonalAttempts)
+            val loaded = vm.uiState.first { it.seasonalItems.isNotEmpty() }
+            assertEquals(5114, loaded.seasonalItems.first().malId)
+
+            collector.cancel()
+            advanceTimeBy(5_100L)
+            advanceUntilIdle()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun allowNsfwChange_reloadsSeasonalAndActiveSearch() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val seasonalItem = MediaItem(
+                malId = 52991,
+                mediaType = MediaType.ANIME,
+                titleRomaji = "Frieren",
+                genres = setOf("Fantasy"),
+            )
+            val repo = FakeExploreMediaRepository(seasonalItems = listOf(seasonalItem))
+            repo.shouldFailNextSearch = false
+            val prefs = MutableAllowNsfwPrefs(FakePreferencesRepository())
+            val coordinator = SyncCoordinator(
+                mediaRepository = repo,
+                aniListEnrichmentClient = AniListEnrichmentClient(
+                    httpClient = mockHttpClient(MockEngine { error("unused") }),
+                    rateLimiter = noOpLimiter(),
+                    json = testJson,
+                ),
+            )
+            val vm = ExploreViewModel(repo, prefs, coordinator)
+            val collector = backgroundScope.launch { vm.uiState.collect {} }
+
+            val currentSeason = AnimeSeason.current()
+            vm.initializeSeasonalChart(currentSeason.year, currentSeason.season)
+            advanceUntilIdle()
+            assertEquals(1, repo.seasonalAttempts)
+
+            vm.submitSearch("Frieren")
+            advanceUntilIdle()
+            assertEquals(1, repo.searchAttempts)
+
+            prefs.emitAllowNsfw(false)
+            advanceUntilIdle()
+            assertEquals(2, repo.seasonalAttempts)
+            assertEquals(2, repo.searchAttempts)
+            assertFalse(vm.uiState.first { !it.allowNsfw }.allowNsfw)
 
             collector.cancel()
             advanceTimeBy(5_100L)

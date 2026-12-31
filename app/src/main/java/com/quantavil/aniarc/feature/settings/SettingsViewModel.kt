@@ -278,6 +278,10 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setAllowNsfw(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setAllowNsfw(enabled) }
+    }
+
     fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setHomeSectionEnabled(section, enabled)
