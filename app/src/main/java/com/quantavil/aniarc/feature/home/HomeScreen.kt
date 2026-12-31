@@ -1,6 +1,11 @@
 package com.quantavil.aniarc.feature.home
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +48,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,11 +82,17 @@ import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 import com.quantavil.aniarc.core.domain.model.AnimeSeason
 import com.quantavil.aniarc.core.domain.model.HomeSection
+import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.NewsArticle
 import java.util.Locale
 
 private const val HERO_GONE = 100_000f
+
+private enum class HomeHelp {
+    PICK,
+    TIME,
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -91,6 +105,7 @@ fun HomeScreen(
     onOpenRankings: (MediaType, String) -> Unit,
     onOpenNews: (NewsArticle) -> Unit,
     modifier: Modifier = Modifier,
+    isActive: Boolean = true,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -113,6 +128,20 @@ fun HomeScreen(
                 is HomeEvent.OpenYouTube -> {
                     openYoutubeUrl(context, event.url)
                 }
+
+                is HomeEvent.QuickAddSucceeded -> {
+                    snackbarHostState.showSnackbar(
+                        message = resources.getString(R.string.home_snackbar_added_to_plan, event.title),
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+
+                is HomeEvent.QuickAddFailed -> {
+                    snackbarHostState.showSnackbar(
+                        message = resources.getString(R.string.home_snackbar_add_failed, event.title),
+                        duration = SnackbarDuration.Short,
+                    )
+                }
             }
         }
     }
@@ -133,6 +162,8 @@ fun HomeScreen(
         onOpenRankings = onOpenRankings,
         onOpenNews = onOpenNews,
         onTrailerClick = viewModel::onTrailerClick,
+        onQuickAdd = viewModel::quickAddToPlanning,
+        isActive = isActive,
         modifier = modifier,
     )
 }
@@ -151,6 +182,8 @@ internal fun HomeScreenContent(
     onOpenNews: (NewsArticle) -> Unit,
     onTrailerClick: (HeroBannerItem) -> Unit,
     modifier: Modifier = Modifier,
+    isActive: Boolean = true,
+    onQuickAdd: (MediaItem) -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     listState: LazyListState = rememberLazyListState(),
     pullToRefreshState: PullToRefreshState = rememberPullToRefreshState(),
@@ -162,11 +195,28 @@ internal fun HomeScreenContent(
             .distinct()
         base.filter { it in enabled }
     }
+    val hasAnyPickerSource = remember(
+        uiState.planningItems,
+        uiState.suggestedAnimeItems,
+        uiState.topSeasonalItems,
+        uiState.airingCatalogItems,
+        uiState.upcomingAnimeItems,
+        uiState.topAnimeItems,
+        uiState.popularAnimeItems,
+        uiState.topMangaItems,
+        uiState.popularMangaItems,
+        uiState.extraRankingItems,
+        uiState.currentAnimeItems,
+    ) {
+        hasAnyChooseForMeSource(uiState)
+    }
+
     val orderedWithContent = remember(
         orderedSections,
         uiState.heroItems,
         uiState.newsItems,
         uiState.topSeasonalItems,
+        hasAnyPickerSource,
         uiState.airingCatalogItems,
         uiState.suggestedAnimeItems,
         uiState.upcomingAnimeItems,
@@ -181,6 +231,7 @@ internal fun HomeScreenContent(
                 HomeSection.HERO -> uiState.heroItems.isNotEmpty()
                 HomeSection.NEWS -> uiState.newsItems.isNotEmpty()
                 HomeSection.THIS_SEASON -> uiState.topSeasonalItems.isNotEmpty()
+                HomeSection.CHOOSE_FOR_ME -> hasAnyPickerSource
                 HomeSection.AIRING_THIS_WEEK -> uiState.airingCatalogItems.isNotEmpty()
                 HomeSection.SUGGESTED_ANIME -> uiState.suggestedAnimeItems.isNotEmpty()
                 HomeSection.UPCOMING_ANIME -> uiState.upcomingAnimeItems.isNotEmpty()
@@ -218,6 +269,8 @@ internal fun HomeScreenContent(
     val enrichmentLookup = remember(uiState.enrichmentsByKey) {
         EnrichmentLookup.fromPairMap(uiState.enrichmentsByKey)
     }
+    var activeHelp by rememberSaveable { mutableStateOf<HomeHelp?>(null) }
+    var lastHelp by rememberSaveable { mutableStateOf(HomeHelp.PICK) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -509,6 +562,22 @@ internal fun HomeScreenContent(
                                     },
                                 )
 
+                                HomeSection.CHOOSE_FOR_ME -> {
+                                    item(key = "choose_for_me_cards", contentType = "choose_for_me") {
+                                        ChooseForMeCards(
+                                            onPickClick = {
+                                                lastHelp = HomeHelp.PICK
+                                                activeHelp = HomeHelp.PICK
+                                            },
+                                            onTimeClick = {
+                                                lastHelp = HomeHelp.TIME
+                                                activeHelp = HomeHelp.TIME
+                                            },
+                                            modifier = Modifier.padding(top = if (isFirst) 12.dp else 28.dp),
+                                        )
+                                    }
+                                }
+
                                 HomeSection.AIRING_THIS_WEEK -> {
                                     item(key = "airing_rail", contentType = "airing_rail") {
                                         Column(
@@ -682,6 +751,36 @@ internal fun HomeScreenContent(
                 listState = listState,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
+
+            AnimatedVisibility(
+                visible = activeHelp != null,
+                enter = fadeIn(ExpressiveMotion.finiteEffectsSpec()) +
+                    scaleIn(initialScale = 0.96f, animationSpec = ExpressiveMotion.finiteEffectsSpec()),
+                exit = fadeOut(ExpressiveMotion.finiteEffectsSpec()) +
+                    scaleOut(targetScale = 0.96f, animationSpec = ExpressiveMotion.finiteEffectsSpec()),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                when (lastHelp) {
+                    HomeHelp.PICK -> PickForMeOverlay(
+                        uiState = uiState,
+                        enrichmentLookup = enrichmentLookup,
+                        navBottomInset = navBottomInset,
+                        isActive = isActive,
+                        onClose = { activeHelp = null },
+                        onOpenDetail = onOpenDetail,
+                        onQuickAdd = onQuickAdd,
+                    )
+
+                    HomeHelp.TIME -> TimeToSpareOverlay(
+                        uiState = uiState,
+                        enrichmentLookup = enrichmentLookup,
+                        navBottomInset = navBottomInset,
+                        isActive = isActive,
+                        onClose = { activeHelp = null },
+                        onOpenDetail = onOpenDetail,
+                    )
+                }
+            }
         }
     }
 }

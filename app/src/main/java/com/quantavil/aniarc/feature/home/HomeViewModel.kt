@@ -6,6 +6,8 @@ import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.designsystem.components.HeroBannerItem
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.HomeSection
+import com.quantavil.aniarc.core.domain.model.ListStatus
+import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
@@ -45,6 +47,7 @@ class HomeViewModel @Inject constructor(
     private val loadingTrailerMalId = MutableStateFlow<Int?>(null)
     private val fetchedGroups = mutableSetOf<HomeCatalogGroup>()
     private val inFlightGroups = mutableSetOf<HomeCatalogGroup>()
+    private val pendingAdds = mutableSetOf<Pair<Int, MediaType>>()
     private var trailersPrefetched = false
     private var trailerJob: kotlinx.coroutines.Job? = null
 
@@ -179,6 +182,26 @@ class HomeViewModel @Inject constructor(
                 }
             } finally {
                 remoteState.value = remoteState.value.copy(isRefreshing = false)
+            }
+        }
+    }
+
+    fun quickAddToPlanning(media: MediaItem) {
+        val key = media.malId to media.mediaType
+        if (!pendingAdds.add(key)) return
+        viewModelScope.launch {
+            try {
+                val title = media.displayTitle(uiState.value.titleLanguage)
+                mediaRepository.addToLibrary(media, ListStatus.PLANNING)
+                    .onSuccess {
+                        _events.emit(HomeEvent.QuickAddSucceeded(title))
+                    }
+                    .onFailure { e ->
+                        Timber.w(e, "Failed to quick-add %s %d to planning", media.mediaType, media.malId)
+                        _events.emit(HomeEvent.QuickAddFailed(title))
+                    }
+            } finally {
+                pendingAdds.remove(key)
             }
         }
     }

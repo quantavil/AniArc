@@ -27,10 +27,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.formatCompactCount
+import com.quantavil.aniarc.core.designsystem.components.ExpressiveChoicePills
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
 import com.quantavil.aniarc.core.designsystem.components.ScoreBadge
@@ -75,6 +78,7 @@ import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.feature.detail.components.formatCompactNumber
 import com.quantavil.aniarc.feature.detail.components.formatIsoDuration
 import java.util.Locale
 
@@ -96,7 +100,10 @@ internal fun OverviewTabContent(
     modifier: Modifier = Modifier,
     onOpenGenre: (String) -> Unit = {},
     showMetadata: Boolean = true,
-    featuredTrailer: MediaVideo? = null,
+    videos: List<MediaVideo> = emptyList(),
+    videosError: String? = null,
+    onRetryVideos: () -> Unit = {},
+    onCopyText: (String) -> Unit = {},
     onPlayVideo: (MediaVideo) -> Unit = {},
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -179,6 +186,7 @@ internal fun OverviewTabContent(
             }
         }
 
+        val hasVideosSection = media.mediaType == MediaType.ANIME && (videos.isNotEmpty() || videosError != null)
         if (showMetadata) {
             DetailMetadataSection(
                 media = media,
@@ -189,14 +197,23 @@ internal fun OverviewTabContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = if (featuredTrailer != null) 20.dp else AniArcSpacing.SectionVertical),
+                    .padding(bottom = if (hasVideosSection) 20.dp else AniArcSpacing.SectionVertical),
             )
         }
 
-        if (featuredTrailer != null && media.mediaType == MediaType.ANIME) {
-            FeaturedTrailerBanner(
-                video = featuredTrailer,
-                onClick = { onPlayVideo(featuredTrailer) },
+        if (media.mediaType == MediaType.ANIME && videos.isNotEmpty()) {
+            TrailerAndVideosSection(
+                videos = videos,
+                onPlayVideo = onPlayVideo,
+                onCopyLink = onCopyText,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = AniArcSpacing.SectionVertical),
+            )
+        } else if (media.mediaType == MediaType.ANIME && videosError != null) {
+            InlineSectionErrorCard(
+                title = stringResource(R.string.detail_stats_section_error_videos),
+                onRetry = onRetryVideos,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
@@ -479,20 +496,46 @@ internal fun DetailMetadataSection(
     }
 }
 
+private enum class VideoTab {
+    TRAILERS,
+    MUSIC,
+    EPISODES,
+}
+
 @Composable
-private fun FeaturedTrailerBanner(
-    video: MediaVideo,
-    onClick: () -> Unit,
+private fun TrailerAndVideosSection(
+    videos: List<MediaVideo>,
+    onPlayVideo: (MediaVideo) -> Unit,
+    onCopyLink: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val canOpen = !video.youtubeId.isNullOrBlank() || !video.watchUrl.isNullOrBlank()
-    val duration = remember(video.durationIso) { formatIsoDuration(video.durationIso) }
-    val subtitle = if (!duration.isNullOrBlank()) {
-        stringResource(R.string.detail_overview_trailer_meta, duration)
-    } else {
-        stringResource(R.string.detail_overview_trailer_youtube)
+    val trailers = remember(videos) {
+        videos.filter {
+            !it.kind.equals("Music Video", ignoreCase = true) &&
+                !it.kind.equals("Episode", ignoreCase = true)
+        }
     }
-    val interaction = remember { MutableInteractionSource() }
+    val musicVideos = remember(videos) {
+        videos.filter { it.kind.equals("Music Video", ignoreCase = true) }
+    }
+    val episodes = remember(videos) {
+        videos.filter { it.kind.equals("Episode", ignoreCase = true) }
+    }
+    val availableTabs = remember(trailers, musicVideos, episodes) {
+        buildList {
+            if (trailers.isNotEmpty()) add(VideoTab.TRAILERS)
+            if (musicVideos.isNotEmpty()) add(VideoTab.MUSIC)
+            if (episodes.isNotEmpty()) add(VideoTab.EPISODES)
+        }
+    }
+    var selectedTab by remember(availableTabs) {
+        mutableStateOf(availableTabs.firstOrNull() ?: VideoTab.TRAILERS)
+    }
+    val displayedVideos = when (selectedTab) {
+        VideoTab.TRAILERS -> trailers
+        VideoTab.MUSIC -> musicVideos
+        VideoTab.EPISODES -> episodes
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -503,76 +546,190 @@ private fun FeaturedTrailerBanner(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(horizontal = 20.dp),
         )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .pressScale(interaction, targetScale = 0.98f)
-                .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .clickable(
-                    enabled = canOpen,
-                    interactionSource = interaction,
-                    indication = null,
-                    onClick = onClick,
-                ),
-        ) {
-            if (!video.thumbnailUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = video.thumbnailUrl,
-                    contentDescription = video.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.35f to Color.Transparent,
-                            1f to HeroScrimEnd.copy(alpha = 0.78f),
-                        ),
-                    ),
+
+        if (availableTabs.size > 1) {
+            val trailerLabel = stringResource(R.string.detail_media_videos_trailers)
+            val musicLabel = stringResource(R.string.detail_media_videos_music)
+            val episodeLabel = stringResource(R.string.detail_media_videos_episodes)
+            ExpressiveChoicePills(
+                options = availableTabs,
+                selected = selectedTab,
+                label = { tab ->
+                    when (tab) {
+                        VideoTab.TRAILERS -> trailerLabel
+                        VideoTab.MUSIC -> musicLabel
+                        VideoTab.EPISODES -> episodeLabel
+                    }
+                },
+                onSelect = { selectedTab = it },
+                contentPadding = PaddingValues(horizontal = 20.dp),
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+        }
+
+        if (displayedVideos.size == 1) {
+            val video = displayedVideos.first()
+            VideoPreviewCard(
+                video = video,
+                showDurationBadge = false,
+                onClick = { onPlayVideo(video) },
+                onCopyLink = onCopyLink,
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 20.dp),
+            )
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = video.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = OnScrimColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = OnScrimColor.copy(alpha = 0.82f),
-                        maxLines = 1,
+                items(
+                    items = displayedVideos,
+                    key = { "${it.kind}_${it.title}_${it.youtubeId ?: it.watchUrl.orEmpty()}" },
+                ) { video ->
+                    VideoPreviewCard(
+                        video = video,
+                        showDurationBadge = true,
+                        onClick = { onPlayVideo(video) },
+                        onCopyLink = onCopyLink,
+                        modifier = Modifier.width(264.dp),
                     )
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = OnScrimColor.copy(alpha = 0.92f),
-                    contentColor = HeroScrimEnd,
-                    modifier = Modifier.size(36.dp),
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoPreviewCard(
+    video: MediaVideo,
+    showDurationBadge: Boolean,
+    onClick: () -> Unit,
+    onCopyLink: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val canOpen = !video.youtubeId.isNullOrBlank() || !video.watchUrl.isNullOrBlank()
+    val duration = remember(video.durationIso) { formatIsoDuration(video.durationIso) }
+    val viewsLabel = video.views?.takeIf { it > 0L }?.let {
+        stringResource(R.string.detail_media_videos_views, formatCompactNumber(it))
+    }
+    val copyableUrl = video.watchUrl?.takeIf { it.isNotBlank() }
+        ?: video.youtubeId?.takeIf { it.isNotBlank() }?.let { "https://www.youtube.com/watch?v=$it" }
+    val subtitle = when {
+        showDurationBadge -> viewsLabel ?: stringResource(R.string.detail_overview_trailer_youtube)
+        !duration.isNullOrBlank() && viewsLabel != null -> "$duration · $viewsLabel"
+        !duration.isNullOrBlank() -> stringResource(R.string.detail_overview_trailer_meta, duration)
+        viewsLabel != null -> viewsLabel
+        else -> stringResource(R.string.detail_overview_trailer_youtube)
+    }
+    val interaction = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = modifier
+            .aspectRatio(16f / 9f)
+            .pressScale(interaction, targetScale = 0.98f)
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(
+                enabled = canOpen,
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
+    ) {
+        if (!video.thumbnailUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = video.thumbnailUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.35f to Color.Transparent,
+                        1f to HeroScrimEnd.copy(alpha = 0.78f),
+                    ),
+                ),
+        )
+        if (showDurationBadge && !duration.isNullOrBlank()) {
+            Surface(
+                shape = AniArcShapeTokens.Chip,
+                color = HeroScrimEnd.copy(alpha = 0.76f),
+                contentColor = OnScrimColor,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp),
+            ) {
+                Text(
+                    text = duration,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                )
+            }
+        }
+        if (copyableUrl != null) {
+            IconButton(
+                onClick = { onCopyLink(copyableUrl) },
+                modifier = Modifier.align(Alignment.TopEnd),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(HeroScrimEnd.copy(alpha = 0.56f)),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = video.title,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = stringResource(R.string.detail_media_video_copy_link),
+                        tint = OnScrimColor,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = video.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = OnScrimColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = OnScrimColor.copy(alpha = 0.82f),
+                    maxLines = 1,
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = OnScrimColor.copy(alpha = 0.92f),
+                contentColor = HeroScrimEnd,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }

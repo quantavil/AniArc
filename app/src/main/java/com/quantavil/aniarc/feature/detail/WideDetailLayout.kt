@@ -178,10 +178,6 @@ internal fun WideDetailLayout(
             ) {
                 // 0: Overview
                 item(key = "anchor_overview") {
-                    val featuredTrailer = state.videos.firstOrNull {
-                        !it.kind.equals("Music Video", ignoreCase = true) &&
-                            !it.kind.equals("Episode", ignoreCase = true)
-                    }
                     OverviewTabContent(
                         media = media,
                         sourceMaterial = state.sourceMaterial,
@@ -197,7 +193,10 @@ internal fun WideDetailLayout(
                         onOpenDetail = onOpenDetail,
                         onOpenGenre = onGenreClick,
                         showMetadata = false,
-                        featuredTrailer = featuredTrailer,
+                        videos = state.videos,
+                        videosError = state.videosError,
+                        onRetryVideos = onRetryVideos,
+                        onCopyText = onCopyText,
                         onPlayVideo = onPlayVideo,
                     )
                 }
@@ -258,10 +257,6 @@ internal fun WideDetailLayout(
                         isScoreStatsLoading = state.isScoreStatsLoading,
                         scoreStatsError = state.scoreStatsError,
                         onRetryScoreStats = onRetryScoreStats,
-                        videos = state.videos,
-                        isVideosLoading = state.isVideosLoading,
-                        videosError = state.videosError,
-                        onRetryVideos = onRetryVideos,
                         themes = state.themes,
                         isThemesLoading = state.isThemesLoading,
                         themesError = state.themesError,
@@ -272,7 +267,6 @@ internal fun WideDetailLayout(
                         onRetryExternalLinks = onRetryExternalLinks,
                         onRetryAllFailed = onRetryMediaStats,
                         onOpenUrl = onOpenUrl,
-                        onPlayVideo = onPlayVideo,
                         onCopyText = onCopyText,
                     )
                 }

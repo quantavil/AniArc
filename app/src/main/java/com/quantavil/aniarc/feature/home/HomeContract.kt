@@ -41,6 +41,8 @@ data class HomeUiState(
     val topMangaItems: ImmutableList<MediaItem> = persistentListOf(),
     val popularMangaItems: ImmutableList<MediaItem> = persistentListOf(),
     val extraRankingItems: ImmutableMap<HomeSection, ImmutableList<MediaItem>> = persistentMapOf(),
+    val currentAnimeItems: ImmutableList<LibraryItem> = persistentListOf(),
+    val planningItems: ImmutableList<LibraryItem> = persistentListOf(),
     val entriesByAnimeId: ImmutableMap<Int, UserEntry> = persistentMapOf(),
     val entriesByMangaId: ImmutableMap<Int, UserEntry> = persistentMapOf(),
     val enrichmentsByKey: ImmutableMap<Pair<Int, MediaType>, AiringEnrichment> = persistentMapOf(),
@@ -52,6 +54,8 @@ data class HomeUiState(
 sealed interface HomeEvent {
     data object ShowNoTrailer : HomeEvent
     data class OpenYouTube(val url: String) : HomeEvent
+    data class QuickAddSucceeded(val title: String) : HomeEvent
+    data class QuickAddFailed(val title: String) : HomeEvent
 }
 
 internal enum class HomeCatalogGroup {

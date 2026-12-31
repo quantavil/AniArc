@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
@@ -455,145 +456,147 @@ private data class HomeSectionMeta(
     val subtitleRes: Int,
 )
 
-private fun homeSectionMeta(section: HomeSection): HomeSectionMeta = when (section) {
-    HomeSection.HERO -> HomeSectionMeta(
-        Icons.Rounded.ViewCarousel,
-        R.string.settings_home_hero,
-        R.string.settings_home_hero_subtitle,
-    )
-
-    HomeSection.NEWS -> HomeSectionMeta(
-        Icons.Rounded.Newspaper,
-        R.string.settings_home_news,
-        R.string.settings_home_news_subtitle,
-    )
-
-    HomeSection.THIS_SEASON -> HomeSectionMeta(
+private val HOME_SECTION_META: Map<HomeSection, HomeSectionMeta> = buildMap {
+    fun add(s: HomeSection, icon: ImageVector, title: Int, sub: Int) {
+        put(s, HomeSectionMeta(icon, title, sub))
+    }
+    add(HomeSection.HERO, Icons.Rounded.ViewCarousel, R.string.settings_home_hero, R.string.settings_home_hero_subtitle)
+    add(HomeSection.NEWS, Icons.Rounded.Newspaper, R.string.settings_home_news, R.string.settings_home_news_subtitle)
+    add(
+        HomeSection.THIS_SEASON,
         Icons.Rounded.CalendarMonth,
         R.string.settings_home_this_season,
         R.string.settings_home_this_season_subtitle,
     )
-
-    HomeSection.AIRING_THIS_WEEK -> HomeSectionMeta(
+    add(
+        HomeSection.CHOOSE_FOR_ME,
+        Icons.Rounded.Casino,
+        R.string.settings_home_choose_for_me,
+        R.string.settings_home_choose_for_me_subtitle,
+    )
+    add(
+        HomeSection.AIRING_THIS_WEEK,
         Icons.Rounded.Schedule,
         R.string.settings_home_airing_this_week,
         R.string.settings_home_airing_this_week_subtitle,
     )
-
-    HomeSection.SUGGESTED_ANIME -> HomeSectionMeta(
+    add(
+        HomeSection.SUGGESTED_ANIME,
         Icons.Rounded.AutoAwesome,
         R.string.settings_home_suggested_anime,
         R.string.settings_home_suggested_anime_subtitle,
     )
-
-    HomeSection.UPCOMING_ANIME -> HomeSectionMeta(
+    add(
+        HomeSection.UPCOMING_ANIME,
         Icons.Rounded.Upcoming,
         R.string.settings_home_upcoming_anime,
         R.string.settings_home_upcoming_anime_subtitle,
     )
-
-    HomeSection.TOP_ANIME -> HomeSectionMeta(
+    add(
+        HomeSection.TOP_ANIME,
         Icons.Rounded.EmojiEvents,
         R.string.settings_home_top_anime,
         R.string.settings_home_top_anime_subtitle,
     )
-
-    HomeSection.TOP_TV_SERIES -> HomeSectionMeta(
+    add(
+        HomeSection.TOP_TV_SERIES,
         Icons.Rounded.LiveTv,
         R.string.settings_home_top_tv,
         R.string.settings_home_top_tv_subtitle,
     )
-
-    HomeSection.TOP_MOVIES -> HomeSectionMeta(
+    add(
+        HomeSection.TOP_MOVIES,
         Icons.Rounded.Movie,
         R.string.settings_home_top_movies,
         R.string.settings_home_top_movies_subtitle,
     )
-
-    HomeSection.TOP_OVAS -> HomeSectionMeta(
+    add(
+        HomeSection.TOP_OVAS,
         Icons.Rounded.VideoLibrary,
         R.string.settings_home_top_ovas,
         R.string.settings_home_top_ovas_subtitle,
     )
-
-    HomeSection.TOP_ONAS -> HomeSectionMeta(
+    add(
+        HomeSection.TOP_ONAS,
         Icons.Rounded.OndemandVideo,
         R.string.settings_home_top_onas,
         R.string.settings_home_top_onas_subtitle,
     )
-
-    HomeSection.TOP_SPECIALS -> HomeSectionMeta(
+    add(
+        HomeSection.TOP_SPECIALS,
         Icons.Rounded.Star,
         R.string.settings_home_top_specials,
         R.string.settings_home_top_specials_subtitle,
     )
-
-    HomeSection.POPULAR_ANIME -> HomeSectionMeta(
+    add(
+        HomeSection.POPULAR_ANIME,
         Icons.Rounded.LocalFireDepartment,
         R.string.settings_home_popular_anime,
         R.string.settings_home_popular_anime_subtitle,
     )
-
-    HomeSection.MOST_FAVORITED_ANIME -> HomeSectionMeta(
+    add(
+        HomeSection.MOST_FAVORITED_ANIME,
         Icons.Rounded.Favorite,
         R.string.settings_home_favorited_anime,
         R.string.settings_home_favorited_anime_subtitle,
     )
-
-    HomeSection.TOP_MANGA -> HomeSectionMeta(
+    add(
+        HomeSection.TOP_MANGA,
         Icons.Rounded.WorkspacePremium,
         R.string.settings_home_top_manga,
         R.string.settings_home_top_manga_subtitle,
     )
-
-    HomeSection.TOP_ONESHOTS -> HomeSectionMeta(
+    add(
+        HomeSection.TOP_ONESHOTS,
         Icons.AutoMirrored.Rounded.ShortText,
         R.string.settings_home_top_oneshots,
         R.string.settings_home_top_oneshots_subtitle,
     )
-
-    HomeSection.TOP_DOUJINSHI -> HomeSectionMeta(
+    add(
+        HomeSection.TOP_DOUJINSHI,
         Icons.Rounded.AutoStories,
         R.string.settings_home_top_doujinshi,
         R.string.settings_home_top_doujinshi_subtitle,
     )
-
-    HomeSection.TOP_LIGHT_NOVELS -> HomeSectionMeta(
+    add(
+        HomeSection.TOP_LIGHT_NOVELS,
         Icons.AutoMirrored.Rounded.MenuBook,
         R.string.settings_home_top_light_novels,
         R.string.settings_home_top_light_novels_subtitle,
     )
-
-    HomeSection.TOP_NOVELS -> HomeSectionMeta(
+    add(
+        HomeSection.TOP_NOVELS,
         Icons.AutoMirrored.Rounded.MenuBook,
         R.string.settings_home_top_novels,
         R.string.settings_home_top_novels_subtitle,
     )
-
-    HomeSection.TOP_MANHWA -> HomeSectionMeta(
+    add(
+        HomeSection.TOP_MANHWA,
         Icons.Rounded.Public,
         R.string.settings_home_top_manhwa,
         R.string.settings_home_top_manhwa_subtitle,
     )
-
-    HomeSection.TOP_MANHUA -> HomeSectionMeta(
+    add(
+        HomeSection.TOP_MANHUA,
         Icons.Rounded.Public,
         R.string.settings_home_top_manhua,
         R.string.settings_home_top_manhua_subtitle,
     )
-
-    HomeSection.POPULAR_MANGA -> HomeSectionMeta(
+    add(
+        HomeSection.POPULAR_MANGA,
         Icons.AutoMirrored.Rounded.MenuBook,
         R.string.settings_home_popular_manga,
         R.string.settings_home_popular_manga_subtitle,
     )
-
-    HomeSection.MOST_FAVORITED_MANGA -> HomeSectionMeta(
+    add(
+        HomeSection.MOST_FAVORITED_MANGA,
         Icons.Rounded.Favorite,
         R.string.settings_home_favorited_manga,
         R.string.settings_home_favorited_manga_subtitle,
     )
 }
+
+private fun homeSectionMeta(section: HomeSection): HomeSectionMeta = HOME_SECTION_META.getValue(section)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

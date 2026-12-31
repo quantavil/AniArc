@@ -154,10 +154,6 @@ internal fun CompactDetailLayout(
 
         // 3: Overview
         item(key = "anchor_overview") {
-            val featuredTrailer = state.videos.firstOrNull {
-                !it.kind.equals("Music Video", ignoreCase = true) &&
-                    !it.kind.equals("Episode", ignoreCase = true)
-            }
             OverviewTabContent(
                 media = media,
                 sourceMaterial = state.sourceMaterial,
@@ -173,7 +169,10 @@ internal fun CompactDetailLayout(
                 onOpenDetail = onOpenDetail,
                 onOpenGenre = onGenreClick,
                 showMetadata = true,
-                featuredTrailer = featuredTrailer,
+                videos = state.videos,
+                videosError = state.videosError,
+                onRetryVideos = onRetryVideos,
+                onCopyText = onCopyText,
                 onPlayVideo = onPlayVideo,
             )
         }
@@ -234,10 +233,6 @@ internal fun CompactDetailLayout(
                 isScoreStatsLoading = state.isScoreStatsLoading,
                 scoreStatsError = state.scoreStatsError,
                 onRetryScoreStats = onRetryScoreStats,
-                videos = state.videos,
-                isVideosLoading = state.isVideosLoading,
-                videosError = state.videosError,
-                onRetryVideos = onRetryVideos,
                 themes = state.themes,
                 isThemesLoading = state.isThemesLoading,
                 themesError = state.themesError,
@@ -248,7 +243,6 @@ internal fun CompactDetailLayout(
                 onRetryExternalLinks = onRetryExternalLinks,
                 onRetryAllFailed = onRetryMediaStats,
                 onOpenUrl = onOpenUrl,
-                onPlayVideo = onPlayVideo,
                 onCopyText = onCopyText,
             )
         }

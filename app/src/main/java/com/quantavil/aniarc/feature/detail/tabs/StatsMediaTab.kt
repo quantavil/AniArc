@@ -12,16 +12,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,7 +26,6 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tv
@@ -51,35 +46,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.quantavil.aniarc.R
-import com.quantavil.aniarc.core.designsystem.components.ExpressiveChoicePills
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
-import com.quantavil.aniarc.core.designsystem.components.SectionHeader
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
-import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
-import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
 import com.quantavil.aniarc.core.domain.model.MediaType
-import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.model.ScoreDistributionBucket
 import com.quantavil.aniarc.feature.detail.components.ExternalLinkCategory
 import com.quantavil.aniarc.feature.detail.components.StatsMediaSkeleton
 import com.quantavil.aniarc.feature.detail.components.buildYouTubeSearchUrl
 import com.quantavil.aniarc.feature.detail.components.categorizeExternalLink
 import com.quantavil.aniarc.feature.detail.components.formatCompactCount
-import com.quantavil.aniarc.feature.detail.components.formatCompactNumber
-import com.quantavil.aniarc.feature.detail.components.formatIsoDuration
 
 @Composable
 internal fun StatsMediaTabContent(
@@ -88,10 +73,6 @@ internal fun StatsMediaTabContent(
     isScoreStatsLoading: Boolean,
     scoreStatsError: String?,
     onRetryScoreStats: () -> Unit,
-    videos: List<MediaVideo>,
-    isVideosLoading: Boolean,
-    videosError: String?,
-    onRetryVideos: () -> Unit,
     themes: MediaThemeSongs?,
     isThemesLoading: Boolean,
     themesError: String?,
@@ -102,19 +83,17 @@ internal fun StatsMediaTabContent(
     onRetryExternalLinks: () -> Unit,
     onRetryAllFailed: () -> Unit,
     onOpenUrl: (String) -> Unit,
-    onPlayVideo: (MediaVideo) -> Unit,
     onCopyText: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isAnime = mediaType == MediaType.ANIME
     val validScoreStats = scoreStats?.takeIf { it.total > 0 || it.scores.any { b -> b.votes > 0 } }
     val validThemes = themes?.takeIf { isAnime && (it.openings.isNotEmpty() || it.endings.isNotEmpty()) }
-    val hasVideos = isAnime && videos.isNotEmpty()
     val hasLinks = externalLinks.isNotEmpty()
 
-    val anyContent = validScoreStats != null || hasVideos || validThemes != null || hasLinks
-    val anyLoading = isScoreStatsLoading || (isAnime && isVideosLoading) || (isAnime && isThemesLoading) || isExternalLinksLoading
-    val anyError = scoreStatsError != null || (isAnime && videosError != null) || (isAnime && themesError != null) || externalLinksError != null
+    val anyContent = validScoreStats != null || validThemes != null || hasLinks
+    val anyLoading = isScoreStatsLoading || (isAnime && isThemesLoading) || isExternalLinksLoading
+    val anyError = scoreStatsError != null || (isAnime && themesError != null) || externalLinksError != null
 
     when {
         anyLoading && !anyContent -> {
@@ -128,7 +107,7 @@ internal fun StatsMediaTabContent(
         !anyContent && anyError -> {
             TabErrorStateCard(
                 title = stringResource(R.string.detail_stats_error_title),
-                message = scoreStatsError ?: videosError ?: themesError ?: externalLinksError.orEmpty(),
+                message = scoreStatsError ?: themesError ?: externalLinksError.orEmpty(),
                 onRetry = onRetryAllFailed,
                 modifier = modifier,
             )
@@ -168,30 +147,6 @@ internal fun StatsMediaTabContent(
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp),
                         )
-                    }
-                }
-
-                // Trailers & Videos (anime only)
-                if (isAnime) {
-                    when {
-                        hasVideos -> {
-                            VideosSection(
-                                videos = videos,
-                                onPlayVideo = onPlayVideo,
-                                onCopyLink = onCopyText,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-
-                        videosError != null -> {
-                            InlineSectionErrorCard(
-                                title = stringResource(R.string.detail_stats_section_error_videos),
-                                onRetry = onRetryVideos,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp),
-                            )
-                        }
                     }
                 }
 
@@ -538,193 +493,6 @@ private fun ScoreDistributionSection(
     }
 }
 
-private enum class VideoTab {
-    TRAILERS,
-    MUSIC,
-    EPISODES,
-}
-
-@Composable
-private fun VideosSection(
-    videos: List<MediaVideo>,
-    onPlayVideo: (MediaVideo) -> Unit,
-    onCopyLink: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val trailers = remember(videos) {
-        videos.filter {
-            !it.kind.equals("Music Video", ignoreCase = true) &&
-                !it.kind.equals("Episode", ignoreCase = true)
-        }
-    }
-    val musicVideos = remember(videos) {
-        videos.filter { it.kind.equals("Music Video", ignoreCase = true) }
-    }
-    val episodes = remember(videos) {
-        videos.filter { it.kind.equals("Episode", ignoreCase = true) }
-    }
-    val availableTabs = remember(trailers, musicVideos, episodes) {
-        buildList {
-            if (trailers.isNotEmpty()) add(VideoTab.TRAILERS)
-            if (musicVideos.isNotEmpty()) add(VideoTab.MUSIC)
-            if (episodes.isNotEmpty()) add(VideoTab.EPISODES)
-        }
-    }
-    var selectedTab by remember(availableTabs) {
-        mutableStateOf(availableTabs.firstOrNull() ?: VideoTab.TRAILERS)
-    }
-    val displayedVideos = when (selectedTab) {
-        VideoTab.TRAILERS -> trailers
-        VideoTab.MUSIC -> musicVideos
-        VideoTab.EPISODES -> episodes
-    }
-
-    Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier,
-    ) {
-        SectionHeader(title = stringResource(R.string.detail_media_videos))
-
-        if (availableTabs.size > 1) {
-            val trailerLabel = stringResource(R.string.detail_media_videos_trailers)
-            val musicLabel = stringResource(R.string.detail_media_videos_music)
-            val episodeLabel = stringResource(R.string.detail_media_videos_episodes)
-            ExpressiveChoicePills(
-                options = availableTabs,
-                selected = selectedTab,
-                label = { tab ->
-                    when (tab) {
-                        VideoTab.TRAILERS -> trailerLabel
-                        VideoTab.MUSIC -> musicLabel
-                        VideoTab.EPISODES -> episodeLabel
-                    }
-                },
-                onSelect = { selectedTab = it },
-                contentPadding = PaddingValues(horizontal = 20.dp),
-            )
-        }
-
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
-        ) {
-            items(
-                items = displayedVideos,
-                key = { "${it.kind}_${it.title}_${it.youtubeId ?: it.watchUrl.orEmpty()}" },
-            ) { video ->
-                val durationLabel = remember(video.durationIso) { formatIsoDuration(video.durationIso) }
-                val viewsLabel = video.views?.takeIf { it > 0L }?.let {
-                    stringResource(R.string.detail_media_videos_views, formatCompactNumber(it))
-                }
-                val canOpen = !video.youtubeId.isNullOrBlank() || !video.watchUrl.isNullOrBlank()
-                val copyableUrl = video.watchUrl?.takeIf { it.isNotBlank() }
-                    ?: video.youtubeId?.takeIf { it.isNotBlank() }?.let { "https://www.youtube.com/watch?v=$it" }
-
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .width(252.dp)
-                        .clickable(enabled = canOpen) { onPlayVideo(video) },
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(16f / 9f)
-                            .clip(AniArcShapeTokens.PosterCard)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                    ) {
-                        if (!video.thumbnailUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = video.thumbnailUrl,
-                                contentDescription = video.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(HeroScrimEnd.copy(alpha = 0.28f)),
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = HeroScrimEnd.copy(alpha = 0.72f),
-                            contentColor = OnScrimColor,
-                            modifier = Modifier.size(46.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = video.title,
-                                    modifier = Modifier.size(26.dp),
-                                )
-                            }
-                        }
-                        if (!durationLabel.isNullOrBlank()) {
-                            Surface(
-                                shape = AniArcShapeTokens.Chip,
-                                color = HeroScrimEnd.copy(alpha = 0.80f),
-                                contentColor = OnScrimColor,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(8.dp),
-                            ) {
-                                Text(
-                                    text = durationLabel,
-                                    style = MaterialTheme.typography.labelSmall.tabular(),
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = video.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (viewsLabel != null) {
-                                Text(
-                                    text = viewsLabel,
-                                    style = MaterialTheme.typography.labelSmall.tabular(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        if (copyableUrl != null) {
-                            IconButton(
-                                onClick = { onCopyLink(copyableUrl) },
-                                modifier = Modifier.size(32.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = stringResource(R.string.detail_media_video_copy_link),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun ThemeSongsSection(
     themes: MediaThemeSongs,
@@ -933,7 +701,7 @@ private fun ExternalLinksSection(
 }
 
 @Composable
-private fun InlineSectionErrorCard(
+internal fun InlineSectionErrorCard(
     title: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,

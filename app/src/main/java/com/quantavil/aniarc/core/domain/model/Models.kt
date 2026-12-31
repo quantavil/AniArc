@@ -73,6 +73,7 @@ enum class HomeSection {
     HERO,
     NEWS,
     THIS_SEASON,
+    CHOOSE_FOR_ME,
     AIRING_THIS_WEEK,
     SUGGESTED_ANIME,
     UPCOMING_ANIME,

@@ -83,6 +83,8 @@
     <string name="settings_home_news_subtitle">Latest headlines from MAL</string>
     <string name="settings_home_this_season">This Season</string>
     <string name="settings_home_this_season_subtitle">Currently airing seasonal anime</string>
+    <string name="settings_home_choose_for_me">Can\'t Decide &amp; Short on Time</string>
+    <string name="settings_home_choose_for_me_subtitle">Random picker and duration matcher</string>
     <string name="settings_home_airing_this_week">Airing This Week</string>
     <string name="settings_home_airing_this_week_subtitle">Live airing countdowns</string>
     <string name="settings_home_suggested_anime">Suggested for You</string>

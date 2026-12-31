@@ -361,6 +361,7 @@ fun AppNavDisplay(
                                                     ),
                                                 )
                                             },
+                                            isActive = tabKey == activeTabName,
                                         )
                                     }
                                 }

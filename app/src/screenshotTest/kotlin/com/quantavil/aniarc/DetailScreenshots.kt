@@ -124,14 +124,16 @@ fun DetailDarkPreview() {
                         onToggleSynopsis = {},
                         onOpenDetail = { _, _ -> },
                         showMetadata = true,
-                        featuredTrailer = MediaVideo(
-                            title = "Official Trailer #2",
-                            thumbnailUrl = null,
-                            watchUrl = "https://www.youtube.com/watch?v=Iwr1aLEDpe4",
-                            kind = "Trailer",
-                            youtubeId = "Iwr1aLEDpe4",
-                            durationIso = "PT2M18S",
-                            views = 2_400_000L,
+                        videos = listOf(
+                            MediaVideo(
+                                title = "Official Trailer #2",
+                                thumbnailUrl = null,
+                                watchUrl = "https://www.youtube.com/watch?v=Iwr1aLEDpe4",
+                                kind = "Trailer",
+                                youtubeId = "Iwr1aLEDpe4",
+                                durationIso = "PT2M18S",
+                                views = 2_400_000L,
+                            ),
                         ),
                         onPlayVideo = {},
                     )

@@ -182,6 +182,18 @@ internal fun buildHomeUiState(
         emptyList()
     }
 
+    val currentAnimeItems = snapshot.libraryItems
+        .asSequence()
+        .filter { it.media.mediaType == MediaType.ANIME && it.entry.status == ListStatus.CURRENT }
+        .sortedByDescending { it.entry.updatedAtEpochMs }
+        .toList()
+
+    val planningItems = snapshot.libraryItems
+        .asSequence()
+        .filter { it.entry.status == ListStatus.PLANNING }
+        .sortedByDescending { it.entry.updatedAtEpochMs }
+        .toList()
+
     val stillCold = enabledSections.isNotEmpty() &&
         !remote.isInitialized &&
         snapshot.libraryItems.isEmpty() &&
@@ -208,6 +220,8 @@ internal fun buildHomeUiState(
         topMangaItems = topManga.toImmutableList(),
         popularMangaItems = popularManga.toImmutableList(),
         extraRankingItems = remote.extraRankings.mapValues { (_, list) -> list.toImmutableList() }.toImmutableMap(),
+        currentAnimeItems = currentAnimeItems.toImmutableList(),
+        planningItems = planningItems.toImmutableList(),
         entriesByAnimeId = snapshot.animeEntries.toImmutableMap(),
         entriesByMangaId = snapshot.mangaEntries.toImmutableMap(),
         enrichmentsByKey = snapshot.allEnrichments.toImmutableMap(),
