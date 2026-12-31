@@ -77,10 +77,10 @@ app/src/main/java/com/quantavil/aniarc/
 │   ├── auth/              # Custom Tabs OAuth2 login, callback activity, demo entry
 │   ├── detail/            # DetailContract, DetailSupplementalLoader, DetailViewModel, DetailScreen, DetailTabBar, CompactDetailLayout, WideDetailLayout, entry editor
 │   ├── explore/           # MediaOmnibox search, RankingCategories, RankingsViewModel/Screen, SeasonalChartScreen, ExploreRowComponents, QuickAddSnackbarEffect
-│   ├── home/              # HomeContract, HomeHeroBuilder, HomeCatalogLoader, HomeViewModel, HomeScreen, HomeHeroGlow, HomeOverlayTopBar, HomeRails, HomeEmptyStates
+│   ├── home/              # HomeContract, HomeHeroBuilder, HomeCatalogLoader, HomeViewModel, HomeScreen, HomeHeroGlow, HomeOverlayTopBar, HomeRails, HomeEmptyStates, ChooseForMe
 │   ├── library/           # LibraryScreen, LibraryTopSection, LibraryPosterGridCard, LibrarySegmentedListRow, LibraryQuickEditSheet, SinglePassFilter
 │   ├── news/              # Native MAL News article reader (Jsoup + cache4k) & in-app MAL entity screens (MalEntityScreen/MalEntityViewModel)
-│   ├── settings/          # Appearance, content & feed, HomeFeedSettingsScreen (drag reorder for 23 sections), backup/restore, updater
+│   ├── settings/          # Appearance, content & feed, HomeFeedSettingsScreen (drag reorder for 24 sections), backup/restore, updater
 │   └── stats/             # StatsScreen, StatsKpiGrid, StatsStatusAndScoreCards, StatsTasteInsights, StatsBreakdownCards, Radar/Donut/Timeline/ranked charts
 ├── navigation/            # AppRoutes (Navigation 3, persistent MainTabs), AppNavDisplay, AppDock
 └── widget/                # Jetpack Glance home-screen widget + EntryPointAccessors action callback
@@ -114,6 +114,8 @@ app/src/main/java/com/quantavil/aniarc/
    - Library grid cards use the Fill-Meter bottom pill (`− | 9/12 | +`), switchable between `3-Col` and `2-Col` via **Settings > Library Cards** (which also customizes `MAL Score`, color-coded `My Rating`, and `Dub Badge` visibility & corners using shared `PosterBadgeOverlay`). Library list rows use a vertical stacked `-`/`+` pill (supporting chapters & volumes) with prominent `ScoreBadge` + color-coded `UserScoreBadge` pills below the title. Library search uses an Omnibox pill with inline `Anime | Manga` toggle that hides while focused/typing.
    - Discovery poster cards (Home, Seasonal, Recommendations) stay consistent with `ScoreBadge` top-left, quiet `libraryStatusDot` top-right (if in library), and no top-right `+` button or bottom status label.
    - Detail & Entry Editor keep `testTag`s `detail_fab_plus_one`, `detail_fab_edit`, `editor_delete_btn`, and `editor_save_btn`; follow the hero/action-bar/editor anatomy in [DESIGN.md](DESIGN.md).
-   - Home Feed exposes 23 reorderable/toggleable sections (13 ranking subsections disabled by default and lazy-fetched when enabled). Ordering uses `sh.calvin.reorderable` with a far-left `DragIndicator` handle, optimistic pending-order/disabled guards, and TalkBack `customActions` for accessibility.
+   - Home Feed exposes 24 reorderable/toggleable sections (including `CHOOSE_FOR_ME` — "Can't decide?" & "Short on time?" — enabled by default, and 13 ranking subsections disabled by default and lazy-fetched when enabled). Ordering uses `sh.calvin.reorderable` with a far-left `DragIndicator` handle, optimistic pending-order/disabled guards, and TalkBack `customActions` for accessibility.
+   - Explore Rankings and Genre browse lists share `BannerFadeMediaRow` / `BannerFadeSkeletonRow` (`ExploreRowComponents.kt`); `#2+` rank numerals render at `28dp` (`6dp` stroke) inside adaptive slots (`84dp`/`94dp`/`108dp`). All Genres directory cards use dotless `artworkColorScheme` tinted cards with `GenreSeed*` tokens and keyword-mapped icons.
+   - Detail `DetailTabBar` stretches all 4 tabs across the full width (with proportional weights), falling back to horizontal scroll below `360dp` or above `1.05x` font scale. Trailers & Videos live in Overview's **Trailer & Preview** section (not Stats & Media).
 8. **Resources:** Keep strings in the feature-scoped files (`strings_auth.xml`, `strings_detail.xml`, `strings_explore.xml`, `strings_home.xml`, `strings_library.xml`, `strings_news.xml`, `strings_settings.xml`, `strings_stats.xml`, `strings.xml`) and prune unused entries.
 9. **Communication:** Keep responses concise, direct, and free of emojis. Verify APIs and versions in `gradle/libs.versions.toml` instead of assuming.
