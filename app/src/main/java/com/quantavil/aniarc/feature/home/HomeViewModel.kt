@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 @HiltViewModel
@@ -50,6 +51,7 @@ class HomeViewModel @Inject constructor(
     private val pendingAdds = mutableSetOf<Pair<Int, MediaType>>()
     private var trailersPrefetched = false
     private var trailerJob: kotlinx.coroutines.Job? = null
+    private val trailerRequestSeq = AtomicLong(0L)
 
     private val _events = MutableSharedFlow<HomeEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<HomeEvent> = _events.asSharedFlow()
@@ -120,7 +122,7 @@ class HomeViewModel @Inject constructor(
                 )
                 enabled
             } finally {
-                remoteState.value = remoteState.value.copy(isInitialized = true)
+                remoteState.update { it.copy(isInitialized = true) }
             }
             runCatchingNonCancel {
                 syncCoordinator.refreshEnrichment(force = false)
@@ -153,15 +155,19 @@ class HomeViewModel @Inject constructor(
     }
 
     fun onRefresh() {
-        if (remoteState.value.isRefreshing) return
+        var acquired = false
+        remoteState.update { current ->
+            acquired = !current.isRefreshing
+            if (acquired) current.copy(isRefreshing = true) else current
+        }
+        if (!acquired) return
         viewModelScope.launch {
-            remoteState.value = remoteState.value.copy(isRefreshing = true)
             try {
                 runCatchingNonCancel {
                     val enabledSections = computeEnabledSections(preferencesRepository.preferences.first())
                     val syncResult = syncCoordinator.drainAndSync()
                     if (syncResult.isSuccess) {
-                        remoteState.value = remoteState.value.copy(isOffline = false)
+                        remoteState.update { it.copy(isOffline = false) }
                         fetchHomeCatalogs(
                             enabledSections = enabledSections,
                             markOfflineOnFailure = false,
@@ -171,14 +177,14 @@ class HomeViewModel @Inject constructor(
                             prefetchHeroTrailers()
                         }
                     } else {
-                        remoteState.value = remoteState.value.copy(isOffline = true)
+                        remoteState.update { it.copy(isOffline = true) }
                     }
                 }.onFailure { e ->
                     Timber.w(e, "Home refresh failed")
-                    remoteState.value = remoteState.value.copy(isOffline = true)
+                    remoteState.update { it.copy(isOffline = true) }
                 }
             } finally {
-                remoteState.value = remoteState.value.copy(isRefreshing = false)
+                remoteState.update { it.copy(isRefreshing = false) }
             }
         }
     }
@@ -206,6 +212,7 @@ class HomeViewModel @Inject constructor(
     fun onTrailerClick(item: HeroBannerItem) {
         val directUrl = preferredTrailerUrl(item.trailerYoutubeId, item.trailerUrl)
         if (directUrl != null) {
+            trailerRequestSeq.incrementAndGet()
             trailerJob?.cancel()
             loadingTrailerMalId.value = null
             _events.tryEmit(HomeEvent.OpenYouTube(directUrl))
@@ -214,6 +221,7 @@ class HomeViewModel @Inject constructor(
 
         val cached = trailerCache.value[item.malId]
         if (cached != null) {
+            trailerRequestSeq.incrementAndGet()
             trailerJob?.cancel()
             loadingTrailerMalId.value = null
             val cachedUrl = preferredTrailerUrl(cached.youtubeId, cached.watchUrl)
@@ -229,17 +237,18 @@ class HomeViewModel @Inject constructor(
             return
         }
 
+        val requestId = trailerRequestSeq.incrementAndGet()
         trailerJob?.cancel()
+        loadingTrailerMalId.value = item.malId
         trailerJob = viewModelScope.launch {
-            loadingTrailerMalId.value = item.malId
             val fetched = catalogLoader.fetchVideos(item.malId)
             val trailerInfo = fetched.getOrNull()?.let(::extractTrailerInfo)
                 ?: HeroTrailerInfo(youtubeId = null, watchUrl = item.trailerUrl)
 
             if (fetched.isSuccess) {
-                trailerCache.value = trailerCache.value + (item.malId to trailerInfo)
+                trailerCache.update { it + (item.malId to trailerInfo) }
             }
-            if (loadingTrailerMalId.value != item.malId) {
+            if (trailerRequestSeq.get() != requestId) {
                 return@launch
             }
             loadingTrailerMalId.value = null
@@ -273,11 +282,13 @@ class HomeViewModel @Inject constructor(
         // Only mark groups as fetched once their request succeeds so failed cold starts retry later.
         fetchedGroups.addAll(HomeCatalogLoader.collectSucceededGroups(bundle))
 
-        remoteState.value = HomeCatalogLoader.mergeCatalogBundle(
-            current = remoteState.value,
-            bundle = bundle,
-            markOfflineOnFailure = markOfflineOnFailure,
-        )
+        remoteState.update { current ->
+            HomeCatalogLoader.mergeCatalogBundle(
+                current = current,
+                bundle = bundle,
+                markOfflineOnFailure = markOfflineOnFailure,
+            )
+        }
 
         // Best-effort enrichment for non-library catalog cards on Home.
         val knownEnrichments = mediaRepository.observeAllEnrichmentsMap().first()
@@ -317,10 +328,12 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun prefetchHeroTrailers() {
+        val currentRemote = remoteState.value
+        val allEnrichments = mediaRepository.observeAllEnrichmentsMap().first()
         val candidateIds = selectHeroCandidates(
-            airingAnime = remoteState.value.airingAnime,
-            upcomingAnime = remoteState.value.upcomingAnime,
-            seasonalFallback = remoteState.value.seasonalAnime,
+            seasonalAnime = currentRemote.seasonalAnime,
+            upcomingAnime = currentRemote.upcomingAnime,
+            allEnrichments = allEnrichments,
         )
             .asSequence()
             .filter { it.mediaType == MediaType.ANIME }

@@ -3,6 +3,7 @@ package com.quantavil.aniarc.feature.detail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
+import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaRelation
@@ -266,6 +267,7 @@ class DetailViewModel @Inject constructor(
                     )
                 }
                 enrichRelatedAndRecommendations(
+                    currentMedia = detail.media,
                     relations = detail.relations,
                     recommendations = detail.recommendations,
                 )
@@ -285,36 +287,80 @@ class DetailViewModel @Inject constructor(
     }
 
     private suspend fun enrichRelatedAndRecommendations(
+        currentMedia: MediaItem,
         relations: List<MediaRelation>,
         recommendations: List<MediaItem>,
     ) {
         val known = mediaRepository.observeAllEnrichmentsMap().first()
-        val missingAnime = buildList {
-            relations.filter { it.targetType == MediaType.ANIME }.forEach { add(it.targetMalId) }
-            recommendations.filter { it.mediaType == MediaType.ANIME }.forEach { add(it.malId) }
-        }.filter { (it to MediaType.ANIME) !in known }.distinct().take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
-
-        val missingManga = buildList {
-            relations.filter { it.targetType == MediaType.MANGA }.forEach { add(it.targetMalId) }
-            recommendations.filter { it.mediaType == MediaType.MANGA }.forEach { add(it.malId) }
-        }.filter { (it to MediaType.MANGA) !in known }.distinct().take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
+        val refreshCurrent = needsCurrentEnrichment(currentMedia, known)
+        val missingAnime = collectEnrichmentIds(
+            currentMedia = currentMedia,
+            targetType = MediaType.ANIME,
+            refreshCurrent = refreshCurrent,
+            relations = relations,
+            recommendations = recommendations,
+            known = known,
+        )
+        val missingManga = collectEnrichmentIds(
+            currentMedia = currentMedia,
+            targetType = MediaType.MANGA,
+            refreshCurrent = refreshCurrent,
+            relations = relations,
+            recommendations = recommendations,
+            known = known,
+        )
 
         if (missingAnime.isNotEmpty()) {
-            viewModelScope.launch {
-                runCatchingNonCancel {
-                    syncCoordinator.enrichMediaIds(missingAnime, MediaType.ANIME)
-                }.onFailure { e ->
-                    Timber.w(e, "Failed to enrich related/recommended anime IDs")
-                }
-            }
+            launchEnrichment(missingAnime, MediaType.ANIME, "anime")
         }
         if (missingManga.isNotEmpty()) {
-            viewModelScope.launch {
-                runCatchingNonCancel {
-                    syncCoordinator.enrichMediaIds(missingManga, MediaType.MANGA)
-                }.onFailure { e ->
-                    Timber.w(e, "Failed to enrich related/recommended manga IDs")
-                }
+            launchEnrichment(missingManga, MediaType.MANGA, "manga")
+        }
+    }
+
+    private fun needsCurrentEnrichment(
+        media: MediaItem,
+        known: Map<Pair<Int, MediaType>, AiringEnrichment>,
+    ): Boolean {
+        val existing = known[media.malId to media.mediaType] ?: return true
+        val isAiringOrUpcoming = media.airingStatus == "currently_airing" ||
+            media.airingStatus == "not_yet_aired"
+        if (media.mediaType != MediaType.ANIME || !isAiringOrUpcoming) return false
+        val nowMs = System.currentTimeMillis()
+        val staleByTtl = nowMs - existing.fetchedAtEpochMs >=
+            com.quantavil.aniarc.core.network.anilist.AniListEnrichmentClient.AIRING_TTL_MS
+        val expiredNextAiring = (existing.nextAiringAtEpochSec ?: 0L) <= (nowMs / 1_000L)
+        return staleByTtl || expiredNextAiring
+    }
+
+    private fun collectEnrichmentIds(
+        currentMedia: MediaItem,
+        targetType: MediaType,
+        refreshCurrent: Boolean,
+        relations: List<MediaRelation>,
+        recommendations: List<MediaItem>,
+        known: Map<Pair<Int, MediaType>, AiringEnrichment>,
+    ): List<Int> {
+        val includeCurrent = currentMedia.mediaType == targetType && refreshCurrent
+        return buildList {
+            if (includeCurrent) add(currentMedia.malId)
+            relations.filter { it.targetType == targetType }.forEach { add(it.targetMalId) }
+            recommendations.filter { it.mediaType == targetType }.forEach { add(it.malId) }
+        }.filter { id ->
+            (includeCurrent && id == currentMedia.malId) || (id to targetType) !in known
+        }.distinct().take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
+    }
+
+    private fun launchEnrichment(
+        ids: List<Int>,
+        mediaType: MediaType,
+        label: String,
+    ) {
+        viewModelScope.launch {
+            runCatchingNonCancel {
+                syncCoordinator.enrichMediaIds(ids, mediaType)
+            }.onFailure { e ->
+                Timber.w(e, "Failed to enrich related/recommended %s IDs", label)
             }
         }
     }

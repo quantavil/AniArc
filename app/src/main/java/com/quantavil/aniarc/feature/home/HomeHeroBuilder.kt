@@ -18,6 +18,7 @@ import java.util.Locale
 
 internal const val MAX_HERO_ITEMS = 6
 internal const val RAIL_LIMIT = 18
+private val ALLOWED_HERO_FORMATS = setOf("tv", "movie")
 
 internal fun computeEnabledSections(prefs: AppPreferences): Set<HomeSection> = HomeSection.entries.filter { prefs.isHomeSectionEnabled(it) }.toSet()
 
@@ -91,17 +92,30 @@ internal fun buildHomeUiState(
             .toList()
     }
 
-    val airingCatalog = remote.airingAnime
-        .ifEmpty { snapshot.airingItems.map { it.media } }
-        .sortedWith(
-            compareBy<MediaItem> { media ->
-                val nextAiring = snapshot.allEnrichments[media.malId to MediaType.ANIME]?.nextAiringAtEpochSec
-                if (nextAiring != null && nextAiring > nowSec) 0 else 1
-            }.thenBy { media ->
-                val nextAiring = snapshot.allEnrichments[media.malId to MediaType.ANIME]?.nextAiringAtEpochSec
-                if (nextAiring != null && nextAiring > nowSec) nextAiring else Long.MAX_VALUE
-            },
-        )
+    val watchingAiringMedia = snapshot.airingItems
+        .asSequence()
+        .filter { it.entry.status == ListStatus.CURRENT }
+        .map { it.media }
+    val baseAiring = remote.airingAnime.ifEmpty { snapshot.airingItems.map { it.media } }
+    val airingCatalog = buildList {
+        val seen = HashSet<Pair<Int, MediaType>>()
+        watchingAiringMedia.forEach { media ->
+            if (seen.add(media.malId to media.mediaType)) add(media)
+        }
+        baseAiring.forEach { media ->
+            if (seen.add(media.malId to media.mediaType)) add(media)
+        }
+    }.sortedWith(
+        compareBy<MediaItem> { media ->
+            if (libraryByKey[media.malId to media.mediaType]?.entry?.status == ListStatus.CURRENT) 0 else 1
+        }.thenBy { media ->
+            val nextAiring = snapshot.allEnrichments[media.malId to MediaType.ANIME]?.nextAiringAtEpochSec
+            if (nextAiring != null && nextAiring > nowSec) 0 else 1
+        }.thenBy { media ->
+            val nextAiring = snapshot.allEnrichments[media.malId to MediaType.ANIME]?.nextAiringAtEpochSec
+            if (nextAiring != null && nextAiring > nowSec) nextAiring else Long.MAX_VALUE
+        },
+    )
 
     val upcomingAnime = remote.upcomingAnime.ifEmpty {
         snapshot.libraryItems
@@ -171,9 +185,8 @@ internal fun buildHomeUiState(
     val newsItems = remote.newsItems
     val heroItems = if (HomeSection.HERO in enabledSections) {
         buildHeroItems(
-            airingAnime = airingCatalog,
-            upcomingAnime = upcomingAnime,
-            seasonalFallback = topSeasonal,
+            seasonalAnime = remote.seasonalAnime,
+            upcomingAnime = remote.upcomingAnime,
             libraryByKey = libraryByKey,
             allEnrichments = snapshot.allEnrichments,
             trailerInfoByMalId = trailerState.cache,
@@ -232,10 +245,32 @@ internal fun buildHomeUiState(
     )
 }
 
+private fun resolveHeroBannerUrl(
+    media: MediaItem,
+    allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
+    libraryByKey: Map<Pair<Int, MediaType>, LibraryItem>,
+): String? {
+    val key = media.malId to media.mediaType
+    return libraryByKey[key]?.enrichment?.bannerUrl?.takeIf { it.isNotBlank() }
+        ?: allEnrichments[key]?.bannerUrl?.takeIf { it.isNotBlank() }
+}
+
+private fun isEligibleHeroCandidate(
+    media: MediaItem,
+    allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
+    libraryByKey: Map<Pair<Int, MediaType>, LibraryItem>,
+): Boolean {
+    if (media.mediaType != MediaType.ANIME) return false
+    val normalizedFormat = media.format.trim().lowercase(Locale.ROOT)
+    if (normalizedFormat !in ALLOWED_HERO_FORMATS) return false
+    return resolveHeroBannerUrl(media, allEnrichments, libraryByKey) != null
+}
+
 internal fun selectHeroCandidates(
-    airingAnime: List<MediaItem>,
+    seasonalAnime: List<MediaItem>,
     upcomingAnime: List<MediaItem>,
-    seasonalFallback: List<MediaItem> = emptyList(),
+    allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
+    libraryByKey: Map<Pair<Int, MediaType>, LibraryItem> = emptyMap(),
 ): List<MediaItem> {
     val candidates = mutableListOf<MediaItem>()
     val seen = HashSet<Pair<Int, MediaType>>()
@@ -247,16 +282,18 @@ internal fun selectHeroCandidates(
         }
     }
 
-    // Interleave Top Airing + Top Upcoming so the hero stays fresh and independent of user data.
-    val maxLen = maxOf(airingAnime.size, upcomingAnime.size)
-    for (i in 0 until maxLen) {
-        airingAnime.getOrNull(i)?.let(::addCandidate)
-        upcomingAnime.getOrNull(i)?.let(::addCandidate)
-        if (candidates.size >= MAX_HERO_ITEMS) return candidates.take(MAX_HERO_ITEMS)
+    val eligibleSeasonal = seasonalAnime.filter {
+        isEligibleHeroCandidate(it, allEnrichments, libraryByKey)
+    }
+    val eligibleUpcoming = upcomingAnime.filter {
+        isEligibleHeroCandidate(it, allEnrichments, libraryByKey)
     }
 
-    seasonalFallback.forEach { media ->
-        addCandidate(media)
+    // Interleave seasonal + upcoming TV/Movie candidates with HD banners, preserving MAL order.
+    val maxLen = maxOf(eligibleSeasonal.size, eligibleUpcoming.size)
+    for (i in 0 until maxLen) {
+        eligibleSeasonal.getOrNull(i)?.let(::addCandidate)
+        eligibleUpcoming.getOrNull(i)?.let(::addCandidate)
         if (candidates.size >= MAX_HERO_ITEMS) return candidates.take(MAX_HERO_ITEMS)
     }
 
@@ -264,27 +301,28 @@ internal fun selectHeroCandidates(
 }
 
 internal fun buildHeroItems(
-    airingAnime: List<MediaItem>,
+    seasonalAnime: List<MediaItem>,
     upcomingAnime: List<MediaItem>,
-    seasonalFallback: List<MediaItem> = emptyList(),
     libraryByKey: Map<Pair<Int, MediaType>, LibraryItem>,
     allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
     trailerInfoByMalId: Map<Int, HeroTrailerInfo>,
     titleLanguage: TitleLanguage,
 ): List<HeroBannerItem> = selectHeroCandidates(
-    airingAnime = airingAnime,
+    seasonalAnime = seasonalAnime,
     upcomingAnime = upcomingAnime,
-    seasonalFallback = seasonalFallback,
+    allEnrichments = allEnrichments,
+    libraryByKey = libraryByKey,
 ).map { media ->
     val libraryMatch = libraryByKey[media.malId to media.mediaType]
     val enrichment = libraryMatch?.enrichment ?: allEnrichments[media.malId to media.mediaType]
+    val bannerUrl = resolveHeroBannerUrl(media, allEnrichments, libraryByKey)
     val entry = libraryMatch?.entry
     val trailer = trailerInfoByMalId[media.malId]
     HeroBannerItem(
         malId = media.malId,
         mediaType = media.mediaType,
         title = media.displayTitle(titleLanguage),
-        bannerUrl = enrichment?.bannerUrl,
+        bannerUrl = bannerUrl,
         posterUrl = enrichment?.hdCoverUrl ?: media.posterUrl,
         coverAccentHex = enrichment?.coverAccentHex,
         meanScore = media.meanScore,

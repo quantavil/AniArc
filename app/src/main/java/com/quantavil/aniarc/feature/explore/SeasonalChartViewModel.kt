@@ -99,6 +99,7 @@ class SeasonalChartViewModel @Inject constructor(
 
     private var seasonalJob: Job? = null
     private val seasonalRequestSeq = AtomicLong(0L)
+    private var initializedRoute: Pair<Int, String>? = null
     private var lastObservedAllowNsfw: Boolean = initialPrefs?.allowNsfw ?: true
 
     init {
@@ -122,12 +123,9 @@ class SeasonalChartViewModel @Inject constructor(
     fun initializeSeasonalChart(year: Int, season: String) {
         val normalizedSeason = normalizeSeason(season)
         val clampedYear = year.coerceIn(ExploreViewModel.MIN_SEASON_YEAR, ExploreViewModel.MAX_SEASON_YEAR)
-        val current = _localState.value
-        val matchesCurrent = current.seasonalYear == clampedYear && current.seasonalSeason == normalizedSeason
-        val hasDataOrFlight = current.seasonalItems.isNotEmpty() || current.isLoadingSeasonal
-        if (matchesCurrent && hasDataOrFlight) {
-            return
-        }
+        val key = clampedYear to normalizedSeason
+        if (initializedRoute == key) return
+        initializedRoute = key
         loadSeasonalChart(clampedYear, normalizedSeason)
     }
 

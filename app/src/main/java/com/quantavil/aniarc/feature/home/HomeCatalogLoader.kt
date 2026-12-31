@@ -115,10 +115,10 @@ class HomeCatalogLoader @Inject constructor(
         )
 
         fun requiredGroupsFor(enabledSections: Set<HomeSection>): Set<HomeCatalogGroup> = buildSet {
-            if (HomeSection.THIS_SEASON in enabledSections) {
+            if (HomeSection.THIS_SEASON in enabledSections || HomeSection.HERO in enabledSections) {
                 add(HomeCatalogGroup.SEASONAL)
             }
-            if (HomeSection.AIRING_THIS_WEEK in enabledSections || HomeSection.HERO in enabledSections) {
+            if (HomeSection.AIRING_THIS_WEEK in enabledSections) {
                 add(HomeCatalogGroup.AIRING)
             }
             if (HomeSection.SUGGESTED_ANIME in enabledSections) add(HomeCatalogGroup.SUGGESTED_ANIME)
@@ -207,10 +207,10 @@ class HomeCatalogLoader @Inject constructor(
             limit: Int,
         ): List<Int> = buildList {
             if (mediaType == MediaType.ANIME) {
-                bundle.airing?.getOrNull()?.forEach { add(it.malId) }
-                bundle.suggestedAnime?.getOrNull()?.forEach { add(it.malId) }
                 bundle.seasonal?.getOrNull()?.forEach { add(it.malId) }
                 bundle.upcoming?.getOrNull()?.forEach { add(it.malId) }
+                bundle.airing?.getOrNull()?.forEach { add(it.malId) }
+                bundle.suggestedAnime?.getOrNull()?.forEach { add(it.malId) }
                 bundle.topAnime?.getOrNull()?.forEach { add(it.malId) }
                 bundle.popularAnime?.getOrNull()?.forEach { add(it.malId) }
             } else {
