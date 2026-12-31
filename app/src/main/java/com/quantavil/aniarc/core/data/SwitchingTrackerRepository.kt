@@ -1,43 +1,35 @@
 package com.quantavil.aniarc.core.data
 
-import com.quantavil.aniarc.core.domain.fake.FakeTrackerRepository
 import com.quantavil.aniarc.core.domain.model.AuthRequiredException
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
-import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.domain.repository.TrackerRepository
 import com.quantavil.aniarc.core.network.mal.MalAuthManager
 import com.quantavil.aniarc.core.network.mal.MalTrackerRepository
 import com.quantavil.aniarc.core.security.TokenReadResult
 import com.quantavil.aniarc.core.security.TokenStore
-import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Delegates to [FakeTrackerRepository] strictly when explicit Demo Mode is active.
- * In non-demo mode, fails closed with [AuthRequiredException] if credentials or valid
- * decrypted tokens are missing — never writing production data into the fake tracker.
+ * Routes user-scoped operations only when valid decrypted MAL tokens exist, failing closed with
+ * [AuthRequiredException] otherwise. Public catalog endpoints ([searchMedia], [fetchSeasonalAnime],
+ * [fetchRankings], [fetchMediaDetail]) also work in Guest mode whenever `MAL_CLIENT_ID` is configured
+ * because [com.quantavil.aniarc.core.network.mal.MalApiClient] falls back to `X-MAL-CLIENT-ID`.
  */
 @Singleton
 class SwitchingTrackerRepository @Inject constructor(
     private val malTrackerRepository: MalTrackerRepository,
-    private val fakeTrackerRepository: FakeTrackerRepository,
-    private val preferencesRepository: PreferencesRepository,
     private val malAuthManager: MalAuthManager,
     private val tokenStore: TokenStore,
 ) : TrackerRepository {
     override val providerId: String
         get() = malTrackerRepository.providerId
 
-    private suspend fun activeDelegate(): Result<TrackerRepository> {
-        val prefs = preferencesRepository.preferences.first()
-        if (prefs.useDemoMode) {
-            return Result.success(fakeTrackerRepository)
-        }
+    private suspend fun requireAuthenticated(): Result<TrackerRepository> {
         if (!malAuthManager.isClientIdConfigured) {
             return Result.failure(AuthRequiredException("MyAnimeList client ID is not configured."))
         }
@@ -57,41 +49,57 @@ class SwitchingTrackerRepository @Inject constructor(
         }
     }
 
-    private suspend inline fun <T> withDelegate(
+    private fun requirePublicCatalog(): Result<TrackerRepository> = if (malAuthManager.isClientIdConfigured) {
+        Result.success(malTrackerRepository)
+    } else {
+        Result.failure(AuthRequiredException("MyAnimeList client ID is not configured."))
+    }
+
+    private suspend inline fun <T> withAuthenticated(
         crossinline block: suspend TrackerRepository.() -> Result<T>,
-    ): Result<T> = activeDelegate().fold(
+    ): Result<T> = requireAuthenticated().fold(
         onSuccess = { delegate -> delegate.block() },
         onFailure = { error -> Result.failure(error) },
     )
 
-    override suspend fun fetchCurrentUser(): Result<UserProfile> = withDelegate { fetchCurrentUser() }
+    private suspend inline fun <T> withPublicCatalog(
+        crossinline block: suspend TrackerRepository.() -> Result<T>,
+    ): Result<T> = requirePublicCatalog().fold(
+        onSuccess = { delegate -> delegate.block() },
+        onFailure = { error -> Result.failure(error) },
+    )
 
-    override suspend fun syncFullUserList(type: MediaType): Result<List<Pair<MediaItem, UserEntry>>> = withDelegate { syncFullUserList(type) }
+    override suspend fun fetchCurrentUser(): Result<UserProfile> = withAuthenticated { fetchCurrentUser() }
 
-    override suspend fun pushEntryUpdate(entry: UserEntry): Result<UserEntry> = withDelegate { pushEntryUpdate(entry) }
+    override suspend fun syncFullUserList(type: MediaType): Result<List<Pair<MediaItem, UserEntry>>> = withAuthenticated { syncFullUserList(type) }
 
-    override suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit> = withDelegate { deleteEntry(malId, type) }
+    override suspend fun pushEntryUpdate(entry: UserEntry): Result<UserEntry> = withAuthenticated { pushEntryUpdate(entry) }
+
+    override suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit> = withAuthenticated { deleteEntry(malId, type) }
 
     override suspend fun searchMedia(
         query: String,
         type: MediaType,
         limit: Int,
         offset: Int,
-    ): Result<List<MediaItem>> = withDelegate { searchMedia(query, type, limit, offset) }
+    ): Result<List<MediaItem>> = withPublicCatalog { searchMedia(query, type, limit, offset) }
 
     override suspend fun fetchSeasonalAnime(
         year: Int,
         season: String,
         limit: Int,
-    ): Result<List<MediaItem>> = withDelegate { fetchSeasonalAnime(year, season, limit) }
+    ): Result<List<MediaItem>> = withPublicCatalog { fetchSeasonalAnime(year, season, limit) }
 
-    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = withDelegate { fetchSuggestions(limit = limit) }
+    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = withAuthenticated { fetchSuggestions(limit = limit) }
 
     override suspend fun fetchRankings(
         type: MediaType,
         rankingType: String,
         limit: Int,
-    ): Result<List<MediaItem>> = withDelegate { fetchRankings(type, rankingType, limit) }
+    ): Result<List<MediaItem>> = withPublicCatalog { fetchRankings(type, rankingType, limit) }
 
-    override suspend fun fetchMediaDetail(malId: Int, type: MediaType): Result<MediaDetail> = withDelegate { fetchMediaDetail(malId, type) }
+    override suspend fun fetchMediaDetail(
+        malId: Int,
+        type: MediaType,
+    ): Result<MediaDetail> = withPublicCatalog { fetchMediaDetail(malId, type) }
 }

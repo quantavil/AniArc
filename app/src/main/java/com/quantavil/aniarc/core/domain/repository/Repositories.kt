@@ -69,7 +69,6 @@ interface MediaRepository {
     ): Result<BackupRestoreSummary>
     suspend fun getMediaIdsNeedingEnrichment(type: MediaType, staleBeforeMs: Long, limit: Int = 50): List<Int>
     suspend fun getReleasingAnimeIdsNeedingAiring(staleBeforeMs: Long, limit: Int = 50): List<Int>
-    suspend fun seedDemoDataIfEmpty()
     suspend fun cancelAndClearSession(clearAuthPrefs: suspend () -> Unit)
     suspend fun syncWithTracker(): Result<Unit>
     suspend fun searchMedia(query: String, type: MediaType): Result<List<MediaItem>>
@@ -109,7 +108,8 @@ interface PreferencesRepository {
     suspend fun addRecentSearch(query: String)
     suspend fun removeRecentSearch(query: String)
     suspend fun clearRecentSearches()
-    suspend fun setAuthSession(username: String, avatarUrl: String?, demoMode: Boolean)
+    suspend fun setAuthSession(username: String, avatarUrl: String?)
+    suspend fun setGuestMode(enabled: Boolean)
     suspend fun setLastSyncedEpochMs(epochMs: Long)
     suspend fun applyBackupPreferences(imported: AppPreferences)
     suspend fun clearAuthSession()

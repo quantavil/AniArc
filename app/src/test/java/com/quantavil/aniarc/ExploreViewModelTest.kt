@@ -87,7 +87,6 @@ private class FakeExploreMediaRepository(
     ): Result<BackupRestoreSummary> = Result.success(BackupRestoreSummary(0, 0))
     override suspend fun getMediaIdsNeedingEnrichment(type: MediaType, staleBeforeMs: Long, limit: Int): List<Int> = emptyList()
     override suspend fun getReleasingAnimeIdsNeedingAiring(staleBeforeMs: Long, limit: Int): List<Int> = emptyList()
-    override suspend fun seedDemoDataIfEmpty() = Unit
     override suspend fun cancelAndClearSession(clearAuthPrefs: suspend () -> Unit) = clearAuthPrefs()
     override suspend fun syncWithTracker(): Result<Unit> = Result.success(Unit)
 

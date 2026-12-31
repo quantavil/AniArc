@@ -39,7 +39,7 @@ class BackupManagerTest {
     fun backupDtos_roundTripAllPersistedFieldsIncludingMemberCount() {
         val basePrefs = AppPreferences(
             isSignedIn = true,
-            useDemoMode = false,
+            isGuestMode = false,
             username = "ExistingUser",
             avatarUrl = "https://cdn.example/avatar.png",
             lastSyncedEpochMs = 999L,
@@ -137,7 +137,7 @@ class BackupManagerTest {
         assertEquals(
             exportedPrefs.copy(
                 isSignedIn = basePrefs.isSignedIn,
-                useDemoMode = basePrefs.useDemoMode,
+                isGuestMode = basePrefs.isGuestMode,
                 username = basePrefs.username,
                 avatarUrl = basePrefs.avatarUrl,
                 lastSyncedEpochMs = basePrefs.lastSyncedEpochMs,
@@ -170,7 +170,7 @@ class BackupManagerTest {
         assertEquals(
             instanceFieldNames(AppPreferences::class.java) - setOf(
                 "isSignedIn",
-                "useDemoMode",
+                "isGuestMode",
                 "username",
                 "avatarUrl",
                 "lastActiveTab",

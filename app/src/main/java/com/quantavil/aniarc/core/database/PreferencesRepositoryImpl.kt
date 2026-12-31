@@ -71,7 +71,7 @@ class PreferencesRepositoryImpl @Inject constructor(
         val HOME_SECTION_ORDER = stringPreferencesKey("home_section_order")
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
         val IS_SIGNED_IN = booleanPreferencesKey("is_signed_in")
-        val USE_DEMO_MODE = booleanPreferencesKey("use_demo_mode")
+        val IS_GUEST_MODE = booleanPreferencesKey("is_guest_mode")
         val USERNAME = stringPreferencesKey("username")
         val AVATAR_URL = stringPreferencesKey("avatar_url")
         val LAST_SYNCED_MS = longPreferencesKey("last_synced_ms")
@@ -126,7 +126,7 @@ class PreferencesRepositoryImpl @Inject constructor(
                     runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
                 } ?: emptyList(),
                 isSignedIn = prefs[Keys.IS_SIGNED_IN] ?: false,
-                useDemoMode = prefs[Keys.USE_DEMO_MODE] ?: false,
+                isGuestMode = prefs[Keys.IS_GUEST_MODE] ?: false,
                 username = prefs[Keys.USERNAME],
                 avatarUrl = prefs[Keys.AVATAR_URL],
                 lastSyncedEpochMs = prefs[Keys.LAST_SYNCED_MS] ?: 0L,
@@ -289,12 +289,23 @@ class PreferencesRepositoryImpl @Inject constructor(
         context.aniArcPrefsDataStore.edit { it[Keys.RECENT_SEARCHES] = "[]" }
     }
 
-    override suspend fun setAuthSession(username: String, avatarUrl: String?, demoMode: Boolean) {
+    override suspend fun setAuthSession(username: String, avatarUrl: String?) {
         context.aniArcPrefsDataStore.edit {
             it[Keys.IS_SIGNED_IN] = true
-            it[Keys.USE_DEMO_MODE] = demoMode
+            it[Keys.IS_GUEST_MODE] = false
             it[Keys.USERNAME] = username
             if (avatarUrl != null) it[Keys.AVATAR_URL] = avatarUrl else it.remove(Keys.AVATAR_URL)
+        }
+    }
+
+    override suspend fun setGuestMode(enabled: Boolean) {
+        context.aniArcPrefsDataStore.edit {
+            it[Keys.IS_GUEST_MODE] = enabled
+            if (enabled) {
+                it[Keys.IS_SIGNED_IN] = false
+                it.remove(Keys.USERNAME)
+                it.remove(Keys.AVATAR_URL)
+            }
         }
     }
 
@@ -335,7 +346,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     override suspend fun clearAuthSession() {
         context.aniArcPrefsDataStore.edit {
             it[Keys.IS_SIGNED_IN] = false
-            it[Keys.USE_DEMO_MODE] = false
+            it[Keys.IS_GUEST_MODE] = false
             it.remove(Keys.USERNAME)
             it.remove(Keys.AVATAR_URL)
             it.remove(Keys.LAST_ACTIVE_TAB)

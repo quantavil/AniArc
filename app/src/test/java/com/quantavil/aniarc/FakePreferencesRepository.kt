@@ -102,14 +102,17 @@ internal class FakePreferencesRepository(
     }
     override suspend fun removeRecentSearch(query: String) = Unit
     override suspend fun clearRecentSearches() = Unit
-    override suspend fun setAuthSession(username: String, avatarUrl: String?, demoMode: Boolean) {
-        flow.value = flow.value.copy(username = username, avatarUrl = avatarUrl, useDemoMode = demoMode)
+    override suspend fun setAuthSession(username: String, avatarUrl: String?) {
+        flow.value = flow.value.copy(isSignedIn = true, isGuestMode = false, username = username, avatarUrl = avatarUrl)
+    }
+    override suspend fun setGuestMode(enabled: Boolean) {
+        flow.value = flow.value.copy(isGuestMode = enabled)
     }
     override suspend fun setLastSyncedEpochMs(epochMs: Long) = Unit
     override suspend fun applyBackupPreferences(imported: AppPreferences) {
         flow.value = imported
     }
     override suspend fun clearAuthSession() {
-        flow.value = flow.value.copy(isSignedIn = false, useDemoMode = false)
+        flow.value = flow.value.copy(isSignedIn = false, isGuestMode = false)
     }
 }

@@ -19,7 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -54,12 +60,15 @@ import com.quantavil.aniarc.core.common.formatCompactCount
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.RankNumeral
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
-import com.quantavil.aniarc.core.designsystem.components.StatusBadge
 import com.quantavil.aniarc.core.designsystem.components.formatMediaFormatLabel
 import com.quantavil.aniarc.core.designsystem.components.formatScore
+import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
+import com.quantavil.aniarc.core.designsystem.components.onStatusColor
 import com.quantavil.aniarc.core.designsystem.components.rememberRankNumeral
+import com.quantavil.aniarc.core.designsystem.components.statusColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
+import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
@@ -75,6 +84,14 @@ internal fun formatMediaMeta(item: MediaItem): String = buildList {
     }
 }.joinToString(" • ")
 
+private fun statusIconFor(status: ListStatus): ImageVector = when (status) {
+    ListStatus.CURRENT -> Icons.Rounded.PlayCircle
+    ListStatus.PLANNING -> Icons.Rounded.Bookmark
+    ListStatus.COMPLETED -> Icons.Rounded.CheckCircle
+    ListStatus.PAUSED -> Icons.Rounded.PauseCircle
+    ListStatus.DROPPED -> Icons.Rounded.Close
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun QuickAddOrStatusAction(
@@ -85,21 +102,46 @@ internal fun QuickAddOrStatusAction(
     modifier: Modifier = Modifier,
     onScrim: Boolean = false,
 ) {
+    val targetHeight = if (onScrim) 34.dp else 38.dp
+    val hPadding = if (onScrim) 12.dp else 12.dp
     if (entry != null) {
-        StatusBadge(
-            status = entry.status,
-            mediaType = item.mediaType,
-            compact = onScrim,
-            onScrim = onScrim,
-            modifier = modifier,
-        )
+        val accent = statusColor(entry.status)
+        val container = if (onScrim) accent.copy(alpha = 0.94f) else accent.copy(alpha = 0.18f)
+        val content = if (onScrim) onStatusColor(entry.status) else MaterialTheme.colorScheme.onSurface
+        val iconTint = if (onScrim) content else accent
+        Surface(
+            shape = CircleShape,
+            color = container,
+            contentColor = content,
+            modifier = modifier.heightIn(min = targetHeight),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.padding(horizontal = hPadding, vertical = 6.dp),
+            ) {
+                Icon(
+                    imageVector = statusIconFor(entry.status),
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = formatStatusLabel(entry.status, item.mediaType),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     } else if (onScrim) {
         Button(
             onClick = onQuickAdd,
             shapes = ButtonDefaults.shapes(),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
             modifier = modifier
-                .heightIn(min = 34.dp)
+                .heightIn(min = targetHeight)
                 .testTag("${testTagPrefix}_${item.malId}"),
         ) {
             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -114,9 +156,9 @@ internal fun QuickAddOrStatusAction(
         FilledTonalButton(
             onClick = onQuickAdd,
             shapes = ButtonDefaults.shapes(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = hPadding, vertical = 6.dp),
             modifier = modifier
-                .heightIn(min = 38.dp)
+                .heightIn(min = targetHeight)
                 .testTag("${testTagPrefix}_${item.malId}"),
         ) {
             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))

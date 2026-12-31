@@ -183,7 +183,6 @@ fun SettingsScreen(
     }
     val accountStatusText = when {
         !prefs.isSignedIn -> stringResource(R.string.settings_account_guest)
-        prefs.useDemoMode -> stringResource(R.string.settings_account_demo)
         else -> stringResource(R.string.settings_account_connected)
     }
 

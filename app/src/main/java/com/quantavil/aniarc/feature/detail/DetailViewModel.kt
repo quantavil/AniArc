@@ -55,7 +55,6 @@ class DetailViewModel @Inject constructor(
     val events: Flow<DetailEvent> = _events.receiveAsFlow()
 
     private var currentKey: DetailKey? = null
-    private var lastDemoMode: Boolean? = null
     private var hasStartedInitialSupplemental: Boolean = false
     private var observationJob: Job? = null
     private var detailFetchJob: Job? = null
@@ -64,7 +63,6 @@ class DetailViewModel @Inject constructor(
         val requestedKey = DetailKey(malId, mediaType)
         if (currentKey == requestedKey) return
         currentKey = requestedKey
-        lastDemoMode = null
         hasStartedInitialSupplemental = false
 
         observationJob?.cancel()
@@ -83,52 +81,14 @@ class DetailViewModel @Inject constructor(
         observationJob = viewModelScope.launch {
             launch {
                 preferencesRepository.preferences.collect { prefs ->
-                    val demoChanged = lastDemoMode != null && lastDemoMode != prefs.useDemoMode
-                    lastDemoMode = prefs.useDemoMode
-
                     _uiState.update { state ->
-                        val base = state.copy(
+                        state.copy(
                             titleLanguage = prefs.titleLanguage,
                             perTitleAccentEnabled = prefs.perTitleAccent,
                             showDubBadge = prefs.showDubBadge,
                         )
-                        if (demoChanged) {
-                            base.copy(
-                                reviews = persistentListOf(),
-                                isReviewsLoading = false,
-                                reviewsError = null,
-                                reviewsLoaded = false,
-                                characters = persistentListOf(),
-                                isCharactersLoading = false,
-                                charactersError = null,
-                                charactersLoaded = false,
-                                scoreStats = null,
-                                isScoreStatsLoading = false,
-                                scoreStatsError = null,
-                                scoreStatsLoaded = false,
-                                videos = persistentListOf(),
-                                isVideosLoading = false,
-                                videosError = null,
-                                videosLoaded = false,
-                                themes = null,
-                                isThemesLoading = false,
-                                themesError = null,
-                                themesLoaded = false,
-                                externalLinks = persistentListOf(),
-                                isExternalLinksLoading = false,
-                                externalLinksError = null,
-                                externalLinksLoaded = false,
-                            )
-                        } else {
-                            base
-                        }
                     }
-
-                    if (demoChanged) {
-                        supplementalLoader.cancelSupplementalJobs()
-                        hasStartedInitialSupplemental = true
-                        supplementalLoader.startProgressiveLoad(viewModelScope, requestedKey, _uiState)
-                    } else if (!hasStartedInitialSupplemental) {
+                    if (!hasStartedInitialSupplemental) {
                         hasStartedInitialSupplemental = true
                         supplementalLoader.startProgressiveLoad(viewModelScope, requestedKey, _uiState)
                     }
@@ -139,7 +99,7 @@ class DetailViewModel @Inject constructor(
                         showDubBadge = prefs.showDubBadge,
                         language = prefs.dubLanguage,
                         confidence = prefs.dubConfidence,
-                        forceReload = demoChanged,
+                        forceReload = false,
                         uiState = _uiState,
                     )
                 }

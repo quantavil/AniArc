@@ -37,7 +37,6 @@ enum class AuthPhase {
     AWAITING_BROWSER,
     EXCHANGING_TOKEN,
     SYNCING_MAL,
-    PREPARING_DEMO,
 }
 
 @Immutable
@@ -48,13 +47,11 @@ data class AuthUiState(
     val mangaCount: Int = 0,
     @param:StringRes val errorMessageRes: Int? = null,
     val canRetryInitialSync: Boolean = false,
-    val highlightDemo: Boolean = false,
     val isClientIdMissing: Boolean = BuildConfig.MAL_CLIENT_ID.isBlank(),
 ) {
     val isBusy: Boolean
         get() = phase == AuthPhase.EXCHANGING_TOKEN ||
-            phase == AuthPhase.SYNCING_MAL ||
-            phase == AuthPhase.PREPARING_DEMO
+            phase == AuthPhase.SYNCING_MAL
 }
 
 sealed interface AuthEvent {
@@ -71,7 +68,6 @@ class AuthViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(
         AuthUiState(
-            highlightDemo = !malAuthManager.isClientIdConfigured,
             isClientIdMissing = !malAuthManager.isClientIdConfigured,
         ),
     )
@@ -112,7 +108,6 @@ class AuthViewModel @Inject constructor(
                     phase = AuthPhase.IDLE,
                     errorMessageRes = R.string.auth_error_missing_client_id,
                     canRetryInitialSync = false,
-                    highlightDemo = true,
                     isClientIdMissing = true,
                 )
             }
@@ -136,7 +131,6 @@ class AuthViewModel @Inject constructor(
                     it.copy(
                         phase = AuthPhase.IDLE,
                         errorMessageRes = R.string.auth_error_missing_client_id,
-                        highlightDemo = true,
                     )
                 }
                 return@launch
@@ -145,7 +139,6 @@ class AuthViewModel @Inject constructor(
                     it.copy(
                         phase = AuthPhase.IDLE,
                         errorMessageRes = R.string.auth_error_token_exchange,
-                        highlightDemo = true,
                     )
                 }
                 return@launch
@@ -161,7 +154,6 @@ class AuthViewModel @Inject constructor(
                     it.copy(
                         phase = AuthPhase.IDLE,
                         errorMessageRes = R.string.auth_error_browser_unavailable,
-                        highlightDemo = true,
                     )
                 }
             }
@@ -228,44 +220,11 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun continueWithDemo(demoUsername: String) {
+    fun continueAsGuest() {
         if (_uiState.value.isBusy) return
         viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    phase = AuthPhase.PREPARING_DEMO,
-                    errorMessageRes = null,
-                    canRetryInitialSync = false,
-                )
-            }
-            var navigated = false
-            try {
-                mediaRepository.seedDemoDataIfEmpty()
-                preferencesRepository.setAuthSession(
-                    username = demoUsername,
-                    avatarUrl = null,
-                    demoMode = true,
-                )
-                preferencesRepository.setLastSyncedEpochMs(System.currentTimeMillis())
-                navigated = true
-                _events.send(AuthEvent.NavigateToHome)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Exception) {
-                _uiState.update {
-                    it.copy(
-                        phase = AuthPhase.IDLE,
-                        errorMessageRes = R.string.auth_error_initial_sync,
-                        canRetryInitialSync = false,
-                    )
-                }
-            } finally {
-                if (!navigated) {
-                    _uiState.update { state ->
-                        if (state.phase == AuthPhase.PREPARING_DEMO) state.copy(phase = AuthPhase.IDLE) else state
-                    }
-                }
-            }
+            preferencesRepository.setGuestMode(true)
+            _events.send(AuthEvent.NavigateToHome)
         }
     }
 
@@ -300,7 +259,6 @@ class AuthViewModel @Inject constructor(
             preferencesRepository.setAuthSession(
                 username = profile.username,
                 avatarUrl = profile.avatarUrl,
-                demoMode = false,
             )
             preferencesRepository.setLastSyncedEpochMs(System.currentTimeMillis())
             navigated = true

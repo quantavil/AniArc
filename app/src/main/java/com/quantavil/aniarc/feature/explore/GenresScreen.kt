@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
@@ -240,9 +239,6 @@ private fun GenresDirectoryContent(
     val remainingRows = remember(artGenres) {
         if (artGenres.size > 1) artGenres.drop(1).chunked(2) else emptyList()
     }
-    val holdExplicitChipsForArtwork = uiState.selectedCategory == GenreCategory.EXPLICIT &&
-        uiState.isLoadingExplicitArtwork &&
-        chipGenres.isNotEmpty()
 
     LazyColumn(
         contentPadding = PaddingValues(bottom = navBottomInset + 32.dp),
@@ -419,32 +415,7 @@ private fun GenresDirectoryContent(
                     }
                 }
 
-                if (holdExplicitChipsForArtwork) {
-                    val placeholderRows = chipGenres.chunked(2)
-                    itemsIndexed(
-                        items = placeholderRows,
-                        key = { rowIndex, _ -> "explicit_skel_${uiState.mediaType}_$rowIndex" },
-                        contentType = { _, _ -> "skeleton_pair" },
-                    ) { rowIndex, pair ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(BENTO_GAP),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .padding(top = if (artGenres.isNotEmpty() || rowIndex > 0) BENTO_GAP else 0.dp),
-                        ) {
-                            pair.forEachIndexed { colIndex, _ ->
-                                val isWide = pair.size == 2 && colIndex == rowIndex % 2
-                                SkeletonBox(
-                                    shape = PAIR_SKELETON_SHAPE,
-                                    modifier = Modifier
-                                        .weight(if (isWide) 1.25f else 1f)
-                                        .height(PAIR_GENRE_HEIGHT),
-                                )
-                            }
-                        }
-                    }
-                } else if (chipGenres.isNotEmpty()) {
+                if (chipGenres.isNotEmpty()) {
                     item(
                         key = "chips_${uiState.mediaType}_${uiState.selectedCategory}",
                         contentType = "genre_chips",
@@ -597,14 +568,10 @@ private fun GenreBrowseContent(
                     title = genreName,
                     subtitle = subtitle,
                     imageUrl = heroImageUrl,
-                    heroItemTitle = heroItem?.displayTitle(uiState.titleLanguage),
                     containerColor = heroScheme.primaryContainer,
                     accentColor = heroScheme.primary,
                     onContainerColor = heroScheme.onPrimaryContainer,
                     onBack = onBack,
-                    onOpenHero = heroItem?.let { item ->
-                        { onOpenDetail(item.malId, item.mediaType) }
-                    },
                 )
 
                 ConnectedChoiceGroup(
@@ -745,12 +712,10 @@ private fun GenreHeroBanner(
     title: String,
     subtitle: String,
     imageUrl: String?,
-    heroItemTitle: String?,
     containerColor: Color,
     accentColor: Color,
     onContainerColor: Color,
     onBack: () -> Unit,
-    onOpenHero: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -838,52 +803,13 @@ private fun GenreHeroBanner(
                 modifier = Modifier.semantics { heading() },
             )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (!heroItemTitle.isNullOrBlank() && onOpenHero != null) {
-                    val interaction = remember { MutableInteractionSource() }
-                    Surface(
-                        onClick = onOpenHero,
-                        interactionSource = interaction,
-                        shape = CircleShape,
-                        color = containerColor.copy(alpha = 0.90f),
-                        contentColor = onContainerColor,
-                        modifier = Modifier
-                            .heightIn(min = 38.dp)
-                            .expressiveSquish(interaction, 0.96f),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
-                        ) {
-                            Text(
-                                text = heroItemTitle,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelLarge.tabular(),
-                    fontWeight = FontWeight.SemiBold,
-                    color = subtitleColor,
-                    maxLines = 1,
-                )
-            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelLarge.tabular(),
+                fontWeight = FontWeight.SemiBold,
+                color = subtitleColor,
+                maxLines = 1,
+            )
         }
     }
 }

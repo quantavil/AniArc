@@ -103,7 +103,6 @@ fun AuthScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val demoUsername = stringResource(R.string.auth_demo_username)
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -154,7 +153,7 @@ fun AuthScreen(
                         errorRes = errorRes ?: R.string.auth_error_token_exchange,
                         canRetrySync = uiState.canRetryInitialSync,
                         onRetry = { viewModel.retry(context) },
-                        onDemo = { viewModel.continueWithDemo(demoUsername) },
+                        onSkip = { viewModel.continueAsGuest() },
                     )
 
                     else -> AuthWelcomeHero()
@@ -189,7 +188,7 @@ fun AuthScreen(
                     }
 
                     FilledTonalButton(
-                        onClick = { viewModel.continueWithDemo(demoUsername) },
+                        onClick = { viewModel.continueAsGuest() },
                         shapes = ButtonDefaults.shapes(),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
@@ -198,12 +197,12 @@ fun AuthScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
-                            .testTag("auth_demo_btn"),
+                            .testTag("auth_skip_btn"),
                     ) {
                         Icon(Icons.Rounded.Explore, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.auth_explore_demo),
+                            text = stringResource(R.string.auth_skip_guest),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                         )
@@ -359,8 +358,6 @@ private fun AuthSyncingContent(uiState: AuthUiState) {
             modifier = Modifier.padding(28.dp),
         ) {
             val label = when {
-                uiState.phase == AuthPhase.PREPARING_DEMO -> stringResource(R.string.auth_syncing_demo)
-
                 uiState.phase == AuthPhase.SYNCING_MAL && uiState.syncStage == MediaType.MANGA ->
                     stringResource(R.string.auth_syncing_manga)
 
@@ -426,7 +423,7 @@ private fun AuthErrorContent(
     errorRes: Int,
     canRetrySync: Boolean,
     onRetry: () -> Unit,
-    onDemo: () -> Unit,
+    onSkip: () -> Unit,
 ) {
     Surface(
         shape = RoundedCornerShape(36.dp),
@@ -476,13 +473,13 @@ private fun AuthErrorContent(
                 )
             }
             FilledTonalButton(
-                onClick = onDemo,
+                onClick = onSkip,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
             ) {
-                Text(stringResource(R.string.auth_explore_demo), fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.auth_skip_guest), fontWeight = FontWeight.Bold)
             }
         }
     }

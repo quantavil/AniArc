@@ -6,11 +6,11 @@ Guidelines for coding agents working in AniArc (`com.quantavil.aniarc`).
 
 - Single-module Android app (`:app`) using Kotlin, Jetpack Compose, and Material 3 Expressive.
 - Do not modify files outside this repository.
-- Never read, print, log, or commit `local.properties`, raw `MAL_CLIENT_ID` values, keystores, or OAuth tokens.
 - Keep `gradle/libs.versions.toml` as the single source of truth for dependency versions. Do not add unrequested dependencies.
 - Do not commit or push unless explicitly requested.
 - License: GNU General Public License v3.0 (`LICENSE`).
 - Visual & UI design rules live in [DESIGN.md](DESIGN.md).
+- **Code navigation & review:** Use the `managed-gortex` MCP server (tracked for `/home/quantavil/Documents/AniArc`) for symbol exploration, call-graph tracing, impact checks, and patch reviews when the session is rooted inside this repository.
 
 ## Build & Verification Commands
 
@@ -44,7 +44,7 @@ Required local secret for live MAL auth (gitignored):
 MAL_CLIENT_ID=<your-myanimelist-client-id>
 ```
 
-Without `MAL_CLIENT_ID`, the app still builds and supports Demo Mode via `FakeTrackerRepository` and `FakeDetailExtras`.
+Without `MAL_CLIENT_ID`, the app still builds and supports Guest Mode (public browsing via Tenrai/Jikan, AniList, MAL News RSS, and MyDubList).
 
 Optional local secrets for **signed release APK** builds (gitignored; env vars with the same names are also supported):
 
@@ -96,7 +96,6 @@ app/src/main/java/com/quantavil/aniarc/
 │   │   └── theme/         # Dynamic color, OLED dark scheme, artwork schemes, shapes, typography
 │   ├── di/                # Hilt bindings (CoreModules, debug/release HttpLoggingInstaller)
 │   ├── domain/
-│   │   ├── fake/          # SeedFixtures, FakeTrackerRepository, FakeDetailExtras
 │   │   ├── model/         # Tracker-agnostic models, AnimeSeason, DetailExtras, HomeSection
 │   │   ├── repository/    # TrackerRepository, MediaRepository, PreferencesRepository, DetailExtrasRepository, NewsRepository, DubRepository
 │   │   └── StatsCalculator.kt
@@ -129,7 +128,7 @@ app/src/main/java/com/quantavil/aniarc/
 4. **MAL API rules:**
    - Follow `paging.next` until null during full list sync; format `start_date`/`finish_date` strictly as `YYYY-MM-DD` (`DateFormatters.STRICT_ISO_DATE`); omit null/blank optional fields on `PATCH`.
    - `ona` is **not** a valid MAL API v2 `ranking_type`. Route `RANKING_ONA` through `JikanApiClient.fetchTopOna(...)` (Tenrai primary, Jikan v4 fallback).
-   - `SUGGESTED_ANIME` uses `GET /v2/anime/suggestions` and hides gracefully when empty (e.g., Demo Mode or unauthenticated).
+   - `SUGGESTED_ANIME` uses `GET /v2/anime/suggestions` and hides gracefully when empty (e.g., Guest Mode or unauthenticated).
 5. **Material 3 Expressive first:** Follow [DESIGN.md](DESIGN.md). Prefer M3 Expressive components and theme tokens before writing custom equivalents. Do not hardcode hex colors outside `core/designsystem/theme/` and drawable XMLs. Use flat `LinearProgressIndicator` (not wavy/squiggly indicators) on media cards.
 6. **Code hygiene & debuggability:**
    - No `!!` force-unwraps, no `GlobalScope`, no `TODO()` stubs in merged code.
@@ -150,7 +149,7 @@ app/src/main/java/com/quantavil/aniarc/
    - Discovery poster cards (Home, Seasonal, Recommendations) stay consistent with `ScoreBadge` top-left, quiet `libraryStatusDot` top-right (if in library), and no top-right `+` button or bottom status label.
    - Detail & Entry Editor keep `testTag`s `detail_fab_plus_one`, `detail_fab_edit`, `editor_delete_btn`, and `editor_save_btn`; follow the hero/action-bar/editor anatomy in [DESIGN.md](DESIGN.md).
    - Home Feed exposes 24 reorderable/toggleable sections (including `CHOOSE_FOR_ME` — "Can't decide?" & "Short on time?" — enabled by default, and 13 ranking subsections disabled by default and lazy-fetched when enabled). Ordering uses `sh.calvin.reorderable` with a far-left `DragIndicator` handle, optimistic pending-order/disabled guards, and TalkBack `customActions` for accessibility.
-   - Explore Rankings and Genre browse lists share `BannerFadeMediaRow` / `BannerFadeSkeletonRow` (`ExploreRowComponents.kt`); `#2+` rank numerals render at `28dp` (`6dp` stroke) inside adaptive slots (`84dp`/`94dp`/`108dp`). All Genres directory uses `Anime | Manga` + category toggles (no search bar), dotless `artworkColorScheme` tinted bento tiles (`140dp`/`118dp`, `headlineMedium`/`titleLarge`), and holds explicit-genre tiles as bento skeletons while `isLoadingExplicitArtwork` is true. Inside-genre browse uses an OpenStream-inspired melting `GenreHeroBanner` with oversized tinted title and featured-title pill.
+   - Explore Rankings and Genre browse lists share `BannerFadeMediaRow` / `BannerFadeSkeletonRow` (`ExploreRowComponents.kt`); `#2+` rank numerals render at `28dp` (`6dp` stroke) inside adaptive slots (`84dp`/`94dp`/`108dp`). All Genres directory uses `Anime | Manga` + category toggles (no search bar), dotless `artworkColorScheme` tinted bento tiles (`140dp`/`118dp`, `headlineMedium`/`titleLarge`), and automatically prefetches missing genre artwork across all categories with bounded concurrency. Inside-genre browse uses an OpenStream-inspired melting `GenreHeroBanner` with oversized tinted title and subtitle (no featured-title pill button).
    - Detail `DetailTabBar` stretches all 4 tabs across the full width (with proportional weights), falling back to horizontal scroll below `360dp` or above `1.05x` font scale. Trailers, Videos, and Theme Songs live in Overview's **Trailers & Songs** section (songs at the end); the **Stats** tab contains Score Distribution and List Status Breakdown (no External Links section).
    - Reviews requests (`JikanApiClient.fetchReviews`) pass `spoiler=true&preliminary=true` so ongoing/airing titles (whose reviews are marked preliminary on MAL) return reviews.
 8. **Resources:** Keep strings in the feature-scoped files (`strings_auth.xml`, `strings_detail.xml`, `strings_explore.xml`, `strings_home.xml`, `strings_library.xml`, `strings_news.xml`, `strings_settings.xml`, `strings_stats.xml`, `strings.xml`) and prune unused entries.

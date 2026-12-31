@@ -334,7 +334,7 @@ data class AppPreferences(
     val homeSectionOrder: List<String> = emptyList(),
     val recentSearches: List<String> = emptyList(),
     val isSignedIn: Boolean = false,
-    val useDemoMode: Boolean = false,
+    val isGuestMode: Boolean = false,
     val username: String? = null,
     val avatarUrl: String? = null,
     val lastSyncedEpochMs: Long = 0L,

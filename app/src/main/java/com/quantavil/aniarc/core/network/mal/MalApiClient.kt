@@ -13,9 +13,11 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.auth.Auth
 import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.setBody
@@ -34,6 +36,8 @@ import javax.inject.Singleton
 class MalApiClient internal constructor(
     private val client: HttpClient,
     private val allowNsfwProvider: suspend () -> Boolean = { true },
+    private val clientIdProvider: () -> String = { "" },
+    private val hasTokenProvider: suspend () -> Boolean = { true },
 ) {
     @Inject
     constructor(
@@ -75,7 +79,16 @@ class MalApiClient internal constructor(
             preferencesRepository.currentPreferences?.allowNsfw
                 ?: preferencesRepository.preferences.first().allowNsfw
         },
+        clientIdProvider = { com.quantavil.aniarc.BuildConfig.MAL_CLIENT_ID },
+        hasTokenProvider = { tokenStore.readTokens() != null },
     )
+
+    private suspend fun HttpRequestBuilder.attachClientIdIfGuest() {
+        val clientId = clientIdProvider()
+        if (clientId.isNotBlank() && !hasTokenProvider()) {
+            header("X-MAL-CLIENT-ID", clientId)
+        }
+    }
 
     suspend fun fetchCurrentUser(): MalUserProfileDto {
         val response = client.get("$BASE_URL/users/@me") {
@@ -169,6 +182,7 @@ class MalApiClient internal constructor(
         val mediaPath = mediaPathSegment(type)
         val fields = if (type == MediaType.ANIME) ANIME_SUMMARY_FIELDS else MANGA_SUMMARY_FIELDS
         val response = client.get("$BASE_URL/$mediaPath") {
+            attachClientIdIfGuest()
             parameter("q", query)
             parameter("limit", limit.coerceIn(1, 100))
             parameter("offset", offset.coerceAtLeast(0))
@@ -186,6 +200,7 @@ class MalApiClient internal constructor(
         limit: Int = 50,
     ): List<MediaItem> {
         val response = client.get("$BASE_URL/anime/season/$year/${season.lowercase()}") {
+            attachClientIdIfGuest()
             parameter("sort", "anime_num_list_users")
             parameter("limit", limit.coerceIn(1, 500))
             parameter("nsfw", allowNsfwProvider())
@@ -215,6 +230,7 @@ class MalApiClient internal constructor(
         val mediaPath = mediaPathSegment(type)
         val fields = if (type == MediaType.ANIME) ANIME_SUMMARY_FIELDS else MANGA_SUMMARY_FIELDS
         val response = client.get("$BASE_URL/$mediaPath/ranking") {
+            attachClientIdIfGuest()
             parameter("ranking_type", rankingType)
             parameter("limit", limit.coerceIn(1, 500))
             parameter("nsfw", allowNsfwProvider())
@@ -229,6 +245,7 @@ class MalApiClient internal constructor(
         val mediaPath = mediaPathSegment(type)
         val fields = if (type == MediaType.ANIME) ANIME_DETAIL_FIELDS else MANGA_DETAIL_FIELDS
         val response = client.get("$BASE_URL/$mediaPath/$malId") {
+            attachClientIdIfGuest()
             parameter("fields", fields)
         }
         ensureSuccess(response)

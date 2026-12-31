@@ -115,12 +115,16 @@ class HomeCatalogLoader @Inject constructor(
         )
 
         fun requiredGroupsFor(enabledSections: Set<HomeSection>): Set<HomeCatalogGroup> = buildSet {
-            if (HomeSection.THIS_SEASON in enabledSections || HomeSection.HERO in enabledSections) {
+            if (HomeSection.THIS_SEASON in enabledSections) {
                 add(HomeCatalogGroup.SEASONAL)
             }
-            if (HomeSection.AIRING_THIS_WEEK in enabledSections) add(HomeCatalogGroup.AIRING)
+            if (HomeSection.AIRING_THIS_WEEK in enabledSections || HomeSection.HERO in enabledSections) {
+                add(HomeCatalogGroup.AIRING)
+            }
             if (HomeSection.SUGGESTED_ANIME in enabledSections) add(HomeCatalogGroup.SUGGESTED_ANIME)
-            if (HomeSection.UPCOMING_ANIME in enabledSections) add(HomeCatalogGroup.UPCOMING)
+            if (HomeSection.UPCOMING_ANIME in enabledSections || HomeSection.HERO in enabledSections) {
+                add(HomeCatalogGroup.UPCOMING)
+            }
             if (HomeSection.TOP_ANIME in enabledSections) add(HomeCatalogGroup.TOP_ANIME)
             if (HomeSection.POPULAR_ANIME in enabledSections) add(HomeCatalogGroup.POPULAR_ANIME)
             if (HomeSection.TOP_MANGA in enabledSections) add(HomeCatalogGroup.TOP_MANGA)

@@ -8,7 +8,6 @@ import com.quantavil.aniarc.core.database.entity.MediaEntity
 import com.quantavil.aniarc.core.database.entity.RelationEntity
 import com.quantavil.aniarc.core.database.entity.UserEntryEntity
 import com.quantavil.aniarc.core.domain.StatsCalculator
-import com.quantavil.aniarc.core.domain.fake.SeedFixtures
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AuthRequiredException
 import com.quantavil.aniarc.core.domain.model.BackupRestoreSummary
@@ -465,18 +464,6 @@ class MediaRepositoryImpl @Inject constructor(
         staleBeforeMs: Long,
         limit: Int,
     ): List<Int> = enrichmentDao.getStaleReleasingAnimeIds(staleBeforeMs, limit)
-
-    override suspend fun seedDemoDataIfEmpty() {
-        database.withTransaction {
-            if (userEntryDao.countAll() == 0) {
-                mediaDao.upsertAll(SeedFixtures.seedMediaItems().map { MediaEntity.fromDomain(it) })
-                userEntryDao.upsertAll(SeedFixtures.seedUserEntries().map { UserEntryEntity.fromDomain(it) })
-                enrichmentDao.upsertAll(SeedFixtures.seedEnrichments().map { EnrichmentEntity.fromDomain(it) })
-                relationDao.upsertAll(SeedFixtures.seedRelations().map { RelationEntity.fromDomain(it) })
-            }
-        }
-        widgetRefresher.refreshContinueWidget()
-    }
 
     override suspend fun cancelAndClearSession(clearAuthPrefs: suspend () -> Unit) {
         syncEngine.nextSessionEpoch()

@@ -1,77 +1,106 @@
 <div align="center">
 
-<img src="docs/logo.svg" alt="AniArc logo" width="96" height="96" />
+<img src="docs/assets/icon.png" width="128" alt="AniArc app icon">
 
 # AniArc
 
-**A fast, expressive Android companion for tracking your Anime & Manga on MyAnimeList.**
+**Anime and manga tracking on MyAnimeList, built for Android.**
 
-Built with Jetpack Compose and Material 3 Expressive. Live MyAnimeList sync, rich artwork, airing countdowns, custom stats, and zero clutter.
+Browse what's airing and upcoming, explore rankings and genres with no account required,
+and sync your list live with dynamic artwork, countdowns, and personal stats.
 
-<p>
-  <img alt="Release" src="https://img.shields.io/badge/release-v1.0.0-6750A4?style=flat-square" />
-  <img alt="Android" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" />
-  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white" />
-  <img alt="License" src="https://img.shields.io/badge/License-GPLv3-blue?style=flat-square" />
-</p>
+[![Latest release](https://img.shields.io/github/v/release/quantavil/AniArc?color=6366F1&label=release)](https://github.com/quantavil/AniArc/releases/latest)
+[![License: GPLv3](https://img.shields.io/badge/license-GPLv3-1B1733)](LICENSE)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
+
+[**Download the latest APK**](https://github.com/quantavil/AniArc/releases/latest)
 
 </div>
 
----
-
 ## Screenshots
 
-<p align="center">
-  <img src="docs/screenshots/home.png" alt="Home screen" width="19%" />
-  <img src="docs/screenshots/library.png" alt="Library grid" width="19%" />
-  <img src="docs/screenshots/explore.png" alt="Explore bento wall" width="19%" />
-  <img src="docs/screenshots/detail.png" alt="Anime detail screen" width="19%" />
-  <img src="docs/screenshots/stats.png" alt="Stats screen" width="19%" />
-</p>
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/home.png" width="180" alt="Home"><br><sub>Home</sub></td>
+    <td align="center"><img src="docs/screenshots/library.png" width="180" alt="Library"><br><sub>Library</sub></td>
+    <td align="center"><img src="docs/screenshots/explore.png" width="180" alt="Explore"><br><sub>Explore</sub></td>
+    <td align="center"><img src="docs/screenshots/detail.png" width="180" alt="Title detail"><br><sub>Title detail</sub></td>
+    <td align="center"><img src="docs/screenshots/stats.png" width="180" alt="Stats"><br><sub>Stats</sub></td>
+  </tr>
+</table>
 
----
+## Features
 
-## Why AniArc?
+**Discover**
+- A Home screen with a full-bleed hero carousel blending **Top Airing** and **Top Upcoming** anime, airing countdowns, news, recommendations, and 17+ Anime & Manga ranking rails
+- Toggle and drag-reorder all 24 Home sections in **Settings > Home Feed**
+- "Can't decide?" and "Short on time?" pickers that shuffle a card deck or match what fits the minutes you have
+- Browse **Home**, **Explore**, **Rankings**, **Seasonal Charts**, **Genres**, **Detail pages**, and **News** right away in **Guest mode** — tap **Skip for now** on launch
 
-- **Live MyAnimeList Sync:** Sign in securely through MyAnimeList OAuth2. Updates save immediately and retry automatically in the background if your connection drops.
-- **Your Home Feed, Your Way:** Full-bleed seasonal hero carousel, airing countdowns, news, recommendations, and 17+ Anime & Manga ranking rails. Toggle and drag-reorder all 24 sections in **Settings > Home Feed**.
-- **Can't Decide? & Short on Time?:** Built-in pickers that shuffle a card deck from your list or match what fits the minutes you have free.
-- **Fast, Customizable Library:** Switch between `3-Col` Grid, `2-Col` Grid, and List views with instant `- / +` episode, chapter, and volume steppers, color-coded personal ratings, dub badges, and single-pass filtering.
-- **Explore, Rankings & Genres:** Search Anime & Manga, browse seasonal charts, jump into 20 ranking categories, and explore expressive color-coded Genre walls with melting artwork hero banners and **Popular / Top Rated / Newest** sorting.
-- **Rich Detail Pages:** Dynamic per-title accent colors, clickable studio profiles, fullscreen zoomable gallery viewer, **Trailers & Songs** (with OP/ED themes and YouTube handoff), **Reviews** (including ongoing/preliminary reviews), **Characters & Voice Cast**, and **Score Stats**.
-- **Native News Reader:** Clean, distraction-free MAL News reader with in-app pages for linked anime, manga, characters, people, and studios.
-- **Personal Stats:** KPI summary cards, Watching/Reading breakdowns (`Count` or `Days`), interactive score histogram, "You vs MAL" taste insights, Genres radar, Formats donut, release era timeline, and top studios/authors.
-- **Home-Screen Widget:** Track your current shows and tap `+1` right from your launcher.
-- **Themes & Demo Mode:** System / Light / Dark / OLED black themes, Material You dynamic colors, JSON backup & restore, and a built-in Demo Mode to try the app before signing in.
+**Track**
+- Live MyAnimeList OAuth2 PKCE sync with encrypted on-device tokens via Android Keystore-backed Tink
+- Optimistic updates that save immediately and retry in the background with WorkManager when your connection drops
+- Switch between **3-Col Grid**, **2-Col Grid**, and **List** views with instant `- / +` episode, chapter, and volume steppers
+- Color-coded personal ratings, MAL score badges, and configurable dub availability badges
+- A **Continue tracking** home-screen widget with one-tap `+1` progress updates
 
----
+**Explore**
+- Instant Anime & Manga search, seasonal charts, and 20 ranking categories (including Top ONAs via Tenrai / Jikan)
+- Expressive color-coded Genre walls covering **Genres**, **Themes**, **Demographics**, and **Explicit** categories, with automatic artwork prefetching and **Popular / Top Rated / Newest** sorting
+- Rich title pages with per-title accent colors, clickable studio profiles, zoomable gallery viewer, **Trailers & Songs** (OP/ED themes + YouTube handoff), **Reviews** (including preliminary/ongoing reviews), **Characters & Voice Cast**, and **Score Stats**
+- Distraction-free native MAL News reader with in-app entity pages for anime, manga, characters, people, and studios
 
-## Download & Install
+**Stats & Feel**
+- KPI summary cards, Watching/Reading breakdowns (`Count` or `Days`), interactive score histogram, "You vs MAL" taste insights, Genres radar, Formats donut, release era timeline, and top studios/authors
+- JSON backup and restore for your preferences and cached library
+- Material 3 Expressive design with System / Light / Dark / OLED black themes and dynamic wallpaper colors on Android 12+
+- Adaptive + legacy PNG launcher icons ready for modern launchers and app stores like **Orion Store**
 
-1. Open the [**Releases**](https://github.com/quantavil/AniArc/releases) page on GitHub.
-2. Download the latest signed `app-release.apk` (`v1.0.0`).
-3. Tap the APK to install on **Android 8.0 (Oreo) or newer**.
-4. Sign in with your MyAnimeList account, or tap **Try Demo Mode** to explore immediately.
+## How data works
 
----
+AniArc connects directly to public and authenticated APIs with no ads, accounts, or analytics trackers:
 
-## Privacy & Data
+- **MyAnimeList API v2** for live list sync, mutations, suggestions, search, rankings, and seasonal charts (public catalog calls use `X-MAL-CLIENT-ID` in Guest mode)
+- **AniList GraphQL** for batched 16:9 banners, high-res covers, accent colors, and next airing episode countdowns
+- **Tenrai / Jikan API v4** for reviews, characters and voice cast, score stats, trailers, theme songs, Top ONAs, genres, and entity profiles
+- **MyAnimeList News RSS** for native news reading
+- **MyDubList** for English/multi-language dub availability badges
 
-- Your MyAnimeList credentials stay encrypted on your device using Android Keystore-backed Tink encryption.
-- AniArc connects directly to MyAnimeList, AniList, Tenrai/Jikan, and MyDubList for live sync, artwork, and metadata. No accounts, ads, or analytics trackers are built into the app.
-- Export or restore your local preferences and library backup anytime via **Settings**.
+## Build from source
 
----
+You need Android Studio (or JDK 17 and the Android SDK) and a free [MyAnimeList API Client ID](https://myanimelist.net/apiconfig) with redirect URI `aniarc://auth/callback`.
 
-## For Developers
+```bash
+git clone https://github.com/quantavil/AniArc.git
+cd AniArc
+echo "MAL_CLIENT_ID=your_client_id_here" >> local.properties
+./gradlew assembleDebug
+```
 
-Technical documentation, architecture boundaries, build commands, and release signing setup live in:
+Without a Client ID, the app still builds and runs in Guest mode using Tenrai/Jikan, AniList, MAL News RSS, and MyDubList.
 
-- [AGENTS.md](AGENTS.md): architecture, tech stack, external APIs, build & signing commands, and engineering rules
-- [DESIGN.md](DESIGN.md): Material 3 Expressive visual system, layout anatomy, and motion guidelines
+## Tech stack
 
----
+| Area | What's used |
+| --- | --- |
+| UI & Motion | Jetpack Compose, Material 3 Expressive (`1.5.0`), Navigation 3, Telephoto, `reorderable` |
+| Language & Build | Kotlin `2.4.21`, AGP `9.5.3`, KSP `2.3.16`, Gradle version catalog |
+| Architecture | Single-module UDF (`Room Flow -> Repository -> StateFlow -> Compose`), Hilt |
+| Networking & Cache | Ktor Client `3.6.3` (OkHttp), `kotlinx.serialization`, Jsoup, `cache4k`, Coil 3 |
+| Storage & Security | Room `2.8.5`, DataStore, Google Tink AEAD (Android Keystore) |
+| Background & Widget | WorkManager `2.12.0`, Jetpack Glance `1.2.0` |
+
+Architecture notes, signing setup, and engineering rules live in [AGENTS.md](AGENTS.md) and [DESIGN.md](DESIGN.md).
 
 ## License
 
 AniArc is free software licensed under the [GNU General Public License v3.0](LICENSE) (`GPL-3.0-or-later`).
+
+## Acknowledgments
+
+- [MyAnimeList](https://myanimelist.net/) for tracking APIs and news
+- [AniList](https://anilist.co/) for banners, accent colors, and airing schedules
+- [Tenrai](https://api.tenrai.org/) and [Jikan](https://jikan.moe/) for supplemental metadata
+- [MyDubList](https://github.com/Joelis57/MyDubList) for dub availability data
+- [Material 3 Expressive](https://m3.material.io/) for the design system

@@ -35,6 +35,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -104,15 +106,16 @@ class GenresViewModel @Inject constructor(
 
     private val artworkPoolsByTypeFlow = mediaRepository.observeArtworkPoolsByType(ARTWORK_POOL_LIMIT)
 
-    // Keeps prefetched explicit-genre items (which often score below the top-800 Room cutoff) in the resolver pool.
-    private val explicitArtworkByKey = MutableStateFlow<Map<Pair<MediaType, Int>, List<MediaItem>>>(emptyMap())
-    private val prefetchingExplicitKeys = MutableStateFlow<Set<Pair<MediaType, Int>>>(emptySet())
+    // Keeps prefetched genre items (e.g. Manga Kids/Shoujo/Explicit that fall outside the top-800 Room cutoff) in the resolver pool.
+    private val prefetchedArtworkByKey = MutableStateFlow<Map<Pair<MediaType, Int>, List<MediaItem>>>(emptyMap())
+    private val prefetchingArtworkKeys = MutableStateFlow<Set<Pair<MediaType, Int>>>(emptySet())
+    private val artworkPrefetchSemaphore = Semaphore(MAX_CONCURRENT_ARTWORK_PREFETCH)
 
     private val combinedArtworkFlow = combine(
         artworkPoolsByTypeFlow,
-        explicitArtworkByKey,
-        prefetchingExplicitKeys,
-    ) { pools, explicitMap, prefetching -> Triple(pools, explicitMap, prefetching) }
+        prefetchedArtworkByKey,
+        prefetchingArtworkKeys,
+    ) { pools, prefetchedMap, prefetching -> Triple(pools, prefetchedMap, prefetching) }
 
     val uiState: StateFlow<GenresUiState> = combine(
         _localState,
@@ -120,7 +123,7 @@ class GenresViewModel @Inject constructor(
         entriesByTypeFlow,
         enrichmentsFlow,
         combinedArtworkFlow,
-    ) { local, (titleLang, allowNsfw), (animeMap, mangaMap), enrichments, (pools, explicitMap, prefetching) ->
+    ) { local, (titleLang, allowNsfw), (animeMap, mangaMap), enrichments, (pools, prefetchedMap, prefetching) ->
         val activeMap = if (local.mediaType == MediaType.ANIME) animeMap else mangaMap
         val basePool = if (local.mediaType == MediaType.ANIME) pools.first else pools.second
         local.copy(
@@ -129,7 +132,7 @@ class GenresViewModel @Inject constructor(
             isLoadingExplicitArtwork = prefetching.any { it.first == local.mediaType },
             libraryEntriesMap = activeMap.toImmutableMap(),
             enrichmentsMap = enrichments.toImmutableMap(),
-            cachedArtworkItems = mergeGenreArtworkPool(basePool, explicitMap, local.mediaType, allowNsfw),
+            cachedArtworkItems = mergeGenreArtworkPool(basePool, prefetchedMap, local.mediaType, allowNsfw),
         )
     }.flowOn(Dispatchers.Default)
         .stateIn(
@@ -139,7 +142,7 @@ class GenresViewModel @Inject constructor(
         )
 
     private val genreCache = mutableMapOf<Pair<MediaType, GenreCategory>, List<MediaGenre>>()
-    private val prefetchedExplicitGenres: MutableSet<Pair<MediaType, Int>> = ConcurrentHashMap.newKeySet()
+    private val prefetchedGenres: MutableSet<Pair<MediaType, Int>> = ConcurrentHashMap.newKeySet()
     private var genresJob: Job? = null
     private var itemsJob: Job? = null
     private var loadMoreJob: Job? = null
@@ -509,9 +512,7 @@ class GenresViewModel @Inject constructor(
                     genresError = null,
                 )
             }
-            if (category == GenreCategory.EXPLICIT && _localState.value.allowNsfw) {
-                prefetchMissingExplicitGenreArtwork(type, cached, forceRefresh = false)
-            }
+            prefetchMissingGenreArtwork(type, category, cached, forceRefresh = false)
             return
         }
 
@@ -545,9 +546,7 @@ class GenresViewModel @Inject constructor(
                                 genresError = null,
                             )
                         }
-                        if (category == GenreCategory.EXPLICIT && _localState.value.allowNsfw) {
-                            prefetchMissingExplicitGenreArtwork(type, list, forceRefresh = forceRefresh)
-                        }
+                        prefetchMissingGenreArtwork(type, category, list, forceRefresh = forceRefresh)
                     }
                     .onFailure { err ->
                         Timber.w(err, "Failed to fetch genres for %s %s", type, category)
@@ -644,50 +643,57 @@ class GenresViewModel @Inject constructor(
         }
     }
 
-    private fun prefetchMissingExplicitGenreArtwork(
+    private fun prefetchMissingGenreArtwork(
         type: MediaType,
+        category: GenreCategory,
         genres: List<MediaGenre>,
         forceRefresh: Boolean,
     ) {
-        if (!_localState.value.allowNsfw || genres.isEmpty()) return
+        if (genres.isEmpty()) return
+        if (category == GenreCategory.EXPLICIT && !_localState.value.allowNsfw) return
         val pool = uiState.value.cachedArtworkItems
-        val missingGenres = genres.filter { genre ->
-            val token = normalizeGenreMatchToken(genre.name)
-            val hasMatch = pool.any { it.matchesGenreName(genre.name, token) }
-            val key = type to genre.id
-            !hasMatch && (forceRefresh || key !in prefetchedExplicitGenres)
-        }
+        val allowNsfw = if (category == GenreCategory.EXPLICIT) true else _localState.value.allowNsfw
+        val missingGenres = genres
+            .filter { genre ->
+                val token = normalizeGenreMatchToken(genre.name)
+                val hasMatch = pool.any { it.matchesGenreName(genre.name, token) }
+                val key = type to genre.id
+                !hasMatch && (forceRefresh || key !in prefetchedGenres)
+            }
+            .take(MAX_ARTWORK_PREFETCH_PER_TAB)
         if (missingGenres.isEmpty()) return
 
         missingGenres.forEach { genre ->
             val key = type to genre.id
-            prefetchedExplicitGenres.add(key)
-            prefetchingExplicitKeys.update { it + key }
+            prefetchedGenres.add(key)
+            prefetchingArtworkKeys.update { it + key }
             viewModelScope.launch {
                 try {
-                    val result = detailExtrasRepository.fetchMediaByGenre(
-                        type = type,
-                        genreId = genre.id,
-                        page = 1,
-                        orderBy = ORDER_MEMBERS,
-                        allowNsfw = true,
-                        forceRefresh = forceRefresh,
-                    )
-                    result
-                        .onSuccess { page ->
-                            if (page.items.isNotEmpty()) {
-                                explicitArtworkByKey.update { current ->
-                                    current + (key to page.items)
+                    artworkPrefetchSemaphore.withPermit {
+                        val result = detailExtrasRepository.fetchMediaByGenre(
+                            type = type,
+                            genreId = genre.id,
+                            page = 1,
+                            orderBy = ORDER_MEMBERS,
+                            allowNsfw = allowNsfw,
+                            forceRefresh = forceRefresh,
+                        )
+                        result
+                            .onSuccess { page ->
+                                if (page.items.isNotEmpty()) {
+                                    prefetchedArtworkByKey.update { current ->
+                                        current + (key to page.items)
+                                    }
+                                    upsertAndEnrich(page.items, type)
                                 }
-                                upsertAndEnrich(page.items, type)
                             }
-                        }
-                        .onFailure { err ->
-                            prefetchedExplicitGenres.remove(key)
-                            Timber.w(err, "Failed to prefetch explicit genre artwork for %s genre=%d", type, genre.id)
-                        }
+                            .onFailure { err ->
+                                prefetchedGenres.remove(key)
+                                Timber.w(err, "Failed to prefetch genre artwork for %s genre=%d", type, genre.id)
+                            }
+                    }
                 } finally {
-                    prefetchingExplicitKeys.update { it - key }
+                    prefetchingArtworkKeys.update { it - key }
                 }
             }
         }
@@ -708,19 +714,26 @@ class GenresViewModel @Inject constructor(
         const val ORDER_SCORE = "score"
         const val ORDER_NEWEST = "start_date"
         const val ARTWORK_POOL_LIMIT = EXPLORE_ARTWORK_POOL_LIMIT
+        private const val MAX_CONCURRENT_ARTWORK_PREFETCH = 3
+        private const val MAX_ARTWORK_PREFETCH_PER_TAB = 12
     }
 }
 
 private fun mergeGenreArtworkPool(
     basePool: List<MediaItem>,
-    explicitMap: Map<Pair<MediaType, Int>, List<MediaItem>>,
+    prefetchedMap: Map<Pair<MediaType, Int>, List<MediaItem>>,
     mediaType: MediaType,
     allowNsfw: Boolean,
 ): ImmutableList<MediaItem> {
-    if (!allowNsfw || explicitMap.isEmpty()) return basePool.toImmutableList()
-    val extras = explicitMap.entries
+    if (prefetchedMap.isEmpty()) return basePool.toImmutableList()
+    val extras = prefetchedMap.entries
         .asSequence()
         .filter { (key, _) -> key.first == mediaType }
         .flatMap { it.value.asSequence() }
+        .filter { item ->
+            allowNsfw || item.genres.none {
+                it.equals("Hentai", ignoreCase = true) || it.equals("Erotica", ignoreCase = true)
+            }
+        }
     return (basePool + extras).distinctBy { it.malId }.toImmutableList()
 }

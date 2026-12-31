@@ -162,9 +162,9 @@ class MediaRepositorySyncTest {
     }
 
     @Test
-    fun cancelAndClearSession_allowsDemoReseedAfterSignOut() = runTest {
-        val repo = repoWith(FakeTracker())
-        repo.seedDemoDataIfEmpty()
+    fun cancelAndClearSession_clearsEntriesAndPreservesMediaCache() = runTest {
+        val repo = repoWith(FakeTracker(remoteAnime = listOf(sampleMedia(1) to sampleEntry(1))))
+        repo.syncWithTracker().getOrThrow()
         assertTrue(db.userEntryDao().countAll() > 0)
         assertTrue(db.mediaDao().count() > 0)
 
@@ -173,12 +173,7 @@ class MediaRepositorySyncTest {
         assertTrue(authCleared)
         assertEquals(1, scheduler.cancelledCount)
         assertEquals(0, db.userEntryDao().countAll())
-        // Media remains cached, yet re-entering Demo Mode must re-seed entries.
         assertTrue(db.mediaDao().count() > 0)
-
-        repo.seedDemoDataIfEmpty()
-        assertTrue(db.userEntryDao().countAll() > 0)
-        assertNotNull(repo.observeLibrary(null).first().firstOrNull())
     }
 
     @Test
@@ -360,8 +355,11 @@ class MediaRepositorySyncTest {
         override suspend fun addRecentSearch(query: String) {}
         override suspend fun removeRecentSearch(query: String) {}
         override suspend fun clearRecentSearches() {}
-        override suspend fun setAuthSession(username: String, avatarUrl: String?, demoMode: Boolean) {
-            flow.value = flow.value.copy(isSignedIn = true, username = username, avatarUrl = avatarUrl, useDemoMode = demoMode)
+        override suspend fun setAuthSession(username: String, avatarUrl: String?) {
+            flow.value = flow.value.copy(isSignedIn = true, isGuestMode = false, username = username, avatarUrl = avatarUrl)
+        }
+        override suspend fun setGuestMode(enabled: Boolean) {
+            flow.value = flow.value.copy(isGuestMode = enabled)
         }
         override suspend fun setLastSyncedEpochMs(epochMs: Long) {
             flow.value = flow.value.copy(lastSyncedEpochMs = epochMs)
@@ -370,7 +368,7 @@ class MediaRepositorySyncTest {
             flow.value = imported
         }
         override suspend fun clearAuthSession() {
-            flow.value = flow.value.copy(isSignedIn = false, useDemoMode = false, username = null, avatarUrl = null, lastSyncedEpochMs = 0L)
+            flow.value = flow.value.copy(isSignedIn = false, isGuestMode = false, username = null, avatarUrl = null, lastSyncedEpochMs = 0L)
         }
     }
 

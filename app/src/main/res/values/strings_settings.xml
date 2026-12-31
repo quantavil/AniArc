@@ -8,7 +8,6 @@
     <string name="settings_section_data">Data &amp; Backup</string>
     <string name="settings_section_about">About</string>
 
-    <string name="settings_account_demo">Demo Mode</string>
     <string name="settings_account_connected">Connected to MyAnimeList</string>
     <string name="settings_account_guest">Not signed in</string>
     <string name="settings_account_last_synced">Last synced %1$s</string>

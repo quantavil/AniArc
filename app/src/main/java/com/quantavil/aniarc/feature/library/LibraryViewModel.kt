@@ -110,7 +110,6 @@ class LibraryViewModel @Inject constructor(
                     ),
                     dubLanguage = prefs.dubLanguage,
                     dubConfidence = prefs.dubConfidence,
-                    useDemoMode = prefs.useDemoMode,
                 )
             }
             .distinctUntilChanged(),
@@ -139,7 +138,7 @@ class LibraryViewModel @Inject constructor(
         }
         viewModelScope.launch {
             libraryPrefsFlow
-                .map { Triple(it.showDubBadge && !it.useDemoMode, it.dubLanguage, it.dubConfidence) }
+                .map { Triple(it.showDubBadge, it.dubLanguage, it.dubConfidence) }
                 .distinctUntilChanged()
                 .collectLatest { (shouldFetch, language, confidence) ->
                     if (shouldFetch) {
@@ -471,7 +470,6 @@ class LibraryViewModel @Inject constructor(
         val badgeConfig: CardBadgeConfig,
         val dubLanguage: DubLanguage,
         val dubConfidence: DubConfidence,
-        val useDemoMode: Boolean,
     )
 
     companion object {

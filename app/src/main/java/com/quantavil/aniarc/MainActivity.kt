@@ -89,8 +89,9 @@ class MainActivity : ComponentActivity() {
             ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     if (prefs != null) {
+                        val canEnterApp = prefs.isSignedIn || prefs.isGuestMode
                         AppNavDisplay(
-                            startSignedIn = prefs.isSignedIn,
+                            startSignedIn = canEnterApp,
                             initialTab = prefs.lastActiveTab,
                             onTabChanged = { tab ->
                                 lifecycleScope.launch {
@@ -98,7 +99,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             sessionExpired = malAuthManager.sessionExpired,
-                            deepLinkDetail = if (prefs.isSignedIn) deepLink else null,
+                            deepLinkDetail = if (canEnterApp) deepLink else null,
                             onConsumeDeepLink = { pendingDeepLink.value = null },
                             modifier = Modifier.fillMaxSize(),
                         )

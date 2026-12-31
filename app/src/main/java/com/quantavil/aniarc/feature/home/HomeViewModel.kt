@@ -109,13 +109,9 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             val initialEnabled = try {
                 val enabled = runCatchingNonCancel {
-                    val prefs = preferencesRepository.preferences.first()
-                    if (prefs.useDemoMode) {
-                        mediaRepository.seedDemoDataIfEmpty()
-                    }
-                    computeEnabledSections(prefs)
+                    computeEnabledSections(preferencesRepository.preferences.first())
                 }.onFailure { e ->
-                    Timber.w(e, "Failed to seed initial Home data")
+                    Timber.w(e, "Failed to read initial Home preferences")
                 }.getOrElse { HomeSection.entries.toSet() }
 
                 fetchHomeCatalogs(
@@ -321,10 +317,10 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun prefetchHeroTrailers() {
-        val snapshot = mediaSnapshotFlow.first()
         val candidateIds = selectHeroCandidates(
-            seasonalAnime = remoteState.value.seasonalAnime,
-            libraryItems = snapshot.libraryItems,
+            airingAnime = remoteState.value.airingAnime,
+            upcomingAnime = remoteState.value.upcomingAnime,
+            seasonalFallback = remoteState.value.seasonalAnime,
         )
             .asSequence()
             .filter { it.mediaType == MediaType.ANIME }

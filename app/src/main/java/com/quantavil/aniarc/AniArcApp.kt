@@ -45,11 +45,11 @@ class AniArcApp :
         }
         appScope.launch {
             preferencesRepository.preferences
-                .map { prefs -> Triple(prefs.airingNotifications, prefs.isSignedIn, prefs.useDemoMode) }
+                .map { prefs -> prefs.airingNotifications to prefs.isSignedIn }
                 .distinctUntilChanged()
-                .collect { (airingNotifications, isSignedIn, useDemoMode) ->
+                .collect { (airingNotifications, isSignedIn) ->
                     workManagerSyncScheduler.scheduleAiringNotifications(airingNotifications)
-                    workManagerSyncScheduler.schedulePeriodicSync(isSignedIn && !useDemoMode)
+                    workManagerSyncScheduler.schedulePeriodicSync(isSignedIn)
                 }
         }
     }
