@@ -402,9 +402,23 @@ class DetailSupplementalLoader @Inject constructor(
             detailExtrasRepository.fetchScoreStats(key.malId, key.mediaType)
                 .onSuccess { stats ->
                     finished = true
-                    uiState.update {
-                        it.copy(
-                            scoreStats = stats,
+                    uiState.update { state ->
+                        val existing = state.scoreStats
+                        val hasJikanStatusCounts = (stats.watching + stats.completed + stats.onHold + stats.dropped + stats.planToWatch) > 0
+                        val mergedStats = if (!hasJikanStatusCounts && existing != null) {
+                            stats.copy(
+                                watching = existing.watching,
+                                completed = existing.completed,
+                                onHold = existing.onHold,
+                                dropped = existing.dropped,
+                                planToWatch = existing.planToWatch,
+                                total = maxOf(stats.total, existing.total),
+                            )
+                        } else {
+                            stats
+                        }
+                        state.copy(
+                            scoreStats = mergedStats,
                             isScoreStatsLoading = false,
                             scoreStatsError = null,
                             scoreStatsLoaded = true,

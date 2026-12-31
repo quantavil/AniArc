@@ -44,7 +44,7 @@ interface MediaRepository {
     fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?>
     fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?>
     fun observeAllEnrichmentsMap(): Flow<Map<Pair<Int, MediaType>, AiringEnrichment>>
-    fun observeCachedArtworkPool(type: MediaType, limit: Int = 120): Flow<List<MediaItem>>
+    fun observeCachedArtworkPool(type: MediaType, limit: Int = 800): Flow<List<MediaItem>>
     fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>>
     fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>>
     fun observePendingSyncCount(): Flow<Int>

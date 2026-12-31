@@ -421,7 +421,7 @@ fun ExploreScreen(
                                 icon = Icons.Rounded.CalendarMonth,
                                 seedColor = GenreSeedSeason,
                                 dark = darkPage,
-                                imageUrl = tileArtwork.seasonalUrl,
+                                art = tileArtwork.seasonal,
                                 height = 122.dp,
                                 cornerRadius = 28.dp,
                                 onClick = { onOpenSeasonalChart(uiState.seasonalYear, uiState.seasonalSeason) },
@@ -433,7 +433,7 @@ fun ExploreScreen(
                                 icon = Icons.Rounded.Leaderboard,
                                 seedColor = GenreSeedMecha,
                                 dark = darkPage,
-                                imageUrl = tileArtwork.rankingsUrl,
+                                art = tileArtwork.rankings,
                                 height = 122.dp,
                                 cornerRadius = 28.dp,
                                 onClick = {
@@ -509,7 +509,7 @@ fun ExploreScreen(
                                         icon = tile.icon,
                                         seedColor = tile.seedColor,
                                         dark = darkPage,
-                                        imageUrl = tileArtwork.genreUrls[tile.matchName],
+                                        art = tileArtwork.genreArts[tile.matchName],
                                         height = 114.dp,
                                         cornerRadius = 28.dp,
                                         onClick = {

@@ -220,6 +220,13 @@ data class MediaDetail(
     val broadcastInfo: String? = null,
     val sourceMaterial: String? = null,
     val serialization: String? = null,
+    val startDate: String? = null,
+    val endDate: String? = null,
+    val numScoringUsers: Int? = null,
+    val ageRating: String? = null,
+    val background: String? = null,
+    val pictures: List<String> = emptyList(),
+    val initialScoreStats: MediaScoreStats? = null,
 )
 
 @Immutable

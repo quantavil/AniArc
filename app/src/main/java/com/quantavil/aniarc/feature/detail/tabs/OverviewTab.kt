@@ -100,6 +100,13 @@ internal fun OverviewTabContent(
     modifier: Modifier = Modifier,
     onOpenGenre: (String) -> Unit = {},
     showMetadata: Boolean = true,
+    startDate: String? = null,
+    endDate: String? = null,
+    numScoringUsers: Int? = null,
+    ageRating: String? = null,
+    background: String? = null,
+    pictures: List<String> = emptyList(),
+    onOpenUrl: (String) -> Unit = {},
     videos: List<MediaVideo> = emptyList(),
     videosError: String? = null,
     onRetryVideos: () -> Unit = {},
@@ -194,10 +201,37 @@ internal fun OverviewTabContent(
                 broadcastInfo = broadcastInfo,
                 serialization = serialization,
                 membersCount = membersCount,
+                startDate = startDate,
+                endDate = endDate,
+                numScoringUsers = numScoringUsers,
+                ageRating = ageRating,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = if (hasVideosSection) 20.dp else AniArcSpacing.SectionVertical),
+            )
+        }
+
+        if (!background.isNullOrBlank()) {
+            var bgExpanded by remember(background) { mutableStateOf(false) }
+            DetailBackgroundSection(
+                background = background,
+                expanded = bgExpanded,
+                onToggle = { bgExpanded = !bgExpanded },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = AniArcSpacing.SectionVertical),
+            )
+        }
+
+        if (pictures.isNotEmpty()) {
+            DetailGallerySection(
+                pictures = pictures,
+                onPictureClick = onOpenUrl,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = AniArcSpacing.SectionVertical),
             )
         }
 
@@ -340,6 +374,10 @@ internal fun DetailMetadataSection(
     serialization: String?,
     membersCount: Int?,
     modifier: Modifier = Modifier,
+    startDate: String? = null,
+    endDate: String? = null,
+    numScoringUsers: Int? = null,
+    ageRating: String? = null,
 ) {
     val seasonYearValue = remember(media.season, media.releaseYear) {
         buildString {
@@ -410,6 +448,28 @@ internal fun DetailMetadataSection(
         }
         serialization?.takeIf { it.isNotBlank() }?.let {
             add(stringResource(R.string.detail_meta_serialization) to it)
+        }
+        val dateRange = buildString {
+            val s = startDate?.takeIf { it.isNotBlank() }
+            val e = endDate?.takeIf { it.isNotBlank() }
+            when {
+                s != null && e != null && s != e -> append("$s – $e")
+                s != null -> append(s)
+                e != null -> append(e)
+            }
+        }.ifBlank { null }
+        dateRange?.let {
+            add(
+                stringResource(
+                    if (media.mediaType == MediaType.ANIME) R.string.detail_meta_aired else R.string.detail_meta_published,
+                ) to it,
+            )
+        }
+        ageRating?.takeIf { it.isNotBlank() }?.let {
+            add(stringResource(R.string.detail_meta_age_rating) to it)
+        }
+        numScoringUsers?.takeIf { it > 0 }?.let {
+            add(stringResource(R.string.detail_meta_scored_by) to formatCompactCount(it))
         }
     }
 
@@ -821,6 +881,88 @@ private fun RelationCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+@Composable
+private fun DetailBackgroundSection(
+    background: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier.animateContentSize(),
+    ) {
+        Text(
+            text = stringResource(R.string.detail_background),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = background,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = if (expanded) Int.MAX_VALUE else 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (background.length > 180) {
+            TextButton(
+                onClick = onToggle,
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (expanded) R.string.detail_show_less else R.string.detail_read_more,
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailGallerySection(
+    pictures: List<String>,
+    onPictureClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier,
+    ) {
+        SectionHeader(title = stringResource(R.string.detail_gallery))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
+        ) {
+            items(
+                items = pictures,
+                key = { "gallery_$it" },
+            ) { url ->
+                val interaction = remember { MutableInteractionSource() }
+                Surface(
+                    onClick = { onPictureClick(url) },
+                    interactionSource = interaction,
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .width(120.dp)
+                        .aspectRatio(0.72f)
+                        .expressiveSquish(interaction, 0.96f),
+                ) {
+                    AsyncImage(
+                        model = url,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
         }
     }
 }

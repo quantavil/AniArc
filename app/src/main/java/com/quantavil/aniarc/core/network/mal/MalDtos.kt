@@ -2,6 +2,7 @@ package com.quantavil.aniarc.core.network.mal
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonPrimitive
 
 @Serializable
 data class MalTokenResponse(
@@ -70,6 +71,12 @@ data class MalMediaNodeDto(
     @SerialName("num_chapters") val numChapters: Int? = null,
     @SerialName("num_volumes") val numVolumes: Int? = null,
     @SerialName("start_date") val startDate: String? = null,
+    @SerialName("end_date") val endDate: String? = null,
+    @SerialName("num_scoring_users") val numScoringUsers: Int? = null,
+    val rating: String? = null,
+    val background: String? = null,
+    val pictures: List<MalPictureDto> = emptyList(),
+    val statistics: MalStatisticsDto? = null,
     val authors: List<MalAuthorEdgeDto> = emptyList(),
     val serialization: List<MalSerializationEdgeDto> = emptyList(),
     @SerialName("my_list_status") val myListStatus: MalListStatusDto? = null,
@@ -167,4 +174,19 @@ data class MalRelatedNodeDto(
 data class MalRecommendationDto(
     val node: MalMediaNodeDto,
     @SerialName("num_recommendations") val numRecommendations: Int = 0,
+)
+
+@Serializable
+data class MalStatisticsDto(
+    val status: MalStatisticsStatusDto? = null,
+    @SerialName("num_list_users") val numListUsers: Int? = null,
+)
+
+@Serializable
+data class MalStatisticsStatusDto(
+    val watching: JsonPrimitive? = null,
+    val completed: JsonPrimitive? = null,
+    @SerialName("on_hold") val onHold: JsonPrimitive? = null,
+    val dropped: JsonPrimitive? = null,
+    @SerialName("plan_to_watch") val planToWatch: JsonPrimitive? = null,
 )

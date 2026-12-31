@@ -138,6 +138,10 @@ internal fun WideDetailLayout(
                 broadcastInfo = state.broadcastInfo,
                 serialization = state.serialization,
                 membersCount = state.scoreStats?.total ?: media.memberCount,
+                startDate = state.startDate,
+                endDate = state.endDate,
+                numScoringUsers = state.numScoringUsers,
+                ageRating = state.ageRating,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
@@ -184,6 +188,9 @@ internal fun WideDetailLayout(
                         broadcastInfo = state.broadcastInfo,
                         serialization = state.serialization,
                         membersCount = state.scoreStats?.total ?: media.memberCount,
+                        background = state.background,
+                        pictures = state.pictures,
+                        onOpenUrl = onOpenUrl,
                         relations = state.relations,
                         recommendations = state.recommendations,
                         enrichmentsMap = state.enrichmentsMap,

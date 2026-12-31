@@ -673,6 +673,6 @@ class GenresViewModel @Inject constructor(
     companion object {
         const val ORDER_MEMBERS = "members"
         const val ORDER_SCORE = "score"
-        const val ARTWORK_POOL_LIMIT = 120
+        const val ARTWORK_POOL_LIMIT = 800
     }
 }

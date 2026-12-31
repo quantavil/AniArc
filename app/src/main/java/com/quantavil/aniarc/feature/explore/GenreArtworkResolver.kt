@@ -16,35 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.ChildCare
-import androidx.compose.material.icons.rounded.Coffee
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.HistoryEdu
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.MilitaryTech
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.NightlightRound
-import androidx.compose.material.icons.rounded.Pets
-import androidx.compose.material.icons.rounded.PrecisionManufacturing
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.RocketLaunch
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material.icons.rounded.SentimentVerySatisfied
-import androidx.compose.material.icons.rounded.SportsMartialArts
-import androidx.compose.material.icons.rounded.Style
-import androidx.compose.material.icons.rounded.TheaterComedy
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material.icons.rounded.Work
-import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -91,7 +63,6 @@ import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSuspense
 import com.quantavil.aniarc.core.designsystem.theme.artworkColorScheme
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
-import com.quantavil.aniarc.core.domain.model.GenreCategory
 import com.quantavil.aniarc.core.domain.model.MediaGenre
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -100,15 +71,22 @@ import kotlinx.collections.immutable.toImmutableMap
 import kotlin.math.abs
 
 @Immutable
+internal data class GenreTileArt(
+    val imageUrl: String,
+    val accentHex: Int? = null,
+)
+
+@Immutable
 internal data class ExploreTileArtwork(
-    val seasonalUrl: String?,
-    val rankingsUrl: String?,
-    val genreUrls: ImmutableMap<String, String>,
+    val seasonal: GenreTileArt?,
+    val rankings: GenreTileArt?,
+    val genreArts: ImmutableMap<String, GenreTileArt>,
 )
 
 private data class ArtworkCandidate(
     val item: MediaItem,
     val url: String,
+    val accentHex: Int?,
     val qualityTier: Int, // 0 = banner, 1 = hdCover, 2 = poster
     val sourceOrder: Int,
     val franchiseKeys: Set<String>,
@@ -170,34 +148,6 @@ private val GENRE_SEED_RULES: List<Pair<List<String>, Color>> = listOf(
     listOf("seinen", "shounen", "avant garde") to GenreSeedSeason,
 )
 
-private val GENRE_ICON_RULES: List<Pair<List<String>, ImageVector>> = listOf(
-    listOf("action", "survival", "gore") to Icons.Rounded.LocalFireDepartment,
-    listOf("adventure", "isekai") to Icons.Rounded.Explore,
-    listOf("mecha", "robot") to Icons.Rounded.PrecisionManufacturing,
-    listOf("sci-fi", "scifi", "space") to Icons.Rounded.RocketLaunch,
-    listOf("supernatural", "occult") to Icons.Rounded.NightlightRound,
-    listOf("fantasy", "magic", "myth", "mahou") to Icons.Rounded.AutoAwesome,
-    listOf("romance", "love", "harem") to Icons.Rounded.Favorite,
-    listOf("mystery", "psych", "detective", "thriller") to Icons.Rounded.Psychology,
-    listOf("slice of life", "gourmet", "iyashikei") to Icons.Rounded.Coffee,
-    listOf("comedy", "gag", "parody") to Icons.Rounded.SentimentVerySatisfied,
-    listOf("suspense") to Icons.Rounded.Visibility,
-    listOf("horror", "vampire", "dark", "noire") to Icons.Rounded.DarkMode,
-    listOf("martial", "combat", "samurai") to Icons.Rounded.SportsMartialArts,
-    listOf("sport", "racing", "strategy game", "video game", "game") to Icons.Rounded.EmojiEvents,
-    listOf("military", "war") to Icons.Rounded.MilitaryTech,
-    listOf("historical") to Icons.Rounded.HistoryEdu,
-    listOf("school", "educational") to Icons.Rounded.School,
-    listOf("music", "idol", "performing") to Icons.Rounded.MusicNote,
-    listOf("workplace") to Icons.Rounded.Work,
-    listOf("award") to Icons.Rounded.WorkspacePremium,
-    listOf("team", "shounen", "seinen", "shoujo", "josei") to Icons.Rounded.Groups,
-    listOf("drama", "theat", "showbiz") to Icons.Rounded.TheaterComedy,
-    listOf("science", "time", "medical") to Icons.Rounded.Science,
-    listOf("pet", "anthropomorphic") to Icons.Rounded.Pets,
-    listOf("kids", "child") to Icons.Rounded.ChildCare,
-)
-
 internal fun resolveGenreSeedColor(
     genreName: String,
     previousRowColors: Set<Color> = emptySet(),
@@ -243,19 +193,6 @@ internal fun resolveGenreDirectoryColors(genres: List<MediaGenre>): List<Color> 
         index = rowEnd
     }
     return result
-}
-
-internal fun resolveGenreIcon(name: String, category: GenreCategory?): ImageVector {
-    val lower = name.trim().lowercase()
-    return GENRE_ICON_RULES.firstOrNull { (keys, _) ->
-        keys.any { key -> key in lower }
-    }?.second ?: when (category) {
-        GenreCategory.GENRES -> Icons.Rounded.Category
-        GenreCategory.THEMES -> Icons.Rounded.Style
-        GenreCategory.DEMOGRAPHICS -> Icons.Rounded.Groups
-        GenreCategory.EXPLICIT -> Icons.Rounded.WarningAmber
-        null -> Icons.Rounded.Category
-    }
 }
 
 private val SUBTITLE_SPLIT_REGEX = Regex("""(?::\s+|：|\s+[–—-]\s*)""")
@@ -330,7 +267,7 @@ private class GenreArtworkPool(
     private val usedUrls = HashSet<String>()
     private val usedFranchiseKeys = HashSet<String>()
 
-    fun claimBest(predicate: (ArtworkCandidate) -> Boolean = { true }): String? {
+    fun claimBest(predicate: (ArtworkCandidate) -> Boolean = { true }): GenreTileArt? {
         val chosen = candidates.firstOrNull { candidate ->
             candidate.item.malId !in usedMalIds &&
                 candidate.url !in usedUrls &&
@@ -341,7 +278,7 @@ private class GenreArtworkPool(
         usedMalIds.add(chosen.item.malId)
         usedUrls.add(chosen.url)
         usedFranchiseKeys.addAll(chosen.franchiseKeys)
-        return chosen.url
+        return GenreTileArt(imageUrl = chosen.url, accentHex = chosen.accentHex)
     }
 
     companion object {
@@ -372,6 +309,7 @@ private class GenreArtworkPool(
                                 ArtworkCandidate(
                                     item = item,
                                     url = urlAndTier.first,
+                                    accentHex = enrich?.coverAccentHex,
                                     qualityTier = urlAndTier.second,
                                     sourceOrder = order++,
                                     franchiseKeys = buildFranchiseKeys(item),
@@ -417,7 +355,7 @@ internal fun resolveExploreTileArtwork(
     )
 
     // Seasonal launcher always prefers an active seasonal anime when available.
-    val seasonalUrl = if (mediaType == MediaType.ANIME && seasonalItems.isNotEmpty()) {
+    val seasonal = if (mediaType == MediaType.ANIME && seasonalItems.isNotEmpty()) {
         val seasonalIds = seasonalItems.mapTo(HashSet(seasonalItems.size)) { it.malId }
         pool.claimBest { it.item.malId in seasonalIds } ?: pool.claimBest()
     } else if (mediaType == MediaType.MANGA && seasonalItems.isNotEmpty()) {
@@ -431,23 +369,23 @@ internal fun resolveExploreTileArtwork(
         pool.claimBest()
     }
 
-    val rankingsUrl = pool.claimBest()
+    val rankings = pool.claimBest()
 
-    val genreUrls = LinkedHashMap<String, String>(genreMatchNames.size)
+    val genreArts = LinkedHashMap<String, GenreTileArt>(genreMatchNames.size)
     for (matchName in genreMatchNames) {
         val token = normalizeGenreMatchToken(matchName)
-        val matchedUrl = pool.claimBest { candidate ->
+        val matched = pool.claimBest { candidate ->
             candidate.item.matchesGenreName(matchName, token)
         }
-        if (matchedUrl != null) {
-            genreUrls[matchName] = matchedUrl
+        if (matched != null) {
+            genreArts[matchName] = matched
         }
     }
 
     return ExploreTileArtwork(
-        seasonalUrl = seasonalUrl,
-        rankingsUrl = rankingsUrl,
-        genreUrls = genreUrls.toImmutableMap(),
+        seasonal = seasonal,
+        rankings = rankings,
+        genreArts = genreArts.toImmutableMap(),
     )
 }
 
@@ -455,23 +393,23 @@ internal fun resolveGenreDirectoryArtwork(
     genres: List<MediaGenre>,
     cachedArtworkItems: List<MediaItem>,
     enrichmentsMap: Map<Pair<Int, MediaType>, AiringEnrichment>,
-): ImmutableMap<Int, String> {
+): ImmutableMap<Int, GenreTileArt> {
     if (genres.isEmpty() || cachedArtworkItems.isEmpty()) {
-        return emptyMap<Int, String>().toImmutableMap()
+        return emptyMap<Int, GenreTileArt>().toImmutableMap()
     }
     val pool = GenreArtworkPool.create(
         primaryItems = emptyList(),
         cachedItems = cachedArtworkItems,
         enrichmentsMap = enrichmentsMap,
     )
-    val result = LinkedHashMap<Int, String>(genres.size)
+    val result = LinkedHashMap<Int, GenreTileArt>(genres.size)
     for (genre in genres) {
         val token = normalizeGenreMatchToken(genre.name)
-        val matchedUrl = pool.claimBest { candidate ->
+        val matched = pool.claimBest { candidate ->
             candidate.item.matchesGenreName(genre.name, token)
         }
-        if (matchedUrl != null) {
-            result[genre.id] = matchedUrl
+        if (matched != null) {
+            result[genre.id] = matched
         }
     }
     return result.toImmutableMap()
@@ -480,14 +418,14 @@ internal fun resolveGenreDirectoryArtwork(
 @Composable
 internal fun GenreBentoTile(
     title: String,
-    icon: ImageVector,
     seedColor: Color,
     dark: Boolean,
-    imageUrl: String?,
+    art: GenreTileArt?,
     height: Dp,
     cornerRadius: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
     subtitle: String? = null,
     topEndLabel: String? = null,
     isFeatured: Boolean = false,
@@ -495,19 +433,21 @@ internal fun GenreBentoTile(
 ) {
     val context = LocalContext.current
     val interaction = remember { MutableInteractionSource() }
-    val scheme = remember(seedColor, dark) { genreTileColorScheme(seedColor, dark) }
+    val resolvedSeed = remember(art?.accentHex, seedColor) {
+        art?.accentHex?.let { Color(it) } ?: seedColor
+    }
+    val scheme = remember(resolvedSeed, dark) { genreTileColorScheme(resolvedSeed, dark) }
     val container = scheme.primaryContainer
     val content = scheme.onPrimaryContainer
-    val secondarySheen = scheme.secondaryContainer.copy(alpha = 0.34f)
-    val containerGradient = remember(container, secondarySheen) {
+    val secondaryBlend = remember(container, scheme.secondaryContainer) {
+        lerp(container, scheme.secondaryContainer, 0.55f)
+    }
+    val containerGradient = remember(container, secondaryBlend) {
         Brush.linearGradient(
-            colors = listOf(
-                container,
-                container.copy(alpha = 0.88f),
-                secondarySheen,
-            ),
+            colors = listOf(container, secondaryBlend),
         )
     }
+    val imageUrl = art?.imageUrl
 
     Surface(
         onClick = onClick,
@@ -538,11 +478,11 @@ internal fun GenreBentoTile(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .fillMaxHeight()
-                        .fillMaxWidth(if (isFeatured) 0.68f else 0.72f)
+                        .fillMaxWidth(if (isFeatured) 0.78f else 0.82f)
                         .drawWithCache {
                             val horizontalScrim = Brush.horizontalGradient(
                                 0f to container,
-                                0.72f to Color.Transparent,
+                                0.65f to Color.Transparent,
                             )
                             val verticalScrim = Brush.verticalGradient(
                                 0.25f to Color.Transparent,
@@ -555,7 +495,7 @@ internal fun GenreBentoTile(
                             }
                         },
                 )
-            } else {
+            } else if (icon != null) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
@@ -567,15 +507,17 @@ internal fun GenreBentoTile(
                 )
             }
 
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = content.copy(alpha = 0.9f),
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(16.dp)
-                    .size(22.dp),
-            )
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = content.copy(alpha = 0.9f),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(16.dp)
+                        .size(22.dp),
+                )
+            }
 
             if (!topEndLabel.isNullOrBlank()) {
                 Surface(

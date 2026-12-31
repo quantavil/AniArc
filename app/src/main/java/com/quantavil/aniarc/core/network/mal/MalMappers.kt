@@ -5,6 +5,7 @@ import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaRelation
+import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.StudioRef
 import com.quantavil.aniarc.core.domain.model.SyncState
@@ -229,6 +230,16 @@ object MalMappers {
             emptyList()
         }
 
+        val pictures = node.pictures
+            .mapNotNull { pic ->
+                pic.large?.takeIf { it.isNotBlank() } ?: pic.medium?.takeIf { it.isNotBlank() }
+            }
+            .distinct()
+
+        val initialScoreStats = mapInitialScoreStats(node.statistics)
+
+        val ageRating = node.rating?.trim()?.takeIf { it.isNotEmpty() }?.let(::formatMalAgeRating)
+
         return MediaDetail(
             media = media,
             relations = animeRelations + mangaRelations,
@@ -237,7 +248,47 @@ object MalMappers {
             broadcastInfo = broadcastInfo,
             sourceMaterial = node.source?.takeIf { it.isNotBlank() }?.replace('_', ' '),
             serialization = serialization,
+            startDate = node.startDate?.trim()?.takeIf { it.isNotEmpty() },
+            endDate = node.endDate?.trim()?.takeIf { it.isNotEmpty() },
+            numScoringUsers = node.numScoringUsers?.takeIf { it > 0 },
+            ageRating = ageRating,
+            background = node.background?.trim()?.takeIf { it.isNotEmpty() },
+            pictures = pictures,
+            initialScoreStats = initialScoreStats,
         )
+    }
+
+    private fun mapInitialScoreStats(stats: MalStatisticsDto?): MediaScoreStats? {
+        val status = stats?.status ?: return null
+        val watching = status.watching?.content?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val completed = status.completed?.content?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val onHold = status.onHold?.content?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val dropped = status.dropped?.content?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val planToWatch = status.planToWatch?.content?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val sum = watching + completed + onHold + dropped + planToWatch
+        val total = (stats.numListUsers ?: 0).coerceAtLeast(sum)
+        return if (total > 0) {
+            MediaScoreStats(
+                watching = watching,
+                completed = completed,
+                onHold = onHold,
+                dropped = dropped,
+                planToWatch = planToWatch,
+                total = total,
+            )
+        } else {
+            null
+        }
+    }
+
+    private fun formatMalAgeRating(raw: String): String = when (raw.lowercase(Locale.ROOT)) {
+        "g" -> "G"
+        "pg" -> "PG"
+        "pg_13" -> "PG-13"
+        "r" -> "R - 17+"
+        "r+" -> "R+ - Mild Nudity"
+        "rx" -> "Rx - Hentai"
+        else -> raw.replace('_', ' ').uppercase(Locale.ROOT)
     }
 
     /**

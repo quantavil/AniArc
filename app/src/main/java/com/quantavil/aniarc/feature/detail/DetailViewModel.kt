@@ -272,6 +272,13 @@ class DetailViewModel @Inject constructor(
                         broadcastInfo = detail.broadcastInfo,
                         sourceMaterial = detail.sourceMaterial,
                         serialization = detail.serialization,
+                        startDate = detail.startDate,
+                        endDate = detail.endDate,
+                        numScoringUsers = detail.numScoringUsers,
+                        ageRating = detail.ageRating,
+                        background = detail.background,
+                        pictures = detail.pictures.toImmutableList(),
+                        scoreStats = state.scoreStats ?: detail.initialScoreStats,
                     )
                 }
                 enrichRelatedAndRecommendations(

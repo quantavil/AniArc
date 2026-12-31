@@ -460,7 +460,7 @@ class ExploreViewModel @Inject constructor(
     companion object {
         const val SEARCH_DEBOUNCE_MS = 300L
         const val MAX_RECENT_SEARCHES = 8
-        const val ARTWORK_POOL_LIMIT = 120
+        const val ARTWORK_POOL_LIMIT = 800
 
         const val SEASON_WINTER = AnimeSeason.WINTER
         const val SEASON_SPRING = AnimeSeason.SPRING

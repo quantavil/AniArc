@@ -1,9 +1,11 @@
 package com.quantavil.aniarc.feature.explore
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Category
@@ -35,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -63,7 +68,9 @@ import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.MediaOmnibox
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
+import com.quantavil.aniarc.core.designsystem.components.expressiveSquish
 import com.quantavil.aniarc.core.designsystem.components.isDarkPage
+import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.GenreCategory
 import com.quantavil.aniarc.core.domain.model.MediaGenre
 import com.quantavil.aniarc.core.domain.model.MediaItem
@@ -228,12 +235,18 @@ private fun GenresDirectoryContent(
             enrichmentsMap = uiState.enrichmentsMap,
         )
     }
-    val genreColors = remember(filteredGenres) {
-        resolveGenreDirectoryColors(filteredGenres)
+    val (artGenres, chipGenres) = remember(filteredGenres, genreArtwork) {
+        filteredGenres.partition { genreArtwork.containsKey(it.id) }
     }
-    val featuredGenre = filteredGenres.firstOrNull()
-    val remainingRows = remember(filteredGenres) {
-        if (filteredGenres.size > 1) filteredGenres.drop(1).chunked(2) else emptyList()
+    val artColors = remember(artGenres) {
+        resolveGenreDirectoryColors(artGenres)
+    }
+    val chipColors = remember(chipGenres) {
+        resolveGenreDirectoryColors(chipGenres)
+    }
+    val featuredGenre = artGenres.firstOrNull()
+    val remainingRows = remember(artGenres) {
+        if (artGenres.size > 1) artGenres.drop(1).chunked(2) else emptyList()
     }
 
     LazyColumn(
@@ -342,7 +355,7 @@ private fun GenresDirectoryContent(
                 }
             }
 
-            featuredGenre == null -> {
+            filteredGenres.isEmpty() -> {
                 item(key = "genres_empty", contentType = "empty") {
                     if (trimmedFilter.isNotEmpty()) {
                         ExpressiveEmptyState(
@@ -361,66 +374,132 @@ private fun GenresDirectoryContent(
             }
 
             else -> {
-                item(
-                    key = "featured_${uiState.mediaType}_${featuredGenre.category}_${featuredGenre.id}",
-                    contentType = "genre_featured",
-                ) {
-                    val featuredIcon = remember(featuredGenre.name, featuredGenre.category) {
-                        resolveGenreIcon(featuredGenre.name, featuredGenre.category)
-                    }
-                    GenreBentoTile(
-                        title = featuredGenre.name,
-                        icon = featuredIcon,
-                        seedColor = genreColors[0],
-                        dark = dark,
-                        imageUrl = genreArtwork[featuredGenre.id],
-                        height = FEATURED_GENRE_HEIGHT,
-                        cornerRadius = FEATURED_GENRE_CORNER,
-                        topEndLabel = featuredGenre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },
-                        isFeatured = true,
-                        titleStyle = MaterialTheme.typography.headlineSmall,
-                        onClick = { onSelectGenre(featuredGenre) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                    )
-                }
-
-                itemsIndexed(
-                    items = remainingRows,
-                    key = { _, pair ->
-                        val first = pair.first()
-                        "row_${uiState.mediaType}_${first.category}_${first.id}"
-                    },
-                    contentType = { _, _ -> "genre_pair" },
-                ) { rowIndex, pair ->
-                    val baseIndex = 1 + rowIndex * 2
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(BENTO_GAP),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .padding(top = BENTO_GAP),
+                if (featuredGenre != null) {
+                    item(
+                        key = "featured_${uiState.mediaType}_${featuredGenre.category}_${featuredGenre.id}",
+                        contentType = "genre_featured",
                     ) {
-                        pair.forEachIndexed { colIndex, genre ->
-                            val isWide = pair.size == 2 && colIndex == rowIndex % 2
-                            val icon = resolveGenreIcon(genre.name, genre.category)
-                            GenreBentoTile(
-                                title = genre.name,
-                                icon = icon,
-                                seedColor = genreColors[baseIndex + colIndex],
-                                dark = dark,
-                                imageUrl = genreArtwork[genre.id],
-                                height = PAIR_GENRE_HEIGHT,
-                                cornerRadius = PAIR_GENRE_CORNER,
-                                topEndLabel = genre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },
-                                titleStyle = MaterialTheme.typography.titleMedium,
-                                onClick = { onSelectGenre(genre) },
-                                modifier = Modifier.weight(if (isWide) 1.25f else 1f),
-                            )
+                        GenreBentoTile(
+                            title = featuredGenre.name,
+                            seedColor = artColors[0],
+                            dark = dark,
+                            art = genreArtwork[featuredGenre.id],
+                            height = FEATURED_GENRE_HEIGHT,
+                            cornerRadius = FEATURED_GENRE_CORNER,
+                            topEndLabel = featuredGenre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },
+                            isFeatured = true,
+                            titleStyle = MaterialTheme.typography.headlineSmall,
+                            onClick = { onSelectGenre(featuredGenre) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        )
+                    }
+
+                    itemsIndexed(
+                        items = remainingRows,
+                        key = { _, pair ->
+                            val first = pair.first()
+                            "row_${uiState.mediaType}_${first.category}_${first.id}"
+                        },
+                        contentType = { _, _ -> "genre_pair" },
+                    ) { rowIndex, pair ->
+                        val baseIndex = 1 + rowIndex * 2
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(BENTO_GAP),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .padding(top = BENTO_GAP),
+                        ) {
+                            pair.forEachIndexed { colIndex, genre ->
+                                val isWide = pair.size == 2 && colIndex == rowIndex % 2
+                                GenreBentoTile(
+                                    title = genre.name,
+                                    seedColor = artColors[baseIndex + colIndex],
+                                    dark = dark,
+                                    art = genreArtwork[genre.id],
+                                    height = PAIR_GENRE_HEIGHT,
+                                    cornerRadius = PAIR_GENRE_CORNER,
+                                    topEndLabel = genre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },
+                                    titleStyle = MaterialTheme.typography.titleMedium,
+                                    onClick = { onSelectGenre(genre) },
+                                    modifier = Modifier.weight(if (isWide) 1.25f else 1f),
+                                )
+                            }
                         }
                     }
                 }
+
+                if (chipGenres.isNotEmpty()) {
+                    item(
+                        key = "chips_${uiState.mediaType}_${uiState.selectedCategory}",
+                        contentType = "genre_chips",
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .padding(top = if (artGenres.isNotEmpty()) 16.dp else 0.dp),
+                        ) {
+                            chipGenres.forEachIndexed { index, genre ->
+                                GenreTonalChip(
+                                    genre = genre,
+                                    seedColor = chipColors[index],
+                                    dark = dark,
+                                    onClick = { onSelectGenre(genre) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenreTonalChip(
+    genre: MediaGenre,
+    seedColor: Color,
+    dark: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val scheme = remember(seedColor, dark) { genreTileColorScheme(seedColor, dark) }
+    val countLabel = remember(genre.count) {
+        genre.count.takeIf { it > 0 }?.let { formatCompactCount(it) }
+    }
+    Surface(
+        onClick = onClick,
+        interactionSource = interaction,
+        shape = CircleShape,
+        color = scheme.primaryContainer,
+        contentColor = scheme.onPrimaryContainer,
+        modifier = modifier.expressiveSquish(interaction, 0.95f),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Text(
+                text = genre.name,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            if (countLabel != null) {
+                Text(
+                    text = countLabel,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onPrimaryContainer.copy(alpha = 0.72f),
+                    maxLines = 1,
+                )
             }
         }
     }
