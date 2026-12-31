@@ -129,6 +129,12 @@ class MediaRepositoryImpl @Inject constructor(
         rows.associate { (it.malId to it.mediaType) to it.toDomain() }
     }.distinctUntilChanged()
 
+    override fun observeCachedArtworkPool(type: MediaType, limit: Int): Flow<List<MediaItem>> = mediaDao
+        .observeCachedArtworkPool(type, limit)
+        .map { rows -> rows.map { it.toDomain() } }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+
     override fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>> = relationDao.observeForMedia(malId, type).map { list -> list.map { it.toDomain() } }
 
     override fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>> = userEntryDao.observeVisibleByType(type).map { list ->

@@ -12,6 +12,7 @@ import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.ListStatus
+import com.quantavil.aniarc.core.domain.model.MainTab
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -320,6 +321,9 @@ class MediaRepositorySyncTest {
         }
         override suspend fun setLastLibraryMediaType(type: MediaType) {
             flow.value = flow.value.copy(lastLibraryMediaType = type)
+        }
+        override suspend fun setLastActiveTab(tab: MainTab) {
+            flow.value = flow.value.copy(lastActiveTab = tab)
         }
         override suspend fun setLibraryGridMode(gridMode: Boolean) {
             flow.value = flow.value.copy(libraryGridMode = gridMode)

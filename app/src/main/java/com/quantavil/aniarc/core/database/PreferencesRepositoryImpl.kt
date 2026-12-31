@@ -14,6 +14,7 @@ import com.quantavil.aniarc.core.domain.model.BadgeCorner
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.HomeSection
+import com.quantavil.aniarc.core.domain.model.MainTab
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
@@ -58,6 +59,7 @@ class PreferencesRepositoryImpl @Inject constructor(
         val AIRING_NOTIFICATIONS = booleanPreferencesKey("airing_notifications")
         val ALLOW_NSFW = booleanPreferencesKey("allow_nsfw")
         val LAST_LIBRARY_MEDIA_TYPE = stringPreferencesKey("last_library_media_type")
+        val LAST_ACTIVE_TAB = stringPreferencesKey("last_active_tab")
         val LIBRARY_GRID_MODE = booleanPreferencesKey("library_grid_mode")
         val LIBRARY_GRID_COLUMNS = intPreferencesKey("library_grid_columns")
         val SHOW_MAL_SCORE_BADGE = booleanPreferencesKey("show_mal_score_badge")
@@ -95,6 +97,7 @@ class PreferencesRepositoryImpl @Inject constructor(
                 airingNotifications = prefs[Keys.AIRING_NOTIFICATIONS] ?: true,
                 allowNsfw = prefs[Keys.ALLOW_NSFW] ?: true,
                 lastLibraryMediaType = prefs[Keys.LAST_LIBRARY_MEDIA_TYPE]?.let { runCatching { MediaType.valueOf(it) }.getOrNull() } ?: MediaType.ANIME,
+                lastActiveTab = prefs[Keys.LAST_ACTIVE_TAB]?.let { runCatching { MainTab.valueOf(it) }.getOrNull() } ?: MainTab.HOME,
                 libraryGridMode = prefs[Keys.LIBRARY_GRID_MODE] ?: true,
                 libraryGridColumns = prefs[Keys.LIBRARY_GRID_COLUMNS]
                     ?.let { if (it == 2) 2 else 3 }
@@ -190,6 +193,10 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setLastLibraryMediaType(type: MediaType) {
         context.aniArcPrefsDataStore.edit { it[Keys.LAST_LIBRARY_MEDIA_TYPE] = type.name }
+    }
+
+    override suspend fun setLastActiveTab(tab: MainTab) {
+        context.aniArcPrefsDataStore.edit { it[Keys.LAST_ACTIVE_TAB] = tab.name }
     }
 
     override suspend fun setLibraryGridMode(gridMode: Boolean) {
@@ -331,6 +338,7 @@ class PreferencesRepositoryImpl @Inject constructor(
             it[Keys.USE_DEMO_MODE] = false
             it.remove(Keys.USERNAME)
             it.remove(Keys.AVATAR_URL)
+            it.remove(Keys.LAST_ACTIVE_TAB)
             it[Keys.LAST_SYNCED_MS] = 0L
         }
     }

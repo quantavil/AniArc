@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.quantavil.aniarc.core.designsystem.theme.AniArcTheme
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ThemeMode
@@ -25,6 +26,7 @@ import com.quantavil.aniarc.core.sync.WorkManagerSyncScheduler
 import com.quantavil.aniarc.navigation.AppNavDisplay
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -88,6 +90,12 @@ class MainActivity : ComponentActivity() {
                     if (prefs != null) {
                         AppNavDisplay(
                             startSignedIn = prefs.isSignedIn,
+                            initialTab = prefs.lastActiveTab,
+                            onTabChanged = { tab ->
+                                lifecycleScope.launch {
+                                    preferencesRepository.setLastActiveTab(tab)
+                                }
+                            },
                             sessionExpired = malAuthManager.sessionExpired,
                             deepLinkDetail = if (prefs.isSignedIn) deepLink else null,
                             onConsumeDeepLink = { pendingDeepLink.value = null },

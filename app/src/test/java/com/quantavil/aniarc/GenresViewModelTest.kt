@@ -148,6 +148,7 @@ private class StubGenreMediaRepository : MediaRepository {
     override fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?> = emptyFlow()
     override fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?> = emptyFlow()
     override fun observeAllEnrichmentsMap(): Flow<Map<Pair<Int, MediaType>, AiringEnrichment>> = flowOf(emptyMap())
+    override fun observeCachedArtworkPool(type: MediaType, limit: Int): Flow<List<MediaItem>> = flowOf(emptyList())
     override fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>> = emptyFlow()
     override fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>> = flowOf(emptyMap())
     override fun observePendingSyncCount(): Flow<Int> = flowOf(0)

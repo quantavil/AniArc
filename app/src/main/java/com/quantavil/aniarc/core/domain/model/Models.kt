@@ -69,11 +69,19 @@ data class CardBadgeConfig(
 )
 
 @Serializable
+enum class MainTab {
+    HOME,
+    LIBRARY,
+    EXPLORE,
+    STATS,
+}
+
+@Serializable
 enum class HomeSection {
     HERO,
+    CHOOSE_FOR_ME,
     NEWS,
     THIS_SEASON,
-    CHOOSE_FOR_ME,
     AIRING_THIS_WEEK,
     SUGGESTED_ANIME,
     UPCOMING_ANIME,
@@ -306,6 +314,7 @@ data class AppPreferences(
     val autoComplete: Boolean = true,
     val airingNotifications: Boolean = true,
     val allowNsfw: Boolean = true,
+    val lastActiveTab: MainTab = MainTab.HOME,
     val lastLibraryMediaType: MediaType = MediaType.ANIME,
     val libraryGridMode: Boolean = true,
     val libraryGridColumns: Int = DEFAULT_LIBRARY_GRID_COLUMNS,

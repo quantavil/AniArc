@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -78,6 +79,7 @@ import com.quantavil.aniarc.core.designsystem.components.MediaRailSkeleton
 import com.quantavil.aniarc.core.designsystem.components.OfflineBannerPill
 import com.quantavil.aniarc.core.designsystem.components.SectionHeader
 import com.quantavil.aniarc.core.designsystem.components.SectionHeaderSkeleton
+import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 import com.quantavil.aniarc.core.domain.model.AnimeSeason
@@ -245,6 +247,7 @@ internal fun HomeScreenContent(
     }
 
     val heroEnabled = HomeSection.HERO in enabled
+    val chooseForMeEnabled = HomeSection.CHOOSE_FOR_ME in enabled
     val newsEnabled = HomeSection.NEWS in enabled
     val seasonalEnabled = HomeSection.THIS_SEASON in enabled
     val heroIsFirst = orderedWithContent.firstOrNull() == HomeSection.HERO
@@ -360,6 +363,13 @@ internal fun HomeScreenContent(
                                     SectionHeaderSkeleton()
                                     MediaRailSkeleton(cardWidth = RAIL_CARD_WIDTH)
                                 }
+                            }
+                        }
+                        if (chooseForMeEnabled) {
+                            item(key = "skeleton_choose_for_me", contentType = "skeleton_choose_for_me") {
+                                ChooseForMeSkeleton(
+                                    modifier = Modifier.padding(top = 20.dp),
+                                )
                             }
                         }
                         if (newsEnabled) {
@@ -765,7 +775,7 @@ internal fun HomeScreenContent(
                         uiState = uiState,
                         enrichmentLookup = enrichmentLookup,
                         navBottomInset = navBottomInset,
-                        isActive = isActive,
+                        isActive = isActive && activeHelp != null,
                         onClose = { activeHelp = null },
                         onOpenDetail = onOpenDetail,
                         onQuickAdd = onQuickAdd,
@@ -775,13 +785,48 @@ internal fun HomeScreenContent(
                         uiState = uiState,
                         enrichmentLookup = enrichmentLookup,
                         navBottomInset = navBottomInset,
-                        isActive = isActive,
+                        isActive = isActive && activeHelp != null,
                         onClose = { activeHelp = null },
                         onOpenDetail = onOpenDetail,
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ChooseForMeSkeleton(
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = AniArcSpacing.ScreenHorizontal),
+    ) {
+        SkeletonBox(
+            modifier = Modifier
+                .weight(1f)
+                .height(104.dp),
+            shape = RoundedCornerShape(
+                topStart = 32.dp,
+                bottomStart = 32.dp,
+                topEnd = 10.dp,
+                bottomEnd = 10.dp,
+            ),
+        )
+        SkeletonBox(
+            modifier = Modifier
+                .weight(1f)
+                .height(104.dp),
+            shape = RoundedCornerShape(
+                topStart = 10.dp,
+                bottomStart = 10.dp,
+                topEnd = 32.dp,
+                bottomEnd = 32.dp,
+            ),
+        )
     }
 }
 

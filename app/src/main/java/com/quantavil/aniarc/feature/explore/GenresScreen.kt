@@ -1,61 +1,32 @@
 package com.quantavil.aniarc.feature.explore
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.ChildCare
-import androidx.compose.material.icons.rounded.Coffee
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Pets
-import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.RocketLaunch
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material.icons.rounded.SentimentVerySatisfied
-import androidx.compose.material.icons.rounded.SportsMartialArts
-import androidx.compose.material.icons.rounded.Style
-import androidx.compose.material.icons.rounded.TheaterComedy
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -64,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,17 +46,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -98,20 +63,7 @@ import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.MediaOmnibox
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
-import com.quantavil.aniarc.core.designsystem.components.expressiveSquish
 import com.quantavil.aniarc.core.designsystem.components.isDarkPage
-import com.quantavil.aniarc.core.designsystem.theme.GenreSeedAction
-import com.quantavil.aniarc.core.designsystem.theme.GenreSeedComedy
-import com.quantavil.aniarc.core.designsystem.theme.GenreSeedFantasy
-import com.quantavil.aniarc.core.designsystem.theme.GenreSeedHorror
-import com.quantavil.aniarc.core.designsystem.theme.GenreSeedMystery
-import com.quantavil.aniarc.core.designsystem.theme.GenreSeedRomance
-import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSciFi
-import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSeason
-import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSliceOfLife
-import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSports
-import com.quantavil.aniarc.core.designsystem.theme.artworkColorScheme
-import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.GenreCategory
 import com.quantavil.aniarc.core.domain.model.MediaGenre
 import com.quantavil.aniarc.core.domain.model.MediaItem
@@ -119,19 +71,13 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 
-private val GENRE_CARD_SHAPE = RoundedCornerShape(22.dp)
-private val GENRE_SEEDS = listOf(
-    GenreSeedAction,
-    GenreSeedFantasy,
-    GenreSeedSciFi,
-    GenreSeedRomance,
-    GenreSeedMystery,
-    GenreSeedSliceOfLife,
-    GenreSeedSports,
-    GenreSeedComedy,
-    GenreSeedHorror,
-    GenreSeedSeason,
-)
+private val FEATURED_GENRE_HEIGHT = 132.dp
+private val FEATURED_GENRE_CORNER = 32.dp
+private val PAIR_GENRE_HEIGHT = 112.dp
+private val PAIR_GENRE_CORNER = 26.dp
+private val BENTO_GAP = 8.dp
+private val FEATURED_SKELETON_SHAPE = RoundedCornerShape(FEATURED_GENRE_CORNER)
+private val PAIR_SKELETON_SHAPE = RoundedCornerShape(PAIR_GENRE_CORNER)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -273,25 +219,33 @@ private fun GenresDirectoryContent(
             R.string.genres_filter_placeholder_manga
         },
     )
-
     val dark = isDarkPage
-    val schemeCache = remember(dark) {
-        GENRE_SEEDS.associateWith { seed -> artworkColorScheme(seed, dark) }
+
+    val genreArtwork = remember(filteredGenres, uiState.cachedArtworkItems, uiState.enrichmentsMap) {
+        resolveGenreDirectoryArtwork(
+            genres = filteredGenres,
+            cachedArtworkItems = uiState.cachedArtworkItems,
+            enrichmentsMap = uiState.enrichmentsMap,
+        )
+    }
+    val genreColors = remember(filteredGenres) {
+        resolveGenreDirectoryColors(filteredGenres)
+    }
+    val featuredGenre = filteredGenres.firstOrNull()
+    val remainingRows = remember(filteredGenres) {
+        if (filteredGenres.size > 1) filteredGenres.drop(1).chunked(2) else emptyList()
     }
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
+    LazyColumn(
         contentPadding = PaddingValues(bottom = navBottomInset + 32.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier,
     ) {
-        item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "header", contentType = "header") {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 4.dp),
+                    .padding(bottom = 16.dp),
             ) {
                 ExpressivePageHeader(
                     title = stringResource(R.string.genres_title),
@@ -329,22 +283,47 @@ private fun GenresDirectoryContent(
 
         when {
             uiState.isLoadingGenres && uiState.genres.isEmpty() -> {
-                itemsIndexed(List(12) { it }, key = { idx, _ -> "genre_skel_$idx" }) { index, _ ->
+                item(key = "genre_skel_featured", contentType = "skeleton_featured") {
                     SkeletonBox(
-                        shape = GENRE_CARD_SHAPE,
+                        shape = FEATURED_SKELETON_SHAPE,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(
-                                start = if (index % 2 == 0) 16.dp else 0.dp,
-                                end = if (index % 2 == 1) 16.dp else 0.dp,
-                            )
-                            .height(96.dp),
+                            .padding(horizontal = 16.dp)
+                            .height(FEATURED_GENRE_HEIGHT),
                     )
+                }
+                itemsIndexed(
+                    items = List(5) { it },
+                    key = { _, rowIndex -> "genre_skel_row_$rowIndex" },
+                    contentType = { _, _ -> "skeleton_pair" },
+                ) { rowIndex, _ ->
+                    val leftWeight = if (rowIndex % 2 == 0) 1.25f else 1f
+                    val rightWeight = if (rowIndex % 2 == 0) 1f else 1.25f
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(BENTO_GAP),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .padding(top = BENTO_GAP),
+                    ) {
+                        SkeletonBox(
+                            shape = PAIR_SKELETON_SHAPE,
+                            modifier = Modifier
+                                .weight(leftWeight)
+                                .height(PAIR_GENRE_HEIGHT),
+                        )
+                        SkeletonBox(
+                            shape = PAIR_SKELETON_SHAPE,
+                            modifier = Modifier
+                                .weight(rightWeight)
+                                .height(PAIR_GENRE_HEIGHT),
+                        )
+                    }
                 }
             }
 
             uiState.hasGenresError && uiState.genres.isEmpty() -> {
-                item(key = "genres_error", span = { GridItemSpan(maxLineSpan) }) {
+                item(key = "genres_error", contentType = "error") {
                     ExpressiveEmptyState(
                         icon = Icons.Rounded.ErrorOutline,
                         title = stringResource(R.string.genres_error_title),
@@ -363,8 +342,8 @@ private fun GenresDirectoryContent(
                 }
             }
 
-            filteredGenres.isEmpty() -> {
-                item(key = "genres_empty", span = { GridItemSpan(maxLineSpan) }) {
+            featuredGenre == null -> {
+                item(key = "genres_empty", contentType = "empty") {
                     if (trimmedFilter.isNotEmpty()) {
                         ExpressiveEmptyState(
                             icon = Icons.Rounded.SearchOff,
@@ -382,171 +361,69 @@ private fun GenresDirectoryContent(
             }
 
             else -> {
-                itemsIndexed(
-                    items = filteredGenres,
-                    key = { _, genre -> "${uiState.mediaType}_${genre.category}_${genre.id}" },
-                ) { index, genre ->
-                    val seed = genreSeedColor(genre)
-                    val tileScheme = schemeCache[seed] ?: artworkColorScheme(seed, dark)
-                    GenreDirectoryCard(
-                        genre = genre,
-                        tileScheme = tileScheme,
-                        onClick = { onSelectGenre(genre) },
-                        modifier = Modifier.padding(
-                            start = if (index % 2 == 0) 16.dp else 0.dp,
-                            end = if (index % 2 == 1) 16.dp else 0.dp,
-                        ),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GenreDirectoryCard(
-    genre: MediaGenre,
-    tileScheme: ColorScheme,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val icon = remember(genre.name, genre.category) { genreIconFor(genre) }
-    val containerColor = tileScheme.primaryContainer
-    val onContainerColor = tileScheme.onPrimaryContainer
-    val secondarySheen = tileScheme.secondaryContainer.copy(alpha = 0.35f)
-    val gradient = remember(containerColor, secondarySheen) {
-        Brush.linearGradient(
-            colors = listOf(
-                containerColor,
-                containerColor.copy(alpha = 0.85f),
-                secondarySheen,
-            ),
-        )
-    }
-
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        shape = GENRE_CARD_SHAPE,
-        color = containerColor,
-        contentColor = onContainerColor,
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 96.dp)
-            .expressiveSquish(interactionSource, 0.96f),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(gradient)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = onContainerColor.copy(alpha = 0.11f),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(x = 6.dp, y = 8.dp)
-                    .size(48.dp),
-            )
-
-            Column(
-                verticalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(onContainerColor.copy(alpha = 0.12f)),
+                item(
+                    key = "featured_${uiState.mediaType}_${featuredGenre.category}_${featuredGenre.id}",
+                    contentType = "genre_featured",
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = onContainerColor,
-                        modifier = Modifier.size(18.dp),
+                    val featuredIcon = remember(featuredGenre.name, featuredGenre.category) {
+                        resolveGenreIcon(featuredGenre.name, featuredGenre.category)
+                    }
+                    GenreBentoTile(
+                        title = featuredGenre.name,
+                        icon = featuredIcon,
+                        seedColor = genreColors[0],
+                        dark = dark,
+                        imageUrl = genreArtwork[featuredGenre.id],
+                        height = FEATURED_GENRE_HEIGHT,
+                        cornerRadius = FEATURED_GENRE_CORNER,
+                        topEndLabel = featuredGenre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },
+                        isFeatured = true,
+                        titleStyle = MaterialTheme.typography.headlineSmall,
+                        onClick = { onSelectGenre(featuredGenre) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
                     )
                 }
 
-                Spacer(Modifier.height(10.dp))
-
-                Text(
-                    text = genre.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = onContainerColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                if (genre.count > 0) {
-                    Text(
-                        text = stringResource(R.string.genres_title_count, formatCompactCount(genre.count)),
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = onContainerColor.copy(alpha = 0.78f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
+                itemsIndexed(
+                    items = remainingRows,
+                    key = { _, pair ->
+                        val first = pair.first()
+                        "row_${uiState.mediaType}_${first.category}_${first.id}"
+                    },
+                    contentType = { _, _ -> "genre_pair" },
+                ) { rowIndex, pair ->
+                    val baseIndex = 1 + rowIndex * 2
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(BENTO_GAP),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .padding(top = BENTO_GAP),
+                    ) {
+                        pair.forEachIndexed { colIndex, genre ->
+                            val isWide = pair.size == 2 && colIndex == rowIndex % 2
+                            val icon = resolveGenreIcon(genre.name, genre.category)
+                            GenreBentoTile(
+                                title = genre.name,
+                                icon = icon,
+                                seedColor = genreColors[baseIndex + colIndex],
+                                dark = dark,
+                                imageUrl = genreArtwork[genre.id],
+                                height = PAIR_GENRE_HEIGHT,
+                                cornerRadius = PAIR_GENRE_CORNER,
+                                topEndLabel = genre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },
+                                titleStyle = MaterialTheme.typography.titleMedium,
+                                onClick = { onSelectGenre(genre) },
+                                modifier = Modifier.weight(if (isWide) 1.25f else 1f),
+                            )
+                        }
+                    }
                 }
             }
         }
     }
-}
-
-private val GENRE_SEED_RULES: List<Pair<List<String>, Color>> = listOf(
-    listOf("action", "martial", "combat", "samurai", "military", "war") to GenreSeedAction,
-    listOf("fantasy", "magic", "isekai", "myth", "supernatural", "vampire") to GenreSeedFantasy,
-    listOf("sci-fi", "mecha", "space", "cyber", "time") to GenreSeedSciFi,
-    listOf("romance", "love", "shoujo", "josei", "harem", "ecchi") to GenreSeedRomance,
-    listOf("mystery", "psych", "detective", "suspense", "thriller") to GenreSeedMystery,
-    listOf("slice of life", "iyashikei", "gourmet", "school", "pet", "child", "music") to GenreSeedSliceOfLife,
-    listOf("sport", "racing", "strategy game", "game") to GenreSeedSports,
-    listOf("comedy", "parody", "gag", "drama", "award", "idol") to GenreSeedComedy,
-    listOf("horror", "gore", "survival", "erotica", "hentai") to GenreSeedHorror,
-    listOf("adventure", "historical", "seinen", "shounen") to GenreSeedSeason,
-)
-
-private val GENRE_ICON_RULES: List<Pair<List<String>, ImageVector>> = listOf(
-    listOf("action", "survival", "gore") to Icons.Rounded.LocalFireDepartment,
-    listOf("fantasy", "magic", "supernatural", "isekai", "myth") to Icons.Rounded.AutoAwesome,
-    listOf("sci-fi", "space", "mecha") to Icons.Rounded.RocketLaunch,
-    listOf("romance", "love", "harem") to Icons.Rounded.Favorite,
-    listOf("mystery", "psych", "detective", "thriller") to Icons.Rounded.Psychology,
-    listOf("slice of life", "gourmet", "iyashikei") to Icons.Rounded.Coffee,
-    listOf("adventure", "historical") to Icons.Rounded.Explore,
-    listOf("comedy", "gag", "parody") to Icons.Rounded.SentimentVerySatisfied,
-    listOf("suspense", "horror") to Icons.Rounded.Visibility,
-    listOf("sport", "martial", "combat", "samurai") to Icons.Rounded.SportsMartialArts,
-    listOf("school") to Icons.Rounded.School,
-    listOf("music", "idol", "performing") to Icons.Rounded.MusicNote,
-    listOf("award") to Icons.Rounded.WorkspacePremium,
-    listOf("team", "shounen", "seinen", "shoujo", "josei") to Icons.Rounded.Groups,
-    listOf("drama", "theat", "showbiz") to Icons.Rounded.TheaterComedy,
-    listOf("vampire", "dark", "noire") to Icons.Rounded.DarkMode,
-    listOf("science", "time", "medical") to Icons.Rounded.Science,
-    listOf("pet", "anthropomorphic") to Icons.Rounded.Pets,
-    listOf("kids", "child") to Icons.Rounded.ChildCare,
-)
-
-private fun genreSeedColor(genre: MediaGenre): Color {
-    val name = genre.name.lowercase()
-    return GENRE_SEED_RULES.firstOrNull { (keys, _) -> keys.any { it in name } }?.second
-        ?: GENRE_SEEDS[kotlin.math.abs(genre.name.hashCode()) % GENRE_SEEDS.size]
-}
-
-private fun genreIconFor(genre: MediaGenre): ImageVector {
-    val name = genre.name.lowercase()
-    return GENRE_ICON_RULES.firstOrNull { (keys, _) -> keys.any { it in name } }?.second
-        ?: when (genre.category) {
-            GenreCategory.GENRES -> Icons.Rounded.Category
-            GenreCategory.THEMES -> Icons.Rounded.Style
-            GenreCategory.DEMOGRAPHICS -> Icons.Rounded.Groups
-            GenreCategory.EXPLICIT -> Icons.Rounded.WarningAmber
-        }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -567,6 +444,7 @@ private fun GenreBrowseContent(
     val distinctItems = remember(uiState.items) {
         uiState.items.distinctBy { it.mediaType to it.malId }
     }
+    val showRanks = uiState.orderBy == GenresViewModel.ORDER_SCORE
     val scopeLabel = stringResource(
         if (uiState.mediaType == MediaType.ANIME) {
             R.string.explore_scope_anime
@@ -648,7 +526,7 @@ private fun GenreBrowseContent(
                     contentType = { _, _ -> "skeleton_row" },
                 ) { index, _ ->
                     BannerFadeSkeletonRow(
-                        showRankSlot = false,
+                        showRankSlot = showRanks,
                         modifier = Modifier
                             .padding(horizontal = 16.dp)
                             .padding(top = if (index == 0) 0.dp else 9.dp),
@@ -709,7 +587,7 @@ private fun GenreBrowseContent(
                             onQuickAdd(item)
                         },
                         testTagPrefix = "genres_add",
-                        rank = null,
+                        rank = if (showRanks) index + 1 else null,
                         modifier = Modifier
                             .padding(horizontal = 16.dp)
                             .padding(top = if (index == 0) 0.dp else 9.dp),

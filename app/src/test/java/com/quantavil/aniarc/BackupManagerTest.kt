@@ -173,6 +173,7 @@ class BackupManagerTest {
                 "useDemoMode",
                 "username",
                 "avatarUrl",
+                "lastActiveTab",
                 "lastSyncedEpochMs",
             ),
             instanceFieldNames(BackupPreferencesDto::class.java),

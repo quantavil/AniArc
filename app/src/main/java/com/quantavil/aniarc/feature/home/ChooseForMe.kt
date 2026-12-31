@@ -1,13 +1,20 @@
 package com.quantavil.aniarc.feature.home
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,12 +22,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -41,36 +46,35 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FilterAltOff
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,37 +86,38 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.designsystem.components.ArtworkTheme
 import com.quantavil.aniarc.core.designsystem.components.ConnectedChoiceGroup
-import com.quantavil.aniarc.core.designsystem.components.ExpressiveChoicePills
+import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
-import com.quantavil.aniarc.core.designsystem.components.ScoreBadge
 import com.quantavil.aniarc.core.designsystem.components.SectionHeader
-import com.quantavil.aniarc.core.designsystem.components.StatusBadge
 import com.quantavil.aniarc.core.designsystem.components.expressiveSquish
-import com.quantavil.aniarc.core.designsystem.components.formatMediaFormatLabel
 import com.quantavil.aniarc.core.designsystem.components.formatProgressText
-import com.quantavil.aniarc.core.designsystem.components.formatScore
-import com.quantavil.aniarc.core.designsystem.components.isDarkPage
-import com.quantavil.aniarc.core.designsystem.components.rememberArtworkScheme
+import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
 import com.quantavil.aniarc.core.designsystem.components.statusColor
-import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
@@ -123,27 +128,32 @@ import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.roundToInt
-import kotlin.random.Random
 
-private val CARD_BIG_RADIUS = 32.dp
+private val CARD_BIG_RADIUS = 36.dp
 private val CARD_SMALL_RADIUS = 10.dp
 private val CARD_GAP = 4.dp
-private val DECK_CARD_WIDTH = 166.dp
-private val DECK_CONTAINER_HEIGHT = 270.dp
-private val TIME_POSTER_CARD_WIDTH = 132.dp
+private val DECK_CARD_SHAPE = RoundedCornerShape(32.dp)
+private val TIME_POSTER_SHAPE = RoundedCornerShape(28.dp)
+private val BEGUN_CARD_SHAPE = RoundedCornerShape(32.dp)
 private const val WIDE_BREAKPOINT_DP = 600
-private const val TIME_SLIDER_MIN = 10f
-private const val TIME_SLIDER_MAX = 150f
-private const val TIME_SLIDER_STEP_MIN = 5
-private const val TIME_SLIDER_STEPS = 27
-private const val DEFAULT_TIME_BUDGET_MIN = 30
+private const val EXPANDED_BREAKPOINT_DP = 840
 private const val MAX_TIME_SECTION_ITEMS = 16
 private const val MOVIE_FORMAT = "MOVIE"
 
-private val TIME_PRESETS_MIN = listOf(15, 25, 30, 45, 60, 90, 120)
+/** Cards visible in the dealing pile at once. */
+private const val PILE = 3
+
+/** Cards dealt aside before landing on the winner. */
+private const val DEALS = 10
+
+/** Distinct candidate posters pre-warmed for the dealing run. */
+private const val FACES = 7
+private const val LOAD_LIMIT_MS = 2_500L
 
 internal enum class PickFilter {
     ANYTHING,
@@ -152,16 +162,29 @@ internal enum class PickFilter {
     MANGA,
 }
 
+private enum class TimeFilter {
+    ANYTHING,
+    SERIES,
+    MOVIES,
+}
+
+/** A card in the pile. [id] separates repeated titles and picks which side each card leans. */
+@Immutable
+private data class DeckCard(
+    val id: Int,
+    val item: MediaItem,
+)
+
 @Immutable
 private data class PickerPool(
     val distinctItems: List<MediaItem>,
     val weightedItems: List<MediaItem>,
-    val planningKeys: Set<String>,
-    val suggestedKeys: Set<String>,
 )
 
 @Immutable
 private data class TimeMatches(
+    val filter: TimeFilter,
+    val time: Int,
     val continueItems: List<LibraryItem>,
     val planningAnime: List<LibraryItem>,
     val movies: List<MediaItem>,
@@ -196,20 +219,6 @@ internal fun estimateDurationMin(media: MediaItem): Int {
 
 private fun isEstimatedDuration(media: MediaItem): Boolean = (media.averageDurationMin ?: 0) <= 0
 
-private fun formatMinutes(minutes: Int, compact: Boolean): String = when {
-    minutes >= 60 && minutes % 60 == 0 -> "${minutes / 60}h"
-    minutes >= 60 -> "${minutes / 60}h ${minutes % 60}m"
-    compact -> "${minutes}m"
-    else -> "$minutes min"
-}
-
-private fun formatDurationBadge(minutes: Int, isEstimated: Boolean): String {
-    val prefix = if (isEstimated) "~" else ""
-    return "$prefix${formatMinutes(minutes, compact = true)}"
-}
-
-private fun formatTimeBudgetLabel(minutes: Int): String = formatMinutes(minutes, compact = false)
-
 internal fun hasAnyChooseForMeSource(uiState: HomeUiState): Boolean = uiState.planningItems.isNotEmpty() ||
     uiState.currentAnimeItems.isNotEmpty() ||
     uiState.suggestedAnimeItems.isNotEmpty() ||
@@ -222,13 +231,21 @@ internal fun hasAnyChooseForMeSource(uiState: HomeUiState): Boolean = uiState.pl
     uiState.popularMangaItems.isNotEmpty() ||
     uiState.extraRankingItems.values.any { it.isNotEmpty() }
 
-private fun formatPresetPillLabel(minutes: Int): String = if (minutes == 120) "2h" else "${minutes}m"
-
 private fun matchesPickFilter(media: MediaItem, filter: PickFilter): Boolean = when (filter) {
     PickFilter.ANYTHING -> true
     PickFilter.SERIES -> media.mediaType == MediaType.ANIME && !media.format.equals(MOVIE_FORMAT, ignoreCase = true)
     PickFilter.MOVIES -> media.mediaType == MediaType.ANIME && media.format.equals(MOVIE_FORMAT, ignoreCase = true)
     PickFilter.MANGA -> media.mediaType == MediaType.MANGA
+}
+
+private fun matchesTimeFilter(media: MediaItem, filter: TimeFilter): Boolean {
+    if (media.mediaType != MediaType.ANIME) return false
+    val isMovie = media.format.equals(MOVIE_FORMAT, ignoreCase = true)
+    return when (filter) {
+        TimeFilter.ANYTHING -> true
+        TimeFilter.SERIES -> !isMovie
+        TimeFilter.MOVIES -> isMovie
+    }
 }
 
 private fun buildPickerPool(uiState: HomeUiState, filter: PickFilter): PickerPool {
@@ -270,22 +287,27 @@ private fun buildPickerPool(uiState: HomeUiState, filter: PickFilter): PickerPoo
     return PickerPool(
         distinctItems = distinct,
         weightedItems = weighted,
-        planningKeys = planningKeys,
-        suggestedKeys = suggestedKeys,
     )
 }
 
-private fun buildTimeMatches(uiState: HomeUiState, selectedMinutes: Int): TimeMatches {
+private fun buildTimeMatches(
+    uiState: HomeUiState,
+    selectedMinutes: Int,
+    filter: TimeFilter,
+): TimeMatches {
     val shownKeys = HashSet<String>()
 
     val continueItems = uiState.currentAnimeItems
-        .filter { estimateDurationMin(it.media) <= selectedMinutes }
+        .filter {
+            matchesTimeFilter(it.media, filter) &&
+                estimateDurationMin(it.media) <= selectedMinutes
+        }
         .onEach { shownKeys.add(mediaItemKey(it.media)) }
         .take(MAX_TIME_SECTION_ITEMS)
 
     val planningAnime = uiState.planningItems
         .filter {
-            it.media.mediaType == MediaType.ANIME &&
+            matchesTimeFilter(it.media, filter) &&
                 estimateDurationMin(it.media) <= selectedMinutes &&
                 shownKeys.add(mediaItemKey(it.media))
         }
@@ -295,7 +317,7 @@ private fun buildTimeMatches(uiState: HomeUiState, selectedMinutes: Int): TimeMa
     fun addCatalog(items: Iterable<MediaItem>) {
         for (media in items) {
             val key = mediaItemKey(media)
-            if (media.mediaType == MediaType.ANIME && key !in shownKeys) {
+            if (matchesTimeFilter(media, filter) && key !in shownKeys) {
                 catalogAnime.putIfAbsent(key, media)
             }
         }
@@ -322,21 +344,13 @@ private fun buildTimeMatches(uiState: HomeUiState, selectedMinutes: Int): TimeMa
         .take(MAX_TIME_SECTION_ITEMS)
 
     return TimeMatches(
+        filter = filter,
+        time = selectedMinutes,
         continueItems = continueItems,
         planningAnime = planningAnime,
         movies = movies,
         seriesAndShorts = seriesAndShorts,
     )
-}
-
-private fun pickNextItem(pool: PickerPool, excludeKey: String?): MediaItem? {
-    if (pool.weightedItems.isEmpty()) return null
-    val candidates = if (pool.distinctItems.size > 1 && excludeKey != null) {
-        pool.weightedItems.filter { mediaItemKey(it) != excludeKey }
-    } else {
-        pool.weightedItems
-    }
-    return candidates[Random.nextInt(candidates.size)]
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -346,80 +360,68 @@ internal fun ChooseForMeCards(
     onTimeClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = AniArcSpacing.ScreenHorizontal),
     ) {
-        val isWide = maxWidth.value >= WIDE_BREAKPOINT_DP
-        val pickShape = if (isWide) {
-            RoundedCornerShape(
-                topStart = CARD_BIG_RADIUS,
-                bottomStart = CARD_BIG_RADIUS,
-                topEnd = CARD_SMALL_RADIUS,
-                bottomEnd = CARD_SMALL_RADIUS,
-            )
-        } else {
-            RoundedCornerShape(
-                topStart = CARD_BIG_RADIUS,
-                topEnd = CARD_BIG_RADIUS,
-                bottomStart = CARD_SMALL_RADIUS,
-                bottomEnd = CARD_SMALL_RADIUS,
+        val wide = maxWidth.value >= WIDE_BREAKPOINT_DP
+        val pick: @Composable (Modifier, Shape) -> Unit = { space, shape ->
+            HelpCard(
+                icon = Icons.Rounded.Casino,
+                badge = MaterialShapes.Cookie7Sided.toShape(),
+                title = stringResource(R.string.home_choose_pick_title),
+                body = stringResource(R.string.home_choose_pick_body),
+                shape = shape,
+                container = colors.tertiaryContainer,
+                accent = colors.tertiary,
+                onClick = onPickClick,
+                modifier = space,
             )
         }
-        val timeShape = if (isWide) {
-            RoundedCornerShape(
-                topStart = CARD_SMALL_RADIUS,
-                bottomStart = CARD_SMALL_RADIUS,
-                topEnd = CARD_BIG_RADIUS,
-                bottomEnd = CARD_BIG_RADIUS,
-            )
-        } else {
-            RoundedCornerShape(
-                topStart = CARD_SMALL_RADIUS,
-                topEnd = CARD_SMALL_RADIUS,
-                bottomStart = CARD_BIG_RADIUS,
-                bottomEnd = CARD_BIG_RADIUS,
+        val time: @Composable (Modifier, Shape) -> Unit = { space, shape ->
+            HelpCard(
+                icon = Icons.Rounded.Timer,
+                badge = MaterialShapes.Cookie4Sided.toShape(),
+                title = stringResource(R.string.home_choose_time_title),
+                body = stringResource(R.string.home_choose_time_body),
+                shape = shape,
+                container = colors.secondaryContainer,
+                accent = colors.secondary,
+                onClick = onTimeClick,
+                modifier = space,
             )
         }
 
-        if (isWide) {
+        if (wide) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(IntrinsicSize.Min),
             ) {
-                ChooseActionCard(
-                    title = stringResource(R.string.home_choose_pick_title),
-                    body = stringResource(R.string.home_choose_pick_body),
-                    icon = Icons.Rounded.Casino,
-                    badgeShape = MaterialShapes.Cookie7Sided.toShape(),
-                    containerColor = scheme.tertiaryContainer,
-                    contentColor = scheme.onTertiaryContainer,
-                    badgeContainerColor = scheme.tertiary,
-                    badgeContentColor = scheme.onTertiary,
-                    shape = pickShape,
-                    onClick = onPickClick,
-                    modifier = Modifier
+                pick(
+                    Modifier
                         .weight(1f)
                         .fillMaxHeight(),
+                    RoundedCornerShape(
+                        topStart = CARD_BIG_RADIUS,
+                        bottomStart = CARD_BIG_RADIUS,
+                        topEnd = CARD_SMALL_RADIUS,
+                        bottomEnd = CARD_SMALL_RADIUS,
+                    ),
                 )
-                ChooseActionCard(
-                    title = stringResource(R.string.home_choose_time_title),
-                    body = stringResource(R.string.home_choose_time_body),
-                    icon = Icons.Rounded.Timer,
-                    badgeShape = MaterialShapes.Cookie4Sided.toShape(),
-                    containerColor = scheme.secondaryContainer,
-                    contentColor = scheme.onSecondaryContainer,
-                    badgeContainerColor = scheme.secondary,
-                    badgeContentColor = scheme.onSecondary,
-                    shape = timeShape,
-                    onClick = onTimeClick,
-                    modifier = Modifier
+                time(
+                    Modifier
                         .weight(1f)
                         .fillMaxHeight(),
+                    RoundedCornerShape(
+                        topStart = CARD_SMALL_RADIUS,
+                        bottomStart = CARD_SMALL_RADIUS,
+                        topEnd = CARD_BIG_RADIUS,
+                        bottomEnd = CARD_BIG_RADIUS,
+                    ),
                 )
             }
         } else {
@@ -427,31 +429,23 @@ internal fun ChooseForMeCards(
                 verticalArrangement = Arrangement.spacedBy(CARD_GAP),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                ChooseActionCard(
-                    title = stringResource(R.string.home_choose_pick_title),
-                    body = stringResource(R.string.home_choose_pick_body),
-                    icon = Icons.Rounded.Casino,
-                    badgeShape = MaterialShapes.Cookie7Sided.toShape(),
-                    containerColor = scheme.tertiaryContainer,
-                    contentColor = scheme.onTertiaryContainer,
-                    badgeContainerColor = scheme.tertiary,
-                    badgeContentColor = scheme.onTertiary,
-                    shape = pickShape,
-                    onClick = onPickClick,
-                    modifier = Modifier.fillMaxWidth(),
+                pick(
+                    Modifier.fillMaxWidth(),
+                    RoundedCornerShape(
+                        topStart = CARD_BIG_RADIUS,
+                        topEnd = CARD_BIG_RADIUS,
+                        bottomStart = CARD_SMALL_RADIUS,
+                        bottomEnd = CARD_SMALL_RADIUS,
+                    ),
                 )
-                ChooseActionCard(
-                    title = stringResource(R.string.home_choose_time_title),
-                    body = stringResource(R.string.home_choose_time_body),
-                    icon = Icons.Rounded.Timer,
-                    badgeShape = MaterialShapes.Cookie4Sided.toShape(),
-                    containerColor = scheme.secondaryContainer,
-                    contentColor = scheme.onSecondaryContainer,
-                    badgeContainerColor = scheme.secondary,
-                    badgeContentColor = scheme.onSecondary,
-                    shape = timeShape,
-                    onClick = onTimeClick,
-                    modifier = Modifier.fillMaxWidth(),
+                time(
+                    Modifier.fillMaxWidth(),
+                    RoundedCornerShape(
+                        topStart = CARD_SMALL_RADIUS,
+                        topEnd = CARD_SMALL_RADIUS,
+                        bottomStart = CARD_BIG_RADIUS,
+                        bottomEnd = CARD_BIG_RADIUS,
+                    ),
                 )
             }
         }
@@ -459,82 +453,84 @@ internal fun ChooseForMeCards(
 }
 
 @Composable
-private fun ChooseActionCard(
+private fun HelpCard(
+    icon: ImageVector,
+    badge: Shape,
     title: String,
     body: String,
-    icon: ImageVector,
-    badgeShape: Shape,
-    containerColor: Color,
-    contentColor: Color,
-    badgeContainerColor: Color,
-    badgeContentColor: Color,
     shape: Shape,
+    container: Color,
+    accent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
+    val interaction = remember { MutableInteractionSource() }
     Surface(
+        onClick = onClick,
+        interactionSource = interaction,
         shape = shape,
-        color = containerColor,
-        contentColor = contentColor,
+        color = container,
+        contentColor = contentColorFor(container),
         modifier = modifier
-            .expressiveSquish(interactionSource, 0.97f)
-            .clip(shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            ),
+            .fillMaxWidth()
+            .expressiveSquish(interaction, 0.97f),
     ) {
         Row(
+            modifier = Modifier.padding(18.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp),
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(badgeShape)
-                    .background(badgeContainerColor),
+            Surface(
+                shape = badge,
+                color = accent,
+                contentColor = contentColorFor(accent),
+                modifier = Modifier.size(60.dp),
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = badgeContentColor,
-                    modifier = Modifier.size(26.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
             }
             Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp),
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold,
-                    color = contentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = body,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = contentColor.copy(alpha = 0.84f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                contentDescription = null,
-                tint = contentColor.copy(alpha = 0.65f),
-                modifier = Modifier.size(20.dp),
-            )
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun CloseButton(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FilledTonalIconButton(
+        onClick = onClose,
+        shapes = IconButtonDefaults.shapes(),
+        modifier = modifier.size(48.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Close,
+            contentDescription = stringResource(R.string.home_cd_close_helper),
+        )
     }
 }
 
@@ -553,10 +549,16 @@ internal fun PickForMeOverlay(
     BackHandler(enabled = isActive, onBack = onClose)
 
     val haptics = LocalHapticFeedback.current
-    val reducedMotion = ExpressiveMotion.reducedMotion()
-    var filter by rememberSaveable { mutableStateOf(PickFilter.ANYTHING) }
+    val context = LocalContext.current
+    val still = ExpressiveMotion.reducedMotion()
+    var kind by rememberSaveable { mutableStateOf(PickFilter.ANYTHING) }
+    var round by rememberSaveable { mutableIntStateOf(0) }
+    // Held by key so rotation never swaps the title that was just picked.
     var pickedKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var spinToken by remember { mutableIntStateOf(0) }
+    // Keeps the last pick's accent while the next card is being dealt.
+    var moodAccentHex by rememberSaveable { mutableStateOf<Int?>(null) }
+    val seen = remember { mutableSetOf<String>() }
+    var nextCardId by remember { mutableIntStateOf(0) }
 
     val pool = remember(
         uiState.planningItems,
@@ -569,514 +571,520 @@ internal fun PickForMeOverlay(
         uiState.topMangaItems,
         uiState.popularMangaItems,
         uiState.extraRankingItems,
-        filter,
+        kind,
     ) {
-        buildPickerPool(uiState, filter)
+        buildPickerPool(uiState, kind)
     }
 
-    val initialHadValidKey = remember {
-        pickedKey != null && pool.distinctItems.any { mediaItemKey(it) == pickedKey }
-    }
-    var shouldAnimateDeal by remember { mutableStateOf(!initialHadValidKey) }
+    val latestPool by rememberUpdatedState(pool)
+    val latestLookup by rememberUpdatedState(enrichmentLookup)
+    var pile by remember { mutableStateOf<List<DeckCard>>(emptyList()) }
+    var picked by remember { mutableStateOf<MediaItem?>(null) }
+    val deal = remember { Animatable(0f) }
+    val pop = remember { Animatable(1f) }
+    val poolEmpty = pool.distinctItems.isEmpty()
 
-    val pickedItem = remember(pool, pickedKey) {
-        pool.distinctItems.firstOrNull { mediaItemKey(it) == pickedKey }
-    }
-
-    LaunchedEffect(pool, spinToken) {
-        val currentValid = pool.distinctItems.any { mediaItemKey(it) == pickedKey }
-        if (!currentValid && pool.distinctItems.isNotEmpty()) {
-            pickedKey = pickNextItem(pool, excludeKey = null)?.let(::mediaItemKey)
-            shouldAnimateDeal = true
-        }
-    }
-
-    val sideCards = remember(pool, pickedItem, spinToken) {
-        if (pickedItem == null) {
-            emptyList()
-        } else {
-            val activeKey = mediaItemKey(pickedItem)
-            val others = pool.distinctItems.filter { mediaItemKey(it) != activeKey }
-            if (others.isEmpty()) {
-                emptyList()
-            } else {
-                val seed = activeKey.hashCode().toLong() + spinToken * 31L
-                others.shuffled(Random(seed)).take(2)
-            }
-        }
-    }
-
-    val dealProgress = remember { Animatable(if (initialHadValidKey || reducedMotion) 1f else 0f) }
-    val popScale = remember { Animatable(1f) }
-
-    LaunchedEffect(pickedKey, spinToken, reducedMotion) {
-        if (pickedKey == null) return@LaunchedEffect
-        if (reducedMotion || !shouldAnimateDeal) {
-            dealProgress.snapTo(1f)
-            popScale.snapTo(1f)
+    LaunchedEffect(round, kind, poolEmpty) {
+        val currentPool = latestPool
+        if (currentPool.distinctItems.isEmpty()) {
+            picked = null
+            pile = emptyList()
             return@LaunchedEffect
         }
-        shouldAnimateDeal = false
-        dealProgress.snapTo(0f)
-        popScale.snapTo(0.94f)
-        var lastTick = -1
-        dealProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 520),
-        ) {
-            val tick = (value * 4f).toInt()
-            if (tick in 1..3 && tick != lastTick) {
-                lastTick = tick
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        val before = pickedKey?.let { savedKey ->
+            currentPool.distinctItems.firstOrNull { mediaItemKey(it) == savedKey }
+        }
+        picked = null
+        deal.snapTo(0f)
+        val fresh = currentPool.weightedItems
+            .filter { mediaItemKey(it) !in seen }
+            .ifEmpty {
+                seen.clear()
+                currentPool.weightedItems
+            }
+        val choice = before ?: fresh.random()
+        val choiceKey = mediaItemKey(choice)
+        val others = currentPool.distinctItems
+            .filter { mediaItemKey(it) != choiceKey }
+            .shuffled()
+            .take(FACES)
+
+        fun under(count: Int) = List(count) { others.getOrNull(it) }.filterNotNull()
+
+        if (still || before != null) {
+            pile = (listOf(choice) + under(2)).map { DeckCard(++nextCardId, it) }
+        } else {
+            val loader = SingletonImageLoader.get(context)
+            val ready = coroutineScope {
+                (others + choice).map { item ->
+                    async {
+                        val url = latestLookup[item.malId, item.mediaType]?.hdCoverUrl ?: item.posterUrl
+                        if (url.isNullOrBlank()) {
+                            null
+                        } else {
+                            val request = ImageRequest.Builder(context).data(url).build()
+                            item.takeIf {
+                                withTimeoutOrNull(LOAD_LIMIT_MS) { loader.execute(request) } is SuccessResult
+                            }
+                        }
+                    }
+                }.awaitAll().filterNotNull().filter { mediaItemKey(it) != choiceKey }
+            }
+            val run = if (ready.size < 2) emptyList() else List(DEALS) { ready[it % ready.size] }
+            val tail = if (ready.size < 2) under(2) else List(2) { ready[(DEALS + it) % ready.size] }
+            val order = run + choice + tail
+            val cards = order.map { DeckCard(++nextCardId, it) }
+            pile = cards.take(PILE)
+            // Quick at first, then slower and slower as the deck settles on the pick.
+            repeat(run.size) { step ->
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                deal.animateTo(1f, tween(110 + step * step * 5, easing = FastOutSlowInEasing))
+                pile = cards.drop(step + 1).take(PILE)
+                deal.snapTo(0f)
             }
         }
-        popScale.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
-        )
-    }
-
-    val pickedEnrichment = pickedItem?.let { enrichmentLookup[it.malId, it.mediaType] }
-    val dark = isDarkPage
-    val scheme = rememberArtworkScheme(accentHex = pickedEnrichment?.coverAccentHex, dark = dark)
-
-    val spinAgain: () -> Unit = {
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        val next = pickNextItem(pool, excludeKey = pickedKey)
-        shouldAnimateDeal = true
-        pickedKey = next?.let(::mediaItemKey)
-        spinToken += 1
-    }
-
-    val selectFilter: (PickFilter) -> Unit = { next ->
-        if (next != filter) {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            filter = next
-            val nextPool = buildPickerPool(uiState, next)
-            shouldAnimateDeal = true
-            pickedKey = pickNextItem(nextPool, excludeKey = null)?.let(::mediaItemKey)
-            spinToken += 1
+        picked = choice
+        pickedKey = choiceKey
+        latestLookup[choice.malId, choice.mediaType]?.coverAccentHex?.let { moodAccentHex = it }
+        seen += choiceKey
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        if (!still && before == null) {
+            pop.snapTo(0.9f)
+            pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 380f))
         }
     }
 
-    MaterialExpressiveTheme(
-        colorScheme = scheme,
-        typography = MaterialTheme.typography,
-        shapes = MaterialTheme.shapes,
-        motionScheme = MaterialTheme.motionScheme,
-    ) {
-        val topWash = scheme.primaryContainer.copy(alpha = if (dark) 0.50f else 0.78f)
-        val bg = scheme.background
+    fun again() {
+        pickedKey = null
+        round++
+    }
 
-        Surface(
-            color = bg,
+    val selectKind: (PickFilter) -> Unit = { next ->
+        if (next != kind) {
+            pickedKey = null
+            kind = next
+        }
+    }
+
+    ArtworkTheme(moodAccentHex) {
+        val top = MaterialTheme.colorScheme.primaryContainer
+        val foot = MaterialTheme.colorScheme.background
+        BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
                 .semantics { isTraversalGroup = true }
-                .pointerInput(Unit) { detectTapGestures { } },
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawWithCache {
-                        val gradient = Brush.verticalGradient(
-                            0f to topWash,
-                            0.48f to bg,
-                            1f to bg,
-                        )
-                        onDrawBehind { drawRect(gradient) }
+                .drawWithCache {
+                    val brush = Brush.verticalGradient(0f to lerp(foot, top, 0.7f), 0.75f to foot)
+                    onDrawBehind {
+                        drawRect(foot)
+                        drawRect(brush)
                     }
-                    .statusBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = navBottomInset + AniArcSpacing.DockClearance),
-            ) {
-                HelperOverlayHeader(
-                    title = stringResource(R.string.home_pick_title),
-                    subtitle = null,
-                    onClose = onClose,
-                )
-
-                val filterLabels = mapOf(
-                    PickFilter.ANYTHING to stringResource(R.string.home_pick_filter_anything),
-                    PickFilter.SERIES to stringResource(R.string.home_pick_filter_series),
-                    PickFilter.MOVIES to stringResource(R.string.home_pick_filter_movies),
-                    PickFilter.MANGA to stringResource(R.string.home_pick_filter_manga),
-                )
-                ConnectedChoiceGroup(
-                    options = PickFilter.entries,
-                    selected = filter,
-                    label = { filterLabels[it].orEmpty() },
-                    onSelect = selectFilter,
-                    modifier = Modifier.padding(
-                        horizontal = AniArcSpacing.ScreenHorizontal,
-                        vertical = 8.dp,
-                    ),
-                )
-
-                if (pickedItem == null) {
-                    PickEmptyState(
-                        isFiltered = filter != PickFilter.ANYTHING,
-                        onResetFilter = { selectFilter(PickFilter.ANYTHING) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 28.dp, vertical = 64.dp),
-                    )
+                }
+                .pointerInput(Unit) { detectTapGestures { } }
+                .statusBarsPadding()
+                .padding(bottom = navBottomInset + AniArcSpacing.DockClearance),
+        ) {
+            val wide = maxWidth.value >= WIDE_BREAKPOINT_DP
+            val pickedEntry = picked?.let { item ->
+                if (item.mediaType == MediaType.ANIME) {
+                    uiState.entriesByAnimeId[item.malId]
                 } else {
-                    val entry = if (pickedItem.mediaType == MediaType.ANIME) {
-                        uiState.entriesByAnimeId[pickedItem.malId]
-                    } else {
-                        uiState.entriesByMangaId[pickedItem.malId]
-                    }
-                    val pickedItemIdKey = mediaItemKey(pickedItem)
-                    val isFromPlan = pickedItemIdKey in pool.planningKeys && entry?.status == ListStatus.PLANNING
-                    val isSuggested = !isFromPlan && pickedItemIdKey in pool.suggestedKeys
-
-                    Spacer(Modifier.height(14.dp))
-
-                    FannedPosterDeck(
-                        picked = pickedItem,
-                        pickedEnrichment = pickedEnrichment,
-                        sideCards = sideCards,
-                        enrichmentLookup = enrichmentLookup,
-                        titleLanguage = uiState.titleLanguage,
-                        dealProgress = { dealProgress.value },
-                        popScale = { popScale.value },
-                        onOpenDetail = { onOpenDetail(pickedItem.malId, pickedItem.mediaType) },
-                    )
-
-                    Spacer(Modifier.height(20.dp))
-
-                    PickResultDetails(
-                        item = pickedItem,
-                        titleLanguage = uiState.titleLanguage,
-                        entry = entry,
-                        isFromPlan = isFromPlan,
-                        isSuggested = isSuggested,
-                        onOpenDetail = { onOpenDetail(pickedItem.malId, pickedItem.mediaType) },
-                        onSpinAgain = spinAgain,
-                        onQuickAdd = { onQuickAdd(pickedItem) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = AniArcSpacing.ScreenHorizontal + 4.dp),
-                    )
+                    uiState.entriesByMangaId[item.malId]
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun FannedPosterDeck(
-    picked: MediaItem,
-    pickedEnrichment: com.quantavil.aniarc.core.domain.model.AiringEnrichment?,
-    sideCards: List<MediaItem>,
-    enrichmentLookup: EnrichmentLookup,
-    titleLanguage: TitleLanguage,
-    dealProgress: () -> Float,
-    popScale: () -> Float,
-    onOpenDetail: () -> Unit,
-) {
-    val density = LocalDensity.current
-    val slideOffsetPx = with(density) { 46.dp.toPx() }
-    val spreadOffsetPx = with(density) { 64.dp.toPx() }
-    val shape = AniArcShapeTokens.PosterCard
-
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(DECK_CONTAINER_HEIGHT),
-    ) {
-        sideCards.getOrNull(0)?.let { leftItem ->
-            val leftEnrich = enrichmentLookup[leftItem.malId, leftItem.mediaType]
-            PosterDeckCard(
-                media = leftItem,
-                imageUrl = leftEnrich?.hdCoverUrl ?: leftItem.posterUrl,
-                coverAccentHex = leftEnrich?.coverAccentHex,
-                contentDescription = null,
-                shape = shape,
-                modifier = Modifier
-                    .width(DECK_CARD_WIDTH - 24.dp)
-                    .aspectRatio(2f / 3f)
-                    .graphicsLayer {
-                        val t = dealProgress()
-                        translationX = -spreadOffsetPx * t
-                        translationY = 16f + (1f - t) * 28f
-                        rotationZ = -11f * t
-                        alpha = 0.25f + 0.62f * t
-                        scaleX = 0.90f + 0.04f * t
-                        scaleY = 0.90f + 0.04f * t
-                    },
-            )
-        }
-
-        sideCards.getOrNull(1)?.let { rightItem ->
-            val rightEnrich = enrichmentLookup[rightItem.malId, rightItem.mediaType]
-            PosterDeckCard(
-                media = rightItem,
-                imageUrl = rightEnrich?.hdCoverUrl ?: rightItem.posterUrl,
-                coverAccentHex = rightEnrich?.coverAccentHex,
-                contentDescription = null,
-                shape = shape,
-                modifier = Modifier
-                    .width(DECK_CARD_WIDTH - 24.dp)
-                    .aspectRatio(2f / 3f)
-                    .graphicsLayer {
-                        val t = dealProgress()
-                        translationX = spreadOffsetPx * t
-                        translationY = 16f + (1f - t) * 28f
-                        rotationZ = 11f * t
-                        alpha = 0.25f + 0.62f * t
-                        scaleX = 0.90f + 0.04f * t
-                        scaleY = 0.90f + 0.04f * t
-                    },
-            )
-        }
-
-        val cardInteraction = remember { MutableInteractionSource() }
-        Box(
-            modifier = Modifier
-                .width(DECK_CARD_WIDTH)
-                .aspectRatio(2f / 3f)
-                .graphicsLayer {
-                    val t = dealProgress()
-                    val s = popScale()
-                    translationY = (1f - t) * -slideOffsetPx
-                    rotationZ = (1f - t) * -6f
-                    scaleX = (0.86f + 0.14f * t) * s
-                    scaleY = (0.86f + 0.14f * t) * s
-                    alpha = 0.3f + 0.7f * t
-                }
-                .expressiveSquish(cardInteraction, 0.96f)
-                .clip(shape)
-                .clickable(
-                    interactionSource = cardInteraction,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onOpenDetail,
-                ),
-        ) {
-            PosterDeckCard(
-                media = picked,
-                imageUrl = pickedEnrichment?.hdCoverUrl ?: picked.posterUrl,
-                coverAccentHex = pickedEnrichment?.coverAccentHex,
-                contentDescription = picked.displayTitle(titleLanguage),
-                shape = shape,
-                elevated = true,
-                modifier = Modifier.fillMaxSize(),
-            )
-            picked.meanScore?.takeIf { it > 0f }?.let { score ->
-                ScoreBadge(
-                    score = score,
-                    compact = true,
-                    onScrim = true,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(10.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PosterDeckCard(
-    media: MediaItem,
-    imageUrl: String?,
-    coverAccentHex: Int?,
-    contentDescription: String?,
-    shape: Shape,
-    modifier: Modifier = Modifier,
-    elevated: Boolean = false,
-) {
-    Surface(
-        shape = shape,
-        shadowElevation = if (elevated) 16.dp else 4.dp,
-        border = BorderStroke(
-            width = if (elevated) 1.5.dp else 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (elevated) 0.45f else 0.25f),
-        ),
-        modifier = modifier,
-    ) {
-        MediaArtwork(
-            malId = media.malId,
-            imageUrl = imageUrl,
-            coverAccentHex = coverAccentHex,
-            contentDescription = contentDescription,
-            crossfadeMs = 180,
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
-}
-
-@Composable
-private fun PickResultDetails(
-    item: MediaItem,
-    titleLanguage: TitleLanguage,
-    entry: UserEntry?,
-    isFromPlan: Boolean,
-    isSuggested: Boolean,
-    onOpenDetail: () -> Unit,
-    onSpinAgain: () -> Unit,
-    onQuickAdd: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val metaLine = remember(item.format, item.releaseYear, item.meanScore) {
-        buildList {
-            item.format.takeIf { it.isNotBlank() }?.let { add(formatMediaFormatLabel(it)) }
-            item.releaseYear?.takeIf { it > 0 }?.let { add(it.toString()) }
-            item.meanScore?.takeIf { it > 0f }?.let { add("★ ${formatScore(it)}") }
-        }.joinToString("  ·  ")
-    }
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = modifier,
-    ) {
-        if (isFromPlan || isSuggested) {
-            Surface(
-                shape = AniArcShapeTokens.Pill,
-                color = scheme.primaryContainer,
-                contentColor = scheme.onPrimaryContainer,
-            ) {
+            Column(Modifier.fillMaxSize()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                 ) {
-                    Icon(
-                        imageVector = if (isFromPlan) Icons.Rounded.Bookmark else Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                    )
                     Text(
-                        text = stringResource(
-                            if (isFromPlan) R.string.home_pick_from_plan else R.string.home_pick_suggested_tag,
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
+                        text = stringResource(R.string.home_pick_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { heading() },
+                    )
+                    CloseButton(onClose)
+                }
+
+                val choose: @Composable (Modifier) -> Unit = { choiceModifier ->
+                    KindChoice(
+                        kind = kind,
+                        onSelect = selectKind,
+                        modifier = choiceModifier,
+                    )
+                }
+
+                if (poolEmpty) {
+                    choose(
+                        Modifier
+                            .padding(horizontal = 16.dp)
+                            .widthIn(max = 480.dp),
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        PickEmptyState(
+                            isFiltered = kind != PickFilter.ANYTHING,
+                            onResetFilter = { selectKind(PickFilter.ANYTHING) },
+                            modifier = Modifier.padding(32.dp),
+                        )
+                    }
+                } else if (wide) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                    ) {
+                        FannedPosterDeck(
+                            pile = pile,
+                            settled = picked != null,
+                            enrichmentLookup = enrichmentLookup,
+                            titleLanguage = uiState.titleLanguage,
+                            dealt = { deal.value },
+                            pop = { pop.value },
+                            onOpenDetail = {
+                                picked?.let { onOpenDetail(it.malId, it.mediaType) }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .padding(24.dp),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState())
+                                .padding(start = 12.dp, end = 12.dp, bottom = 16.dp)
+                                .widthIn(max = 460.dp),
+                        ) {
+                            choose(Modifier.padding(bottom = 28.dp))
+                            PickWords(
+                                picked = picked,
+                                titleLanguage = uiState.titleLanguage,
+                                centered = false,
+                            )
+                            PickButtons(
+                                picked = picked,
+                                entry = pickedEntry,
+                                onOpenDetail = { item -> onOpenDetail(item.malId, item.mediaType) },
+                                onAgain = ::again,
+                                onQuickAdd = onQuickAdd,
+                                modifier = Modifier.padding(top = 24.dp),
+                            )
+                        }
+                    }
+                } else {
+                    choose(Modifier.padding(horizontal = 16.dp))
+                    FannedPosterDeck(
+                        pile = pile,
+                        settled = picked != null,
+                        enrichmentLookup = enrichmentLookup,
+                        titleLanguage = uiState.titleLanguage,
+                        dealt = { deal.value },
+                        pop = { pop.value },
+                        onOpenDetail = {
+                            picked?.let { onOpenDetail(it.malId, it.mediaType) }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 36.dp, vertical = 18.dp),
+                    )
+                    PickWords(
+                        picked = picked,
+                        titleLanguage = uiState.titleLanguage,
+                        centered = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp),
+                    )
+                    PickButtons(
+                        picked = picked,
+                        entry = pickedEntry,
+                        onOpenDetail = { item -> onOpenDetail(item.malId, item.mediaType) },
+                        onAgain = ::again,
+                        onQuickAdd = onQuickAdd,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
                     )
                 }
             }
         }
+    }
+}
 
-        Text(
-            text = item.displayTitle(titleLanguage),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.ExtraBold,
-            color = scheme.onBackground,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun KindChoice(
+    kind: PickFilter,
+    onSelect: (PickFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val labelAnything = stringResource(R.string.home_pick_filter_anything)
+    val labelSeries = stringResource(R.string.home_pick_filter_series)
+    val labelMovies = stringResource(R.string.home_pick_filter_movies)
+    val labelManga = stringResource(R.string.home_pick_filter_manga)
+    ConnectedChoiceGroup(
+        options = PickFilter.entries,
+        selected = kind,
+        label = { option ->
+            when (option) {
+                PickFilter.ANYTHING -> labelAnything
+                PickFilter.SERIES -> labelSeries
+                PickFilter.MOVIES -> labelMovies
+                PickFilter.MANGA -> labelManga
+            }
+        },
+        onSelect = onSelect,
+        colors = ToggleButtonDefaults.colors(
+            containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        modifier = modifier,
+    )
+}
 
-        if (metaLine.isNotEmpty()) {
+/**
+ * Dealing pile sized to fit its available space. [dealt] runs from 0 to 1 as the top card
+ * is thrown off to one side and the cards beneath advance up the stack.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FannedPosterDeck(
+    pile: List<DeckCard>,
+    settled: Boolean,
+    enrichmentLookup: EnrichmentLookup,
+    titleLanguage: TitleLanguage,
+    dealt: () -> Float,
+    pop: () -> Float,
+    onOpenDetail: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val fan by animateFloatAsState(
+        targetValue = if (settled) 1f else 0f,
+        animationSpec = ExpressiveMotion.spatialSpec(),
+        label = "Fan",
+    )
+    val interaction = remember { MutableInteractionSource() }
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val width = minOf(maxWidth * 0.82f, maxHeight * 0.68f, 360.dp)
+        val cardSize = Modifier.size(width, width / 0.68f)
+        if (pile.isEmpty()) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = cardSize
+                    .clip(DECK_CARD_SHAPE)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            ) {
+                LoadingIndicator(Modifier.size(64.dp))
+            }
+        }
+        pile.asReversed().forEach { entry ->
+            key(entry.id) {
+                val place = pile.indexOf(entry)
+                val side = if (entry.id % 2 == 0) 1f else -1f
+                val enrichment = enrichmentLookup[entry.item.malId, entry.item.mediaType]
+                val isTopSettled = place == 0 && settled
+                Box(
+                    modifier = cardSize
+                        .graphicsLayer {
+                            val out = dealt()
+                            if (place == 0) {
+                                translationX = side * out * size.width * 1.3f
+                                rotationZ = side * out * 16f
+                                alpha = 1f - out * out * out
+                                scaleX = pop()
+                                scaleY = pop()
+                            } else {
+                                // Moves one slot forward as the top card leaves.
+                                val depth = place - out
+                                val scale = 1f - 0.05f * depth
+                                scaleX = scale
+                                scaleY = scale
+                                rotationZ = side * depth.coerceAtMost(1f) * (4f + 4f * fan)
+                                alpha = (PILE - depth).coerceIn(0f, 1f)
+                            }
+                        }
+                        .then(if (isTopSettled) Modifier.expressiveSquish(interaction, 0.96f) else Modifier)
+                        .clip(DECK_CARD_SHAPE)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .then(
+                            if (isTopSettled) {
+                                Modifier.clickable(
+                                    interactionSource = interaction,
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClick = onOpenDetail,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
+                    MediaArtwork(
+                        malId = entry.item.malId,
+                        imageUrl = enrichment?.hdCoverUrl ?: entry.item.posterUrl,
+                        coverAccentHex = enrichment?.coverAccentHex,
+                        contentDescription = if (isTopSettled) entry.item.displayTitle(titleLanguage) else null,
+                        crossfadeMs = 0,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Title and synopsis reserving fixed space while shuffling so buttons never jump. */
+@Composable
+private fun PickWords(
+    picked: MediaItem?,
+    titleLanguage: TitleLanguage,
+    centered: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val align = if (centered) TextAlign.Center else TextAlign.Start
+    AnimatedContent(
+        targetState = picked,
+        transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(90)) },
+        contentKey = { it?.let(::mediaItemKey) },
+        label = "Pick",
+        modifier = modifier,
+    ) { item ->
+        Column {
             Text(
-                text = metaLine,
-                style = MaterialTheme.typography.labelLarge.tabular(),
-                fontWeight = FontWeight.SemiBold,
-                color = scheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+                text = item?.displayTitle(titleLanguage) ?: stringResource(R.string.home_pick_shuffling),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Black,
+                textAlign = align,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { if (item != null) liveRegion = LiveRegionMode.Polite },
             )
-        }
-
-        item.synopsis?.trim()?.takeIf { it.isNotEmpty() }?.let { synopsis ->
             Text(
-                text = synopsis,
+                text = item?.synopsis?.trim().orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = align,
+                minLines = 3,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
             )
         }
+    }
+}
 
-        Spacer(Modifier.height(6.dp))
-
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PickButtons(
+    picked: MediaItem?,
+    entry: UserEntry?,
+    onOpenDetail: (MediaItem) -> Unit,
+    onAgain: () -> Unit,
+    onQuickAdd: (MediaItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ready = picked != null
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
-            onClick = onOpenDetail,
-            shape = AniArcShapeTokens.Pill,
+            onClick = { picked?.let(onOpenDetail) },
+            enabled = ready,
+            shapes = ButtonDefaults.shapesFor(64.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp),
+                .heightIn(min = 64.dp),
         ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = null,
+                modifier = Modifier.size(26.dp),
+            )
             Text(
                 text = stringResource(R.string.home_pick_open_details),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(start = 8.dp),
             )
         }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(
-                onClick = onSpinAgain,
-                shape = AniArcShapeTokens.Pill,
+                onClick = onAgain,
+                enabled = ready,
+                shapes = ButtonDefaults.shapesFor(56.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp),
+                    .weight(1.4f)
+                    .heightIn(min = 56.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Casino,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Rounded.Casino, contentDescription = null)
                 Text(
                     text = stringResource(R.string.home_pick_spin_again),
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
-
-            if (entry != null) {
-                Surface(
-                    shape = AniArcShapeTokens.Pill,
-                    color = scheme.surfaceContainerHigh,
+            if (entry != null && picked != null) {
+                val statusLabel = if (entry.status == ListStatus.PLANNING) {
+                    stringResource(R.string.home_pick_status_planned)
+                } else {
+                    formatStatusLabel(entry.status, picked.mediaType)
+                }
+                FilledTonalButton(
+                    onClick = { onOpenDetail(picked) },
+                    enabled = ready,
+                    shapes = ButtonDefaults.shapesFor(56.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = 56.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                        StatusBadge(
-                            status = entry.status,
-                            mediaType = item.mediaType,
-                            compact = false,
-                            onScrim = false,
-                        )
-                    }
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(statusColor(entry.status)),
+                    )
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
                 }
             } else {
                 FilledTonalButton(
-                    onClick = onQuickAdd,
-                    shape = AniArcShapeTokens.Pill,
+                    onClick = { picked?.let(onQuickAdd) },
+                    enabled = ready,
+                    shapes = ButtonDefaults.shapesFor(56.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = 56.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = null)
                     Text(
                         text = stringResource(R.string.home_pick_add_plan),
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 6.dp),
                     )
                 }
             }
@@ -1084,60 +1092,35 @@ private fun PickResultDetails(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PickEmptyState(
     isFiltered: Boolean,
     onResetFilter: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ExpressiveEmptyState(
+        icon = Icons.Rounded.FilterAltOff,
+        title = stringResource(R.string.home_pick_empty_title),
+        body = stringResource(R.string.home_pick_empty_body),
         modifier = modifier,
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = scheme.surfaceContainerHigh,
-            modifier = Modifier.size(64.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.FilterAltOff,
-                    contentDescription = null,
-                    tint = scheme.onSurfaceVariant,
-                    modifier = Modifier.size(30.dp),
-                )
+        action = {
+            if (isFiltered) {
+                FilledTonalButton(
+                    onClick = onResetFilter,
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_pick_show_anything),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
-        }
-        Text(
-            text = stringResource(R.string.home_pick_empty_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = stringResource(R.string.home_pick_empty_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        if (isFiltered) {
-            FilledTonalButton(
-                onClick = onResetFilter,
-                shape = AniArcShapeTokens.Pill,
-                modifier = Modifier.padding(top = 4.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.home_pick_show_anything),
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-    }
+        },
+    )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun TimeToSpareOverlay(
     uiState: HomeUiState,
@@ -1150,8 +1133,8 @@ internal fun TimeToSpareOverlay(
 ) {
     BackHandler(enabled = isActive, onBack = onClose)
 
-    val haptics = LocalHapticFeedback.current
-    var selectedMinutes by rememberSaveable { mutableIntStateOf(DEFAULT_TIME_BUDGET_MIN) }
+    var time by rememberSaveable { mutableIntStateOf(START_MINUTES) }
+    var filter by rememberSaveable { mutableStateOf(TimeFilter.ANYTHING) }
 
     val matches = remember(
         uiState.currentAnimeItems,
@@ -1163,423 +1146,323 @@ internal fun TimeToSpareOverlay(
         uiState.topAnimeItems,
         uiState.upcomingAnimeItems,
         uiState.extraRankingItems,
-        selectedMinutes,
+        time,
+        filter,
     ) {
-        buildTimeMatches(uiState, selectedMinutes)
+        buildTimeMatches(uiState = uiState, selectedMinutes = time, filter = filter)
     }
 
-    val sliderState = remember {
-        SliderState(
-            selectedMinutes.toFloat(),
-            TIME_SLIDER_STEPS,
-            TIME_SLIDER_MIN..TIME_SLIDER_MAX,
-        )
-    }
-    LaunchedEffect(selectedMinutes) {
-        val target = selectedMinutes.toFloat()
-        if (abs(sliderState.value - target) >= 0.5f) {
-            sliderState.value = target
-        }
+    // Hold the last non-null lead accent while sliding or switching filters.
+    var moodAccentHex by rememberSaveable { mutableStateOf<Int?>(null) }
+    val leadAccent = matches.leadMedia?.let { enrichmentLookup[it.malId, it.mediaType]?.coverAccentHex }
+    LaunchedEffect(leadAccent) {
+        if (leadAccent != null) moodAccentHex = leadAccent
     }
 
-    val leadAccentHex = matches.leadMedia?.let { enrichmentLookup[it.malId, it.mediaType]?.coverAccentHex }
-    val dark = isDarkPage
-    val scheme = rememberArtworkScheme(accentHex = leadAccentHex, dark = dark)
-    val sliderCd = stringResource(R.string.home_cd_minutes_slider)
+    val bottomClearance = navBottomInset + AniArcSpacing.DockClearance
 
-    MaterialExpressiveTheme(
-        colorScheme = scheme,
-        typography = MaterialTheme.typography,
-        shapes = MaterialTheme.shapes,
-        motionScheme = MaterialTheme.motionScheme,
-    ) {
-        val topWash = scheme.secondaryContainer.copy(alpha = if (dark) 0.52f else 0.78f)
-        val bg = scheme.background
-
-        Surface(
-            color = bg,
+    ArtworkTheme(moodAccentHex) {
+        val top = MaterialTheme.colorScheme.secondaryContainer
+        val foot = MaterialTheme.colorScheme.background
+        BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
                 .semantics { isTraversalGroup = true }
-                .pointerInput(Unit) { detectTapGestures { } },
+                .drawWithCache {
+                    val brush = Brush.verticalGradient(0f to lerp(foot, top, 0.8f), 0.7f to foot)
+                    onDrawBehind {
+                        drawRect(foot)
+                        drawRect(brush)
+                    }
+                }
+                .pointerInput(Unit) { detectTapGestures { } }
+                .statusBarsPadding(),
         ) {
-            LazyColumn(
-                contentPadding = PaddingValues(bottom = navBottomInset + AniArcSpacing.DockClearance),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawWithCache {
-                        val gradient = Brush.verticalGradient(
-                            0f to topWash,
-                            0.38f to bg,
-                            1f to bg,
-                        )
-                        onDrawBehind { drawRect(gradient) }
-                    }
-                    .statusBarsPadding(),
-            ) {
-                item(key = "time_header") {
-                    HelperOverlayHeader(
-                        title = stringResource(R.string.home_time_title),
-                        subtitle = stringResource(R.string.home_time_subtitle),
-                        onClose = onClose,
-                    )
-                }
+            val containerWidth = maxWidth
+            val sideBySide = maxWidth.value >= WIDE_BREAKPOINT_DP && maxWidth > maxHeight
+            val dialWidth = (maxWidth * 0.4f).coerceIn(280.dp, 440.dp)
+            val availableDialHeight = (maxHeight - bottomClearance - 168.dp).coerceAtLeast(132.dp)
+            val compactDialBadge = if (maxWidth.value >= WIDE_BREAKPOINT_DP) 288.dp else 232.dp
 
-                item(key = "time_controls") {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 12.dp),
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Surface(
-                                shape = AniArcShapeTokens.Pill,
-                                color = scheme.secondaryContainer,
-                                contentColor = scheme.onSecondaryContainer,
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Timer,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                    Text(
-                                        text = formatTimeBudgetLabel(selectedMinutes),
-                                        style = MaterialTheme.typography.headlineSmall.tabular(),
-                                        fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-
-                        Slider(
-                            state = sliderState,
-                            onValueChange = { raw ->
-                                sliderState.value = raw
-                                val snapped = ((raw / TIME_SLIDER_STEP_MIN).roundToInt() * TIME_SLIDER_STEP_MIN)
-                                    .coerceIn(TIME_SLIDER_MIN.toInt(), TIME_SLIDER_MAX.toInt())
-                                if (snapped != selectedMinutes) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedMinutes = snapped
-                                }
-                            },
-                            thumb = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(scheme.secondary)
-                                        .border(
-                                            width = 3.dp,
-                                            color = scheme.background,
-                                            shape = CircleShape,
-                                        ),
-                                )
-                            },
-                            track = { state ->
-                                val fraction = (
-                                    (state.value - TIME_SLIDER_MIN) /
-                                        (TIME_SLIDER_MAX - TIME_SLIDER_MIN)
-                                    ).coerceIn(0f, 1f)
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(8.dp)
-                                        .clip(AniArcShapeTokens.Pill)
-                                        .background(scheme.surfaceContainerHighest),
-                                ) {
-                                    if (fraction > 0f) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxHeight()
-                                                .fillMaxWidth(fraction)
-                                                .clip(AniArcShapeTokens.Pill)
-                                                .background(scheme.secondary),
-                                        )
-                                    }
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = AniArcSpacing.ScreenHorizontal)
-                                .semantics { contentDescription = sliderCd },
-                        )
-
-                        ExpressiveChoicePills(
-                            options = TIME_PRESETS_MIN,
-                            selected = selectedMinutes,
-                            label = { minutes -> formatPresetPillLabel(minutes) },
-                            onSelect = { minutes ->
-                                if (minutes != selectedMinutes) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedMinutes = minutes
-                                }
-                            },
-                            keyFor = { it },
-                            contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
-                            accentFor = { if (it == selectedMinutes) scheme.secondary else null },
-                            accentContentFor = { if (it == selectedMinutes) scheme.onSecondary else null },
-                        )
-                    }
-                }
-
-                if (matches.isEmpty) {
-                    item(key = "time_empty") {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 28.dp, vertical = 56.dp),
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = scheme.surfaceContainerHigh,
-                                modifier = Modifier.size(64.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Schedule,
-                                        contentDescription = null,
-                                        tint = scheme.onSurfaceVariant,
-                                        modifier = Modifier.size(30.dp),
-                                    )
-                                }
-                            }
-                            Text(
-                                text = stringResource(
-                                    R.string.home_time_empty_title,
-                                    formatTimeBudgetLabel(selectedMinutes),
-                                ),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                            )
-                            Text(
-                                text = stringResource(R.string.home_time_empty_body),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = scheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-                }
-
-                if (matches.continueItems.isNotEmpty()) {
-                    item(key = "time_section_continue_header") {
-                        SectionHeader(
-                            title = stringResource(R.string.home_time_section_continue),
-                            modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
-                        )
-                    }
-                    items(
-                        items = matches.continueItems,
-                        key = { "time_continue_${it.media.malId}" },
-                        contentType = { "time_continue_card" },
-                    ) { libItem ->
-                        TimeToSpareContinueCard(
-                            item = libItem,
-                            selectedMinutes = selectedMinutes,
-                            titleLanguage = uiState.titleLanguage,
-                            onClick = { onOpenDetail(libItem.media.malId, libItem.media.mediaType) },
-                            modifier = Modifier.padding(
-                                horizontal = AniArcSpacing.ScreenHorizontal,
-                                vertical = 5.dp,
-                            ),
-                        )
-                    }
-                }
-
-                if (matches.planningAnime.isNotEmpty()) {
-                    item(key = "time_section_planning") {
-                        TimePosterRail(
-                            keyPrefix = "time_plan",
-                            title = stringResource(R.string.home_time_section_planning),
-                            items = matches.planningAnime.map { it.media },
-                            selectedMinutes = selectedMinutes,
-                            titleLanguage = uiState.titleLanguage,
-                            enrichmentLookup = enrichmentLookup,
-                            onOpenDetail = onOpenDetail,
-                            modifier = Modifier.padding(top = 24.dp),
-                        )
-                    }
-                }
-
-                if (matches.movies.isNotEmpty()) {
-                    item(key = "time_section_movies") {
-                        TimePosterRail(
-                            keyPrefix = "time_movie",
-                            title = stringResource(R.string.home_time_section_movies),
-                            items = matches.movies,
-                            selectedMinutes = selectedMinutes,
-                            titleLanguage = uiState.titleLanguage,
-                            enrichmentLookup = enrichmentLookup,
-                            onOpenDetail = onOpenDetail,
-                            modifier = Modifier.padding(top = 24.dp),
-                        )
-                    }
-                }
-
-                if (matches.seriesAndShorts.isNotEmpty()) {
-                    item(key = "time_section_series") {
-                        TimePosterRail(
-                            keyPrefix = "time_series",
-                            title = stringResource(R.string.home_time_section_series),
-                            items = matches.seriesAndShorts,
-                            selectedMinutes = selectedMinutes,
-                            titleLanguage = uiState.titleLanguage,
-                            enrichmentLookup = enrichmentLookup,
-                            onOpenDetail = onOpenDetail,
-                            modifier = Modifier.padding(top = 24.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TimeToSpareContinueCard(
-    item: LibraryItem,
-    selectedMinutes: Int,
-    titleLanguage: TitleLanguage,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val epDuration = estimateDurationMin(item.media)
-    val durationLabel = formatDurationBadge(epDuration, isEstimatedDuration(item.media))
-    val epsFit = selectedMinutes / epDuration.coerceAtLeast(1)
-    val totalUnits = item.media.totalUnits
-    val progressFraction = if (totalUnits != null && totalUnits > 0) {
-        (item.entry.progress.toFloat() / totalUnits.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val statusTone = statusColor(item.entry.status)
-    val interactionSource = remember { MutableInteractionSource() }
-
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = scheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.28f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .expressiveSquish(interactionSource, 0.98f)
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            ),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-        ) {
-            MediaArtwork(
-                malId = item.media.malId,
-                imageUrl = item.enrichment?.hdCoverUrl ?: item.media.posterUrl,
-                coverAccentHex = item.enrichment?.coverAccentHex,
-                contentDescription = item.media.displayTitle(titleLanguage),
-                modifier = Modifier
-                    .width(60.dp)
-                    .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(13.dp)),
-            )
-            Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = item.media.displayTitle(titleLanguage),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = scheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = formatProgressText(item.entry.progress, totalUnits, item.media.mediaType),
-                        style = MaterialTheme.typography.labelMedium.tabular(),
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "·  $durationLabel",
-                        style = MaterialTheme.typography.labelMedium.tabular(),
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    if (epsFit >= 2) {
-                        Surface(
-                            shape = AniArcShapeTokens.Pill,
-                            color = scheme.secondaryContainer,
-                            contentColor = scheme.onSecondaryContainer,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.home_time_fits_eps, epsFit),
-                                style = MaterialTheme.typography.labelSmall.tabular(),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                }
-                LinearProgressIndicator(
-                    progress = { progressFraction },
-                    color = statusTone,
-                    trackColor = statusTone.copy(alpha = 0.18f),
-                    strokeCap = StrokeCap.Butt,
-                    gapSize = 0.dp,
-                    drawStopIndicator = {},
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(4.dp),
-                )
+                        .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_time_question),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { heading() },
+                    )
+                    CloseButton(onClose)
+                }
+
+                if (sideBySide) {
+                    Row(Modifier.weight(1f)) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .width(dialWidth)
+                                .fillMaxHeight()
+                                .padding(bottom = bottomClearance),
+                        ) {
+                            TimeDial(
+                                time = time,
+                                onChange = { time = it },
+                                badge = availableDialHeight.coerceIn(132.dp, dialWidth - 48.dp),
+                            )
+                        }
+                        LazyColumn(
+                            contentPadding = PaddingValues(bottom = bottomClearance + 28.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        ) {
+                            item(key = "filter") {
+                                TimeFilterChoice(
+                                    filter = filter,
+                                    onSelect = { filter = it },
+                                )
+                            }
+                            item(key = "shelves") {
+                                TimeShelvesInTurn(
+                                    matches = matches,
+                                    containerWidth = containerWidth - dialWidth,
+                                    titleLanguage = uiState.titleLanguage,
+                                    enrichmentLookup = enrichmentLookup,
+                                    onOpenDetail = onOpenDetail,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(bottom = bottomClearance + 28.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        item(key = "dial") {
+                            TimeDial(
+                                time = time,
+                                onChange = { time = it },
+                                badge = compactDialBadge,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                            )
+                        }
+                        item(key = "filter") {
+                            TimeFilterChoice(
+                                filter = filter,
+                                onSelect = { filter = it },
+                                modifier = Modifier.padding(top = 16.dp),
+                            )
+                        }
+                        item(key = "shelves") {
+                            TimeShelvesInTurn(
+                                matches = matches,
+                                containerWidth = containerWidth,
+                                titleLanguage = uiState.titleLanguage,
+                                enrichmentLookup = enrichmentLookup,
+                                onOpenDetail = onOpenDetail,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TimePosterRail(
-    keyPrefix: String,
-    title: String,
-    items: List<MediaItem>,
-    selectedMinutes: Int,
+private fun TimeFilterChoice(
+    filter: TimeFilter,
+    onSelect: (TimeFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val labelAnything = stringResource(R.string.home_time_filter_anything)
+    val labelSeries = stringResource(R.string.home_time_filter_series)
+    val labelMovies = stringResource(R.string.home_time_filter_movies)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        ConnectedChoiceGroup(
+            options = TimeFilter.entries,
+            selected = filter,
+            label = { option ->
+                when (option) {
+                    TimeFilter.ANYTHING -> labelAnything
+                    TimeFilter.SERIES -> labelSeries
+                    TimeFilter.MOVIES -> labelMovies
+                }
+            },
+            onSelect = onSelect,
+            colors = ToggleButtonDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+            modifier = Modifier.widthIn(max = 480.dp),
+        )
+    }
+}
+
+@Composable
+private fun TimeShelvesInTurn(
+    matches: TimeMatches,
+    containerWidth: Dp,
     titleLanguage: TitleLanguage,
     enrichmentLookup: EnrichmentLookup,
     onOpenDetail: (Int, MediaType) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier,
+    AnimatedContent(
+        targetState = matches,
+        contentKey = { it.filter },
+        transitionSpec = {
+            fadeIn(tween(300, delayMillis = 120)) togetherWith fadeOut(tween(120)) using SizeTransform(clip = false)
+        },
+        label = "TimeShelves",
+        modifier = Modifier.fillMaxWidth(),
+    ) { state ->
+        val cardWidth = if (containerWidth.value >= WIDE_BREAKPOINT_DP) 340.dp else 304.dp
+        val moviePosterWidth = when {
+            containerWidth.value >= EXPANDED_BREAKPOINT_DP -> 220.dp
+            containerWidth.value >= WIDE_BREAKPOINT_DP -> 204.dp
+            else -> 184.dp
+        }
+        val seriesPosterWidth = when {
+            containerWidth.value >= EXPANDED_BREAKPOINT_DP -> 164.dp
+            containerWidth.value >= WIDE_BREAKPOINT_DP -> 152.dp
+            else -> 136.dp
+        }
+        val planIsMoviesOnly = state.filter == TimeFilter.MOVIES
+        Column(Modifier.fillMaxWidth()) {
+            Shelf(state.continueItems) { begun ->
+                Column {
+                    SectionHeader(
+                        title = stringResource(R.string.home_time_section_continue),
+                        modifier = Modifier.padding(top = 20.dp, bottom = 10.dp),
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(
+                            items = begun,
+                            key = { "time_continue_${it.media.malId}" },
+                            contentType = { "time_begun_card" },
+                        ) { item ->
+                            BegunCard(
+                                item = item,
+                                selectedMinutes = state.time,
+                                titleLanguage = titleLanguage,
+                                cardWidth = cardWidth,
+                                onClick = { onOpenDetail(item.media.malId, item.media.mediaType) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Shelf(state.planningAnime) { planned ->
+                TimePosterShelf(
+                    keyPrefix = "${state.filter.name}_plan",
+                    title = stringResource(R.string.home_time_section_planning),
+                    items = planned.map { it.media },
+                    cardWidth = if (planIsMoviesOnly) moviePosterWidth else seriesPosterWidth,
+                    large = planIsMoviesOnly,
+                    titleLanguage = titleLanguage,
+                    enrichmentLookup = enrichmentLookup,
+                    onOpenDetail = onOpenDetail,
+                )
+            }
+
+            Shelf(state.movies) { films ->
+                TimePosterShelf(
+                    keyPrefix = "${state.filter.name}_movies",
+                    title = stringResource(R.string.home_time_section_movies),
+                    items = films,
+                    cardWidth = moviePosterWidth,
+                    large = true,
+                    titleLanguage = titleLanguage,
+                    enrichmentLookup = enrichmentLookup,
+                    onOpenDetail = onOpenDetail,
+                )
+            }
+
+            Shelf(state.seriesAndShorts) { series ->
+                TimePosterShelf(
+                    keyPrefix = "${state.filter.name}_series",
+                    title = stringResource(R.string.home_time_section_series),
+                    items = series,
+                    cardWidth = seriesPosterWidth,
+                    large = false,
+                    titleLanguage = titleLanguage,
+                    enrichmentLookup = enrichmentLookup,
+                    onOpenDetail = onOpenDetail,
+                )
+            }
+
+            AnimatedVisibility(
+                visible = state.isEmpty,
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                ExpressiveEmptyState(
+                    icon = Icons.Rounded.Timer,
+                    title = stringResource(R.string.home_time_empty_title, formatTimeWords(state.time)),
+                    body = stringResource(R.string.home_time_empty_body),
+                )
+            }
+        }
+    }
+}
+
+/** Expands and collapses with its last non-empty list still rendered during exit. */
+@Composable
+private fun <T> Shelf(
+    items: List<T>,
+    content: @Composable (List<T>) -> Unit,
+) {
+    val last = remember { mutableListOf(items) }
+    if (items.isNotEmpty()) last[0] = items
+    AnimatedVisibility(
+        visible = items.isNotEmpty(),
+        enter = fadeIn() + expandVertically(),
+        exit = fadeOut() + shrinkVertically(),
     ) {
-        SectionHeader(title = title)
+        content(last[0])
+    }
+}
+
+@Composable
+private fun TimePosterShelf(
+    keyPrefix: String,
+    title: String,
+    items: List<MediaItem>,
+    cardWidth: Dp,
+    large: Boolean,
+    titleLanguage: TitleLanguage,
+    enrichmentLookup: EnrichmentLookup,
+    onOpenDetail: (Int, MediaType) -> Unit,
+) {
+    Column {
+        SectionHeader(
+            title = title,
+            modifier = Modifier.padding(top = 24.dp, bottom = 10.dp),
+        )
         LazyRow(
             contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1591,30 +1474,25 @@ private fun TimePosterRail(
             ) { media ->
                 val enrichment = enrichmentLookup[media.malId, media.mediaType]
                 val durationMin = estimateDurationMin(media)
-                val durationLabel = formatDurationBadge(durationMin, isEstimatedDuration(media))
-                val epsFit = selectedMinutes / durationMin.coerceAtLeast(1)
-                val isMovie = media.format.equals(MOVIE_FORMAT, ignoreCase = true)
-                val interactionSource = remember { MutableInteractionSource() }
-
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                val formatted = formatTimeWords(durationMin)
+                val pillLabel = if (isEstimatedDuration(media)) {
+                    stringResource(R.string.home_time_duration_approx, formatted)
+                } else {
+                    formatted
+                }
+                val interaction = remember { MutableInteractionSource() }
+                Surface(
+                    onClick = { onOpenDetail(media.malId, media.mediaType) },
+                    interactionSource = interaction,
+                    shape = TIME_POSTER_SHAPE,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier
-                        .width(TIME_POSTER_CARD_WIDTH)
-                        .expressiveSquish(interactionSource, 0.96f)
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            role = Role.Button,
-                            onClick = { onOpenDetail(media.malId, media.mediaType) },
-                        ),
+                        .width(cardWidth)
+                        .aspectRatio(0.68f)
+                        .expressiveSquish(interaction, 0.96f)
+                        .animateItem(),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(2f / 3f)
-                            .clip(AniArcShapeTokens.PosterCard),
-                    ) {
+                    Box(Modifier.fillMaxSize()) {
                         MediaArtwork(
                             malId = media.malId,
                             imageUrl = enrichment?.hdCoverUrl ?: media.posterUrl,
@@ -1622,112 +1500,140 @@ private fun TimePosterRail(
                             contentDescription = media.displayTitle(titleLanguage),
                             modifier = Modifier.fillMaxSize(),
                         )
-                        Box(
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(8.dp)
-                                .clip(AniArcShapeTokens.Pill)
-                                .background(HeroScrimEnd.copy(alpha = 0.78f))
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                                .align(Alignment.BottomStart)
+                                .padding(10.dp),
                         ) {
+                            val pillStyle = if (large) {
+                                MaterialTheme.typography.titleSmall
+                            } else {
+                                MaterialTheme.typography.labelMedium
+                            }
                             Text(
-                                text = durationLabel,
-                                style = MaterialTheme.typography.labelSmall.tabular(),
-                                fontWeight = FontWeight.Bold,
-                                color = OnScrimColor,
+                                text = pillLabel,
+                                style = pillStyle.tabular(),
+                                fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             )
                         }
-                        if (!isMovie && epsFit >= 2) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(8.dp)
-                                    .clip(AniArcShapeTokens.Pill)
-                                    .background(MaterialTheme.colorScheme.secondaryContainer)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.home_time_fits_eps, epsFit),
-                                    style = MaterialTheme.typography.labelSmall.tabular(),
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
                     }
-                    Text(
-                        text = media.displayTitle(titleLanguage),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        minLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 2.dp),
-                    )
                 }
             }
         }
     }
 }
 
+/** In-progress anime fitting within [selectedMinutes], styled as a 16:9 landscape card. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HelperOverlayHeader(
-    title: String,
-    subtitle: String?,
-    onClose: () -> Unit,
+private fun BegunCard(
+    item: LibraryItem,
+    selectedMinutes: Int,
+    titleLanguage: TitleLanguage,
+    cardWidth: Dp,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val interaction = remember { MutableInteractionSource() }
+    val epDuration = estimateDurationMin(item.media)
+    val epsFit = selectedMinutes / epDuration.coerceAtLeast(1)
+    val totalUnits = item.media.totalUnits
+    val progressFraction = if (totalUnits != null && totalUnits > 0) {
+        (item.entry.progress.toFloat() / totalUnits.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interaction,
+        shape = BEGUN_CARD_SHAPE,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = OnScrimColor,
         modifier = modifier
-            .fillMaxWidth()
-            .padding(
-                start = AniArcSpacing.ScreenHorizontal,
-                end = AniArcSpacing.ScreenHorizontal,
-                top = 12.dp,
-                bottom = 8.dp,
-            ),
+            .width(cardWidth)
+            .aspectRatio(16f / 9f)
+            .expressiveSquish(interaction, 0.975f),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.weight(1f),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = scheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Box {
+            MediaArtwork(
+                malId = item.media.malId,
+                imageUrl = item.enrichment?.bannerUrl ?: item.enrichment?.hdCoverUrl ?: item.media.posterUrl,
+                coverAccentHex = item.enrichment?.coverAccentHex,
+                contentDescription = item.media.displayTitle(titleLanguage),
+                isHero = true,
+                modifier = Modifier.fillMaxSize(),
             )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(0.25f to Color.Transparent, 1f to HeroScrimEnd)),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 12.dp, bottom = 14.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
+                ) {
+                    Text(
+                        text = item.media.displayTitle(titleLanguage),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = OnScrimColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (epsFit >= 2) {
+                            stringResource(R.string.home_time_fits_eps, epsFit)
+                        } else {
+                            formatProgressText(item.entry.progress, totalUnits, item.media.mediaType)
+                        },
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
+                        color = OnScrimColor.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (progressFraction > 0f) {
+                        LinearProgressIndicator(
+                            progress = { progressFraction },
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            trackColor = OnScrimColor.copy(alpha = 0.3f),
+                            strokeCap = StrokeCap.Butt,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                        )
+                    }
+                }
+                Surface(
+                    shape = MaterialShapes.Cookie9Sided.toShape(),
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(56.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(30.dp),
+                        )
+                    }
+                }
             }
-        }
-        FilledTonalIconButton(
-            onClick = onClose,
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = scheme.surfaceContainerHighest.copy(alpha = 0.85f),
-                contentColor = scheme.onSurface,
-            ),
-            modifier = Modifier.size(44.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = stringResource(R.string.home_cd_close_helper),
-                modifier = Modifier.size(20.dp),
-            )
         }
     }
 }

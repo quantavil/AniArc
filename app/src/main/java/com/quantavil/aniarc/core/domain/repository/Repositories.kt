@@ -9,6 +9,7 @@ import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
+import com.quantavil.aniarc.core.domain.model.MainTab
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaRelation
@@ -43,6 +44,7 @@ interface MediaRepository {
     fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?>
     fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?>
     fun observeAllEnrichmentsMap(): Flow<Map<Pair<Int, MediaType>, AiringEnrichment>>
+    fun observeCachedArtworkPool(type: MediaType, limit: Int = 120): Flow<List<MediaItem>>
     fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>>
     fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>>
     fun observePendingSyncCount(): Flow<Int>
@@ -91,6 +93,7 @@ interface PreferencesRepository {
     suspend fun setAutoComplete(enabled: Boolean)
     suspend fun setAiringNotifications(enabled: Boolean)
     suspend fun setAllowNsfw(enabled: Boolean)
+    suspend fun setLastActiveTab(tab: MainTab)
     suspend fun setLastLibraryMediaType(type: MediaType)
     suspend fun setLibraryGridMode(gridMode: Boolean)
     suspend fun setLibraryGridColumns(columns: Int)

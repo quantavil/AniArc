@@ -2,8 +2,8 @@
 <resources>
     <string name="explore_title">Explore</string>
     <string name="explore_settings_cd">Open settings</string>
-    <string name="explore_search_placeholder_anime">Search anime titles or genres</string>
-    <string name="explore_search_placeholder_manga">Search manga titles or genres</string>
+    <string name="explore_search_placeholder_anime">Search anime</string>
+    <string name="explore_search_placeholder_manga">Search manga</string>
     <string name="explore_search_clear_cd">Clear search</string>
     <string name="explore_scope_anime">Anime</string>
     <string name="explore_scope_manga">Manga</string>
@@ -77,7 +77,7 @@
         <item quantity="other">%1$d results</item>
     </plurals>
     <string name="explore_empty_results_title">No matches found</string>
-    <string name="explore_empty_results_body">Nothing matched \"%1$s\". Try a different title, genre, or switch between Anime and Manga.</string>
+    <string name="explore_empty_results_body">Nothing matched \"%1$s\". Try a different title or switch between Anime and Manga.</string>
     <string name="explore_error_title">Search unavailable</string>
     <string name="explore_search_error_body">Unable to complete search. Check your connection and try again.</string>
     <string name="explore_retry">Retry</string>

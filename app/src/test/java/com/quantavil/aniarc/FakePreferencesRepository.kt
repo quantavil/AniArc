@@ -5,6 +5,7 @@ import com.quantavil.aniarc.core.domain.model.BadgeCorner
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.HomeSection
+import com.quantavil.aniarc.core.domain.model.MainTab
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
@@ -57,6 +58,9 @@ internal class FakePreferencesRepository(
     }
     override suspend fun setLastLibraryMediaType(type: MediaType) {
         flow.value = flow.value.copy(lastLibraryMediaType = type)
+    }
+    override suspend fun setLastActiveTab(tab: MainTab) {
+        flow.value = flow.value.copy(lastActiveTab = tab)
     }
     override suspend fun setLibraryGridMode(gridMode: Boolean) {
         flow.value = flow.value.copy(libraryGridMode = gridMode)

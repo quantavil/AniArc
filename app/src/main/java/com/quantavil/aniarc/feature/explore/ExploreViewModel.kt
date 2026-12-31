@@ -63,6 +63,7 @@ data class ExploreUiState(
     val isLoadingSeasonal: Boolean = false,
     val libraryEntriesMap: ImmutableMap<Int, UserEntry> = persistentMapOf(),
     val enrichmentsMap: ImmutableMap<Pair<Int, MediaType>, AiringEnrichment> = persistentMapOf(),
+    val cachedArtworkItems: ImmutableList<MediaItem> = persistentListOf(),
 ) {
     fun enrichmentFor(item: MediaItem): AiringEnrichment? = enrichmentsMap[item.malId to item.mediaType]
 }
@@ -110,19 +111,29 @@ class ExploreViewModel @Inject constructor(
 
     private val enrichmentsFlow = mediaRepository.observeAllEnrichmentsMap()
 
+    private val artworkPoolsByTypeFlow = combine(
+        mediaRepository.observeCachedArtworkPool(MediaType.ANIME, ARTWORK_POOL_LIMIT),
+        mediaRepository.observeCachedArtworkPool(MediaType.MANGA, ARTWORK_POOL_LIMIT),
+    ) { animePool, mangaPool ->
+        animePool to mangaPool
+    }
+
     val uiState: StateFlow<ExploreUiState> = combine(
         _localState,
         prefsSliceFlow,
         entriesByTypeFlow,
         enrichmentsFlow,
-    ) { local, (titleLang, recentSearches, allowNsfw), (animeMap, mangaMap), enrichments ->
+        artworkPoolsByTypeFlow,
+    ) { local, (titleLang, recentSearches, allowNsfw), (animeMap, mangaMap), enrichments, (animePool, mangaPool) ->
         val activeMap = if (local.mediaType == MediaType.ANIME) animeMap else mangaMap
+        val activePool = if (local.mediaType == MediaType.ANIME) animePool else mangaPool
         local.copy(
             allowNsfw = allowNsfw,
             titleLanguage = titleLang,
             recentSearches = recentSearches.toImmutableList(),
             libraryEntriesMap = activeMap.toImmutableMap(),
             enrichmentsMap = enrichments.toImmutableMap(),
+            cachedArtworkItems = activePool.toImmutableList(),
         )
     }.flowOn(Dispatchers.Default)
         .stateIn(
@@ -449,6 +460,7 @@ class ExploreViewModel @Inject constructor(
     companion object {
         const val SEARCH_DEBOUNCE_MS = 300L
         const val MAX_RECENT_SEARCHES = 8
+        const val ARTWORK_POOL_LIMIT = 120
 
         const val SEASON_WINTER = AnimeSeason.WINTER
         const val SEASON_SPRING = AnimeSeason.SPRING

@@ -207,6 +207,18 @@ interface MediaDao {
     @Query("SELECT * FROM media_items")
     fun observeAll(): Flow<List<MediaEntity>>
 
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE mediaType = :mediaType
+          AND posterUrl IS NOT NULL
+          AND TRIM(posterUrl) != ''
+        ORDER BY COALESCE(meanScore, 0) DESC, COALESCE(popularity, 9999999) ASC
+        LIMIT :limit
+        """,
+    )
+    fun observeCachedArtworkPool(mediaType: MediaType, limit: Int): Flow<List<MediaEntity>>
+
     @Query("SELECT COUNT(*) FROM media_items")
     suspend fun count(): Int
 }

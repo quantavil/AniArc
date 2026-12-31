@@ -64,6 +64,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
+import com.quantavil.aniarc.core.domain.model.MainTab
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.feature.auth.AuthScreen
 import com.quantavil.aniarc.feature.detail.DetailScreen
@@ -113,6 +114,8 @@ private val TopLevelTabs = listOf(
 fun AppNavDisplay(
     startSignedIn: Boolean,
     modifier: Modifier = Modifier,
+    initialTab: MainTab = MainTab.HOME,
+    onTabChanged: (MainTab) -> Unit = {},
     sessionExpired: Flow<Unit> = emptyFlow(),
     deepLinkDetail: Pair<Int, MediaType>? = null,
     onConsumeDeepLink: () -> Unit = {},
@@ -120,12 +123,12 @@ fun AppNavDisplay(
     val startRoute: AppRoute = if (startSignedIn) AppRoute.MainTabs else AppRoute.Auth
     val backStack = rememberNavBackStack(startRoute)
     val currentRoute = backStack.lastOrNull() as? AppRoute
-    var activeTabName by rememberSaveable { mutableStateOf("HOME") }
+    var activeTabName by rememberSaveable { mutableStateOf(initialTab.name) }
     var visitedTabNames by remember { mutableStateOf(setOf(activeTabName)) }
     val activeTab: AppRoute = when (activeTabName) {
-        "LIBRARY" -> AppRoute.Library
-        "EXPLORE" -> AppRoute.Explore
-        "STATS" -> AppRoute.Stats
+        MainTab.LIBRARY.name -> AppRoute.Library
+        MainTab.EXPLORE.name -> AppRoute.Explore
+        MainTab.STATS.name -> AppRoute.Stats
         else -> AppRoute.Home
     }
     val showNavChrome = currentRoute == AppRoute.MainTabs
@@ -141,16 +144,20 @@ fun AppNavDisplay(
     val useRail = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
 
     fun switchTab(target: AppRoute) {
-        val nextName = when (target) {
-            AppRoute.Library -> "LIBRARY"
-            AppRoute.Explore -> "EXPLORE"
-            AppRoute.Stats -> "STATS"
-            else -> "HOME"
+        val nextTab = when (target) {
+            AppRoute.Library -> MainTab.LIBRARY
+            AppRoute.Explore -> MainTab.EXPLORE
+            AppRoute.Stats -> MainTab.STATS
+            else -> MainTab.HOME
         }
+        val nextName = nextTab.name
         val changingTab = nextName != activeTabName
         activeTabName = nextName
         if (nextName !in visitedTabNames) {
             visitedTabNames = visitedTabNames + nextName
+        }
+        if (changingTab) {
+            onTabChanged(nextTab)
         }
         if (changingTab && dockState.folded) {
             dockState.unfold()
@@ -176,8 +183,8 @@ fun AppNavDisplay(
     }
 
     fun resetTo(target: AppRoute) {
-        activeTabName = "HOME"
-        visitedTabNames = setOf("HOME")
+        activeTabName = MainTab.HOME.name
+        visitedTabNames = setOf(MainTab.HOME.name)
         backStack.clear()
         backStack.add(target)
     }
@@ -260,10 +267,11 @@ fun AppNavDisplay(
                     entry<AppRoute.MainTabs> {
                         val tabStateHolder = rememberSaveableStateHolder()
                         BackHandler(enabled = activeTab != AppRoute.Home) {
-                            activeTabName = "HOME"
-                            if ("HOME" !in visitedTabNames) {
-                                visitedTabNames = visitedTabNames + "HOME"
+                            activeTabName = MainTab.HOME.name
+                            if (MainTab.HOME.name !in visitedTabNames) {
+                                visitedTabNames = visitedTabNames + MainTab.HOME.name
                             }
+                            onTabChanged(MainTab.HOME)
                         }
                         val tabAlpha = remember { Animatable(1f) }
                         var lastAnimatedTab by remember { mutableStateOf(activeTabName) }

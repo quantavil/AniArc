@@ -67,6 +67,7 @@ data class GenresUiState(
     val itemsError: String? = null,
     val libraryEntriesMap: ImmutableMap<Int, UserEntry> = persistentMapOf(),
     val enrichmentsMap: ImmutableMap<Pair<Int, MediaType>, AiringEnrichment> = persistentMapOf(),
+    val cachedArtworkItems: ImmutableList<MediaItem> = persistentListOf(),
 ) {
     fun enrichmentFor(item: MediaItem): AiringEnrichment? = enrichmentsMap[item.malId to item.mediaType]
 }
@@ -103,18 +104,28 @@ class GenresViewModel @Inject constructor(
 
     private val enrichmentsFlow = mediaRepository.observeAllEnrichmentsMap()
 
+    private val artworkPoolsByTypeFlow = combine(
+        mediaRepository.observeCachedArtworkPool(MediaType.ANIME, ARTWORK_POOL_LIMIT),
+        mediaRepository.observeCachedArtworkPool(MediaType.MANGA, ARTWORK_POOL_LIMIT),
+    ) { animePool, mangaPool ->
+        animePool to mangaPool
+    }
+
     val uiState: StateFlow<GenresUiState> = combine(
         _localState,
         prefsSliceFlow,
         entriesByTypeFlow,
         enrichmentsFlow,
-    ) { local, (titleLang, allowNsfw), (animeMap, mangaMap), enrichments ->
+        artworkPoolsByTypeFlow,
+    ) { local, (titleLang, allowNsfw), (animeMap, mangaMap), enrichments, (animePool, mangaPool) ->
         val activeMap = if (local.mediaType == MediaType.ANIME) animeMap else mangaMap
+        val activePool = if (local.mediaType == MediaType.ANIME) animePool else mangaPool
         local.copy(
             allowNsfw = allowNsfw,
             titleLanguage = titleLang,
             libraryEntriesMap = activeMap.toImmutableMap(),
             enrichmentsMap = enrichments.toImmutableMap(),
+            cachedArtworkItems = activePool.toImmutableList(),
         )
     }.flowOn(Dispatchers.Default)
         .stateIn(
@@ -662,5 +673,6 @@ class GenresViewModel @Inject constructor(
     companion object {
         const val ORDER_MEMBERS = "members"
         const val ORDER_SCORE = "score"
+        const val ARTWORK_POOL_LIMIT = 120
     }
 }
