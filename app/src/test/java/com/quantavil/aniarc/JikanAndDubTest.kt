@@ -51,6 +51,7 @@ class JikanAndDubTest {
             assertEquals("api.tenrai.org", request.url.host)
             assertTrue(request.url.encodedPath.endsWith("/v1/anime/52991/reviews"))
             assertEquals("true", request.url.parameters["spoiler"])
+            assertEquals("true", request.url.parameters["preliminary"])
             respond(
                 content = """
                     {

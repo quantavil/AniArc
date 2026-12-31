@@ -71,7 +71,7 @@
     <string name="detail_meta_rank">Rank</string>
     <string name="detail_meta_popular_short">Popular</string>
     <string name="detail_meta_members">Members</string>
-    <string name="detail_overview_trailer">Trailer &amp; Preview</string>
+    <string name="detail_overview_trailer">Trailers &amp; Songs</string>
     <string name="detail_overview_trailer_youtube">YouTube</string>
     <string name="detail_overview_trailer_meta">%1$s · YouTube</string>
 
@@ -134,13 +134,12 @@
     <string name="detail_characters_show_fewer">Show fewer characters</string>
 
     <!-- Stats & Media tab -->
-    <string name="detail_stats_empty_title">No stats or media yet</string>
-    <string name="detail_stats_empty_body">Score distributions, theme songs, and links will show up here.</string>
-    <string name="detail_stats_error_title">Could not load stats &amp; media</string>
+    <string name="detail_stats_empty_title">No stats yet</string>
+    <string name="detail_stats_empty_body">Score distributions and list status breakdowns will show up here.</string>
+    <string name="detail_stats_error_title">Could not load stats</string>
     <string name="detail_stats_section_error_scores">Could not load score distribution</string>
     <string name="detail_stats_section_error_videos">Could not load videos</string>
     <string name="detail_stats_section_error_themes">Could not load theme songs</string>
-    <string name="detail_stats_section_error_links">Could not load external links</string>
     <string name="detail_stats_score_dist">Score Distribution</string>
     <string name="detail_stats_status_breakdown">List Status Breakdown</string>
     <string name="detail_stats_total_votes">%1$s votes</string>
@@ -154,7 +153,7 @@
     <string name="detail_stats_plan_watch">Plan to Watch</string>
     <string name="detail_stats_plan_read">Plan to Read</string>
     <string name="detail_stats_percent">%1$.1f%%</string>
-    <string name="detail_section_stats_media">Stats &amp; Media</string>
+    <string name="detail_section_stats_media">Stats</string>
     <string name="detail_media_videos_trailers">Trailers</string>
     <string name="detail_media_videos_music">Music Videos</string>
     <string name="detail_media_videos_episodes">Episodes</string>
@@ -164,10 +163,6 @@
     <string name="detail_media_openings">Openings</string>
     <string name="detail_media_endings">Endings</string>
     <string name="detail_media_theme_copy">Copy song title</string>
-    <string name="detail_media_links">External &amp; Streaming Links</string>
-    <string name="detail_media_links_streaming">Streaming</string>
-    <string name="detail_media_links_official">Official</string>
-    <string name="detail_media_links_community">Community &amp; Other</string>
 
     <!-- Errors & loading -->
     <string name="detail_error_title">Unable to load details</string>

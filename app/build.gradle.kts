@@ -27,6 +27,37 @@ val malClientId: String =
         .replace("\\", "\\\\")
         .replace("\"", "\\\"")
 
+val releaseStoreFile: String? =
+    listOfNotNull(
+        localProperties.getProperty("RELEASE_STORE_FILE"),
+        providers.environmentVariable("RELEASE_STORE_FILE").orNull,
+    ).firstOrNull { it.isNotBlank() }
+
+val releaseStorePassword: String? =
+    listOfNotNull(
+        localProperties.getProperty("RELEASE_STORE_PASSWORD"),
+        providers.environmentVariable("RELEASE_STORE_PASSWORD").orNull,
+    ).firstOrNull { it.isNotBlank() }
+
+val releaseKeyAlias: String? =
+    listOfNotNull(
+        localProperties.getProperty("RELEASE_KEY_ALIAS"),
+        providers.environmentVariable("RELEASE_KEY_ALIAS").orNull,
+    ).firstOrNull { it.isNotBlank() }
+
+val releaseKeyPassword: String? =
+    listOfNotNull(
+        localProperties.getProperty("RELEASE_KEY_PASSWORD"),
+        providers.environmentVariable("RELEASE_KEY_PASSWORD").orNull,
+    ).firstOrNull { it.isNotBlank() }
+
+val hasReleaseSigning: Boolean =
+    !releaseStoreFile.isNullOrBlank() &&
+        !releaseStorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank() &&
+        file(releaseStoreFile).exists()
+
 android {
     namespace = "com.quantavil.aniarc"
     compileSdk {
@@ -38,7 +69,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
 
         buildConfigField("String", "MAL_CLIENT_ID", "\"$malClientId\"")
         buildConfigField("String", "MAL_REDIRECT_URI", "\"aniarc://auth/callback\"")
@@ -50,8 +81,22 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(checkNotNull(releaseStoreFile))
+                storePassword = checkNotNull(releaseStorePassword)
+                keyAlias = checkNotNull(releaseKeyAlias)
+                keyPassword = checkNotNull(releaseKeyPassword)
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
                 enable = true
             }

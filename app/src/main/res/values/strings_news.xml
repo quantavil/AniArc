@@ -5,10 +5,6 @@
     <string name="news_action_read_full">Read full article</string>
     <string name="news_action_watch_youtube">Watch on YouTube</string>
     <string name="news_byline">by %1$s</string>
-    <plurals name="news_comments_count">
-        <item quantity="one">%1$s comment</item>
-        <item quantity="other">%1$s comments</item>
-    </plurals>
     <string name="news_mentioned_titles">Mentioned Titles</string>
     <string name="news_fallback_notice">Showing the feed summary. The full article body could not be loaded in-app.</string>
     <string name="news_media_anime">Anime</string>

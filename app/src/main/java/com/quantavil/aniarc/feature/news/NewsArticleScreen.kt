@@ -33,7 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -65,7 +64,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -101,8 +99,6 @@ import com.quantavil.aniarc.core.domain.model.NewsLinkTarget
 import com.quantavil.aniarc.core.domain.model.NewsRelatedMedia
 import com.quantavil.aniarc.core.domain.model.NewsTextSpan
 import com.quantavil.aniarc.core.domain.model.NewsTextStyle
-import java.text.NumberFormat
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -217,73 +213,45 @@ fun NewsArticleScreen(
 
                 item(key = "article_header") {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)
-                            .padding(top = 18.dp, bottom = 16.dp),
+                            .padding(top = 20.dp, bottom = 14.dp),
                     ) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (effectiveCategory.isNotBlank()) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                ) {
-                                    Text(
-                                        text = effectiveCategory,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                    )
-                                }
-                            }
+                        val metaLabel = buildList {
+                            effectiveSource.takeIf { it.isNotBlank() }?.let(::add)
+                            effectivePublishedAt?.takeIf { it.isNotBlank() }?.let(::add)
+                        }.joinToString(" · ")
 
-                            val metaLabel = buildList {
-                                effectiveSource.takeIf { it.isNotBlank() }?.let(::add)
-                                effectivePublishedAt?.takeIf { it.isNotBlank() }?.let(::add)
-                            }.joinToString(" · ")
-
-                            if (metaLabel.isNotBlank()) {
-                                Text(
-                                    text = metaLabel,
-                                    style = MaterialTheme.typography.labelMedium.tabular(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-
-                            state.commentsCount?.let { count ->
-                                val formatted = remember(count) {
-                                    NumberFormat.getIntegerInstance(Locale.getDefault()).format(count)
-                                }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        if (effectiveCategory.isNotBlank() || metaLabel.isNotBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                if (effectiveCategory.isNotBlank()) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.ChatBubbleOutline,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(13.dp),
-                                        )
                                         Text(
-                                            text = pluralStringResource(
-                                                R.plurals.news_comments_count,
-                                                count,
-                                                formatted,
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall.tabular(),
+                                            text = effectiveCategory,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                                         )
                                     }
+                                }
+
+                                if (metaLabel.isNotBlank()) {
+                                    Text(
+                                        text = metaLabel,
+                                        style = MaterialTheme.typography.labelMedium.tabular(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
@@ -291,26 +259,28 @@ fun NewsArticleScreen(
                         Text(
                             text = effectiveTitle,
                             style = MaterialTheme.typography.headlineMedium.copy(
-                                lineHeight = 34.sp,
-                                letterSpacing = (-0.4).sp,
+                                lineHeight = 35.sp,
+                                letterSpacing = (-0.5).sp,
                             ),
                             fontWeight = FontWeight.Black,
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.semantics { heading() },
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .semantics { heading() },
                         )
 
                         state.author?.takeIf { it.isNotBlank() }?.let { author ->
                             Text(
                                 text = stringResource(R.string.news_byline, author),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
 
                         HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                            modifier = Modifier.padding(top = 4.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.padding(top = 6.dp),
                         )
                     }
                 }

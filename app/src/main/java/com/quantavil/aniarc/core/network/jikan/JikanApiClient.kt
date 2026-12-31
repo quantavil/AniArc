@@ -144,7 +144,7 @@ class JikanApiClient internal constructor(
     ) {
         val dto = getWithRetry<JikanReviewsResponseDto>(
             path = "${typeSegment(type)}/$malId/reviews",
-            queryParams = mapOf("spoiler" to "true"),
+            queryParams = mapOf("spoiler" to "true", "preliminary" to "true"),
         )
         mapReviewsResponse(dto)
     }

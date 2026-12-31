@@ -24,11 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -56,15 +52,11 @@ import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 import com.quantavil.aniarc.core.designsystem.theme.tabular
-import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ScoreDistributionBucket
-import com.quantavil.aniarc.feature.detail.components.ExternalLinkCategory
 import com.quantavil.aniarc.feature.detail.components.StatsMediaSkeleton
-import com.quantavil.aniarc.feature.detail.components.buildYouTubeSearchUrl
-import com.quantavil.aniarc.feature.detail.components.categorizeExternalLink
 import com.quantavil.aniarc.feature.detail.components.formatCompactCount
 
 @Composable
@@ -74,29 +66,16 @@ internal fun StatsMediaTabContent(
     isScoreStatsLoading: Boolean,
     scoreStatsError: String?,
     onRetryScoreStats: () -> Unit,
-    themes: MediaThemeSongs?,
-    isThemesLoading: Boolean,
-    themesError: String?,
-    onRetryThemes: () -> Unit,
-    externalLinks: List<ExternalMediaLink>,
-    isExternalLinksLoading: Boolean,
-    externalLinksError: String?,
-    onRetryExternalLinks: () -> Unit,
     onRetryAllFailed: () -> Unit,
-    onOpenUrl: (String) -> Unit,
-    onCopyText: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isAnime = mediaType == MediaType.ANIME
     val hasStatusCounts = scoreStats != null &&
         (scoreStats.watching + scoreStats.completed + scoreStats.onHold + scoreStats.dropped + scoreStats.planToWatch) > 0
     val hasScoreBuckets = scoreStats != null && scoreStats.scores.any { it.votes > 0 }
-    val validThemes = themes?.takeIf { isAnime && (it.openings.isNotEmpty() || it.endings.isNotEmpty()) }
-    val hasLinks = externalLinks.isNotEmpty()
 
-    val anyContent = hasStatusCounts || hasScoreBuckets || validThemes != null || hasLinks
-    val anyLoading = isScoreStatsLoading || (isAnime && isThemesLoading) || isExternalLinksLoading
-    val anyError = scoreStatsError != null || (isAnime && themesError != null) || externalLinksError != null
+    val anyContent = hasStatusCounts || hasScoreBuckets
+    val anyLoading = isScoreStatsLoading
+    val anyError = scoreStatsError != null
 
     when {
         anyLoading && !anyContent -> {
@@ -110,7 +89,7 @@ internal fun StatsMediaTabContent(
         !anyContent && anyError -> {
             TabErrorStateCard(
                 title = stringResource(R.string.detail_stats_error_title),
-                message = scoreStatsError ?: themesError ?: externalLinksError.orEmpty(),
+                message = scoreStatsError.orEmpty(),
                 onRetry = onRetryAllFailed,
                 modifier = modifier,
             )
@@ -130,72 +109,18 @@ internal fun StatsMediaTabContent(
                 verticalArrangement = Arrangement.spacedBy(AniArcSpacing.SectionVertical),
                 modifier = modifier.fillMaxWidth(),
             ) {
-                // Score distribution + proportional status breakdown
-                val hasScoreData = hasScoreBuckets || hasStatusCounts
-                val hasScorePendingOrError = isScoreStatsLoading || scoreStatsError != null
-                if (hasScoreData || hasScorePendingOrError) {
-                    ScoreDistributionSection(
-                        stats = scoreStats,
-                        hasScoreBuckets = hasScoreBuckets,
-                        hasStatusCounts = hasStatusCounts,
-                        isScoreStatsLoading = isScoreStatsLoading,
-                        scoreStatsError = scoreStatsError,
-                        onRetryScoreStats = onRetryScoreStats,
-                        mediaType = mediaType,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                    )
-                }
-
-                // Theme Songs (anime only)
-                if (isAnime) {
-                    when {
-                        validThemes != null -> {
-                            ThemeSongsSection(
-                                themes = validThemes,
-                                onSearchYouTube = { query -> onOpenUrl(buildYouTubeSearchUrl(query)) },
-                                onCopyTitle = onCopyText,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp),
-                            )
-                        }
-
-                        themesError != null -> {
-                            InlineSectionErrorCard(
-                                title = stringResource(R.string.detail_stats_section_error_themes),
-                                onRetry = onRetryThemes,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp),
-                            )
-                        }
-                    }
-                }
-
-                // External & Streaming Links
-                when {
-                    hasLinks -> {
-                        ExternalLinksSection(
-                            links = externalLinks,
-                            onOpenLink = onOpenUrl,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
-                        )
-                    }
-
-                    externalLinksError != null -> {
-                        InlineSectionErrorCard(
-                            title = stringResource(R.string.detail_stats_section_error_links),
-                            onRetry = onRetryExternalLinks,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
-                        )
-                    }
-                }
+                ScoreDistributionSection(
+                    stats = scoreStats,
+                    hasScoreBuckets = hasScoreBuckets,
+                    hasStatusCounts = hasStatusCounts,
+                    isScoreStatsLoading = isScoreStatsLoading,
+                    scoreStatsError = scoreStatsError,
+                    onRetryScoreStats = onRetryScoreStats,
+                    mediaType = mediaType,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                )
             }
         }
     }
@@ -560,21 +485,21 @@ private fun StatusBreakdownCard(
 }
 
 @Composable
-private fun ThemeSongsSection(
+internal fun ThemeSongsSection(
     themes: MediaThemeSongs,
     onSearchYouTube: (String) -> Unit,
     onCopyTitle: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier,
     ) {
         Text(
             text = stringResource(R.string.detail_media_themes),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Surface(
             shape = AniArcShapeTokens.PosterCard,
@@ -667,99 +592,6 @@ private fun ThemeSongGroup(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ExternalLinksSection(
-    links: List<ExternalMediaLink>,
-    onOpenLink: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val grouped = remember(links) {
-        links.groupBy(::categorizeExternalLink)
-    }
-
-    Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier,
-    ) {
-        Text(
-            text = stringResource(R.string.detail_media_links),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-
-        listOf(
-            Triple(ExternalLinkCategory.STREAMING, R.string.detail_media_links_streaming, Icons.Rounded.Tv),
-            Triple(ExternalLinkCategory.OFFICIAL, R.string.detail_media_links_official, Icons.Rounded.Public),
-            Triple(ExternalLinkCategory.COMMUNITY, R.string.detail_media_links_community, Icons.Rounded.Link),
-        ).forEach { (category, labelRes, icon) ->
-            val items = grouped[category].orEmpty()
-            if (items.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(labelRes),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items.forEach { link ->
-                            val chipBg: Color
-                            val chipFg: Color
-                            when (category) {
-                                ExternalLinkCategory.STREAMING -> {
-                                    chipBg = MaterialTheme.colorScheme.primaryContainer
-                                    chipFg = MaterialTheme.colorScheme.onPrimaryContainer
-                                }
-
-                                ExternalLinkCategory.OFFICIAL -> {
-                                    chipBg = MaterialTheme.colorScheme.secondaryContainer
-                                    chipFg = MaterialTheme.colorScheme.onSecondaryContainer
-                                }
-
-                                ExternalLinkCategory.COMMUNITY -> {
-                                    chipBg = MaterialTheme.colorScheme.surfaceContainerHigh
-                                    chipFg = MaterialTheme.colorScheme.onSurface
-                                }
-                            }
-                            Surface(
-                                shape = AniArcShapeTokens.Pill,
-                                color = chipBg,
-                                contentColor = chipFg,
-                                modifier = Modifier
-                                    .clip(AniArcShapeTokens.Pill)
-                                    .clickable { onOpenLink(link.url) },
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = link.name,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }

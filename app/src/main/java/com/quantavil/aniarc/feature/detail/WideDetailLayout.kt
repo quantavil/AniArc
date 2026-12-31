@@ -202,6 +202,10 @@ internal fun WideDetailLayout(
                         videos = state.videos,
                         videosError = state.videosError,
                         onRetryVideos = onRetryVideos,
+                        themes = state.themes,
+                        themesError = state.themesError,
+                        onRetryThemes = onRetryThemes,
+                        onOpenUrl = onOpenUrl,
                         onCopyText = onCopyText,
                         onPlayVideo = onPlayVideo,
                     )
@@ -263,17 +267,7 @@ internal fun WideDetailLayout(
                         isScoreStatsLoading = state.isScoreStatsLoading,
                         scoreStatsError = state.scoreStatsError,
                         onRetryScoreStats = onRetryScoreStats,
-                        themes = state.themes,
-                        isThemesLoading = state.isThemesLoading,
-                        themesError = state.themesError,
-                        onRetryThemes = onRetryThemes,
-                        externalLinks = state.externalLinks,
-                        isExternalLinksLoading = state.isExternalLinksLoading,
-                        externalLinksError = state.externalLinksError,
-                        onRetryExternalLinks = onRetryExternalLinks,
                         onRetryAllFailed = onRetryMediaStats,
-                        onOpenUrl = onOpenUrl,
-                        onCopyText = onCopyText,
                     )
                 }
             }

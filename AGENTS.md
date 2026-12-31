@@ -34,7 +34,7 @@ On low-memory machines, run Gradle with the daemon disabled and a bounded heap, 
 ./gradlew :app:spotlessCheck :app:detekt --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 ./gradlew :app:spotlessApply --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 
-# Release APK (R8 optimization + resource shrinking)
+# Release APK (CI ONLY — run via GitHub Actions `.github/workflows/release.yml`, not on user laptop)
 ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 ```
 
@@ -45,6 +45,41 @@ MAL_CLIENT_ID=<your-myanimelist-client-id>
 ```
 
 Without `MAL_CLIENT_ID`, the app still builds and supports Demo Mode via `FakeTrackerRepository` and `FakeDetailExtras`.
+
+Optional local secrets for **signed release APK** builds (gitignored; env vars with the same names are also supported):
+
+```properties
+RELEASE_STORE_FILE=/path/to/your-release.jks
+RELEASE_STORE_PASSWORD=<store-password>
+RELEASE_KEY_ALIAS=<key-alias>
+RELEASE_KEY_PASSWORD=<key-password>
+```
+
+When all four properties are present and the keystore file exists, `assembleRelease` signs the APK automatically. Register the Android OAuth redirect URI at MyAnimeList API Config as `aniarc://auth/callback`.
+
+## Tech Stack
+
+| Layer | Library / Version |
+| --- | --- |
+| Language & Build | Kotlin `2.4.21`, AGP `9.5.3`, KSP `2.3.16`, `minSdk 26`, `targetSdk 37` |
+| UI & Motion | Jetpack Compose BOM `2026.12.00`, Material 3 Expressive `1.5.0`, `material3-adaptive 1.3.0`, `reorderable 3.1.0`, Telephoto `0.19.0` |
+| Navigation | Jetpack Navigation 3 `1.2.2`, `lifecycle-viewmodel-navigation3` |
+| DI | Hilt `2.61`, `androidx.hilt 1.4.0` |
+| Networking & Parsing | Ktor Client `3.6.3` (OkHttp engine), `kotlinx.serialization 1.13.0`, Jsoup `1.24.1`, cache4k `0.14.0` |
+| Images | Coil 3 `3.7.0` (`coil-compose`, `coil-network-ktor3`, 25% memory / 150 MB disk cache) |
+| Persistence & Crypto | Room `2.8.5`, DataStore `1.3.0`, Google Tink `1.24.0` |
+| Background & Widget | WorkManager `2.12.0`, Jetpack Glance `1.2.0` |
+| Diagnostics & QA | Timber `5.0.1`, LeakCanary `2.14` (debug), Turbine `1.2.1` (test), Slack Compose Lint `1.6.1`, Compose Preview Screenshot Testing |
+
+See [gradle/libs.versions.toml](gradle/libs.versions.toml) for the exact version catalog.
+
+## External Data Sources
+
+- **MyAnimeList API v2** — user lists, suggestions, search, rankings, seasonal charts, member counts, and mutations.
+- **MyAnimeList News RSS** — native article feed and in-app HTML reader (`MalNewsArticleParser`).
+- **AniList GraphQL** — batched `idMal_in` enrichment for 16:9 banners, high-res covers, accent colors, and next airing episode countdowns (rate-limited with TTL caching).
+- **Tenrai / Jikan API v4** — Tenrai primary with automatic Jikan v4 failover for reviews (`spoiler=true&preliminary=true`), characters and voice actors, score statistics, promotional videos, OP/ED theme songs, Top ONAs, genres/browse, and entity profiles (rate-limited with 15-minute TTL cache and `Retry-After` 429 retry clamped to 5s).
+- **MyDubList** — dub availability index (`Joelis57/MyDubList`) with 6-hour disk caching and configurable language/confidence thresholds.
 
 ## Architecture
 
@@ -115,7 +150,8 @@ app/src/main/java/com/quantavil/aniarc/
    - Discovery poster cards (Home, Seasonal, Recommendations) stay consistent with `ScoreBadge` top-left, quiet `libraryStatusDot` top-right (if in library), and no top-right `+` button or bottom status label.
    - Detail & Entry Editor keep `testTag`s `detail_fab_plus_one`, `detail_fab_edit`, `editor_delete_btn`, and `editor_save_btn`; follow the hero/action-bar/editor anatomy in [DESIGN.md](DESIGN.md).
    - Home Feed exposes 24 reorderable/toggleable sections (including `CHOOSE_FOR_ME` — "Can't decide?" & "Short on time?" — enabled by default, and 13 ranking subsections disabled by default and lazy-fetched when enabled). Ordering uses `sh.calvin.reorderable` with a far-left `DragIndicator` handle, optimistic pending-order/disabled guards, and TalkBack `customActions` for accessibility.
-   - Explore Rankings and Genre browse lists share `BannerFadeMediaRow` / `BannerFadeSkeletonRow` (`ExploreRowComponents.kt`); `#2+` rank numerals render at `28dp` (`6dp` stroke) inside adaptive slots (`84dp`/`94dp`/`108dp`). All Genres directory cards use dotless `artworkColorScheme` tinted cards with `GenreSeed*` tokens and keyword-mapped icons.
-   - Detail `DetailTabBar` stretches all 4 tabs across the full width (with proportional weights), falling back to horizontal scroll below `360dp` or above `1.05x` font scale. Trailers & Videos live in Overview's **Trailer & Preview** section (not Stats & Media).
+   - Explore Rankings and Genre browse lists share `BannerFadeMediaRow` / `BannerFadeSkeletonRow` (`ExploreRowComponents.kt`); `#2+` rank numerals render at `28dp` (`6dp` stroke) inside adaptive slots (`84dp`/`94dp`/`108dp`). All Genres directory uses `Anime | Manga` + category toggles (no search bar), dotless `artworkColorScheme` tinted bento tiles (`140dp`/`118dp`, `headlineMedium`/`titleLarge`), and holds explicit-genre tiles as bento skeletons while `isLoadingExplicitArtwork` is true. Inside-genre browse uses an OpenStream-inspired melting `GenreHeroBanner` with oversized tinted title and featured-title pill.
+   - Detail `DetailTabBar` stretches all 4 tabs across the full width (with proportional weights), falling back to horizontal scroll below `360dp` or above `1.05x` font scale. Trailers, Videos, and Theme Songs live in Overview's **Trailers & Songs** section (songs at the end); the **Stats** tab contains Score Distribution and List Status Breakdown (no External Links section).
+   - Reviews requests (`JikanApiClient.fetchReviews`) pass `spoiler=true&preliminary=true` so ongoing/airing titles (whose reviews are marked preliminary on MAL) return reviews.
 8. **Resources:** Keep strings in the feature-scoped files (`strings_auth.xml`, `strings_detail.xml`, `strings_explore.xml`, `strings_home.xml`, `strings_library.xml`, `strings_news.xml`, `strings_settings.xml`, `strings_stats.xml`, `strings.xml`) and prune unused entries.
 9. **Communication:** Keep responses concise, direct, and free of emojis. Verify APIs and versions in `gradle/libs.versions.toml` instead of assuming.

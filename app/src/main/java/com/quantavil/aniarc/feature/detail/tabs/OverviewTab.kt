@@ -79,9 +79,11 @@ import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaRelation
+import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.feature.detail.components.buildYouTubeSearchUrl
 import com.quantavil.aniarc.feature.detail.components.formatCompactNumber
 import com.quantavil.aniarc.feature.detail.components.formatIsoDuration
 import java.util.Locale
@@ -113,6 +115,10 @@ internal fun OverviewTabContent(
     videos: List<MediaVideo> = emptyList(),
     videosError: String? = null,
     onRetryVideos: () -> Unit = {},
+    themes: MediaThemeSongs? = null,
+    themesError: String? = null,
+    onRetryThemes: () -> Unit = {},
+    onOpenUrl: (String) -> Unit = {},
     onCopyText: (String) -> Unit = {},
     onPlayVideo: (MediaVideo) -> Unit = {},
 ) {
@@ -196,7 +202,11 @@ internal fun OverviewTabContent(
             }
         }
 
-        val hasVideosSection = media.mediaType == MediaType.ANIME && (videos.isNotEmpty() || videosError != null)
+        val validThemes = themes?.takeIf {
+            media.mediaType == MediaType.ANIME && (it.openings.isNotEmpty() || it.endings.isNotEmpty())
+        }
+        val hasVideosSection = media.mediaType == MediaType.ANIME &&
+            (videos.isNotEmpty() || videosError != null || validThemes != null || themesError != null)
         if (showMetadata) {
             DetailMetadataSection(
                 media = media,
@@ -250,22 +260,19 @@ internal fun OverviewTabContent(
             }
         }
 
-        if (media.mediaType == MediaType.ANIME && videos.isNotEmpty()) {
-            TrailerAndVideosSection(
+        if (hasVideosSection) {
+            TrailerAndSongsSection(
                 videos = videos,
+                videosError = videosError,
+                onRetryVideos = onRetryVideos,
+                themes = validThemes,
+                themesError = themesError,
+                onRetryThemes = onRetryThemes,
                 onPlayVideo = onPlayVideo,
-                onCopyLink = onCopyText,
+                onSearchYouTube = { query -> onOpenUrl(buildYouTubeSearchUrl(query)) },
+                onCopyText = onCopyText,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = AniArcSpacing.SectionVertical),
-            )
-        } else if (media.mediaType == MediaType.ANIME && videosError != null) {
-            InlineSectionErrorCard(
-                title = stringResource(R.string.detail_stats_section_error_videos),
-                onRetry = onRetryVideos,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
                     .padding(bottom = AniArcSpacing.SectionVertical),
             )
         }
@@ -599,10 +606,16 @@ private enum class VideoTab {
 }
 
 @Composable
-private fun TrailerAndVideosSection(
+private fun TrailerAndSongsSection(
     videos: List<MediaVideo>,
+    videosError: String?,
+    onRetryVideos: () -> Unit,
+    themes: MediaThemeSongs?,
+    themesError: String?,
+    onRetryThemes: () -> Unit,
     onPlayVideo: (MediaVideo) -> Unit,
-    onCopyLink: (String) -> Unit,
+    onSearchYouTube: (String) -> Unit,
+    onCopyText: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val trailers = remember(videos) {
@@ -634,7 +647,7 @@ private fun TrailerAndVideosSection(
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier,
     ) {
         Text(
@@ -645,53 +658,87 @@ private fun TrailerAndVideosSection(
             modifier = Modifier.padding(horizontal = 20.dp),
         )
 
-        if (availableTabs.size > 1) {
-            val trailerLabel = stringResource(R.string.detail_media_videos_trailers)
-            val musicLabel = stringResource(R.string.detail_media_videos_music)
-            val episodeLabel = stringResource(R.string.detail_media_videos_episodes)
-            ExpressiveChoicePills(
-                options = availableTabs,
-                selected = selectedTab,
-                label = { tab ->
-                    when (tab) {
-                        VideoTab.TRAILERS -> trailerLabel
-                        VideoTab.MUSIC -> musicLabel
-                        VideoTab.EPISODES -> episodeLabel
-                    }
-                },
-                onSelect = { selectedTab = it },
-                contentPadding = PaddingValues(horizontal = 20.dp),
-            )
-        }
+        if (videos.isNotEmpty()) {
+            if (availableTabs.size > 1) {
+                val trailerLabel = stringResource(R.string.detail_media_videos_trailers)
+                val musicLabel = stringResource(R.string.detail_media_videos_music)
+                val episodeLabel = stringResource(R.string.detail_media_videos_episodes)
+                ExpressiveChoicePills(
+                    options = availableTabs,
+                    selected = selectedTab,
+                    label = { tab ->
+                        when (tab) {
+                            VideoTab.TRAILERS -> trailerLabel
+                            VideoTab.MUSIC -> musicLabel
+                            VideoTab.EPISODES -> episodeLabel
+                        }
+                    },
+                    onSelect = { selectedTab = it },
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                )
+            }
 
-        if (displayedVideos.size == 1) {
-            val video = displayedVideos.first()
-            VideoPreviewCard(
-                video = video,
-                showDurationBadge = false,
-                onClick = { onPlayVideo(video) },
-                onCopyLink = onCopyLink,
+            if (displayedVideos.size == 1) {
+                val video = displayedVideos.first()
+                VideoPreviewCard(
+                    video = video,
+                    showDurationBadge = false,
+                    onClick = { onPlayVideo(video) },
+                    onCopyLink = onCopyText,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                )
+            } else {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
+                ) {
+                    items(
+                        items = displayedVideos,
+                        key = { "${it.kind}_${it.title}_${it.youtubeId ?: it.watchUrl.orEmpty()}" },
+                    ) { video ->
+                        VideoPreviewCard(
+                            video = video,
+                            showDurationBadge = true,
+                            onClick = { onPlayVideo(video) },
+                            onCopyLink = onCopyText,
+                            modifier = Modifier.width(264.dp),
+                        )
+                    }
+                }
+            }
+        } else if (videosError != null) {
+            InlineSectionErrorCard(
+                title = stringResource(R.string.detail_stats_section_error_videos),
+                onRetry = onRetryVideos,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
             )
-        } else {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
-            ) {
-                items(
-                    items = displayedVideos,
-                    key = { "${it.kind}_${it.title}_${it.youtubeId ?: it.watchUrl.orEmpty()}" },
-                ) { video ->
-                    VideoPreviewCard(
-                        video = video,
-                        showDurationBadge = true,
-                        onClick = { onPlayVideo(video) },
-                        onCopyLink = onCopyLink,
-                        modifier = Modifier.width(264.dp),
-                    )
-                }
+        }
+
+        // Theme songs intentionally sit at the end of Trailers & Songs.
+        when {
+            themes != null -> {
+                ThemeSongsSection(
+                    themes = themes,
+                    onSearchYouTube = onSearchYouTube,
+                    onCopyTitle = onCopyText,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                )
+            }
+
+            themesError != null -> {
+                InlineSectionErrorCard(
+                    title = stringResource(R.string.detail_stats_section_error_themes),
+                    onRetry = onRetryThemes,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                )
             }
         }
     }

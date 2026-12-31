@@ -1,6 +1,7 @@
 package com.quantavil.aniarc.feature.explore
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,9 +15,11 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -24,10 +27,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -43,30 +46,37 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.formatCompactCount
 import com.quantavil.aniarc.core.designsystem.components.ConnectedChoiceGroup
+import com.quantavil.aniarc.core.designsystem.components.ExpressiveBackButton
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
-import com.quantavil.aniarc.core.designsystem.components.MediaOmnibox
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.components.expressiveSquish
 import com.quantavil.aniarc.core.designsystem.components.isDarkPage
@@ -78,11 +88,12 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 
-private val FEATURED_GENRE_HEIGHT = 132.dp
-private val FEATURED_GENRE_CORNER = 32.dp
-private val PAIR_GENRE_HEIGHT = 112.dp
-private val PAIR_GENRE_CORNER = 26.dp
+private val FEATURED_GENRE_HEIGHT = 140.dp
+private val FEATURED_GENRE_CORNER = 34.dp
+private val PAIR_GENRE_HEIGHT = 118.dp
+private val PAIR_GENRE_CORNER = 28.dp
 private val BENTO_GAP = 8.dp
+private val GENRE_HERO_HEIGHT = 310.dp
 private val FEATURED_SKELETON_SHAPE = RoundedCornerShape(FEATURED_GENRE_CORNER)
 private val PAIR_SKELETON_SHAPE = RoundedCornerShape(PAIR_GENRE_CORNER)
 
@@ -145,7 +156,6 @@ fun GenresScreen(
                 onBack = handleBack,
                 onMediaTypeChange = viewModel::onMediaTypeChange,
                 onCategoryChange = viewModel::onCategoryChange,
-                onFilterQueryChange = viewModel::onFilterQueryChange,
                 onSelectGenre = viewModel::selectGenre,
                 onRetry = viewModel::retryGenres,
                 modifier = Modifier
@@ -178,7 +188,6 @@ private fun GenresDirectoryContent(
     onBack: () -> Unit,
     onMediaTypeChange: (MediaType) -> Unit,
     onCategoryChange: (GenreCategory) -> Unit,
-    onFilterQueryChange: (String) -> Unit,
     onSelectGenre: (MediaGenre) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -198,45 +207,28 @@ private fun GenresDirectoryContent(
             if (uiState.allowNsfw) add(GenreCategory.EXPLICIT)
         }
     }
-    val trimmedFilter = uiState.filterQuery.trim()
-    val filteredGenres = remember(uiState.genres, trimmedFilter) {
-        if (trimmedFilter.isEmpty()) {
-            uiState.genres
-        } else {
-            uiState.genres.filter { it.name.contains(trimmedFilter, ignoreCase = true) }
-        }
-    }
-    val subtitle = if (uiState.isLoadingGenres && uiState.genres.isEmpty()) {
+    val allGenres = uiState.genres
+    val subtitle = if (uiState.isLoadingGenres && allGenres.isEmpty()) {
         stringResource(R.string.genres_subtitle_loading)
     } else {
         pluralStringResource(
             R.plurals.genres_count,
-            filteredGenres.size,
+            allGenres.size,
             scopeLabel,
-            filteredGenres.size,
+            allGenres.size,
         )
     }
 
-    val focusManager = LocalFocusManager.current
-    var isFilterFocused by remember { mutableStateOf(false) }
-    val filterPlaceholder = stringResource(
-        if (uiState.mediaType == MediaType.ANIME) {
-            R.string.genres_filter_placeholder_anime
-        } else {
-            R.string.genres_filter_placeholder_manga
-        },
-    )
     val dark = isDarkPage
-
-    val genreArtwork = remember(filteredGenres, uiState.cachedArtworkItems, uiState.enrichmentsMap) {
+    val genreArtwork = remember(allGenres, uiState.cachedArtworkItems, uiState.enrichmentsMap) {
         resolveGenreDirectoryArtwork(
-            genres = filteredGenres,
+            genres = allGenres,
             cachedArtworkItems = uiState.cachedArtworkItems,
             enrichmentsMap = uiState.enrichmentsMap,
         )
     }
-    val (artGenres, chipGenres) = remember(filteredGenres, genreArtwork) {
-        filteredGenres.partition { genreArtwork.containsKey(it.id) }
+    val (artGenres, chipGenres) = remember(allGenres, genreArtwork) {
+        allGenres.partition { genreArtwork.containsKey(it.id) }
     }
     val artColors = remember(artGenres) {
         resolveGenreDirectoryColors(artGenres)
@@ -248,6 +240,9 @@ private fun GenresDirectoryContent(
     val remainingRows = remember(artGenres) {
         if (artGenres.size > 1) artGenres.drop(1).chunked(2) else emptyList()
     }
+    val holdExplicitChipsForArtwork = uiState.selectedCategory == GenreCategory.EXPLICIT &&
+        uiState.isLoadingExplicitArtwork &&
+        chipGenres.isNotEmpty()
 
     LazyColumn(
         contentPadding = PaddingValues(bottom = navBottomInset + 32.dp),
@@ -267,21 +262,22 @@ private fun GenresDirectoryContent(
                     backContentDescription = stringResource(R.string.genres_back_cd),
                 )
 
-                MediaOmnibox(
-                    query = uiState.filterQuery,
-                    mediaType = uiState.mediaType,
-                    placeholder = filterPlaceholder,
-                    clearContentDescription = stringResource(R.string.genres_filter_clear_cd),
-                    isFocused = isFilterFocused,
-                    onFocusChange = { isFilterFocused = it },
-                    onQueryChange = onFilterQueryChange,
-                    onClearSearch = { onFilterQueryChange("") },
-                    onSelectMediaType = onMediaTypeChange,
-                    onSearch = { focusManager.clearFocus() },
-                    inputTestTag = "genres_search_input",
-                    animeSegmentTestTag = "genres_segment_anime",
-                    mangaSegmentTestTag = "genres_segment_manga",
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                ConnectedChoiceGroup(
+                    options = listOf(MediaType.ANIME, MediaType.MANGA),
+                    selected = uiState.mediaType,
+                    label = { type ->
+                        stringResource(
+                            if (type == MediaType.ANIME) {
+                                R.string.explore_scope_anime
+                            } else {
+                                R.string.explore_scope_manga
+                            },
+                        )
+                    },
+                    onSelect = onMediaTypeChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
                 )
 
                 ConnectedChoiceGroup(
@@ -355,21 +351,13 @@ private fun GenresDirectoryContent(
                 }
             }
 
-            filteredGenres.isEmpty() -> {
+            allGenres.isEmpty() -> {
                 item(key = "genres_empty", contentType = "empty") {
-                    if (trimmedFilter.isNotEmpty()) {
-                        ExpressiveEmptyState(
-                            icon = Icons.Rounded.SearchOff,
-                            title = stringResource(R.string.genres_filter_empty_title),
-                            body = stringResource(R.string.genres_filter_empty_body, trimmedFilter),
-                        )
-                    } else {
-                        ExpressiveEmptyState(
-                            icon = Icons.Rounded.Category,
-                            title = stringResource(R.string.genres_empty_title),
-                            body = stringResource(R.string.genres_empty_body),
-                        )
-                    }
+                    ExpressiveEmptyState(
+                        icon = Icons.Rounded.Category,
+                        title = stringResource(R.string.genres_empty_title),
+                        body = stringResource(R.string.genres_empty_body),
+                    )
                 }
             }
 
@@ -388,7 +376,7 @@ private fun GenresDirectoryContent(
                             cornerRadius = FEATURED_GENRE_CORNER,
                             topEndLabel = featuredGenre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },
                             isFeatured = true,
-                            titleStyle = MaterialTheme.typography.headlineSmall,
+                            titleStyle = MaterialTheme.typography.headlineMedium,
                             onClick = { onSelectGenre(featuredGenre) },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -422,7 +410,7 @@ private fun GenresDirectoryContent(
                                     height = PAIR_GENRE_HEIGHT,
                                     cornerRadius = PAIR_GENRE_CORNER,
                                     topEndLabel = genre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },
-                                    titleStyle = MaterialTheme.typography.titleMedium,
+                                    titleStyle = MaterialTheme.typography.titleLarge,
                                     onClick = { onSelectGenre(genre) },
                                     modifier = Modifier.weight(if (isWide) 1.25f else 1f),
                                 )
@@ -431,7 +419,32 @@ private fun GenresDirectoryContent(
                     }
                 }
 
-                if (chipGenres.isNotEmpty()) {
+                if (holdExplicitChipsForArtwork) {
+                    val placeholderRows = chipGenres.chunked(2)
+                    itemsIndexed(
+                        items = placeholderRows,
+                        key = { rowIndex, _ -> "explicit_skel_${uiState.mediaType}_$rowIndex" },
+                        contentType = { _, _ -> "skeleton_pair" },
+                    ) { rowIndex, pair ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(BENTO_GAP),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .padding(top = if (artGenres.isNotEmpty() || rowIndex > 0) BENTO_GAP else 0.dp),
+                        ) {
+                            pair.forEachIndexed { colIndex, _ ->
+                                val isWide = pair.size == 2 && colIndex == rowIndex % 2
+                                SkeletonBox(
+                                    shape = PAIR_SKELETON_SHAPE,
+                                    modifier = Modifier
+                                        .weight(if (isWide) 1.25f else 1f)
+                                        .height(PAIR_GENRE_HEIGHT),
+                                )
+                            }
+                        }
+                    }
+                } else if (chipGenres.isNotEmpty()) {
                     item(
                         key = "chips_${uiState.mediaType}_${uiState.selectedCategory}",
                         contentType = "genre_chips",
@@ -558,6 +571,16 @@ private fun GenreBrowseContent(
             }
     }
 
+    val heroItem = distinctItems.firstOrNull()
+    val heroEnrichment = heroItem?.let { uiState.enrichmentFor(it) }
+    val heroImageUrl = heroEnrichment?.bannerUrl ?: heroItem?.posterUrl ?: heroEnrichment?.hdCoverUrl
+    val genreName = uiState.selectedGenreName ?: stringResource(R.string.genres_title)
+    val dark = isDarkPage
+    val genreSeed = remember(genreName, heroEnrichment?.coverAccentHex) {
+        heroEnrichment?.coverAccentHex?.let { Color(it) } ?: resolveGenreSeedColor(genreName)
+    }
+    val heroScheme = remember(genreSeed, dark) { genreTileColorScheme(genreSeed, dark) }
+
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(bottom = navBottomInset + 32.dp),
@@ -570,11 +593,18 @@ private fun GenreBrowseContent(
                     .fillMaxWidth()
                     .padding(bottom = 14.dp),
             ) {
-                ExpressivePageHeader(
-                    title = uiState.selectedGenreName ?: stringResource(R.string.genres_title),
+                GenreHeroBanner(
+                    title = genreName,
                     subtitle = subtitle,
-                    onBackClick = onBack,
-                    backContentDescription = stringResource(R.string.genres_back_cd),
+                    imageUrl = heroImageUrl,
+                    heroItemTitle = heroItem?.displayTitle(uiState.titleLanguage),
+                    containerColor = heroScheme.primaryContainer,
+                    accentColor = heroScheme.primary,
+                    onContainerColor = heroScheme.onPrimaryContainer,
+                    onBack = onBack,
+                    onOpenHero = heroItem?.let { item ->
+                        { onOpenDetail(item.malId, item.mediaType) }
+                    },
                 )
 
                 ConnectedChoiceGroup(
@@ -705,6 +735,154 @@ private fun GenreBrowseContent(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenreHeroBanner(
+    title: String,
+    subtitle: String,
+    imageUrl: String?,
+    heroItemTitle: String?,
+    containerColor: Color,
+    accentColor: Color,
+    onContainerColor: Color,
+    onBack: () -> Unit,
+    onOpenHero: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val pageBackground = MaterialTheme.colorScheme.background
+    val hasArtwork = !imageUrl.isNullOrBlank()
+    val heroTitleColor = if (hasArtwork) accentColor else onContainerColor
+    val subtitleColor = if (hasArtwork) {
+        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f)
+    } else {
+        onContainerColor.copy(alpha = 0.78f)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(GENRE_HERO_HEIGHT)
+            .background(containerColor),
+    ) {
+        if (hasArtwork) {
+            val request = remember(context, imageUrl) {
+                ImageRequest.Builder(context)
+                    .data(imageUrl)
+                    .crossfade(250)
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to containerColor.copy(alpha = 0.22f),
+                            0.38f to Color.Transparent,
+                            0.74f to pageBackground.copy(alpha = 0.78f),
+                            1f to pageBackground,
+                        ),
+                    ),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to containerColor,
+                            0.75f to containerColor.copy(alpha = 0.85f),
+                            1f to pageBackground,
+                        ),
+                    ),
+            )
+        }
+
+        ExpressiveBackButton(
+            onClick = onBack,
+            contentDescription = stringResource(R.string.genres_back_cd),
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(start = 16.dp, top = 8.dp),
+        )
+
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.displayMedium.copy(
+                    fontSize = 44.sp,
+                    lineHeight = 46.sp,
+                    letterSpacing = (-1.2).sp,
+                ),
+                fontWeight = FontWeight.Black,
+                color = heroTitleColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (!heroItemTitle.isNullOrBlank() && onOpenHero != null) {
+                    val interaction = remember { MutableInteractionSource() }
+                    Surface(
+                        onClick = onOpenHero,
+                        interactionSource = interaction,
+                        shape = CircleShape,
+                        color = containerColor.copy(alpha = 0.90f),
+                        contentColor = onContainerColor,
+                        modifier = Modifier
+                            .heightIn(min = 38.dp)
+                            .expressiveSquish(interaction, 0.96f),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+                        ) {
+                            Text(
+                                text = heroItemTitle,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelLarge.tabular(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = subtitleColor,
+                    maxLines = 1,
+                )
             }
         }
     }
