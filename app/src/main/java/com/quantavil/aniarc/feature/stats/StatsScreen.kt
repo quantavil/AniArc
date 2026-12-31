@@ -167,7 +167,7 @@ internal fun StatsContent(
                         scope = uiState.selectedScope,
                         stats = stats,
                         totalTitles = totalTitles,
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = AniArcSpacing.ScreenHorizontal),
                     )
                 }
 
@@ -178,7 +178,7 @@ internal fun StatsContent(
                         scope = uiState.selectedScope,
                         mode = uiState.statusMode,
                         onModeChange = onSelectStatusMode,
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = AniArcSpacing.ScreenHorizontal),
                     )
                 }
 
@@ -188,7 +188,7 @@ internal fun StatsContent(
                         stats = stats,
                         selectedScore = uiState.selectedScoreBar,
                         onBarClick = onToggleScoreBar,
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = AniArcSpacing.ScreenHorizontal),
                     )
                 }
 

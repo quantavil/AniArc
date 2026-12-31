@@ -11,22 +11,13 @@ import com.quantavil.aniarc.core.domain.model.StudioRef
 import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
-import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 object MalMappers {
-    private val JST_ZONE: ZoneId = ZoneId.of("Asia/Tokyo")
-    private val LOCAL_TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
-
     private val YEAR_PREFIX_REGEX = Regex("^(\\d{4})")
 
     fun mapMalStatusToDomain(raw: String?): ListStatus = when (raw?.lowercase(Locale.ROOT)) {
@@ -300,43 +291,12 @@ object MalMappers {
         startTime: String?,
         targetZone: ZoneId = ZoneId.systemDefault(),
         referenceInstant: Instant = Instant.now(),
-    ): String? {
-        val rawDay = dayOfTheWeek?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() && it != "other" }
-        val rawTime = startTime?.trim()?.takeIf { it.isNotEmpty() }
-        val parsedDay = when (rawDay) {
-            "monday" -> DayOfWeek.MONDAY
-            "tuesday" -> DayOfWeek.TUESDAY
-            "wednesday" -> DayOfWeek.WEDNESDAY
-            "thursday" -> DayOfWeek.THURSDAY
-            "friday" -> DayOfWeek.FRIDAY
-            "saturday" -> DayOfWeek.SATURDAY
-            "sunday" -> DayOfWeek.SUNDAY
-            else -> null
-        }
-        val parsedTime = rawTime?.let {
-            runCatching { LocalTime.parse(it, LOCAL_TIME_FORMAT) }.getOrNull()
-        }
-        if (parsedDay != null && parsedTime != null) {
-            val baseJstDate = referenceInstant.atZone(JST_ZONE)
-                .toLocalDate()
-                .with(TemporalAdjusters.nextOrSame(parsedDay))
-            val jstZoned = ZonedDateTime.of(baseJstDate, parsedTime, JST_ZONE)
-            val localZoned = jstZoned.withZoneSameInstant(targetZone)
-            val dayLabel = localZoned.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
-            val timeLabel = localZoned.format(LOCAL_TIME_FORMAT)
-            val zoneLabel = localZoned.zone.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-            return "$dayLabel at $timeLabel $zoneLabel"
-        }
-        val fallbackDay = rawDay?.replaceFirstChar {
-            if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString()
-        }
-        return when {
-            !fallbackDay.isNullOrEmpty() && !rawTime.isNullOrEmpty() -> "$fallbackDay at $rawTime JST"
-            !fallbackDay.isNullOrEmpty() -> fallbackDay
-            !rawTime.isNullOrEmpty() -> "$rawTime JST"
-            else -> null
-        }
-    }
+    ): String? = com.quantavil.aniarc.core.common.formatBroadcastLocal(
+        dayOfTheWeek = dayOfTheWeek,
+        startTime = startTime,
+        targetZone = targetZone,
+        referenceInstant = referenceInstant,
+    )
 
     /**
      * Builds form parameters for PATCH /v2/{anime|manga}/{id}/my_list_status.

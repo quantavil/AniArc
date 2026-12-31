@@ -39,7 +39,7 @@ internal fun mapTopAnimeToMediaItem(dto: JikanTopAnimeDto): MediaItem? {
         releaseYear = dto.year?.takeIf { it > 0 },
         season = dto.season?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() },
         studiosOrAuthors = dto.studios.mapNotNull { it.name?.trim()?.takeIf(String::isNotEmpty) },
-        genres = dto.genres.mapNotNull { it.name?.trim()?.takeIf(String::isNotEmpty) }.toSet(),
+        genres = mergeGenreNames(dto.genres, dto.explicitGenres, dto.themes, dto.demographics),
         synopsis = dto.synopsis?.trim()?.takeIf { it.isNotEmpty() },
     )
 }
@@ -73,9 +73,28 @@ internal fun mapMangaToMediaItem(dto: JikanMangaSummaryDto): MediaItem? {
         memberCount = dto.members?.takeIf { it > 0 },
         releaseYear = dto.published?.prop?.from?.year?.takeIf { it > 0 },
         studiosOrAuthors = dto.authors.mapNotNull { it.name?.trim()?.takeIf(String::isNotEmpty) },
-        genres = dto.genres.mapNotNull { it.name?.trim()?.takeIf(String::isNotEmpty) }.toSet(),
+        genres = mergeGenreNames(dto.genres, dto.explicitGenres, dto.themes, dto.demographics),
         synopsis = dto.synopsis?.trim()?.takeIf { it.isNotEmpty() },
     )
+}
+
+private fun mergeGenreNames(
+    genres: List<JikanNameDto>,
+    explicitGenres: List<JikanNameDto>,
+    themes: List<JikanNameDto>,
+    demographics: List<JikanNameDto>,
+): Set<String> {
+    val seen = HashSet<String>()
+    val result = LinkedHashSet<String>()
+    for (list in listOf(genres, explicitGenres, themes, demographics)) {
+        for (dto in list) {
+            val trimmed = dto.name?.trim()?.takeIf(String::isNotEmpty) ?: continue
+            if (seen.add(trimmed.lowercase(Locale.ROOT))) {
+                result.add(trimmed)
+            }
+        }
+    }
+    return result
 }
 
 internal fun mapReviewsResponse(dto: JikanReviewsResponseDto): List<MediaReview> = dto.data.map { review ->

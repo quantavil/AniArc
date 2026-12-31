@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,6 +51,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +61,7 @@ import coil3.compose.AsyncImage
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.formatCompactCount
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveChoicePills
+import com.quantavil.aniarc.core.designsystem.components.FullscreenImageViewerDialog
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
 import com.quantavil.aniarc.core.designsystem.components.ScoreBadge
@@ -106,7 +110,6 @@ internal fun OverviewTabContent(
     ageRating: String? = null,
     background: String? = null,
     pictures: List<String> = emptyList(),
-    onOpenUrl: (String) -> Unit = {},
     videos: List<MediaVideo> = emptyList(),
     videosError: String? = null,
     onRetryVideos: () -> Unit = {},
@@ -226,13 +229,25 @@ internal fun OverviewTabContent(
         }
 
         if (pictures.isNotEmpty()) {
+            var viewerInitialIndex by remember(pictures) { mutableStateOf<Int?>(null) }
             DetailGallerySection(
                 pictures = pictures,
-                onPictureClick = onOpenUrl,
+                onPictureClick = { index -> viewerInitialIndex = index },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = AniArcSpacing.SectionVertical),
             )
+            viewerInitialIndex?.let { startIndex ->
+                FullscreenImageViewerDialog(
+                    imageUrls = pictures,
+                    initialIndex = startIndex,
+                    closeContentDescription = stringResource(R.string.detail_gallery_close_cd),
+                    imageContentDescription = { index, total ->
+                        stringResource(R.string.detail_gallery_image_cd, index, total)
+                    },
+                    onDismiss = { viewerInitialIndex = null },
+                )
+            }
         }
 
         if (media.mediaType == MediaType.ANIME && videos.isNotEmpty()) {
@@ -315,13 +330,16 @@ internal fun OverviewTabContent(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DetailSynopsisSection(
-    synopsis: String,
+private fun ExpandableTextSection(
+    title: String,
+    text: String,
+    collapsedMaxLines: Int,
+    titleStyle: androidx.compose.ui.text.TextStyle,
     expanded: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var hasOverflow by remember(synopsis) { mutableStateOf(false) }
+    var hasOverflow by remember(text) { mutableStateOf(false) }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -329,16 +347,16 @@ private fun DetailSynopsisSection(
             .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()),
     ) {
         Text(
-            text = stringResource(R.string.detail_synopsis),
-            style = MaterialTheme.typography.titleLarge,
+            text = title,
+            style = titleStyle,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
-            text = synopsis,
+            text = text,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = if (expanded) Int.MAX_VALUE else 4,
+            maxLines = if (expanded) Int.MAX_VALUE else collapsedMaxLines,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { result ->
                 if (!expanded) {
@@ -364,6 +382,24 @@ private fun DetailSynopsisSection(
             }
         }
     }
+}
+
+@Composable
+private fun DetailSynopsisSection(
+    synopsis: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ExpandableTextSection(
+        title = stringResource(R.string.detail_synopsis),
+        text = synopsis,
+        collapsedMaxLines = 4,
+        titleStyle = MaterialTheme.typography.titleLarge,
+        expanded = expanded,
+        onToggle = onToggle,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -892,43 +928,21 @@ private fun DetailBackgroundSection(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = modifier.animateContentSize(),
-    ) {
-        Text(
-            text = stringResource(R.string.detail_background),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = background,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = if (expanded) Int.MAX_VALUE else 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (background.length > 180) {
-            TextButton(
-                onClick = onToggle,
-                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (expanded) R.string.detail_show_less else R.string.detail_read_more,
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-    }
+    ExpandableTextSection(
+        title = stringResource(R.string.detail_background),
+        text = background,
+        collapsedMaxLines = 3,
+        titleStyle = MaterialTheme.typography.titleMedium,
+        expanded = expanded,
+        onToggle = onToggle,
+        modifier = modifier,
+    )
 }
 
 @Composable
 private fun DetailGallerySection(
     pictures: List<String>,
-    onPictureClick: (String) -> Unit,
+    onPictureClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -940,20 +954,22 @@ private fun DetailGallerySection(
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
         ) {
-            items(
+            itemsIndexed(
                 items = pictures,
-                key = { "gallery_$it" },
-            ) { url ->
+                key = { _, url -> "gallery_$url" },
+            ) { index, url ->
                 val interaction = remember { MutableInteractionSource() }
+                val imageCd = stringResource(R.string.detail_gallery_image_cd, index + 1, pictures.size)
                 Surface(
-                    onClick = { onPictureClick(url) },
+                    onClick = { onPictureClick(index) },
                     interactionSource = interaction,
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
                         .width(120.dp)
                         .aspectRatio(0.72f)
-                        .expressiveSquish(interaction, 0.96f),
+                        .expressiveSquish(interaction, 0.96f)
+                        .semantics { contentDescription = imageCd },
                 ) {
                     AsyncImage(
                         model = url,

@@ -412,7 +412,7 @@ internal fun CompactTogglePill(
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    minHeight: Dp = 34.dp,
+    minHeight: Dp = 40.dp,
     textStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelSmall,
 ) {
     val scheme = MaterialTheme.colorScheme

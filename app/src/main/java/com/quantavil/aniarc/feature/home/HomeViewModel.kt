@@ -108,7 +108,7 @@ class HomeViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val initialEnabled = try {
-                runCatchingNonCancel {
+                val enabled = runCatchingNonCancel {
                     val prefs = preferencesRepository.preferences.first()
                     if (prefs.useDemoMode) {
                         mediaRepository.seedDemoDataIfEmpty()
@@ -117,14 +117,15 @@ class HomeViewModel @Inject constructor(
                 }.onFailure { e ->
                     Timber.w(e, "Failed to seed initial Home data")
                 }.getOrElse { HomeSection.entries.toSet() }
+
+                fetchHomeCatalogs(
+                    enabledSections = enabled,
+                    markOfflineOnFailure = true,
+                )
+                enabled
             } finally {
                 remoteState.value = remoteState.value.copy(isInitialized = true)
             }
-
-            fetchHomeCatalogs(
-                enabledSections = initialEnabled,
-                markOfflineOnFailure = true,
-            )
             runCatchingNonCancel {
                 syncCoordinator.refreshEnrichment(force = false)
             }.onFailure { e ->

@@ -263,6 +263,9 @@ data class JikanTopAnimeDto(
     val status: String? = null,
     val synopsis: String? = null,
     val genres: List<JikanNameDto> = emptyList(),
+    @SerialName("explicit_genres") val explicitGenres: List<JikanNameDto> = emptyList(),
+    val themes: List<JikanNameDto> = emptyList(),
+    val demographics: List<JikanNameDto> = emptyList(),
     val studios: List<JikanNameDto> = emptyList(),
 )
 
@@ -397,4 +400,7 @@ data class JikanMangaSummaryDto(
     val published: JikanPublishedDto? = null,
     val authors: List<JikanNameDto> = emptyList(),
     val genres: List<JikanNameDto> = emptyList(),
+    @SerialName("explicit_genres") val explicitGenres: List<JikanNameDto> = emptyList(),
+    val themes: List<JikanNameDto> = emptyList(),
+    val demographics: List<JikanNameDto> = emptyList(),
 )

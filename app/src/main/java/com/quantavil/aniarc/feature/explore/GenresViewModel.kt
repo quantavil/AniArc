@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.GenreCategory
-import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaGenre
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -25,7 +24,6 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,7 +32,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -88,15 +85,15 @@ class GenresViewModel @Inject constructor(
         ),
     )
 
-    private val _events = Channel<QuickAddEvent>(Channel.BUFFERED)
-    val events: Flow<QuickAddEvent> = _events.receiveAsFlow()
+    private val itemActions = ExploreItemActions(
+        scope = viewModelScope,
+        mediaRepository = mediaRepository,
+        syncCoordinator = syncCoordinator,
+        logLabel = "genre",
+    )
+    val events: Flow<QuickAddEvent> = itemActions.events
 
-    private val entriesByTypeFlow = combine(
-        mediaRepository.observeAllEntriesMap(MediaType.ANIME),
-        mediaRepository.observeAllEntriesMap(MediaType.MANGA),
-    ) { animeMap, mangaMap ->
-        animeMap to mangaMap
-    }
+    private val entriesByTypeFlow = mediaRepository.observeEntriesByType()
 
     private val prefsSliceFlow = preferencesRepository.preferences
         .map { prefs -> prefs.titleLanguage to prefs.allowNsfw }
@@ -104,12 +101,7 @@ class GenresViewModel @Inject constructor(
 
     private val enrichmentsFlow = mediaRepository.observeAllEnrichmentsMap()
 
-    private val artworkPoolsByTypeFlow = combine(
-        mediaRepository.observeCachedArtworkPool(MediaType.ANIME, ARTWORK_POOL_LIMIT),
-        mediaRepository.observeCachedArtworkPool(MediaType.MANGA, ARTWORK_POOL_LIMIT),
-    ) { animePool, mangaPool ->
-        animePool to mangaPool
-    }
+    private val artworkPoolsByTypeFlow = mediaRepository.observeArtworkPoolsByType(ARTWORK_POOL_LIMIT)
 
     val uiState: StateFlow<GenresUiState> = combine(
         _localState,
@@ -135,7 +127,7 @@ class GenresViewModel @Inject constructor(
         )
 
     private val genreCache = mutableMapOf<Pair<MediaType, GenreCategory>, List<MediaGenre>>()
-    private val pendingAdds: MutableSet<Pair<Int, MediaType>> = ConcurrentHashMap.newKeySet()
+    private val prefetchedExplicitGenres: MutableSet<Pair<MediaType, Int>> = ConcurrentHashMap.newKeySet()
     private var genresJob: Job? = null
     private var itemsJob: Job? = null
     private var loadMoreJob: Job? = null
@@ -373,7 +365,7 @@ class GenresViewModel @Inject constructor(
                                 isLoadingMore = false,
                             )
                         }
-                        enrichMissingItems(page.items, type)
+                        upsertAndEnrich(page.items, type)
                     }
                     .onFailure { err ->
                         Timber.w(err, "Failed to load next genre page %d for %s genre=%d", nextPage, type, genreId)
@@ -411,23 +403,7 @@ class GenresViewModel @Inject constructor(
     }
 
     fun quickAdd(media: MediaItem) {
-        val key = media.malId to media.mediaType
-        if (!pendingAdds.add(key)) return
-        viewModelScope.launch {
-            try {
-                val title = media.displayTitle(uiState.value.titleLanguage)
-                val result = mediaRepository.addToLibrary(media, ListStatus.PLANNING)
-                result
-                    .onSuccess {
-                        _events.send(QuickAddEvent.AddedToLibrary(title, media.malId, media.mediaType))
-                    }
-                    .onFailure {
-                        _events.send(QuickAddEvent.AddFailed(title))
-                    }
-            } finally {
-                pendingAdds.remove(key)
-            }
-        }
+        itemActions.quickAdd(media, uiState.value.titleLanguage)
     }
 
     private fun resolveGenreByName(
@@ -521,6 +497,9 @@ class GenresViewModel @Inject constructor(
                     genresError = null,
                 )
             }
+            if (category == GenreCategory.EXPLICIT && _localState.value.allowNsfw) {
+                prefetchMissingExplicitGenreArtwork(type, cached, forceRefresh = false)
+            }
             return
         }
 
@@ -553,6 +532,9 @@ class GenresViewModel @Inject constructor(
                                 hasGenresError = false,
                                 genresError = null,
                             )
+                        }
+                        if (category == GenreCategory.EXPLICIT && _localState.value.allowNsfw) {
+                            prefetchMissingExplicitGenreArtwork(type, list, forceRefresh = forceRefresh)
                         }
                     }
                     .onFailure { err ->
@@ -624,7 +606,7 @@ class GenresViewModel @Inject constructor(
                                 itemsError = null,
                             )
                         }
-                        enrichMissingItems(page.items, type)
+                        upsertAndEnrich(page.items, type)
                     }
                     .onFailure { err ->
                         Timber.w(err, "Failed to fetch media for %s genre=%d", type, genreId)
@@ -650,29 +632,60 @@ class GenresViewModel @Inject constructor(
         }
     }
 
-    private fun enrichMissingItems(items: List<MediaItem>, type: MediaType) {
-        val currentMap = uiState.value.enrichmentsMap
-        val missingIds = items
-            .asSequence()
-            .filter { it.mediaType == type }
-            .map { it.malId }
-            .filter { id -> (id to type) !in currentMap }
-            .distinct()
-            .take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
-            .toList()
-        if (missingIds.isEmpty()) return
-        viewModelScope.launch {
-            runCatchingNonCancel {
-                syncCoordinator.enrichMediaIds(missingIds, type)
-            }.onFailure { e ->
-                Timber.w(e, "Failed to enrich genre items for %s", type)
+    private fun prefetchMissingExplicitGenreArtwork(
+        type: MediaType,
+        genres: List<MediaGenre>,
+        forceRefresh: Boolean,
+    ) {
+        if (!_localState.value.allowNsfw || genres.isEmpty()) return
+        val pool = uiState.value.cachedArtworkItems
+        val missingGenres = genres.filter { genre ->
+            val token = normalizeGenreMatchToken(genre.name)
+            val hasMatch = pool.any { it.matchesGenreName(genre.name, token) }
+            val key = type to genre.id
+            !hasMatch && (forceRefresh || key !in prefetchedExplicitGenres)
+        }
+        if (missingGenres.isEmpty()) return
+
+        missingGenres.forEach { genre ->
+            val key = type to genre.id
+            prefetchedExplicitGenres.add(key)
+            viewModelScope.launch {
+                val result = detailExtrasRepository.fetchMediaByGenre(
+                    type = type,
+                    genreId = genre.id,
+                    page = 1,
+                    orderBy = ORDER_MEMBERS,
+                    allowNsfw = true,
+                    forceRefresh = forceRefresh,
+                )
+                result
+                    .onSuccess { page ->
+                        if (page.items.isNotEmpty()) {
+                            upsertAndEnrich(page.items, type)
+                        }
+                    }
+                    .onFailure { err ->
+                        prefetchedExplicitGenres.remove(key)
+                        Timber.w(err, "Failed to prefetch explicit genre artwork for %s genre=%d", type, genre.id)
+                    }
             }
         }
+    }
+
+    private suspend fun upsertAndEnrich(items: List<MediaItem>, type: MediaType) {
+        if (items.isEmpty()) return
+        runCatchingNonCancel {
+            mediaRepository.upsertMediaItems(items)
+        }.onFailure { err ->
+            Timber.w(err, "Failed to upsert genre items for %s", type)
+        }
+        itemActions.enrichMissingItems(items, type, uiState.value.enrichmentsMap)
     }
 
     companion object {
         const val ORDER_MEMBERS = "members"
         const val ORDER_SCORE = "score"
-        const val ARTWORK_POOL_LIMIT = 800
+        const val ARTWORK_POOL_LIMIT = EXPLORE_ARTWORK_POOL_LIMIT
     }
 }

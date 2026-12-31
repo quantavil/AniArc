@@ -79,6 +79,10 @@ object ExpressiveMotion {
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
+    fun <T> fastSpatialSpec(): AnimationSpec<T> = if (reducedMotion()) snap() else MaterialTheme.motionScheme.fastSpatialSpec()
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Composable
     fun finiteEffectsSpec(): FiniteAnimationSpec<Float> = if (reducedMotion()) snap() else MaterialTheme.motionScheme.defaultEffectsSpec()
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)

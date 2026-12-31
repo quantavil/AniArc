@@ -30,6 +30,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.time.Duration.Companion.milliseconds
+import com.quantavil.aniarc.core.common.normalizeArticleUrl as normalizeCommonArticleUrl
 import com.quantavil.aniarc.core.network.mal.parseMalLinkTarget as parseLinkTarget
 import org.w3c.dom.Element as XmlElement
 import org.w3c.dom.Node as XmlNode
@@ -99,14 +100,19 @@ class MalNewsClient internal constructor(
         }
     }
 
-    suspend fun fetchArticleDetail(url: String): Result<NewsArticleDetail> {
+    suspend fun fetchArticleDetail(
+        url: String,
+        forceRefresh: Boolean = false,
+    ): Result<NewsArticleDetail> {
         val normalizedUrl = normalizeArticleUrl(url)
         if (!isPinnedMalNewsUrl(normalizedUrl)) {
             return Result.failure(IllegalArgumentException("Invalid article URL"))
         }
 
-        articleCache.get(normalizedUrl)?.let { cached ->
-            return Result.success(cached)
+        if (!forceRefresh) {
+            articleCache.get(normalizedUrl)?.let { cached ->
+                return Result.success(cached)
+            }
         }
 
         return runCatchingNonCancel {
@@ -126,7 +132,9 @@ class MalNewsClient internal constructor(
             val parsed = withContext(Dispatchers.Default) {
                 parseArticleHtml(url = normalizedUrl, html = html)
             }
-            articleCache.put(normalizedUrl, parsed)
+            if (parsed.blocks.isNotEmpty()) {
+                articleCache.put(normalizedUrl, parsed)
+            }
             parsed
         }
     }
@@ -241,20 +249,7 @@ class MalNewsClient internal constructor(
                 (host == "myanimelist.net" || host == "www.myanimelist.net")
         }
 
-        internal fun normalizeArticleUrl(rawUrl: String): String {
-            val trimmed = rawUrl.trim()
-            if (trimmed.isEmpty()) return ""
-            val hashIndex = trimmed.indexOf('#')
-            val withoutHash = if (hashIndex >= 0) trimmed.substring(0, hashIndex) else trimmed
-            val queryIndex = withoutHash.indexOf('?')
-            if (queryIndex < 0) return withoutHash
-            val base = withoutHash.substring(0, queryIndex)
-            val query = withoutHash.substring(queryIndex + 1)
-            val keptParams = query.split('&').filter { param ->
-                param.isNotBlank() && !param.substringBefore('=').equals("_location", ignoreCase = true)
-            }
-            return if (keptParams.isEmpty()) base else "$base?${keptParams.joinToString("&")}"
-        }
+        internal fun normalizeArticleUrl(rawUrl: String): String = normalizeCommonArticleUrl(rawUrl)
 
         private fun normalizeWhitespace(raw: String): String = normalizeArticleWhitespace(raw)
 

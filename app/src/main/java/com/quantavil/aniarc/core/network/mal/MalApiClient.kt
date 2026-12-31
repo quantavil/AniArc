@@ -257,11 +257,11 @@ class MalApiClient internal constructor(
         const val BASE_URL = "https://$MAL_API_HOST/v2"
 
         const val ANIME_LIST_FIELDS =
-            "list_status{status,score,num_episodes_watched,is_rewatching,num_times_rewatched,start_date,finish_date,comments,updated_at}," +
+            "list_status{status,score,num_episodes_watched,num_times_rewatched,start_date,finish_date,comments,updated_at}," +
                 "num_episodes,average_episode_duration,mean,rank,popularity,genres,media_type,status,start_season,alternative_titles,studios"
 
         const val MANGA_LIST_FIELDS =
-            "list_status{status,score,num_chapters_read,num_volumes_read,is_rereading,num_times_reread,start_date,finish_date,comments,updated_at}," +
+            "list_status{status,score,num_chapters_read,num_volumes_read,num_times_reread,start_date,finish_date,comments,updated_at}," +
                 "num_chapters,num_volumes,mean,rank,popularity,genres,media_type,status,start_date,alternative_titles,authors{first_name,last_name}"
 
         private const val ANIME_SUMMARY_FIELDS =
@@ -274,7 +274,7 @@ class MalApiClient internal constructor(
             "alternative_titles,synopsis,mean,rank,popularity,num_list_users,num_scoring_users," +
                 "genres,media_type,status,num_episodes,average_episode_duration," +
                 "start_date,end_date,start_season,studios,broadcast,source,rating,background,pictures,statistics," +
-                "my_list_status{status,score,num_episodes_watched,is_rewatching,num_times_rewatched," +
+                "my_list_status{status,score,num_episodes_watched,num_times_rewatched," +
                 "start_date,finish_date,comments,updated_at}," +
                 "related_anime{main_picture,mean,media_type,num_list_users},related_manga{main_picture,mean,media_type,num_list_users}," +
                 "recommendations{alternative_titles,main_picture,mean,media_type,num_episodes,num_list_users}"
@@ -283,7 +283,7 @@ class MalApiClient internal constructor(
             "alternative_titles,synopsis,mean,rank,popularity,num_list_users,num_scoring_users," +
                 "genres,media_type,status,num_chapters,num_volumes," +
                 "start_date,end_date,background,pictures,authors{first_name,last_name},serialization," +
-                "my_list_status{status,score,num_chapters_read,num_volumes_read,is_rereading," +
+                "my_list_status{status,score,num_chapters_read,num_volumes_read," +
                 "num_times_reread,start_date,finish_date,comments,updated_at}," +
                 "related_anime{main_picture,mean,media_type,num_list_users},related_manga{main_picture,mean,media_type,num_list_users}," +
                 "recommendations{alternative_titles,main_picture,mean,media_type,num_chapters,num_list_users}"

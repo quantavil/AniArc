@@ -68,7 +68,7 @@ fun SeasonalChartScreen(
     onBack: () -> Unit,
     onOpenDetail: (Int, MediaType) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: ExploreViewModel = hiltViewModel(),
+    viewModel: SeasonalChartViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }

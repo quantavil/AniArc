@@ -1,8 +1,6 @@
 package com.quantavil.aniarc.feature.stats
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import java.util.Locale
 
@@ -52,10 +51,7 @@ fun ScoreHistogramCanvas(
         val target = if (totalRated == 0) 0f else count.toFloat() / maxCount.toFloat()
         animateFloatAsState(
             targetValue = target,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
+            animationSpec = ExpressiveMotion.spatialSpec(),
             label = "score_bar_$score",
         ).value
     }

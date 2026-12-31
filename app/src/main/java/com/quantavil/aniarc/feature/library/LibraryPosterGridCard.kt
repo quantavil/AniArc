@@ -351,7 +351,7 @@ internal fun LibraryPosterGridCard(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(36.dp)
+                            .height(40.dp)
                             .clip(stepperShape)
                             .background(scheme.surfaceContainerHigh)
                             .border(1.dp, borderColor, stepperShape),
@@ -371,7 +371,7 @@ internal fun LibraryPosterGridCard(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .width(30.dp)
+                                    .width(32.dp)
                                     .fillMaxHeight()
                                     .clickable(enabled = canDecrement, onClick = onDecrement)
                                     .testTag("library_grid_minus_one_${item.media.malId}")
@@ -418,7 +418,7 @@ internal fun LibraryPosterGridCard(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .width(30.dp)
+                                    .width(32.dp)
                                     .fillMaxHeight()
                                     .clickable(enabled = canIncrement, onClick = onPlusOne)
                                     .testTag("library_grid_plus_one_${item.media.malId}")

@@ -195,6 +195,7 @@ class MediaRepositoryImpl @Inject constructor(
             if (syncEngine.currentSessionEpoch() != capturedEpoch) {
                 return@withTransaction null
             }
+            syncEngine.recordMutatedKeyDuringSync(malId, type)
             val existingEntity = userEntryDao.getByIdIncludingPending(malId, type)
                 ?: return@withTransaction null
             if (existingEntity.syncState == SyncState.PENDING_DELETE) {
@@ -256,6 +257,7 @@ class MediaRepositoryImpl @Inject constructor(
         val capturedEpoch = syncEngine.currentSessionEpoch()
         val restored = database.withTransaction {
             if (syncEngine.currentSessionEpoch() != capturedEpoch) return@withTransaction null
+            syncEngine.recordMutatedKeyDuringSync(entry.malId, entry.mediaType)
             val existing = userEntryDao.getByIdIncludingPending(entry.malId, entry.mediaType)
             val updated = entry.copy(
                 updatedAtEpochMs = System.currentTimeMillis(),
@@ -276,6 +278,7 @@ class MediaRepositoryImpl @Inject constructor(
         val capturedEpoch = syncEngine.currentSessionEpoch()
         val pending = database.withTransaction {
             if (syncEngine.currentSessionEpoch() != capturedEpoch) return@withTransaction null
+            syncEngine.recordMutatedKeyDuringSync(entry.malId, entry.mediaType)
             val existing = userEntryDao.getByIdIncludingPending(entry.malId, entry.mediaType)
             val updated = entry.copy(
                 updatedAtEpochMs = System.currentTimeMillis(),
@@ -313,6 +316,7 @@ class MediaRepositoryImpl @Inject constructor(
             }
 
             insertedNew = true
+            syncEngine.recordMutatedKeyDuringSync(media.malId, media.mediaType)
             val entry = UserEntry(
                 malId = media.malId,
                 mediaType = media.mediaType,

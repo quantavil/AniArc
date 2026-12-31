@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
+import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 import com.quantavil.aniarc.core.designsystem.theme.tabular
@@ -87,11 +88,13 @@ internal fun StatsMediaTabContent(
     modifier: Modifier = Modifier,
 ) {
     val isAnime = mediaType == MediaType.ANIME
-    val validScoreStats = scoreStats?.takeIf { it.total > 0 || it.scores.any { b -> b.votes > 0 } }
+    val hasStatusCounts = scoreStats != null &&
+        (scoreStats.watching + scoreStats.completed + scoreStats.onHold + scoreStats.dropped + scoreStats.planToWatch) > 0
+    val hasScoreBuckets = scoreStats != null && scoreStats.scores.any { it.votes > 0 }
     val validThemes = themes?.takeIf { isAnime && (it.openings.isNotEmpty() || it.endings.isNotEmpty()) }
     val hasLinks = externalLinks.isNotEmpty()
 
-    val anyContent = validScoreStats != null || validThemes != null || hasLinks
+    val anyContent = hasStatusCounts || hasScoreBuckets || validThemes != null || hasLinks
     val anyLoading = isScoreStatsLoading || (isAnime && isThemesLoading) || isExternalLinksLoading
     val anyError = scoreStatsError != null || (isAnime && themesError != null) || externalLinksError != null
 
@@ -128,26 +131,21 @@ internal fun StatsMediaTabContent(
                 modifier = modifier.fillMaxWidth(),
             ) {
                 // Score distribution + proportional status breakdown
-                when {
-                    validScoreStats != null -> {
-                        ScoreDistributionSection(
-                            stats = validScoreStats,
-                            mediaType = mediaType,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
-                        )
-                    }
-
-                    scoreStatsError != null -> {
-                        InlineSectionErrorCard(
-                            title = stringResource(R.string.detail_stats_section_error_scores),
-                            onRetry = onRetryScoreStats,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
-                        )
-                    }
+                val hasScoreData = hasScoreBuckets || hasStatusCounts
+                val hasScorePendingOrError = isScoreStatsLoading || scoreStatsError != null
+                if (hasScoreData || hasScorePendingOrError) {
+                    ScoreDistributionSection(
+                        stats = scoreStats,
+                        hasScoreBuckets = hasScoreBuckets,
+                        hasStatusCounts = hasStatusCounts,
+                        isScoreStatsLoading = isScoreStatsLoading,
+                        scoreStatsError = scoreStatsError,
+                        onRetryScoreStats = onRetryScoreStats,
+                        mediaType = mediaType,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                    )
                 }
 
                 // Theme Songs (anime only)
@@ -205,8 +203,70 @@ internal fun StatsMediaTabContent(
 
 @Composable
 private fun ScoreDistributionSection(
-    stats: MediaScoreStats,
+    stats: MediaScoreStats?,
+    hasScoreBuckets: Boolean,
+    hasStatusCounts: Boolean,
+    isScoreStatsLoading: Boolean,
+    scoreStatsError: String?,
+    onRetryScoreStats: () -> Unit,
     mediaType: MediaType,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = modifier,
+    ) {
+        when {
+            hasScoreBuckets && stats != null -> {
+                ScoreHistogramCard(
+                    stats = stats,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            isScoreStatsLoading -> {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        SkeletonBox(shape = AniArcShapeTokens.Chip, modifier = Modifier.width(156.dp).height(22.dp))
+                        SkeletonBox(shape = AniArcShapeTokens.Chip, modifier = Modifier.width(72.dp).height(18.dp))
+                    }
+                    SkeletonBox(
+                        shape = AniArcShapeTokens.PosterCard,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(198.dp),
+                    )
+                }
+            }
+
+            scoreStatsError != null -> {
+                InlineSectionErrorCard(
+                    title = stringResource(R.string.detail_stats_section_error_scores),
+                    onRetry = onRetryScoreStats,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        if (hasStatusCounts && stats != null) {
+            StatusBreakdownCard(
+                stats = stats,
+                mediaType = mediaType,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScoreHistogramCard(
+    stats: MediaScoreStats,
     modifier: Modifier = Modifier,
 ) {
     val bucketsByScore = remember(stats.scores) {
@@ -372,120 +432,126 @@ private fun ScoreDistributionSection(
                 }
             }
         }
+    }
+}
 
-        // Proportional status breakdown (single segmented horizontal bar + legend)
-        val isAnime = mediaType == MediaType.ANIME
-        val segments = listOf(
-            Triple(
-                stringResource(if (isAnime) R.string.detail_stats_watching else R.string.detail_stats_reading),
-                stats.watching,
-                MaterialTheme.colorScheme.primary,
-            ),
-            Triple(
-                stringResource(R.string.detail_stats_completed),
-                stats.completed,
-                MaterialTheme.colorScheme.tertiary,
-            ),
-            Triple(
-                stringResource(R.string.detail_stats_on_hold),
-                stats.onHold,
-                MaterialTheme.colorScheme.secondary,
-            ),
-            Triple(
-                stringResource(R.string.detail_stats_dropped),
-                stats.dropped,
-                MaterialTheme.colorScheme.error,
-            ),
-            Triple(
-                stringResource(if (isAnime) R.string.detail_stats_plan_watch else R.string.detail_stats_plan_read),
-                stats.planToWatch,
-                MaterialTheme.colorScheme.surfaceContainerHighest,
-            ),
-        )
-        val statusTotal = segments.sumOf { it.second }.coerceAtLeast(1)
+@Composable
+private fun StatusBreakdownCard(
+    stats: MediaScoreStats,
+    mediaType: MediaType,
+    modifier: Modifier = Modifier,
+) {
+    val isAnime = mediaType == MediaType.ANIME
+    val segments = listOf(
+        Triple(
+            stringResource(if (isAnime) R.string.detail_stats_watching else R.string.detail_stats_reading),
+            stats.watching,
+            MaterialTheme.colorScheme.primary,
+        ),
+        Triple(
+            stringResource(R.string.detail_stats_completed),
+            stats.completed,
+            MaterialTheme.colorScheme.tertiary,
+        ),
+        Triple(
+            stringResource(R.string.detail_stats_on_hold),
+            stats.onHold,
+            MaterialTheme.colorScheme.secondary,
+        ),
+        Triple(
+            stringResource(R.string.detail_stats_dropped),
+            stats.dropped,
+            MaterialTheme.colorScheme.error,
+        ),
+        Triple(
+            stringResource(if (isAnime) R.string.detail_stats_plan_watch else R.string.detail_stats_plan_read),
+            stats.planToWatch,
+            MaterialTheme.colorScheme.surfaceContainerHighest,
+        ),
+    )
+    val statusTotal = segments.sumOf { it.second }.coerceAtLeast(1)
 
-        Surface(
-            shape = AniArcShapeTokens.PosterCard,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-            modifier = Modifier.fillMaxWidth(),
+    Surface(
+        shape = AniArcShapeTokens.PosterCard,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(16.dp),
         ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(16.dp),
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(R.string.detail_stats_status_breakdown),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.detail_stats_total_members, formatCompactCount(statusTotal)),
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.detail_stats_status_breakdown),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.detail_stats_total_members, formatCompactCount(statusTotal)),
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
-                // Segmented stacked bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(14.dp)
-                        .clip(AniArcShapeTokens.Pill),
-                ) {
-                    segments.forEach { (_, count, color) ->
-                        if (count > 0) {
-                            val weight = (count.toFloat() / statusTotal.toFloat()).coerceAtLeast(0.01f)
-                            Box(
-                                modifier = Modifier
-                                    .weight(weight)
-                                    .fillMaxHeight()
-                                    .background(color),
-                            )
-                        }
+            // Segmented stacked bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .clip(AniArcShapeTokens.Pill),
+            ) {
+                segments.forEach { (_, count, color) ->
+                    if (count > 0) {
+                        val weight = (count.toFloat() / statusTotal.toFloat()).coerceAtLeast(0.01f)
+                        Box(
+                            modifier = Modifier
+                                .weight(weight)
+                                .fillMaxHeight()
+                                .background(color),
+                        )
                     }
                 }
+            }
 
-                // Compact legend rows
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    segments.forEach { (label, count, color) ->
-                        val pct = (count.toFloat() / statusTotal.toFloat()) * 100f
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(color),
-                            )
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = formatCompactCount(count),
-                                style = MaterialTheme.typography.bodySmall.tabular(),
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.detail_stats_percent, pct),
-                                style = MaterialTheme.typography.labelSmall.tabular(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.width(46.dp),
-                            )
-                        }
+            // Compact legend rows
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                segments.forEach { (label, count, color) ->
+                    val pct = (count.toFloat() / statusTotal.toFloat()) * 100f
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(color),
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = formatCompactCount(count),
+                            style = MaterialTheme.typography.bodySmall.tabular(),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.detail_stats_percent, pct),
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(46.dp),
+                        )
                     }
                 }
             }

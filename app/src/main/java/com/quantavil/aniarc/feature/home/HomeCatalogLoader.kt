@@ -61,7 +61,9 @@ class HomeCatalogLoader @Inject constructor(
                 spec to async {
                     runCatchingNonCancel {
                         if (spec.section == HomeSection.TOP_ONAS) {
-                            detailExtrasRepository.fetchTopOna(limit = RAIL_LIMIT)
+                            detailExtrasRepository.fetchTopOna(limit = RAIL_LIMIT).onSuccess { items ->
+                                mediaRepository.upsertMediaItems(items)
+                            }
                         } else {
                             mediaRepository.fetchRankings(spec.mediaType, spec.rankingType)
                         }

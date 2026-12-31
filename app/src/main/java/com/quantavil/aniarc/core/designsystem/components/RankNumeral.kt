@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
 import com.quantavil.aniarc.R
-import com.quantavil.aniarc.core.designsystem.theme.artworkColorScheme
 
 @Immutable
 data class RankNumeral(
@@ -108,9 +107,8 @@ fun RankNumeral(
 ) {
     val scheme = MaterialTheme.colorScheme
     val isDark = scheme.background.luminance() < 0.5f
-    val accentScheme = remember(coverAccentHex, isDark) {
-        coverAccentHex?.let { artworkColorScheme(Color(it), dark = isDark) }
-    }
+    val accentScheme = rememberArtworkScheme(accentHex = coverAccentHex, dark = isDark)
+        .takeIf { coverAccentHex != null }
     val topColor = if (accentScheme != null) {
         if (isDark) accentScheme.primary else accentScheme.onPrimaryContainer
     } else {

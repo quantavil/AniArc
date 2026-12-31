@@ -1,9 +1,7 @@
 package com.quantavil.aniarc.feature.stats
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -206,10 +204,7 @@ internal fun RadarMetricChart(
     val animatedRatios = items.mapIndexed { idx, datum ->
         animateFloatAsState(
             targetValue = (datum.value / safeMax).coerceIn(0.08f, 1f),
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
+            animationSpec = ExpressiveMotion.spatialSpec(),
             label = "radarVertex_$idx",
         ).value
     }
@@ -659,10 +654,7 @@ internal fun TimelineColumnChart(
     val animatedHeights = items.mapIndexed { idx, datum ->
         animateFloatAsState(
             targetValue = (datum.value / maxCount).coerceIn(0.06f, 1f),
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
+            animationSpec = ExpressiveMotion.spatialSpec(),
             label = "eraCol_$idx",
         ).value
     }

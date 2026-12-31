@@ -43,7 +43,7 @@ fun Modifier.pressScale(
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) targetScale else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = ExpressiveMotion.fastSpatialSpec(),
         label = "pressScale",
     )
     return graphicsLayer {

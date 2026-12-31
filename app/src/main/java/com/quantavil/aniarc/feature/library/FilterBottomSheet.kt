@@ -1,10 +1,8 @@
 package com.quantavil.aniarc.feature.library
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -47,10 +45,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.designsystem.components.CompactSegmentedToggle
 import com.quantavil.aniarc.core.designsystem.components.RangeFilterSlider
 import com.quantavil.aniarc.core.designsystem.components.formatMediaFormatLabel
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
@@ -145,7 +148,6 @@ fun FilterBottomSheet(
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = scheme.surfaceContainerHigh,
                     ),
-                    modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
@@ -222,9 +224,12 @@ fun FilterBottomSheet(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         SectionHeading(text = stringResource(R.string.library_filter_score_range))
-                        CompactScoreSourceToggle(
-                            useMalScore = draftFilter.useMalScoreForRange,
-                            onChange = onUseMalScoreChange,
+                        CompactSegmentedToggle(
+                            leftLabel = stringResource(R.string.library_filter_my_score),
+                            rightLabel = stringResource(R.string.library_filter_mal_score),
+                            isLeftSelected = !draftFilter.useMalScoreForRange,
+                            onSelectLeft = { onUseMalScoreChange(false) },
+                            onSelectRight = { onUseMalScoreChange(true) },
                         )
                     }
                     RangeFilterSlider(
@@ -242,7 +247,7 @@ fun FilterBottomSheet(
                             onScoreRangeChange(start..end)
                         },
                         valueRange = defaultScore.first.toFloat()..defaultScore.last.toFloat(),
-                        steps = 9,
+                        steps = (defaultScore.last - defaultScore.first - 1).coerceAtLeast(0),
                         valueLabel = scoreLabel,
                         minBoundLabel = defaultScore.first.toString(),
                         maxBoundLabel = defaultScore.last.toString(),
@@ -505,44 +510,6 @@ private fun SortOptionPill(
 }
 
 @Composable
-private fun CompactScoreSourceToggle(
-    useMalScore: Boolean,
-    onChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier
-            .clip(AniArcShapeTokens.Pill)
-            .background(scheme.surfaceContainerHigh)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        listOf(false, true).forEach { isMal ->
-            val selected = useMalScore == isMal
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(AniArcShapeTokens.Pill)
-                    .background(if (selected) scheme.primary else scheme.surfaceContainerHigh)
-                    .clickable { onChange(isMal) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (isMal) R.string.library_filter_mal_score else R.string.library_filter_my_score,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun CompactFilterChip(
     label: String,
     selected: Boolean,
@@ -561,7 +528,11 @@ private fun CompactFilterChip(
         },
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .semantics {
+                role = Role.Checkbox
+                this.selected = selected
+            },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

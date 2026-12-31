@@ -75,6 +75,7 @@ import com.quantavil.aniarc.core.common.openUrlInCustomTabOrBrowser
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveBackButton
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
+import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.MalEntityKind
 import com.quantavil.aniarc.core.domain.model.MalEntityWork
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -548,7 +549,7 @@ private fun EntityWorkRow(
                             add(stringResource(if (isAnime) R.string.news_media_anime else R.string.news_media_manga))
                             work.roleOrMeta?.takeIf { it.isNotBlank() }?.let(::add)
                         }.joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

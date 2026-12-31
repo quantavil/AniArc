@@ -38,6 +38,10 @@ class AiringNotificationWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
+        if (runAttemptCount >= MAX_ATTEMPTS) {
+            Timber.w("AiringNotificationWorker stopped after reaching max attempts (%d)", runAttemptCount)
+            return Result.failure()
+        }
         return try {
             val prefs = preferencesRepository.preferences.first()
             if (!prefs.airingNotifications) {
@@ -96,8 +100,8 @@ class AiringNotificationWorker @AssistedInject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Timber.w(e, "AiringNotificationWorker failed; scheduling retry")
-            Result.retry()
+            Timber.w(e, "AiringNotificationWorker failed (attempt %d)", runAttemptCount + 1)
+            if (runAttemptCount + 1 >= MAX_ATTEMPTS) Result.failure() else Result.retry()
         }
     }
 
@@ -239,5 +243,6 @@ class AiringNotificationWorker @AssistedInject constructor(
         private const val ALERT_PREFS_NAME = "aniarc_airing_alerts"
         private const val KEY_NOTIFIED_ALERTS = "notified_keys"
         private const val MAX_TRACKED_KEYS = 100
+        private const val MAX_ATTEMPTS = 5
     }
 }

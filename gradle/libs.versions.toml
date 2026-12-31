@@ -30,6 +30,7 @@ tink = "1.24.0"
 jsoup = "1.24.1"
 cache4k = "0.14.0"
 reorderable = "3.1.0"
+telephoto = "0.19.0"
 timber = "5.0.1"
 turbine = "1.2.1"
 leakcanary = "2.14"
@@ -106,6 +107,8 @@ androidx-browser = { group = "androidx.browser", name = "browser", version.ref =
 jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
 cache4k = { group = "io.github.reactivecircus.cache4k", name = "cache4k", version.ref = "cache4k" }
 reorderable = { group = "sh.calvin.reorderable", name = "reorderable", version.ref = "reorderable" }
+telephoto-zoomable-image-coil3 = { group = "me.saket.telephoto", name = "zoomable-image-coil3", version.ref = "telephoto" }
+telephoto-flick = { group = "me.saket.telephoto", name = "flick", version.ref = "telephoto" }
 timber = { group = "com.jakewharton.timber", name = "timber", version.ref = "timber" }
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }
 leakcanary-android = { group = "com.squareup.leakcanary", name = "leakcanary-android", version.ref = "leakcanary" }

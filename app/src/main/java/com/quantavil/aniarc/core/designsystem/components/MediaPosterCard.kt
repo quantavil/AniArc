@@ -74,7 +74,7 @@ fun MediaPosterCard(
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.955f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = ExpressiveMotion.fastSpatialSpec(),
         label = "posterScale",
     )
     val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
@@ -228,7 +228,7 @@ fun LandscapeBannerCard(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.965f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = ExpressiveMotion.fastSpatialSpec(),
         label = "landscapeScale",
     )
     val corner by animateDpAsState(

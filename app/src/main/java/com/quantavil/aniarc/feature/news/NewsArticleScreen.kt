@@ -85,6 +85,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.isYoutubeUrl
+import com.quantavil.aniarc.core.common.normalizeArticleUrl
 import com.quantavil.aniarc.core.common.openUrlInCustomTabOrBrowser
 import com.quantavil.aniarc.core.common.openYoutubeUrl
 import com.quantavil.aniarc.core.common.shareMedia
@@ -100,7 +101,6 @@ import com.quantavil.aniarc.core.domain.model.NewsLinkTarget
 import com.quantavil.aniarc.core.domain.model.NewsRelatedMedia
 import com.quantavil.aniarc.core.domain.model.NewsTextSpan
 import com.quantavil.aniarc.core.domain.model.NewsTextStyle
-import com.quantavil.aniarc.core.network.mal.MalNewsClient
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -137,7 +137,7 @@ fun NewsArticleScreen(
     val context = LocalContext.current
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    val effectiveUrl = state.url.ifBlank { MalNewsClient.normalizeArticleUrl(url) }
+    val effectiveUrl = state.url.ifBlank { normalizeArticleUrl(url) }
     val effectiveTitle = state.title.ifBlank { title }
     val effectiveSummary = state.summary.ifBlank { summary }
     val effectiveImageUrl = state.imageUrl ?: imageUrl
@@ -146,7 +146,7 @@ fun NewsArticleScreen(
     val effectivePublishedAt = state.publishedAt ?: publishedAt
 
     val normalizedHeroUrl = remember(effectiveImageUrl) {
-        effectiveImageUrl?.let(MalNewsClient::normalizeArticleUrl)
+        effectiveImageUrl?.let(::normalizeArticleUrl)
     }
     val bodyBlocks = remember(state.blocks, normalizedHeroUrl) {
         if (normalizedHeroUrl == null) {
@@ -154,7 +154,7 @@ fun NewsArticleScreen(
         } else {
             state.blocks.filterNot { block ->
                 block is NewsBodyBlock.Image &&
-                    MalNewsClient.normalizeArticleUrl(block.url) == normalizedHeroUrl
+                    normalizeArticleUrl(block.url) == normalizedHeroUrl
             }
         }
     }

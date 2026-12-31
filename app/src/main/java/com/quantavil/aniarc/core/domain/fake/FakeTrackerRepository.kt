@@ -1,5 +1,6 @@
 package com.quantavil.aniarc.core.domain.fake
 
+import com.quantavil.aniarc.core.common.formatBroadcastLocal
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -7,7 +8,6 @@ import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
 import com.quantavil.aniarc.core.domain.repository.TrackerRepository
-import com.quantavil.aniarc.core.network.mal.MalMappers
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -124,7 +124,7 @@ class FakeTrackerRepository @Inject constructor() : TrackerRepository {
                 relations = relations.filter { it.sourceMalId == malId && it.sourceType == type },
                 recommendations = recs,
                 broadcastInfo = if (type == MediaType.ANIME && media.airingStatus == "currently_airing") {
-                    MalMappers.formatBroadcastLocal("friday", "23:00")
+                    formatBroadcastLocal("friday", "23:00")
                 } else {
                     null
                 },

@@ -332,10 +332,10 @@ private class GenreArtworkPool(
     }
 }
 
-private fun normalizeGenreMatchToken(name: String): String = name.trim().lowercase()
+internal fun normalizeGenreMatchToken(name: String): String = name.trim().lowercase()
     .replace(NON_ALNUM_SPACE_REGEX, "")
 
-private fun MediaItem.matchesGenreName(targetName: String, targetToken: String): Boolean = genres.any { genre ->
+internal fun MediaItem.matchesGenreName(targetName: String, targetToken: String): Boolean = genres.any { genre ->
     genre.equals(targetName, ignoreCase = true) ||
         (targetToken.isNotEmpty() && normalizeGenreMatchToken(genre) == targetToken)
 }

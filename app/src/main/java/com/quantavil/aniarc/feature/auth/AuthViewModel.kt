@@ -291,19 +291,17 @@ class AuthViewModel @Inject constructor(
             }
             val profile = profileResult.getOrThrow()
 
-            // Set auth session before syncing so SwitchingTrackerRepository routes to MAL, not fail-closed.
-            preferencesRepository.setAuthSession(
-                username = profile.username,
-                avatarUrl = profile.avatarUrl,
-                demoMode = false,
-            )
-
             val syncResult = mediaRepository.syncWithTracker()
             if (syncResult.isFailure) {
                 failInitialSync()
                 return
             }
 
+            preferencesRepository.setAuthSession(
+                username = profile.username,
+                avatarUrl = profile.avatarUrl,
+                demoMode = false,
+            )
             preferencesRepository.setLastSyncedEpochMs(System.currentTimeMillis())
             navigated = true
             _events.send(AuthEvent.NavigateToHome)

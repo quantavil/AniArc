@@ -28,12 +28,13 @@ fun filterLibraryEntries(
         for (item in entries) {
             if (status != null && item.entry.status != status) continue
             if (scoreRange != null) {
-                val scoreValue = if (useMalScore) {
-                    item.media.meanScore?.toInt()
+                val matchesScore = if (useMalScore) {
+                    val mean = item.media.meanScore
+                    mean != null && mean in scoreRange.first.toFloat()..scoreRange.last.toFloat()
                 } else {
-                    item.entry.score
+                    item.entry.score in scoreRange
                 }
-                if (scoreValue == null || scoreValue !in scoreRange) continue
+                if (!matchesScore) continue
             }
             if (yearRange != null) {
                 val year = item.media.releaseYear

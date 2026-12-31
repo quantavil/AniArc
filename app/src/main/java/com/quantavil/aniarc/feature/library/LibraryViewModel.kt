@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
 
 @Immutable
@@ -475,6 +476,6 @@ class LibraryViewModel @Inject constructor(
 
     companion object {
         val DEFAULT_SCORE_RANGE: IntRange = 0..10
-        val DEFAULT_YEAR_RANGE: IntRange = 1970..2027
+        val DEFAULT_YEAR_RANGE: IntRange = 1970..(LocalDate.now().year + 2)
     }
 }

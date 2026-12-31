@@ -58,7 +58,7 @@ import timber.log.Timber
 class ContinueTrackingWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(SIZE_COMPACT, SIZE_WIDE),
+        setOf(SIZE_COMPACT, SIZE_WIDE, SIZE_COMPACT_TALL, SIZE_WIDE_TALL),
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -136,9 +136,8 @@ class ContinueTrackingWidget : GlanceAppWidget() {
         plusOneLabel: String,
     ) {
         val size = LocalSize.current
-        val isWide = size.width >= SIZE_WIDE.width
         val maxItems = when {
-            isWide -> MAX_ITEMS_WIDE
+            size.height >= 220.dp -> MAX_ITEMS_WIDE
             size.height >= 160.dp -> MAX_ITEMS_COMPACT
             else -> 1
         }
@@ -289,7 +288,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
                 modifier = GlanceModifier
                     .background(GlanceTheme.colors.primary)
                     .cornerRadius(12.dp)
-                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                    .padding(horizontal = 14.dp, vertical = 11.dp)
                     .clickable(
                         actionRunCallback<IncrementProgressAction>(
                             parameters = actionParametersOf(
@@ -325,6 +324,8 @@ class ContinueTrackingWidget : GlanceAppWidget() {
     companion object {
         val SIZE_COMPACT = DpSize(110.dp, 110.dp)
         val SIZE_WIDE = DpSize(250.dp, 110.dp)
+        val SIZE_COMPACT_TALL = DpSize(110.dp, 180.dp)
+        val SIZE_WIDE_TALL = DpSize(250.dp, 220.dp)
         private const val MAX_ITEMS_COMPACT = 2
         private const val MAX_ITEMS_WIDE = 3
         private const val POSTER_LOAD_TIMEOUT_MS = 3_000L

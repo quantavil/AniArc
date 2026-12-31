@@ -190,7 +190,6 @@ internal fun WideDetailLayout(
                         membersCount = state.scoreStats?.total ?: media.memberCount,
                         background = state.background,
                         pictures = state.pictures,
-                        onOpenUrl = onOpenUrl,
                         relations = state.relations,
                         recommendations = state.recommendations,
                         enrichmentsMap = state.enrichmentsMap,

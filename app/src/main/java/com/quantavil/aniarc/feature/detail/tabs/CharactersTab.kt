@@ -194,7 +194,6 @@ internal fun LazyListScope.charactersSectionItems(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
                         ),
-                        modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
                             imageVector = if (isGridMode) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
@@ -524,23 +523,6 @@ private fun CharacterVaCard(
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     )
                                 }
-                                if (extraVas.isNotEmpty()) {
-                                    Surface(
-                                        shape = AniArcShapeTokens.Pill,
-                                        color = MaterialTheme.colorScheme.secondaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier
-                                            .clip(AniArcShapeTokens.Pill)
-                                            .clickable { expandedExtraVas = !expandedExtraVas },
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.detail_characters_more_va, extraVas.size),
-                                            style = MaterialTheme.typography.labelSmall.tabular(),
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                }
                             }
                             PortraitThumbnail(
                                 imageUrl = primaryVa.imageUrl,
@@ -549,6 +531,23 @@ private fun CharacterVaCard(
                                     .width(60.dp)
                                     .height(84.dp),
                             )
+                        }
+                        if (extraVas.isNotEmpty()) {
+                            Surface(
+                                shape = AniArcShapeTokens.Pill,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier
+                                    .clip(AniArcShapeTokens.Pill)
+                                    .clickable { expandedExtraVas = !expandedExtraVas },
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.detail_characters_more_va, extraVas.size),
+                                    style = MaterialTheme.typography.labelSmall.tabular(),
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
                         }
                     }
                 }

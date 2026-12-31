@@ -170,7 +170,7 @@ internal fun TitleLanguagePickerSheet(
                         } else if (lang == defaultLanguage) {
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = stringResource(R.string.detail_lang_set_default),
+                                text = stringResource(R.string.detail_lang_app_default),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -199,7 +199,7 @@ internal fun TitleLanguagePickerSheet(
                     Text(
                         text = stringResource(
                             if (persistAsDefault) {
-                                R.string.detail_lang_set_default
+                                R.string.detail_lang_persist_all_titles
                             } else {
                                 R.string.detail_lang_this_title_only
                             },
@@ -236,7 +236,7 @@ internal fun ReviewReaderSheet(
     )
     val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { reviews.size })
     val context = LocalContext.current
-    val activeReview = reviews[pagerState.currentPage]
+    val activeReview = reviews.getOrNull(pagerState.currentPage) ?: reviews.firstOrNull() ?: return
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -316,7 +316,7 @@ internal fun ReviewReaderSheet(
                     .fillMaxWidth()
                     .weight(1f, fill = false),
             ) { page ->
-                val review = reviews[page]
+                val review = reviews.getOrNull(page) ?: return@HorizontalPager
                 var spoilerRevealed by remember(review.malId) { mutableStateOf(!review.isSpoiler) }
                 Column(
                     verticalArrangement = Arrangement.spacedBy(14.dp),

@@ -91,9 +91,20 @@ internal fun LibrarySegmentedListRow(
     val posterUrl = item.enrichment?.hdCoverUrl ?: item.media.posterUrl
     val isManga = item.media.mediaType == MediaType.MANGA
     var useVolumeMode by remember(item.media.malId, isManga) { mutableStateOf(false) }
+    val isVolumeStep = isManga && useVolumeMode
     val statusTone = statusColor(item.entry.status)
+    val targetProgressFraction = if (isVolumeStep) {
+        val totalVol = item.media.totalVolumes?.takeIf { it > 0 }
+        if (totalVol != null) {
+            (item.entry.volumesProgress.toFloat() / totalVol.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+    } else {
+        item.progressFraction
+    }
     val animatedProgress by animateFloatAsState(
-        targetValue = item.progressFraction,
+        targetValue = targetProgressFraction,
         animationSpec = ExpressiveMotion.spatialSpec(),
         label = "libRowProgress",
     )
@@ -108,7 +119,6 @@ internal fun LibrarySegmentedListRow(
         }.joinToString(" • ")
     }
 
-    val isVolumeStep = isManga && useVolumeMode
     val progressText = if (isVolumeStep) {
         val totalVol = item.media.totalVolumes?.toString() ?: "?"
         "Vol ${item.entry.volumesProgress}/$totalVol"

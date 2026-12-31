@@ -166,7 +166,6 @@ internal fun CompactDetailLayout(
                 ageRating = state.ageRating,
                 background = state.background,
                 pictures = state.pictures,
-                onOpenUrl = onOpenUrl,
                 relations = state.relations,
                 recommendations = state.recommendations,
                 enrichmentsMap = state.enrichmentsMap,

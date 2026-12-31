@@ -606,7 +606,6 @@ private fun RecentSearchesDropdown(
 
                     IconButton(
                         onClick = { onRemove(query) },
-                        modifier = Modifier.size(36.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
@@ -618,7 +617,6 @@ private fun RecentSearchesDropdown(
 
                     IconButton(
                         onClick = { onFill(query) },
-                        modifier = Modifier.size(36.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.NorthWest,

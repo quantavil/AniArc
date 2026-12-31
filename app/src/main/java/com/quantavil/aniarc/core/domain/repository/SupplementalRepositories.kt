@@ -95,6 +95,7 @@ interface NewsRepository {
         fallbackSummary: String = "",
         fallbackImageUrl: String? = null,
         fallbackPublishedAt: String? = null,
+        forceRefresh: Boolean = false,
     ): Result<NewsArticleDetail>
 }
 

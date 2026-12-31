@@ -41,6 +41,8 @@
     <string name="detail_lang_short_romaji">Romaji</string>
     <string name="detail_lang_short_jp">JP</string>
     <string name="detail_lang_set_default">Set as app default</string>
+    <string name="detail_lang_app_default">App default</string>
+    <string name="detail_lang_persist_all_titles">Saves for all titles in the app</string>
     <string name="detail_lang_this_title_only">This title only</string>
     <string name="detail_lang_switch_cd">Switch title language</string>
 
@@ -59,6 +61,8 @@
     <string name="detail_meta_scored_by">Scored By</string>
     <string name="detail_background">Background</string>
     <string name="detail_gallery">Gallery</string>
+    <string name="detail_gallery_image_cd">Gallery image %1$d of %2$d</string>
+    <string name="detail_gallery_close_cd">Close image viewer</string>
     <string name="detail_meta_per_ep">Per Ep</string>
     <string name="detail_meta_per_ep_value">%1$dm</string>
     <string name="detail_meta_volumes">Volumes</string>

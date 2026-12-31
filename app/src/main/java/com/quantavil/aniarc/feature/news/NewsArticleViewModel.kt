@@ -3,10 +3,10 @@ package com.quantavil.aniarc.feature.news
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.quantavil.aniarc.core.common.normalizeArticleUrl
 import com.quantavil.aniarc.core.domain.model.NewsBodyBlock
 import com.quantavil.aniarc.core.domain.model.NewsRelatedMedia
 import com.quantavil.aniarc.core.domain.repository.NewsRepository
-import com.quantavil.aniarc.core.network.mal.MalNewsClient
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,7 +54,7 @@ class NewsArticleViewModel @Inject constructor(
         source: String,
         forceRetry: Boolean = false,
     ) {
-        val normalizedUrl = MalNewsClient.normalizeArticleUrl(url)
+        val normalizedUrl = normalizeArticleUrl(url)
         if (!forceRetry && activeUrl == normalizedUrl && (_uiState.value.blocks.isNotEmpty() || _uiState.value.isLoading)) {
             return
         }
@@ -81,6 +81,7 @@ class NewsArticleViewModel @Inject constructor(
                 fallbackSummary = fallbackSummary,
                 fallbackImageUrl = fallbackImageUrl,
                 fallbackPublishedAt = fallbackPublishedAt,
+                forceRefresh = forceRetry,
             )
                 .onSuccess { detail ->
                     _uiState.update { state ->

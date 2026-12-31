@@ -165,6 +165,8 @@ dependencies {
     implementation(libs.jsoup)
     implementation(libs.cache4k)
     implementation(libs.reorderable)
+    implementation(libs.telephoto.zoomable.image.coil3)
+    implementation(libs.telephoto.flick)
     implementation(libs.timber)
     lintChecks(libs.compose.lint.checks)
 

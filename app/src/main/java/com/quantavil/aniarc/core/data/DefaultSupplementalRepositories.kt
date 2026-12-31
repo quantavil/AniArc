@@ -1,5 +1,6 @@
 package com.quantavil.aniarc.core.data
 
+import com.quantavil.aniarc.core.common.normalizeArticleUrl
 import com.quantavil.aniarc.core.domain.fake.FakeDetailExtras
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubIndex
@@ -118,11 +119,15 @@ class DefaultDetailExtrasRepository @Inject constructor(
     override suspend fun fetchTopOna(
         limit: Int,
         forceRefresh: Boolean,
-    ): Result<List<MediaItem>> = jikanApiClient.fetchTopOna(
-        limit = limit,
-        allowNsfw = allowNsfw(),
-        forceRefresh = forceRefresh,
-    )
+    ): Result<List<MediaItem>> = if (isDemoMode()) {
+        Result.success(emptyList())
+    } else {
+        jikanApiClient.fetchTopOna(
+            limit = limit,
+            allowNsfw = allowNsfw(),
+            forceRefresh = forceRefresh,
+        )
+    }
 
     override suspend fun fetchGenres(
         type: MediaType,
@@ -204,8 +209,9 @@ class DefaultNewsRepository @Inject constructor(
         fallbackSummary: String,
         fallbackImageUrl: String?,
         fallbackPublishedAt: String?,
+        forceRefresh: Boolean,
     ): Result<NewsArticleDetail> {
-        val normalizedUrl = MalNewsClient.normalizeArticleUrl(url)
+        val normalizedUrl = normalizeArticleUrl(url)
         return if (isDemoMode()) {
             Result.success(
                 FakeDetailExtras.demoArticleDetail(
@@ -217,7 +223,10 @@ class DefaultNewsRepository @Inject constructor(
                 ),
             )
         } else {
-            malNewsClient.fetchArticleDetail(normalizedUrl).map { detail ->
+            malNewsClient.fetchArticleDetail(
+                url = normalizedUrl,
+                forceRefresh = forceRefresh,
+            ).map { detail ->
                 detail.copy(
                     title = detail.title?.takeIf { it.isNotBlank() } ?: fallbackTitle.takeIf { it.isNotBlank() },
                     heroImageUrl = detail.heroImageUrl?.takeIf { it.isNotBlank() } ?: fallbackImageUrl,

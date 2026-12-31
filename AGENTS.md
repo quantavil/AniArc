@@ -57,7 +57,7 @@ app/src/main/java/com/quantavil/aniarc/
 │   ├── data/              # SwitchingTrackerRepository, DefaultDetailExtrasRepository, DefaultNewsRepository, DefaultDubRepository
 │   ├── database/          # Room 2.8.5 AppDatabase (v3 + MIGRATION_1_2, MIGRATION_2_3), DAOs, entities, MediaRepositoryImpl, MediaSyncEngine, MediaMergePolicy, MediaChunkedStore, PreferencesRepositoryImpl
 │   ├── designsystem/
-│   │   ├── components/    # M3 Expressive cards, MediaOmnibox, RankNumeral, badges, format labels, sliders, shimmer
+│   │   ├── components/    # M3 Expressive cards, MediaOmnibox, RankNumeral, FullscreenImageViewer (Telephoto), badges, format labels, sliders, shimmer
 │   │   └── theme/         # Dynamic color, OLED dark scheme, artwork schemes, shapes, typography
 │   ├── di/                # Hilt bindings (CoreModules, debug/release HttpLoggingInstaller)
 │   ├── domain/
@@ -76,7 +76,7 @@ app/src/main/java/com/quantavil/aniarc/
 ├── feature/
 │   ├── auth/              # Custom Tabs OAuth2 login, callback activity, demo entry
 │   ├── detail/            # DetailContract, DetailSupplementalLoader, DetailViewModel, DetailScreen, DetailTabBar, CompactDetailLayout, WideDetailLayout, entry editor
-│   ├── explore/           # MediaOmnibox search, RankingCategories, RankingsViewModel/Screen, SeasonalChartScreen, ExploreRowComponents, QuickAddSnackbarEffect
+│   ├── explore/           # MediaOmnibox search, ExploreShared, RankingCategories, RankingsViewModel/Screen, SeasonalChartViewModel/Screen, ExploreRowComponents, QuickAddSnackbarEffect
 │   ├── home/              # HomeContract, HomeHeroBuilder, HomeCatalogLoader, HomeViewModel, HomeScreen, HomeHeroGlow, HomeOverlayTopBar, HomeRails, HomeEmptyStates, ChooseForMe
 │   ├── library/           # LibraryScreen, LibraryTopSection, LibraryPosterGridCard, LibrarySegmentedListRow, LibraryQuickEditSheet, SinglePassFilter
 │   ├── news/              # Native MAL News article reader (Jsoup + cache4k) & in-app MAL entity screens (MalEntityScreen/MalEntityViewModel)

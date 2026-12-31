@@ -142,3 +142,18 @@ fun copyToClipboard(context: Context, label: String, text: String): Boolean {
     manager.setPrimaryClip(ClipData.newPlainText(label, text))
     return true
 }
+
+fun normalizeArticleUrl(rawUrl: String): String {
+    val trimmed = rawUrl.trim()
+    if (trimmed.isEmpty()) return ""
+    val hashIndex = trimmed.indexOf('#')
+    val withoutHash = if (hashIndex >= 0) trimmed.substring(0, hashIndex) else trimmed
+    val queryIndex = withoutHash.indexOf('?')
+    if (queryIndex < 0) return withoutHash
+    val base = withoutHash.substring(0, queryIndex)
+    val query = withoutHash.substring(queryIndex + 1)
+    val keptParams = query.split('&').filter { param ->
+        param.isNotBlank() && !param.substringBefore('=').equals("_location", ignoreCase = true)
+    }
+    return if (keptParams.isEmpty()) base else "$base?${keptParams.joinToString("&")}"
+}

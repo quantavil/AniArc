@@ -3,9 +3,7 @@ package com.quantavil.aniarc.feature.explore
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
-import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
@@ -22,17 +20,15 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import timber.log.Timber
-import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 @Immutable
@@ -58,37 +54,56 @@ class RankingsViewModel @Inject constructor(
     private val syncCoordinator: SyncCoordinator,
 ) : ViewModel() {
 
+    private val initialPrefs = preferencesRepository.currentPreferences
     private val _uiState = MutableStateFlow(
         RankingsUiState(
-            titleLanguage = preferencesRepository.currentPreferences?.titleLanguage ?: TitleLanguage.ENGLISH,
+            titleLanguage = initialPrefs?.titleLanguage ?: TitleLanguage.ENGLISH,
         ),
     )
     val uiState: StateFlow<RankingsUiState> = _uiState.asStateFlow()
 
-    private val _events = Channel<QuickAddEvent>(Channel.BUFFERED)
-    val events: Flow<QuickAddEvent> = _events.receiveAsFlow()
+    private val itemActions = ExploreItemActions(
+        scope = viewModelScope,
+        mediaRepository = mediaRepository,
+        syncCoordinator = syncCoordinator,
+        logLabel = "ranking",
+    )
+    val events: Flow<QuickAddEvent> = itemActions.events
 
     private val allEntriesByType = MutableStateFlow<Pair<Map<Int, UserEntry>, Map<Int, UserEntry>>>(
         emptyMap<Int, UserEntry>() to emptyMap(),
     )
     private var loadJob: Job? = null
+    private val loadRequestSeq = AtomicLong(0L)
     private var initializedRoute: Pair<MediaType, String>? = null
-    private val pendingAdds: MutableSet<Pair<Int, MediaType>> = ConcurrentHashMap.newKeySet()
+    private var lastObservedAllowNsfw: Boolean = initialPrefs?.allowNsfw ?: true
 
     init {
         viewModelScope.launch {
-            preferencesRepository.preferences.collect { prefs ->
-                _uiState.update { it.copy(titleLanguage = prefs.titleLanguage) }
-            }
+            preferencesRepository.preferences
+                .map { it.titleLanguage }
+                .distinctUntilChanged()
+                .collect { titleLanguage ->
+                    _uiState.update { it.copy(titleLanguage = titleLanguage) }
+                }
         }
 
         viewModelScope.launch {
-            combine(
-                mediaRepository.observeAllEntriesMap(MediaType.ANIME),
-                mediaRepository.observeAllEntriesMap(MediaType.MANGA),
-            ) { animeMap, mangaMap ->
-                animeMap to mangaMap
-            }.collect { (animeMap, mangaMap) ->
+            preferencesRepository.preferences
+                .map { it.allowNsfw }
+                .distinctUntilChanged()
+                .collect { allowNsfw ->
+                    val changed = allowNsfw != lastObservedAllowNsfw
+                    lastObservedAllowNsfw = allowNsfw
+                    if (!changed || initializedRoute == null) return@collect
+
+                    val current = _uiState.value
+                    loadRankings(current.mediaType, current.selectedRanking)
+                }
+        }
+
+        viewModelScope.launch {
+            mediaRepository.observeEntriesByType().collect { (animeMap, mangaMap) ->
                 allEntriesByType.value = animeMap to mangaMap
                 _uiState.update { state ->
                     val activeMap = if (state.mediaType == MediaType.ANIME) animeMap else mangaMap
@@ -136,27 +151,12 @@ class RankingsViewModel @Inject constructor(
     }
 
     fun quickAdd(media: MediaItem) {
-        val key = media.malId to media.mediaType
-        if (!pendingAdds.add(key)) return
-        viewModelScope.launch {
-            try {
-                val title = media.displayTitle(_uiState.value.titleLanguage)
-                val result = mediaRepository.addToLibrary(media, ListStatus.PLANNING)
-                result
-                    .onSuccess {
-                        _events.send(QuickAddEvent.AddedToLibrary(title, media.malId, media.mediaType))
-                    }
-                    .onFailure {
-                        _events.send(QuickAddEvent.AddFailed(title))
-                    }
-            } finally {
-                pendingAdds.remove(key)
-            }
-        }
+        itemActions.quickAdd(media, _uiState.value.titleLanguage)
     }
 
     private fun loadRankings(type: MediaType, rankingType: String) {
         loadJob?.cancel()
+        val requestId = loadRequestSeq.incrementAndGet()
         val (animeMap, mangaMap) = allEntriesByType.value
         val activeMap = if (type == MediaType.ANIME) animeMap else mangaMap
         _uiState.update { state ->
@@ -183,6 +183,7 @@ class RankingsViewModel @Inject constructor(
                 } else {
                     mediaRepository.fetchRankings(type, rankingType)
                 }
+                if (requestId != loadRequestSeq.get()) return@launch
                 val latest = _uiState.value
                 if (latest.mediaType != type || latest.selectedRanking != rankingType) return@launch
                 result
@@ -195,7 +196,7 @@ class RankingsViewModel @Inject constructor(
                                 errorMessage = null,
                             )
                         }
-                        enrichMissingItems(items, type)
+                        itemActions.enrichMissingItems(items, type, _uiState.value.enrichmentsMap)
                     }
                     .onFailure { err ->
                         _uiState.update {
@@ -207,33 +208,15 @@ class RankingsViewModel @Inject constructor(
                         }
                     }
             } finally {
-                _uiState.update { state ->
-                    if (state.mediaType == type && state.selectedRanking == rankingType) {
-                        state.copy(isLoading = false)
-                    } else {
-                        state
+                if (requestId == loadRequestSeq.get()) {
+                    _uiState.update { state ->
+                        if (state.mediaType == type && state.selectedRanking == rankingType) {
+                            state.copy(isLoading = false)
+                        } else {
+                            state
+                        }
                     }
                 }
-            }
-        }
-    }
-
-    private fun enrichMissingItems(items: List<MediaItem>, type: MediaType) {
-        val currentMap = _uiState.value.enrichmentsMap
-        val missingIds = items
-            .asSequence()
-            .filter { it.mediaType == type }
-            .map { it.malId }
-            .filter { id -> (id to type) !in currentMap }
-            .distinct()
-            .take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
-            .toList()
-        if (missingIds.isEmpty()) return
-        viewModelScope.launch {
-            runCatchingNonCancel {
-                syncCoordinator.enrichMediaIds(missingIds, type)
-            }.onFailure { e ->
-                Timber.w(e, "Failed to enrich ranking items for %s", type)
             }
         }
     }

@@ -39,12 +39,19 @@ internal class MediaSyncEngine(
     @Volatile
     private var deletedKeysDuringSync: MutableSet<Pair<Int, MediaType>>? = null
 
+    @Volatile
+    private var mutatedKeysDuringSync: MutableSet<Pair<Int, MediaType>>? = null
+
     fun currentSessionEpoch(): Long = sessionEpoch.get()
 
     fun nextSessionEpoch(): Long = sessionEpoch.incrementAndGet()
 
     fun recordDeletedKeyDuringSync(malId: Int, type: MediaType) {
         deletedKeysDuringSync?.add(malId to type)
+    }
+
+    fun recordMutatedKeyDuringSync(malId: Int, type: MediaType) {
+        mutatedKeysDuringSync?.add(malId to type)
     }
 
     suspend fun <T> withSyncLock(block: suspend () -> T): T = syncMutex.withLock { block() }
@@ -104,7 +111,9 @@ internal class MediaSyncEngine(
     suspend fun syncWithTracker(): Result<Unit> = syncMutex.withLock {
         val capturedEpoch = sessionEpoch.get()
         val deletedKeys = ConcurrentHashMap.newKeySet<Pair<Int, MediaType>>()
+        val mutatedKeys = ConcurrentHashMap.newKeySet<Pair<Int, MediaType>>()
         deletedKeysDuringSync = deletedKeys
+        mutatedKeysDuringSync = mutatedKeys
         try {
             // 1. Drain outgoing queue before pulling remote lists so local edits are never overwritten.
             val drain = drainPendingQueue(capturedEpoch)
@@ -132,11 +141,13 @@ internal class MediaSyncEngine(
                 return@withLock Result.failure(AuthRequiredException("Session changed"))
             }
 
-            // 3. Reconcile inside one transaction: preserve pending/failed rows, never resurrect in-flight deletes.
+            // 3. Reconcile inside one transaction: preserve pending/failed rows, never resurrect in-flight deletes
+            //    or overwrite entries mutated while the remote pull was in flight.
             reconcileRemoteLists(
                 animePairs = animePull.getOrThrow(),
                 mangaPairs = mangaPull.getOrThrow(),
                 deletedKeys = deletedKeys,
+                mutatedKeys = mutatedKeys,
                 capturedEpoch = capturedEpoch,
             )
 
@@ -157,6 +168,7 @@ internal class MediaSyncEngine(
             Result.success(Unit)
         } finally {
             deletedKeysDuringSync = null
+            mutatedKeysDuringSync = null
         }
     }
 
@@ -216,6 +228,7 @@ internal class MediaSyncEngine(
         capturedEpoch: Long,
     ): EntryDrainOutcome {
         if (sessionEpoch.get() != capturedEpoch) return EntryDrainOutcome.Skipped
+        recordMutatedKeyDuringSync(pending.malId, pending.mediaType)
         val push = runCatchingNonCancel { trackerRepository.pushEntryUpdate(pending) }
             .getOrElse { Result.failure(it) }
         if (sessionEpoch.get() != capturedEpoch) return EntryDrainOutcome.Skipped
@@ -297,6 +310,7 @@ internal class MediaSyncEngine(
         animePairs: List<Pair<MediaItem, UserEntry>>,
         mangaPairs: List<Pair<MediaItem, UserEntry>>,
         deletedKeys: Set<Pair<Int, MediaType>>,
+        mutatedKeys: Set<Pair<Int, MediaType>>,
         capturedEpoch: Long,
     ) {
         val allPairs = animePairs + mangaPairs
@@ -310,20 +324,23 @@ internal class MediaSyncEngine(
             val entriesToUpsert = ArrayList<UserEntryEntity>(allPairs.size)
             for ((_, remoteEntry) in allPairs) {
                 val key = remoteEntry.malId to remoteEntry.mediaType
-                if (key in deletedKeys) continue
                 val local = existingEntries[key]
-                if (local == null || local.syncState == SyncState.SYNCED) {
-                    val syncedEntry = remoteEntry.copy(
-                        isFavorite = local?.isFavorite ?: remoteEntry.isFavorite,
-                        scoreRaw = remoteEntry.scoreRaw ?: local?.scoreRaw,
-                        syncState = SyncState.SYNCED,
-                        mutationVersion = local?.mutationVersion ?: 0L,
-                        retryCount = 0,
-                        lastSyncError = null,
-                    )
-                    entriesToUpsert.add(
-                        UserEntryEntity.fromDomain(syncedEntry, syncGenerationId = generationId),
-                    )
+                resolveReconciledEntry(
+                    key = key,
+                    local = local,
+                    remoteEntry = remoteEntry,
+                    deletedKeys = deletedKeys,
+                    mutatedKeys = mutatedKeys,
+                    generationId = generationId,
+                )?.let(entriesToUpsert::add)
+            }
+            val missingMutatedKeys = mutatedKeys.filter { it !in existingEntries && it !in deletedKeys }
+            if (missingMutatedKeys.isNotEmpty()) {
+                val missingEntries = chunkedStore.loadUserEntryMapByKeys(missingMutatedKeys)
+                for (local in missingEntries.values) {
+                    if (local.syncState == SyncState.SYNCED) {
+                        entriesToUpsert.add(local.copy(syncGenerationId = generationId))
+                    }
                 }
             }
             if (entriesToUpsert.isNotEmpty()) {
@@ -333,6 +350,34 @@ internal class MediaSyncEngine(
             reconcileDeletedRemoteEntries(MediaType.ANIME, animePairs.isEmpty(), generationId)
             reconcileDeletedRemoteEntries(MediaType.MANGA, mangaPairs.isEmpty(), generationId)
         }
+    }
+
+    private fun resolveReconciledEntry(
+        key: Pair<Int, MediaType>,
+        local: UserEntryEntity?,
+        remoteEntry: UserEntry,
+        deletedKeys: Set<Pair<Int, MediaType>>,
+        mutatedKeys: Set<Pair<Int, MediaType>>,
+        generationId: Long,
+    ): UserEntryEntity? = when {
+        key in deletedKeys -> null
+
+        key in mutatedKeys -> local?.takeIf { it.syncState == SyncState.SYNCED }
+            ?.copy(syncGenerationId = generationId)
+
+        local == null || local.syncState == SyncState.SYNCED -> UserEntryEntity.fromDomain(
+            remoteEntry.copy(
+                isFavorite = local?.isFavorite ?: remoteEntry.isFavorite,
+                scoreRaw = remoteEntry.scoreRaw ?: local?.scoreRaw,
+                syncState = SyncState.SYNCED,
+                mutationVersion = local?.mutationVersion ?: 0L,
+                retryCount = 0,
+                lastSyncError = null,
+            ),
+            syncGenerationId = generationId,
+        )
+
+        else -> null
     }
 
     private suspend fun reconcileDeletedRemoteEntries(

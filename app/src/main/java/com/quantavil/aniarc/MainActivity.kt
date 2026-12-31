@@ -19,10 +19,10 @@ import androidx.lifecycle.lifecycleScope
 import com.quantavil.aniarc.core.designsystem.theme.AniArcTheme
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ThemeMode
+import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.network.mal.MalAuthManager
 import com.quantavil.aniarc.core.sync.AiringNotificationWorker
-import com.quantavil.aniarc.core.sync.WorkManagerSyncScheduler
 import com.quantavil.aniarc.navigation.AppNavDisplay
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
     lateinit var preferencesRepository: PreferencesRepository
 
     @Inject
-    lateinit var workManagerSyncScheduler: WorkManagerSyncScheduler
+    lateinit var mediaRepository: MediaRepository
 
     @Inject
     lateinit var malAuthManager: MalAuthManager
@@ -65,8 +65,9 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(malAuthManager) {
                 malAuthManager.sessionExpired.collect {
-                    workManagerSyncScheduler.cancelAllSyncWork()
-                    preferencesRepository.clearAuthSession()
+                    mediaRepository.cancelAndClearSession {
+                        preferencesRepository.clearAuthSession()
+                    }
                     Toast.makeText(
                         this@MainActivity,
                         getString(R.string.auth_session_expired),

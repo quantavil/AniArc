@@ -278,7 +278,31 @@ class DetailViewModel @Inject constructor(
                         ageRating = detail.ageRating,
                         background = detail.background,
                         pictures = detail.pictures.toImmutableList(),
-                        scoreStats = state.scoreStats ?: detail.initialScoreStats,
+                        scoreStats = run {
+                            val initial = detail.initialScoreStats
+                            val existing = state.scoreStats
+                            if (existing == null) {
+                                initial
+                            } else {
+                                val existingStatusSum = existing.watching + existing.completed +
+                                    existing.onHold + existing.dropped + existing.planToWatch
+                                val initialStatusSum = initial?.let {
+                                    it.watching + it.completed + it.onHold + it.dropped + it.planToWatch
+                                } ?: 0
+                                if (existingStatusSum == 0 && initial != null && initialStatusSum > 0) {
+                                    existing.copy(
+                                        watching = initial.watching,
+                                        completed = initial.completed,
+                                        onHold = initial.onHold,
+                                        dropped = initial.dropped,
+                                        planToWatch = initial.planToWatch,
+                                        total = maxOf(existing.total, initial.total),
+                                    )
+                                } else {
+                                    existing
+                                }
+                            }
+                        },
                     )
                 }
                 enrichRelatedAndRecommendations(

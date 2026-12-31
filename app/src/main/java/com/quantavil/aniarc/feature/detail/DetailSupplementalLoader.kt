@@ -194,7 +194,7 @@ class DetailSupplementalLoader @Inject constructor(
         if (!force && (snapshot.reviewsLoaded || snapshot.isReviewsLoading)) return
         reviewsJob?.cancel()
         reviewsJob = scope.launch {
-            fetchReviews(key, uiState)
+            fetchReviews(key, uiState, forceRefresh = force)
         }
     }
 
@@ -208,7 +208,7 @@ class DetailSupplementalLoader @Inject constructor(
         if (!force && (snapshot.charactersLoaded || snapshot.isCharactersLoading)) return
         charactersJob?.cancel()
         charactersJob = scope.launch {
-            fetchCharacters(key, uiState)
+            fetchCharacters(key, uiState, forceRefresh = force)
         }
     }
 
@@ -241,8 +241,8 @@ class DetailSupplementalLoader @Inject constructor(
             // Wave 1 (max 2 concurrent requests for the rate limiter)
             if (needScores || needVideos) {
                 coroutineScope {
-                    val s = if (needScores) async { fetchScoreStats(key, uiState) } else null
-                    val v = if (needVideos) async { fetchVideos(key, uiState) } else null
+                    val s = if (needScores) async { fetchScoreStats(key, uiState, forceRefresh = onlyFailed) } else null
+                    val v = if (needVideos) async { fetchVideos(key, uiState, forceRefresh = onlyFailed) } else null
                     s?.await()
                     v?.await()
                 }
@@ -250,8 +250,8 @@ class DetailSupplementalLoader @Inject constructor(
             // Wave 2 (max 2 concurrent requests)
             if (needThemes || needLinks) {
                 coroutineScope {
-                    val t = if (needThemes) async { fetchThemes(key, uiState) } else null
-                    val l = if (needLinks) async { fetchExternalLinks(key, uiState) } else null
+                    val t = if (needThemes) async { fetchThemes(key, uiState, forceRefresh = onlyFailed) } else null
+                    val l = if (needLinks) async { fetchExternalLinks(key, uiState, forceRefresh = onlyFailed) } else null
                     t?.await()
                     l?.await()
                 }
@@ -267,7 +267,7 @@ class DetailSupplementalLoader @Inject constructor(
         if (uiState.value.isScoreStatsLoading) return
         scoreStatsJob?.cancel()
         scoreStatsJob = scope.launch {
-            fetchScoreStats(key, uiState)
+            fetchScoreStats(key, uiState, forceRefresh = true)
         }
     }
 
@@ -279,7 +279,7 @@ class DetailSupplementalLoader @Inject constructor(
         if (key.mediaType != MediaType.ANIME || uiState.value.isVideosLoading) return
         videosJob?.cancel()
         videosJob = scope.launch {
-            fetchVideos(key, uiState)
+            fetchVideos(key, uiState, forceRefresh = true)
         }
     }
 
@@ -291,7 +291,7 @@ class DetailSupplementalLoader @Inject constructor(
         if (key.mediaType != MediaType.ANIME || uiState.value.isThemesLoading) return
         themesJob?.cancel()
         themesJob = scope.launch {
-            fetchThemes(key, uiState)
+            fetchThemes(key, uiState, forceRefresh = true)
         }
     }
 
@@ -303,7 +303,7 @@ class DetailSupplementalLoader @Inject constructor(
         if (uiState.value.isExternalLinksLoading) return
         externalLinksJob?.cancel()
         externalLinksJob = scope.launch {
-            fetchExternalLinks(key, uiState)
+            fetchExternalLinks(key, uiState, forceRefresh = true)
         }
     }
 
@@ -322,228 +322,196 @@ class DetailSupplementalLoader @Inject constructor(
         }
     }
 
-    private suspend fun fetchReviews(
-        key: DetailKey,
+    private suspend fun <T> fetchSection(
         uiState: MutableStateFlow<DetailUiState>,
+        onStart: (DetailUiState) -> DetailUiState,
+        clearLoading: (DetailUiState) -> DetailUiState,
+        fetch: suspend () -> Result<T>,
+        onSuccess: (DetailUiState, T) -> DetailUiState,
+        onFailure: (DetailUiState, String) -> DetailUiState,
+        defaultError: String,
     ) {
-        uiState.update { it.copy(isReviewsLoading = true, reviewsError = null) }
+        uiState.update(onStart)
         var finished = false
         try {
-            detailExtrasRepository.fetchReviews(key.malId, key.mediaType)
-                .onSuccess { list ->
+            fetch()
+                .onSuccess { value ->
                     finished = true
-                    uiState.update {
-                        it.copy(
-                            reviews = list.toImmutableList(),
-                            isReviewsLoading = false,
-                            reviewsError = null,
-                            reviewsLoaded = true,
-                        )
-                    }
+                    uiState.update { onSuccess(it, value) }
                 }
                 .onFailure { throwable ->
                     finished = true
-                    uiState.update {
-                        it.copy(
-                            isReviewsLoading = false,
-                            reviewsError = throwable.message ?: "Unable to load reviews",
-                        )
-                    }
+                    uiState.update { onFailure(it, throwable.message ?: defaultError) }
                 }
         } finally {
             if (!finished) {
-                uiState.update { it.copy(isReviewsLoading = false) }
+                uiState.update(clearLoading)
             }
         }
+    }
+
+    private suspend fun fetchReviews(
+        key: DetailKey,
+        uiState: MutableStateFlow<DetailUiState>,
+        forceRefresh: Boolean = false,
+    ) {
+        fetchSection(
+            uiState = uiState,
+            onStart = { it.copy(isReviewsLoading = true, reviewsError = null) },
+            clearLoading = { it.copy(isReviewsLoading = false) },
+            fetch = { detailExtrasRepository.fetchReviews(key.malId, key.mediaType, forceRefresh = forceRefresh) },
+            onSuccess = { state, list ->
+                state.copy(
+                    reviews = list.toImmutableList(),
+                    isReviewsLoading = false,
+                    reviewsError = null,
+                    reviewsLoaded = true,
+                )
+            },
+            onFailure = { state, message ->
+                state.copy(isReviewsLoading = false, reviewsError = message)
+            },
+            defaultError = "Unable to load reviews",
+        )
     }
 
     private suspend fun fetchCharacters(
         key: DetailKey,
         uiState: MutableStateFlow<DetailUiState>,
+        forceRefresh: Boolean = false,
     ) {
-        uiState.update { it.copy(isCharactersLoading = true, charactersError = null) }
-        var finished = false
-        try {
-            detailExtrasRepository.fetchCharacters(key.malId, key.mediaType)
-                .onSuccess { list ->
-                    finished = true
-                    uiState.update {
-                        it.copy(
-                            characters = list.toImmutableList(),
-                            isCharactersLoading = false,
-                            charactersError = null,
-                            charactersLoaded = true,
-                        )
-                    }
-                }
-                .onFailure { throwable ->
-                    finished = true
-                    uiState.update {
-                        it.copy(
-                            isCharactersLoading = false,
-                            charactersError = throwable.message ?: "Unable to load characters",
-                        )
-                    }
-                }
-        } finally {
-            if (!finished) {
-                uiState.update { it.copy(isCharactersLoading = false) }
-            }
-        }
+        fetchSection(
+            uiState = uiState,
+            onStart = { it.copy(isCharactersLoading = true, charactersError = null) },
+            clearLoading = { it.copy(isCharactersLoading = false) },
+            fetch = { detailExtrasRepository.fetchCharacters(key.malId, key.mediaType, forceRefresh = forceRefresh) },
+            onSuccess = { state, list ->
+                state.copy(
+                    characters = list.toImmutableList(),
+                    isCharactersLoading = false,
+                    charactersError = null,
+                    charactersLoaded = true,
+                )
+            },
+            onFailure = { state, message ->
+                state.copy(isCharactersLoading = false, charactersError = message)
+            },
+            defaultError = "Unable to load characters",
+        )
     }
 
     private suspend fun fetchScoreStats(
         key: DetailKey,
         uiState: MutableStateFlow<DetailUiState>,
+        forceRefresh: Boolean = false,
     ) {
-        uiState.update { it.copy(isScoreStatsLoading = true, scoreStatsError = null) }
-        var finished = false
-        try {
-            detailExtrasRepository.fetchScoreStats(key.malId, key.mediaType)
-                .onSuccess { stats ->
-                    finished = true
-                    uiState.update { state ->
-                        val existing = state.scoreStats
-                        val hasJikanStatusCounts = (stats.watching + stats.completed + stats.onHold + stats.dropped + stats.planToWatch) > 0
-                        val mergedStats = if (!hasJikanStatusCounts && existing != null) {
-                            stats.copy(
-                                watching = existing.watching,
-                                completed = existing.completed,
-                                onHold = existing.onHold,
-                                dropped = existing.dropped,
-                                planToWatch = existing.planToWatch,
-                                total = maxOf(stats.total, existing.total),
-                            )
-                        } else {
-                            stats
-                        }
-                        state.copy(
-                            scoreStats = mergedStats,
-                            isScoreStatsLoading = false,
-                            scoreStatsError = null,
-                            scoreStatsLoaded = true,
-                        )
-                    }
+        fetchSection(
+            uiState = uiState,
+            onStart = { it.copy(isScoreStatsLoading = true, scoreStatsError = null) },
+            clearLoading = { it.copy(isScoreStatsLoading = false) },
+            fetch = { detailExtrasRepository.fetchScoreStats(key.malId, key.mediaType, forceRefresh = forceRefresh) },
+            onSuccess = { state, stats ->
+                val existing = state.scoreStats
+                val hasJikanStatusCounts = (stats.watching + stats.completed + stats.onHold + stats.dropped + stats.planToWatch) > 0
+                val mergedStats = if (!hasJikanStatusCounts && existing != null) {
+                    stats.copy(
+                        watching = existing.watching,
+                        completed = existing.completed,
+                        onHold = existing.onHold,
+                        dropped = existing.dropped,
+                        planToWatch = existing.planToWatch,
+                        total = maxOf(stats.total, existing.total),
+                    )
+                } else {
+                    stats
                 }
-                .onFailure { throwable ->
-                    finished = true
-                    uiState.update {
-                        it.copy(
-                            isScoreStatsLoading = false,
-                            scoreStatsError = throwable.message ?: "Unable to load score distribution",
-                        )
-                    }
-                }
-        } finally {
-            if (!finished) {
-                uiState.update { it.copy(isScoreStatsLoading = false) }
-            }
-        }
+                state.copy(
+                    scoreStats = mergedStats,
+                    isScoreStatsLoading = false,
+                    scoreStatsError = null,
+                    scoreStatsLoaded = true,
+                )
+            },
+            onFailure = { state, message ->
+                state.copy(isScoreStatsLoading = false, scoreStatsError = message)
+            },
+            defaultError = "Unable to load score distribution",
+        )
     }
 
     private suspend fun fetchVideos(
         key: DetailKey,
         uiState: MutableStateFlow<DetailUiState>,
+        forceRefresh: Boolean = false,
     ) {
-        uiState.update { it.copy(isVideosLoading = true, videosError = null) }
-        var finished = false
-        try {
-            detailExtrasRepository.fetchVideos(key.malId, key.mediaType)
-                .onSuccess { videos ->
-                    finished = true
-                    uiState.update {
-                        it.copy(
-                            videos = videos.toImmutableList(),
-                            isVideosLoading = false,
-                            videosError = null,
-                            videosLoaded = true,
-                        )
-                    }
-                }
-                .onFailure { throwable ->
-                    finished = true
-                    uiState.update {
-                        it.copy(
-                            isVideosLoading = false,
-                            videosError = throwable.message ?: "Unable to load videos",
-                        )
-                    }
-                }
-        } finally {
-            if (!finished) {
-                uiState.update { it.copy(isVideosLoading = false) }
-            }
-        }
+        fetchSection(
+            uiState = uiState,
+            onStart = { it.copy(isVideosLoading = true, videosError = null) },
+            clearLoading = { it.copy(isVideosLoading = false) },
+            fetch = { detailExtrasRepository.fetchVideos(key.malId, key.mediaType, forceRefresh = forceRefresh) },
+            onSuccess = { state, videos ->
+                state.copy(
+                    videos = videos.toImmutableList(),
+                    isVideosLoading = false,
+                    videosError = null,
+                    videosLoaded = true,
+                )
+            },
+            onFailure = { state, message ->
+                state.copy(isVideosLoading = false, videosError = message)
+            },
+            defaultError = "Unable to load videos",
+        )
     }
 
     private suspend fun fetchThemes(
         key: DetailKey,
         uiState: MutableStateFlow<DetailUiState>,
+        forceRefresh: Boolean = false,
     ) {
-        uiState.update { it.copy(isThemesLoading = true, themesError = null) }
-        var finished = false
-        try {
-            detailExtrasRepository.fetchThemes(key.malId, key.mediaType)
-                .onSuccess { themes ->
-                    finished = true
-                    uiState.update {
-                        it.copy(
-                            themes = themes,
-                            isThemesLoading = false,
-                            themesError = null,
-                            themesLoaded = true,
-                        )
-                    }
-                }
-                .onFailure { throwable ->
-                    finished = true
-                    uiState.update {
-                        it.copy(
-                            isThemesLoading = false,
-                            themesError = throwable.message ?: "Unable to load theme songs",
-                        )
-                    }
-                }
-        } finally {
-            if (!finished) {
-                uiState.update { it.copy(isThemesLoading = false) }
-            }
-        }
+        fetchSection(
+            uiState = uiState,
+            onStart = { it.copy(isThemesLoading = true, themesError = null) },
+            clearLoading = { it.copy(isThemesLoading = false) },
+            fetch = { detailExtrasRepository.fetchThemes(key.malId, key.mediaType, forceRefresh = forceRefresh) },
+            onSuccess = { state, themes ->
+                state.copy(
+                    themes = themes,
+                    isThemesLoading = false,
+                    themesError = null,
+                    themesLoaded = true,
+                )
+            },
+            onFailure = { state, message ->
+                state.copy(isThemesLoading = false, themesError = message)
+            },
+            defaultError = "Unable to load theme songs",
+        )
     }
 
     private suspend fun fetchExternalLinks(
         key: DetailKey,
         uiState: MutableStateFlow<DetailUiState>,
+        forceRefresh: Boolean = false,
     ) {
-        uiState.update { it.copy(isExternalLinksLoading = true, externalLinksError = null) }
-        var finished = false
-        try {
-            detailExtrasRepository.fetchExternalLinks(key.malId, key.mediaType)
-                .onSuccess { links ->
-                    finished = true
-                    uiState.update {
-                        it.copy(
-                            externalLinks = links.toImmutableList(),
-                            isExternalLinksLoading = false,
-                            externalLinksError = null,
-                            externalLinksLoaded = true,
-                        )
-                    }
-                }
-                .onFailure { throwable ->
-                    finished = true
-                    uiState.update {
-                        it.copy(
-                            isExternalLinksLoading = false,
-                            externalLinksError = throwable.message ?: "Unable to load external links",
-                        )
-                    }
-                }
-        } finally {
-            if (!finished) {
-                uiState.update { it.copy(isExternalLinksLoading = false) }
-            }
-        }
+        fetchSection(
+            uiState = uiState,
+            onStart = { it.copy(isExternalLinksLoading = true, externalLinksError = null) },
+            clearLoading = { it.copy(isExternalLinksLoading = false) },
+            fetch = { detailExtrasRepository.fetchExternalLinks(key.malId, key.mediaType, forceRefresh = forceRefresh) },
+            onSuccess = { state, links ->
+                state.copy(
+                    externalLinks = links.toImmutableList(),
+                    isExternalLinksLoading = false,
+                    externalLinksError = null,
+                    externalLinksLoaded = true,
+                )
+            },
+            onFailure = { state, message ->
+                state.copy(isExternalLinksLoading = false, externalLinksError = message)
+            },
+            defaultError = "Unable to load external links",
+        )
     }
 
     private companion object {

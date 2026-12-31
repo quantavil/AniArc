@@ -717,26 +717,31 @@ private fun EditorBannerHeader(
                 .background(OnScrimColor.copy(alpha = 0.72f)),
         )
 
-        // Overlay close button
+        // Overlay close button (48dp touch target around 34dp visual badge)
         val closeCd = stringResource(R.string.action_close)
-        Surface(
-            shape = CircleShape,
-            color = HeroScrimEnd.copy(alpha = 0.50f),
-            contentColor = OnScrimColor,
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 12.dp, end = 14.dp)
-                .size(34.dp)
+                .padding(top = 5.dp, end = 7.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onDismiss)
                 .semantics { contentDescription = closeCd },
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
+            Surface(
+                shape = CircleShape,
+                color = HeroScrimEnd.copy(alpha = 0.50f),
+                contentColor = OnScrimColor,
+                modifier = Modifier.size(34.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
 
@@ -995,8 +1000,8 @@ private fun InlineDateCard(
         modifier = modifier,
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+            modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1016,7 +1021,7 @@ private fun InlineDateCard(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.editor_today),
@@ -1044,18 +1049,25 @@ private fun InlineDateCard(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(18.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .clickable(onClick = onClearClick)
                                 .semantics { contentDescription = clearCd },
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(11.dp),
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(11.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -1063,7 +1075,7 @@ private fun InlineDateCard(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Box(modifier = Modifier.weight(1f)) {
@@ -1103,8 +1115,8 @@ private fun InlineDateCard(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(22.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .size(48.dp)
+                        .clip(CircleShape)
                         .clickable(onClick = onPickDateClick)
                         .semantics { contentDescription = pickCd },
                 ) {
@@ -1123,6 +1135,7 @@ private fun InlineDateCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     maxLines = 1,
+                    modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
         }
@@ -1143,14 +1156,12 @@ private fun CompactCountStepper(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (canDecrement) 1f else 0.35f),
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(34.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .clickable(enabled = canDecrement) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1158,12 +1169,19 @@ private fun CompactCountStepper(
                 }
                 .semantics { contentDescription = minusCd },
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.Remove,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (canDecrement) 1f else 0.35f),
+                modifier = Modifier.size(34.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Remove,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
 
@@ -1174,12 +1192,10 @@ private fun CompactCountStepper(
             color = MaterialTheme.colorScheme.onSurface,
         )
 
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (canIncrement) 1f else 0.35f),
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(34.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .clickable(enabled = canIncrement) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1187,12 +1203,19 @@ private fun CompactCountStepper(
                 }
                 .semantics { contentDescription = plusCd },
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (canIncrement) 1f else 0.35f),
+                modifier = Modifier.size(34.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
