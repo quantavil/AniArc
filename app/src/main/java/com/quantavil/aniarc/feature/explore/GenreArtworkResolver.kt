@@ -87,7 +87,7 @@ private data class ArtworkCandidate(
     val item: MediaItem,
     val url: String,
     val accentHex: Int?,
-    val qualityTier: Int, // 0 = banner, 1 = hdCover, 2 = poster
+    val qualityTier: Int, // 0 = banner, 1 = standard poster, 2 = hdCover fallback
     val sourceOrder: Int,
     val franchiseKeys: Set<String>,
 )
@@ -300,8 +300,8 @@ private class GenreArtworkPool(
                         val poster = item.posterUrl?.takeIf { it.isNotBlank() }
                         val urlAndTier = when {
                             banner != null -> banner to 0
-                            hdCover != null -> hdCover to 1
-                            poster != null -> poster to 2
+                            poster != null -> poster to 1
+                            hdCover != null -> hdCover to 2
                             else -> null
                         }
                         if (urlAndTier != null) {

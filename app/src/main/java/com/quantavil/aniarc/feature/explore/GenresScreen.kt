@@ -578,14 +578,18 @@ private fun GenreBrowseContent(
                 )
 
                 ConnectedChoiceGroup(
-                    options = listOf(GenresViewModel.ORDER_MEMBERS, GenresViewModel.ORDER_SCORE),
+                    options = listOf(
+                        GenresViewModel.ORDER_MEMBERS,
+                        GenresViewModel.ORDER_SCORE,
+                        GenresViewModel.ORDER_NEWEST,
+                    ),
                     selected = uiState.orderBy,
                     label = { order ->
                         stringResource(
-                            if (order == GenresViewModel.ORDER_MEMBERS) {
-                                R.string.genres_sort_popular
-                            } else {
-                                R.string.genres_sort_score
+                            when (order) {
+                                GenresViewModel.ORDER_SCORE -> R.string.genres_sort_score
+                                GenresViewModel.ORDER_NEWEST -> R.string.genres_sort_newest
+                                else -> R.string.genres_sort_popular
                             },
                         )
                     },

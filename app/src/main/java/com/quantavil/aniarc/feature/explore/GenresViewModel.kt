@@ -103,21 +103,29 @@ class GenresViewModel @Inject constructor(
 
     private val artworkPoolsByTypeFlow = mediaRepository.observeArtworkPoolsByType(ARTWORK_POOL_LIMIT)
 
+    // Keeps prefetched explicit-genre items (which often score below the top-800 Room cutoff) in the resolver pool.
+    private val explicitArtworkByKey = MutableStateFlow<Map<Pair<MediaType, Int>, List<MediaItem>>>(emptyMap())
+
+    private val combinedArtworkFlow = combine(
+        artworkPoolsByTypeFlow,
+        explicitArtworkByKey,
+    ) { pools, explicitMap -> pools to explicitMap }
+
     val uiState: StateFlow<GenresUiState> = combine(
         _localState,
         prefsSliceFlow,
         entriesByTypeFlow,
         enrichmentsFlow,
-        artworkPoolsByTypeFlow,
-    ) { local, (titleLang, allowNsfw), (animeMap, mangaMap), enrichments, (animePool, mangaPool) ->
+        combinedArtworkFlow,
+    ) { local, (titleLang, allowNsfw), (animeMap, mangaMap), enrichments, (pools, explicitMap) ->
         val activeMap = if (local.mediaType == MediaType.ANIME) animeMap else mangaMap
-        val activePool = if (local.mediaType == MediaType.ANIME) animePool else mangaPool
+        val basePool = if (local.mediaType == MediaType.ANIME) pools.first else pools.second
         local.copy(
             allowNsfw = allowNsfw,
             titleLanguage = titleLang,
             libraryEntriesMap = activeMap.toImmutableMap(),
             enrichmentsMap = enrichments.toImmutableMap(),
-            cachedArtworkItems = activePool.toImmutableList(),
+            cachedArtworkItems = mergeGenreArtworkPool(basePool, explicitMap, local.mediaType, allowNsfw),
         )
     }.flowOn(Dispatchers.Default)
         .stateIn(
@@ -662,6 +670,9 @@ class GenresViewModel @Inject constructor(
                 result
                     .onSuccess { page ->
                         if (page.items.isNotEmpty()) {
+                            explicitArtworkByKey.update { current ->
+                                current + (key to page.items)
+                            }
                             upsertAndEnrich(page.items, type)
                         }
                     }
@@ -686,6 +697,21 @@ class GenresViewModel @Inject constructor(
     companion object {
         const val ORDER_MEMBERS = "members"
         const val ORDER_SCORE = "score"
+        const val ORDER_NEWEST = "start_date"
         const val ARTWORK_POOL_LIMIT = EXPLORE_ARTWORK_POOL_LIMIT
     }
+}
+
+private fun mergeGenreArtworkPool(
+    basePool: List<MediaItem>,
+    explicitMap: Map<Pair<MediaType, Int>, List<MediaItem>>,
+    mediaType: MediaType,
+    allowNsfw: Boolean,
+): ImmutableList<MediaItem> {
+    if (!allowNsfw || explicitMap.isEmpty()) return basePool.toImmutableList()
+    val extras = explicitMap.entries
+        .asSequence()
+        .filter { (key, _) -> key.first == mediaType }
+        .flatMap { it.value.asSequence() }
+    return (basePool + extras).distinctBy { it.malId }.toImmutableList()
 }

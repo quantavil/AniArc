@@ -110,8 +110,9 @@
     <string name="genres_cat_themes">Themes</string>
     <string name="genres_cat_demographics">Demo</string>
     <string name="genres_cat_explicit">Explicit</string>
-    <string name="genres_sort_popular">Most Popular</string>
+    <string name="genres_sort_popular">Popular</string>
     <string name="genres_sort_score">Top Rated</string>
+    <string name="genres_sort_newest">Newest</string>
     <string name="genres_load_more">Load more</string>
     <string name="genres_empty_title">No titles found</string>
     <string name="genres_empty_body">Try another genre or sort order.</string>

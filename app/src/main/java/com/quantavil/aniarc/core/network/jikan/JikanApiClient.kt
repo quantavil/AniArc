@@ -303,7 +303,11 @@ class JikanApiClient internal constructor(
                 GenreMediaPage(items = emptyList(), hasNextPage = false, currentPage = safePage),
             )
         }
-        val safeOrderBy = if (orderBy == "score") "score" else "members"
+        val safeOrderBy = when (orderBy) {
+            "score" -> "score"
+            "start_date" -> "start_date"
+            else -> "members"
+        }
         val nsfwKey = if (allowNsfw) "nsfw" else "sfw"
         val cacheEndpoint = "genre_media_${safeOrderBy}_${safePage}_$nsfwKey"
         return cachedCall(

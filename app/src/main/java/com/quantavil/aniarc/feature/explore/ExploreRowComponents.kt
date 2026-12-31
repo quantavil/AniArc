@@ -241,7 +241,8 @@ internal fun BannerFadeMediaRow(
 ) {
     val displayTitle = item.displayTitle(titleLanguage)
     val posterUrl = enrichment?.hdCoverUrl ?: item.posterUrl
-    val fadeUrl = enrichment?.bannerUrl ?: posterUrl
+    // Background fade is heavily scrimmed at 36% alpha: prefer landscape banner, then standard poster over HD cover.
+    val fadeUrl = enrichment?.bannerUrl ?: item.posterUrl ?: enrichment?.hdCoverUrl
     val cardColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val context = LocalContext.current
 
