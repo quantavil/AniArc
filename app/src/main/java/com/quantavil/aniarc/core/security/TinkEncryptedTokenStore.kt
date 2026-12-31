@@ -105,30 +105,7 @@ class TinkEncryptedTokenStore @Inject constructor(
     override suspend fun readTokens(): TokenPair? = (readTokenResult() as? TokenReadResult.Valid)?.tokens
 
     override suspend fun readTokenResult(): TokenReadResult = withContext(Dispatchers.IO) {
-        val prefs = context.aniArcSecureTokenDataStore.data.first()
-        val accessEncrypted = prefs[Keys.ACCESS_TOKEN] ?: return@withContext TokenReadResult.Missing
-        val refreshEncrypted = prefs[Keys.REFRESH_TOKEN] ?: return@withContext TokenReadResult.Missing
-        val expiresEncrypted = prefs[Keys.EXPIRES_AT_EPOCH_MS] ?: return@withContext TokenReadResult.Missing
-
-        val accessToken = decryptResult(accessEncrypted, AAD_ACCESS_TOKEN)
-            .getOrElse { return@withContext TokenReadResult.Corrupted(it) }
-        val refreshToken = decryptResult(refreshEncrypted, AAD_REFRESH_TOKEN)
-            .getOrElse { return@withContext TokenReadResult.Corrupted(it) }
-        val expiresRaw = decryptResult(expiresEncrypted, AAD_EXPIRES_AT)
-            .getOrElse { return@withContext TokenReadResult.Corrupted(it) }
-        val expiresAt = expiresRaw.toLongOrNull()
-            ?: return@withContext TokenReadResult.Corrupted(IllegalStateException("Malformed token expiration"))
-        if (accessToken.isBlank() || refreshToken.isBlank()) {
-            return@withContext TokenReadResult.Corrupted(IllegalStateException("Stored token payload is blank"))
-        }
-
-        TokenReadResult.Valid(
-            TokenPair(
-                accessToken = accessToken,
-                refreshToken = refreshToken,
-                expiresAtEpochMs = expiresAt,
-            ),
-        )
+        decodeTokenResult(context.aniArcSecureTokenDataStore.data.first())
     }
 
     override suspend fun saveTokens(tokens: TokenPair): Unit = withContext(Dispatchers.IO) {
@@ -165,12 +142,10 @@ class TinkEncryptedTokenStore @Inject constructor(
 
     override suspend fun readPkceSession(): PkceSession? = withContext(Dispatchers.IO) {
         val prefs = context.aniArcSecureTokenDataStore.data.first()
-        val vCipher = prefs[Keys.PENDING_CODE_VERIFIER] ?: return@withContext null
-        val sCipher = prefs[Keys.PENDING_STATE] ?: return@withContext null
-        val verifier = decrypt(vCipher, AAD_PKCE_VERIFIER) ?: return@withContext null
-        val state = decrypt(sCipher, AAD_PKCE_STATE) ?: return@withContext null
-        if (verifier.isBlank() || state.isBlank()) return@withContext null
-        PkceSession(codeVerifier = verifier, state = state)
+        decodePkceSession(
+            verifierCipher = prefs[Keys.PENDING_CODE_VERIFIER],
+            stateCipher = prefs[Keys.PENDING_STATE],
+        )
     }
 
     override suspend fun clearPkceSession(): Unit = withContext(Dispatchers.IO) {
@@ -191,24 +166,47 @@ class TinkEncryptedTokenStore @Inject constructor(
             prefs.remove(Keys.PENDING_STATE)
         }
 
-        val vCipher = verifierCipher ?: return@withContext null
-        val sCipher = stateCipher ?: return@withContext null
-        val verifier = decrypt(vCipher, AAD_PKCE_VERIFIER) ?: return@withContext null
-        val state = decrypt(sCipher, AAD_PKCE_STATE) ?: return@withContext null
-        if (verifier.isBlank() || state.isBlank()) return@withContext null
-
-        PkceSession(codeVerifier = verifier, state = state)
+        decodePkceSession(verifierCipher = verifierCipher, stateCipher = stateCipher)
     }
 
     override fun observeHasTokens(): Flow<Boolean> = context.aniArcSecureTokenDataStore.data.map { prefs ->
-        val accessCipher = prefs[Keys.ACCESS_TOKEN] ?: return@map false
-        val refreshCipher = prefs[Keys.REFRESH_TOKEN] ?: return@map false
-        val expiresCipher = prefs[Keys.EXPIRES_AT_EPOCH_MS] ?: return@map false
-        val access = decrypt(accessCipher, AAD_ACCESS_TOKEN) ?: return@map false
-        val refresh = decrypt(refreshCipher, AAD_REFRESH_TOKEN) ?: return@map false
-        val expires = decrypt(expiresCipher, AAD_EXPIRES_AT)?.toLongOrNull() ?: return@map false
-        access.isNotBlank() && refresh.isNotBlank() && expires >= 0L
+        decodeTokenResult(prefs) is TokenReadResult.Valid
     }.flowOn(Dispatchers.IO)
+
+    private fun decodeTokenResult(prefs: Preferences): TokenReadResult {
+        val accessEncrypted = prefs[Keys.ACCESS_TOKEN] ?: return TokenReadResult.Missing
+        val refreshEncrypted = prefs[Keys.REFRESH_TOKEN] ?: return TokenReadResult.Missing
+        val expiresEncrypted = prefs[Keys.EXPIRES_AT_EPOCH_MS] ?: return TokenReadResult.Missing
+
+        val accessToken = decryptResult(accessEncrypted, AAD_ACCESS_TOKEN)
+            .getOrElse { return TokenReadResult.Corrupted(it) }
+        val refreshToken = decryptResult(refreshEncrypted, AAD_REFRESH_TOKEN)
+            .getOrElse { return TokenReadResult.Corrupted(it) }
+        val expiresRaw = decryptResult(expiresEncrypted, AAD_EXPIRES_AT)
+            .getOrElse { return TokenReadResult.Corrupted(it) }
+        val expiresAt = expiresRaw.toLongOrNull()
+            ?: return TokenReadResult.Corrupted(IllegalStateException("Malformed token expiration"))
+        if (accessToken.isBlank() || refreshToken.isBlank() || expiresAt < 0L) {
+            return TokenReadResult.Corrupted(IllegalStateException("Stored token payload is invalid"))
+        }
+
+        return TokenReadResult.Valid(
+            TokenPair(
+                accessToken = accessToken,
+                refreshToken = refreshToken,
+                expiresAtEpochMs = expiresAt,
+            ),
+        )
+    }
+
+    private fun decodePkceSession(verifierCipher: String?, stateCipher: String?): PkceSession? {
+        val vCipher = verifierCipher ?: return null
+        val sCipher = stateCipher ?: return null
+        val verifier = decrypt(vCipher, AAD_PKCE_VERIFIER) ?: return null
+        val state = decrypt(sCipher, AAD_PKCE_STATE) ?: return null
+        if (verifier.isBlank() || state.isBlank()) return null
+        return PkceSession(codeVerifier = verifier, state = state)
+    }
 
     private fun encrypt(plaintext: String, associatedData: ByteArray): String {
         val ciphertext = getAead().encrypt(

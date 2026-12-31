@@ -228,10 +228,6 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun dismissError() {
-        _uiState.update { it.copy(errorMessageRes = null) }
-    }
-
     fun continueWithDemo(demoUsername: String) {
         if (_uiState.value.isBusy) return
         viewModelScope.launch {

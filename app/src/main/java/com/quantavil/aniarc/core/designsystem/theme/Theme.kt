@@ -24,8 +24,6 @@ object AniArcSpacing {
     val ScreenHorizontal = 16.dp
     val CardGutter = 12.dp
     val SectionVertical = 24.dp
-    val Tight = 8.dp
-    val Micro = 4.dp
     val DockClearance = 112.dp
 }
 

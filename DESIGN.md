@@ -314,14 +314,14 @@ AniArc prefers **tonal surface layering** over heavy drop shadows. Depth communi
 Generous, nested squircle radii paired with spring morphing convey Material 3 Expressive tactility:
 
 - **Base scale (`AniArcShapes`):** `extra-small` (8dp), `small` (12dp), `medium` (20dp), `large` (28dp), `extra-large` (36dp).
-- **Named tokens (`AniArcShapeTokens`):** `hero-card` (36dp), `poster-card` (22dp), `bottom-sheet` (28dp top corners), `chip` (12dp), `pill` (50% rounded).
-- **Surface-specific radii:** Discovery posters (`18dp -> 26dp` on press when tracking overlay is shown), Library grid posters (`20dp`), landscape airing cards (`24dp -> 32dp` on press), floating dock (`32dp`).
+- **Named tokens (`AniArcShapeTokens`):** `poster-card` (22dp), `chip` (12dp), `pill` (50% rounded).
+- **Surface-specific radii:** Discovery posters (`16dp`–`18dp`), Library grid posters (`20dp`), landscape airing cards (`24dp -> 32dp` on press), floating dock (`32dp`).
 - **Segmented lists:** Settings, Home Feed reorder, Explore results, Rankings, and Library list rows use `ListItemDefaults.segmentedShapes(index, count)` separated by `ListItemDefaults.SegmentedGap`.
 - **Press physics:** Interactive cards scale gently (`0.955f`–`0.965f`) using `ExpressiveMotion.spatialSpec()` / `MaterialTheme.motionScheme.fastSpatialSpec()`; motion respects the system Remove Animations setting via `ExpressiveMotion.reducedMotion()`.
 
 ## Components
 
-Every anime/manga card reuses the shared components in `core/designsystem/components/` (`ScoreBadge`, `UserScoreBadge`, `StatusBadge`, `AiringCountdownPill`, `FormatChipPill`, `PendingSyncDot`, `OfflineBannerPill`) — never inline duplicated pills.
+Every anime/manga card reuses the shared components in `core/designsystem/components/` (`ScoreBadge`, `UserScoreBadge`, `StatusBadge`, `AiringCountdownPill`, `MediaOmnibox`, `RankNumeral`, `DiscoveryPosterCard`, `PendingSyncDot`, `OfflineBannerPill`) — never inline duplicated pills.
 
 ### Card Anatomy & Rating Placement
 
@@ -332,7 +332,7 @@ Every anime/manga card reuses the shared components in `core/designsystem/compon
 | **Library List Row** (`LibrarySegmentedListRow`) | `LibrarySyncBadge` on thumb | — | — | Title, prominent `ScoreBadge` + color-coded `UserScoreBadge` pills + `Format · Year`, status/progress/Ch–Vol toggle/dub chips, flat `4dp` `LinearProgressIndicator`, vertical `-`/`+` pill (`48dp × 46dp` targets) |
 | **Airing Landscape** (`LandscapeBannerCard`) | `ScoreBadge` (MAL `meanScore`) | `AiringCountdownPill` (`Ep 15 • 3h 24m`) | Title + `format · members` | — |
 | **Relation Card** (`OverviewTab`) | `ScoreBadge` (MAL `meanScore`, when `> 0`) | — | Relation pill + type + title | — |
-| **Rankings Row** (`RankedMediaRow`) | `#rank` tonal pill | `In List` status badge or `Add` tonal pill | — | Title, `format • year • units`, `★ score` + compact `members` (`1.2M`) |
+| **Rankings `#1` Spotlight & Rows** (`RankSpotlightHeroCard`, `RankedBannerFadeRow`) | Shrikhand artwork-tinted cut-out `RankNumeral` (`#1` giant on banner, `#2+` overlapping poster) | `StatusBadge` or `+ Add` pill (via `QuickAddOrStatusAction`) | Artwork banner fade scrim | Title, `format • year • units`, `★ score` + compact `members` (`1.2M`); no fake rank deltas |
 
 - Omit `ScoreBadge` cleanly when `meanScore == null || meanScore <= 0f` (e.g., unreleased upcoming anime).
 - Progress bars on media cards must always be **flat** (`LinearProgressIndicator` with `StrokeCap.Butt`, `gapSize = 0.dp`, `drawStopIndicator = {}`).
@@ -363,7 +363,8 @@ Every anime/manga card reuses the shared components in `core/designsystem/compon
 - Pill-shaped (`32dp`) floating bar (`54dp` height, folding to `46dp` on scroll when TalkBack touch exploration is off) with a spring-animated active pill and horizontal drag scrubbing. Inactive tabs stay `>= 48dp` wide even at large font scales.
 
 ### Explore & Stats
-- **Explore:** Idle browse wall stays uncluttered; recent searches appear only inside a vertical dropdown while the search bar is focused.
+- **Explore:** Uses the shared Library `MediaOmnibox` (inline `Anime | Manga` toggle hidden while focused/typing), dual `Seasonal` + `Rankings` launch cards, asymmetric `1.25 : 1` Bento genre wall, segmented-list-only search results, and a 3-column Seasonal chart. Idle browse wall stays uncluttered; recent searches appear only inside a vertical dropdown while the search bar is focused.
+- **Rankings:** `#1` full-banner spotlight card plus artwork banner-fade rows (`22dp` radius) with artwork-tinted Shrikhand cut-out numerals (`R.font.numerals`, SIL OFL) and `+ Add` / `StatusBadge` actions. Do not fabricate rank-delta badges (`▲2`, `NEW`) because MAL API v2 does not expose them.
 - **Stats:** Assigns distinct, theme-token charts to each dimension — interactive polygon **Radar** (Genres), **Donut** ring (Formats), chronological **Timeline columns** with mean-score trend (Release Eras), interactive **Histogram** (Score Distribution), and ranked horizontal bars (Studios/Authors).
 
 ### Accessibility

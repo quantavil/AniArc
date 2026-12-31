@@ -124,6 +124,19 @@ class LibraryViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            preferencesRepository.preferences
+                .map { it.lastLibraryMediaType to it.libraryGridMode }
+                .distinctUntilChanged()
+                .collect { (persistedType, persistedGrid) ->
+                    if (_selectedMediaType.value == persistedType) {
+                        _selectedMediaType.value = null
+                    }
+                    if (_gridModeOverride.value == persistedGrid) {
+                        _gridModeOverride.value = null
+                    }
+                }
+        }
+        viewModelScope.launch {
             libraryPrefsFlow
                 .map { Triple(it.showDubBadge && !it.useDemoMode, it.dubLanguage, it.dubConfidence) }
                 .distinctUntilChanged()

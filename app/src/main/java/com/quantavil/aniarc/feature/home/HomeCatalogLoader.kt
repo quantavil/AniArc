@@ -9,6 +9,8 @@ import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.repository.DetailExtrasRepository
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.NewsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import javax.inject.Inject
@@ -18,103 +20,56 @@ class HomeCatalogLoader @Inject constructor(
     private val newsRepository: NewsRepository,
     private val detailExtrasRepository: DetailExtrasRepository,
 ) {
+    private fun <T> CoroutineScope.asyncIfRequested(
+        enabled: Boolean,
+        block: suspend () -> Result<T>,
+    ): Deferred<Result<T>>? = if (enabled) {
+        async { runCatchingNonCancel { block() }.getOrElse { Result.failure(it) } }
+    } else {
+        null
+    }
+
     internal suspend fun fetchGroups(targetGroups: Set<HomeCatalogGroup>): CatalogFetchBundle {
         val currentSeason = AnimeSeason.current()
         return coroutineScope {
-            val seasonalDeferred = if (HomeCatalogGroup.SEASONAL in targetGroups) {
-                async {
-                    runCatchingNonCancel {
-                        mediaRepository.fetchSeasonalAnime(currentSeason.year, currentSeason.season).getOrThrow()
-                    }
-                }
-            } else {
-                null
+            val seasonalDeferred = asyncIfRequested(HomeCatalogGroup.SEASONAL in targetGroups) {
+                mediaRepository.fetchSeasonalAnime(currentSeason.year, currentSeason.season)
             }
-            val airingDeferred = if (HomeCatalogGroup.AIRING in targetGroups) {
-                async {
-                    runCatchingNonCancel {
-                        mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.AIRING_RANKING).getOrThrow()
-                    }
-                }
-            } else {
-                null
+            val airingDeferred = asyncIfRequested(HomeCatalogGroup.AIRING in targetGroups) {
+                mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.AIRING_RANKING)
             }
-            val suggestedAnimeDeferred = if (HomeCatalogGroup.SUGGESTED_ANIME in targetGroups) {
-                async {
-                    runCatchingNonCancel {
-                        mediaRepository.fetchSuggestions(limit = SUGGESTIONS_LIMIT).getOrThrow()
-                    }
-                }
-            } else {
-                null
+            val suggestedAnimeDeferred = asyncIfRequested(HomeCatalogGroup.SUGGESTED_ANIME in targetGroups) {
+                mediaRepository.fetchSuggestions(limit = SUGGESTIONS_LIMIT)
             }
-            val upcomingDeferred = if (HomeCatalogGroup.UPCOMING in targetGroups) {
-                async {
-                    runCatchingNonCancel {
-                        mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.UPCOMING_RANKING).getOrThrow()
-                    }
-                }
-            } else {
-                null
+            val upcomingDeferred = asyncIfRequested(HomeCatalogGroup.UPCOMING in targetGroups) {
+                mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.UPCOMING_RANKING)
             }
-            val topAnimeDeferred = if (HomeCatalogGroup.TOP_ANIME in targetGroups) {
-                async {
-                    runCatchingNonCancel {
-                        mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.ALL_RANKING).getOrThrow()
-                    }
-                }
-            } else {
-                null
+            val topAnimeDeferred = asyncIfRequested(HomeCatalogGroup.TOP_ANIME in targetGroups) {
+                mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.ALL_RANKING)
             }
-            val popularAnimeDeferred = if (HomeCatalogGroup.POPULAR_ANIME in targetGroups) {
-                async {
-                    runCatchingNonCancel {
-                        mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.POPULAR_RANKING).getOrThrow()
-                    }
-                }
-            } else {
-                null
+            val popularAnimeDeferred = asyncIfRequested(HomeCatalogGroup.POPULAR_ANIME in targetGroups) {
+                mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.POPULAR_RANKING)
             }
-            val topMangaDeferred = if (HomeCatalogGroup.TOP_MANGA in targetGroups) {
-                async {
-                    runCatchingNonCancel {
-                        mediaRepository.fetchRankings(MediaType.MANGA, HomeViewModel.ALL_RANKING).getOrThrow()
-                    }
-                }
-            } else {
-                null
+            val topMangaDeferred = asyncIfRequested(HomeCatalogGroup.TOP_MANGA in targetGroups) {
+                mediaRepository.fetchRankings(MediaType.MANGA, HomeViewModel.ALL_RANKING)
             }
-            val popularMangaDeferred = if (HomeCatalogGroup.POPULAR_MANGA in targetGroups) {
-                async {
-                    runCatchingNonCancel {
-                        mediaRepository.fetchRankings(MediaType.MANGA, HomeViewModel.POPULAR_RANKING).getOrThrow()
-                    }
-                }
-            } else {
-                null
+            val popularMangaDeferred = asyncIfRequested(HomeCatalogGroup.POPULAR_MANGA in targetGroups) {
+                mediaRepository.fetchRankings(MediaType.MANGA, HomeViewModel.POPULAR_RANKING)
             }
             val extraSpecsToFetch = EXTRA_RANKING_SPECS.filter { it.group in targetGroups }
             val extraDeferreds = extraSpecsToFetch.map { spec ->
                 spec to async {
-                    if (spec.section == HomeSection.TOP_ONAS) {
-                        runCatchingNonCancel {
-                            detailExtrasRepository.fetchTopOna(limit = RAIL_LIMIT).getOrThrow()
+                    runCatchingNonCancel {
+                        if (spec.section == HomeSection.TOP_ONAS) {
+                            detailExtrasRepository.fetchTopOna(limit = RAIL_LIMIT)
+                        } else {
+                            mediaRepository.fetchRankings(spec.mediaType, spec.rankingType)
                         }
-                    } else {
-                        runCatchingNonCancel {
-                            mediaRepository.fetchRankings(spec.mediaType, spec.rankingType).getOrThrow()
-                        }
-                    }
+                    }.getOrElse { Result.failure(it) }
                 }
             }
-            val newsDeferred = if (HomeCatalogGroup.NEWS in targetGroups) {
-                async {
-                    runCatchingNonCancel {
-                        newsRepository.fetchNews(limit = NEWS_LIMIT).getOrThrow()
-                    }
-                }
-            } else {
-                null
+            val newsDeferred = asyncIfRequested(HomeCatalogGroup.NEWS in targetGroups) {
+                newsRepository.fetchNews(limit = NEWS_LIMIT)
             }
             CatalogFetchBundle(
                 seasonal = seasonalDeferred?.await(),
@@ -134,8 +89,8 @@ class HomeCatalogLoader @Inject constructor(
     }
 
     internal suspend fun fetchVideos(malId: Int): Result<List<MediaVideo>> = runCatchingNonCancel {
-        detailExtrasRepository.fetchVideos(malId = malId, mediaType = MediaType.ANIME).getOrThrow()
-    }
+        detailExtrasRepository.fetchVideos(malId = malId, mediaType = MediaType.ANIME)
+    }.getOrElse { Result.failure(it) }
 
     internal companion object {
         const val SUGGESTIONS_LIMIT = 20

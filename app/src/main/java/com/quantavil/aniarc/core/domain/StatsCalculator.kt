@@ -120,56 +120,42 @@ object StatsCalculator {
         val scoreBias = if (scoreDeltas.isNotEmpty()) scoreDeltas.average().toFloat() else 0f
         val statusDays = statusMinutes.mapValues { (_, mins) -> mins / 1440f }
 
+        fun toLabeledStat(label: String, scores: List<Int>): LabeledStat {
+            val rated = scores.filter { it > 0 }
+            return LabeledStat(
+                label = label,
+                count = scores.size,
+                meanScore = if (rated.isNotEmpty()) rated.average().toFloat() else 0f,
+                ratedCount = rated.size,
+            )
+        }
+
         val topGenres = genreBuckets.entries
             .map { (genre, scores) ->
-                val rated = scores.filter { it > 0 }
+                val stat = toLabeledStat(genre, scores)
                 GenreStat(
-                    genre = genre,
-                    count = scores.size,
-                    meanScore = if (rated.isNotEmpty()) rated.average().toFloat() else 0f,
-                    ratedCount = rated.size,
+                    genre = stat.label,
+                    count = stat.count,
+                    meanScore = stat.meanScore,
+                    ratedCount = stat.ratedCount,
                 )
             }
             .sortedWith(compareByDescending<GenreStat> { it.count }.thenByDescending { it.meanScore })
             .take(12)
 
         val formatStats = formatBuckets.entries
-            .map { (format, scores) ->
-                val rated = scores.filter { it > 0 }
-                LabeledStat(
-                    label = format,
-                    count = scores.size,
-                    meanScore = if (rated.isNotEmpty()) rated.average().toFloat() else 0f,
-                    ratedCount = rated.size,
-                )
-            }
+            .map { (format, scores) -> toLabeledStat(format, scores) }
             .sortedByDescending { it.count }
             .take(8)
 
         val studioOrAuthorStats = studioBuckets.entries
-            .map { (creator, scores) ->
-                val rated = scores.filter { it > 0 }
-                LabeledStat(
-                    label = creator,
-                    count = scores.size,
-                    meanScore = if (rated.isNotEmpty()) rated.average().toFloat() else 0f,
-                    ratedCount = rated.size,
-                )
-            }
+            .map { (creator, scores) -> toLabeledStat(creator, scores) }
             .sortedWith(compareByDescending<LabeledStat> { it.count }.thenByDescending { it.meanScore })
             .take(8)
 
         val decadeStats = decadeBuckets.entries
             .sortedByDescending { it.key }
-            .map { (decade, scores) ->
-                val rated = scores.filter { it > 0 }
-                LabeledStat(
-                    label = "${decade}s",
-                    count = scores.size,
-                    meanScore = if (rated.isNotEmpty()) rated.average().toFloat() else 0f,
-                    ratedCount = rated.size,
-                )
-            }
+            .map { (decade, scores) -> toLabeledStat("${decade}s", scores) }
 
         return StatsSnapshot(
             animeCount = animeCount,

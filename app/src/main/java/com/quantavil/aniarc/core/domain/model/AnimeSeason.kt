@@ -1,7 +1,6 @@
 package com.quantavil.aniarc.core.domain.model
 
 import java.time.LocalDate
-import java.util.Locale
 
 /**
  * Shared anime season resolver following the late-December broadcast rollover
@@ -12,8 +11,6 @@ data class AnimeSeason(
     val year: Int,
     val season: String,
 ) {
-    fun displayLabel(): String = "${season.replaceFirstChar { it.titlecase(Locale.US) }} $year"
-
     companion object {
         const val WINTER = "winter"
         const val SPRING = "spring"

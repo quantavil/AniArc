@@ -68,7 +68,6 @@ interface MediaRepository {
     suspend fun getMediaIdsNeedingEnrichment(type: MediaType, staleBeforeMs: Long, limit: Int = 50): List<Int>
     suspend fun getReleasingAnimeIdsNeedingAiring(staleBeforeMs: Long, limit: Int = 50): List<Int>
     suspend fun seedDemoDataIfEmpty()
-    suspend fun clearUserEntries()
     suspend fun cancelAndClearSession(clearAuthPrefs: suspend () -> Unit)
     suspend fun syncWithTracker(): Result<Unit>
     suspend fun searchMedia(query: String, type: MediaType): Result<List<MediaItem>>

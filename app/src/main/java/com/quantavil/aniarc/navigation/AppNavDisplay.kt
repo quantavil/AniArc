@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -199,254 +200,261 @@ fun AppNavDisplay(
 
     val reducedMotion = ExpressiveMotion.reducedMotion()
 
-    val navContent: @Composable (Modifier) -> Unit = { innerModifier ->
-        val spatialSpring = remember {
-            spring<IntOffset>(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = 500f,
-            )
-        }
-        val floatSpring = remember {
-            spring<Float>(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = 550f,
-            )
-        }
+    val navContent = remember {
+        movableContentOf { innerModifier: Modifier ->
+            val spatialSpring = remember {
+                spring<IntOffset>(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = 500f,
+                )
+            }
+            val floatSpring = remember {
+                spring<Float>(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = 550f,
+                )
+            }
 
-        NavDisplay(
-            backStack = backStack,
-            onBack = { navigateUp() },
-            entryDecorators = listOf(
-                rememberSaveableStateHolderNavEntryDecorator(),
-                rememberViewModelStoreNavEntryDecorator(),
-            ),
-            transitionSpec = {
-                if (reducedMotion) {
-                    fadeIn(snap()) togetherWith fadeOut(snap())
-                } else {
+            NavDisplay(
+                backStack = backStack,
+                onBack = { navigateUp() },
+                entryDecorators = listOf(
+                    rememberSaveableStateHolderNavEntryDecorator(),
+                    rememberViewModelStoreNavEntryDecorator(),
+                ),
+                transitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(snap()) togetherWith fadeOut(snap())
+                    } else {
+                        (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 0.97f)) togetherWith
+                            (fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 1.02f))
+                    }
+                },
+                popTransitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(snap()) togetherWith fadeOut(snap())
+                    } else {
+                        (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 1.015f)) togetherWith
+                            (fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 0.955f))
+                    }
+                },
+                predictivePopTransitionSpec = {
                     (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 0.97f)) togetherWith
-                        (fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 1.02f))
-                }
-            },
-            popTransitionSpec = {
-                if (reducedMotion) {
-                    fadeIn(snap()) togetherWith fadeOut(snap())
-                } else {
-                    (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 1.015f)) togetherWith
-                        (fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 0.955f))
-                }
-            },
-            predictivePopTransitionSpec = {
-                (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 0.97f)) togetherWith
-                    (
-                        fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 0.94f) +
-                            slideOutOfContainer(
-                                towards = AnimatedContentTransitionScope.SlideDirection.End,
-                                animationSpec = spatialSpring,
+                        (
+                            fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 0.94f) +
+                                slideOutOfContainer(
+                                    towards = AnimatedContentTransitionScope.SlideDirection.End,
+                                    animationSpec = spatialSpring,
+                                )
                             )
+                },
+                entryProvider = entryProvider {
+                    entry<AppRoute.Auth> {
+                        AuthScreen(
+                            onNavigateToHome = { resetTo(AppRoute.MainTabs) },
                         )
-            },
-            entryProvider = entryProvider {
-                entry<AppRoute.Auth> {
-                    AuthScreen(
-                        onNavigateToHome = { resetTo(AppRoute.MainTabs) },
-                    )
-                }
-                // Keep all visited top-level tabs alive inside one root entry so switching tabs
-                // never tears down their compositions, ViewModels, scroll positions, or filters.
-                entry<AppRoute.MainTabs> {
-                    val tabStateHolder = rememberSaveableStateHolder()
-                    BackHandler(enabled = activeTab != AppRoute.Home) {
-                        activeTabName = "HOME"
-                        if ("HOME" !in visitedTabNames) {
-                            visitedTabNames = visitedTabNames + "HOME"
-                        }
                     }
-                    val tabAlpha = remember { Animatable(1f) }
-                    var lastAnimatedTab by remember { mutableStateOf(activeTabName) }
-                    LaunchedEffect(activeTabName, reducedMotion) {
-                        if (lastAnimatedTab == activeTabName) {
-                            tabAlpha.snapTo(1f)
-                            return@LaunchedEffect
+                    // Keep all visited top-level tabs alive inside one root entry so switching tabs
+                    // never tears down their compositions, ViewModels, scroll positions, or filters.
+                    entry<AppRoute.MainTabs> {
+                        val tabStateHolder = rememberSaveableStateHolder()
+                        BackHandler(enabled = activeTab != AppRoute.Home) {
+                            activeTabName = "HOME"
+                            if ("HOME" !in visitedTabNames) {
+                                visitedTabNames = visitedTabNames + "HOME"
+                            }
                         }
-                        lastAnimatedTab = activeTabName
-                        if (reducedMotion) {
-                            tabAlpha.snapTo(1f)
-                        } else {
-                            tabAlpha.snapTo(0.84f)
-                            tabAlpha.animateTo(
-                                targetValue = 1f,
-                                animationSpec = tween(durationMillis = 120),
-                            )
+                        val tabAlpha = remember { Animatable(1f) }
+                        var lastAnimatedTab by remember { mutableStateOf(activeTabName) }
+                        LaunchedEffect(activeTabName, reducedMotion) {
+                            if (lastAnimatedTab == activeTabName) {
+                                tabAlpha.snapTo(1f)
+                                return@LaunchedEffect
+                            }
+                            lastAnimatedTab = activeTabName
+                            if (reducedMotion) {
+                                tabAlpha.snapTo(1f)
+                            } else {
+                                tabAlpha.snapTo(0.84f)
+                                tabAlpha.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = tween(durationMillis = 120),
+                                )
+                            }
                         }
-                    }
-                    val tabsToMount = remember(visitedTabNames, activeTabName) {
-                        if (activeTabName in visitedTabNames) {
-                            visitedTabNames
-                        } else {
-                            visitedTabNames + activeTabName
+                        val tabsToMount = remember(visitedTabNames, activeTabName) {
+                            if (activeTabName in visitedTabNames) {
+                                visitedTabNames
+                            } else {
+                                visitedTabNames + activeTabName
+                            }
                         }
-                    }
-                    KeepAliveTabHost(
-                        activeTabKey = activeTabName,
-                        tabKeys = tabsToMount,
-                        tabAlpha = { tabAlpha.value },
-                        modifier = Modifier.fillMaxSize(),
-                    ) { tabKey ->
-                        tabStateHolder.SaveableStateProvider(tabKey) {
-                            when (tabKey) {
-                                "LIBRARY" -> {
-                                    LibraryScreen(
-                                        onOpenDetail = ::openDetail,
-                                        onOpenSettings = { backStack.add(AppRoute.Settings) },
-                                    )
-                                }
+                        KeepAliveTabHost(
+                            activeTabKey = activeTabName,
+                            tabKeys = tabsToMount,
+                            tabAlpha = { tabAlpha.value },
+                            modifier = Modifier.fillMaxSize(),
+                        ) { tabKey ->
+                            tabStateHolder.SaveableStateProvider(tabKey) {
+                                when (tabKey) {
+                                    "LIBRARY" -> {
+                                        LibraryScreen(
+                                            onOpenDetail = ::openDetail,
+                                            onOpenSettings = { backStack.add(AppRoute.Settings) },
+                                            isActive = tabKey == activeTabName,
+                                        )
+                                    }
 
-                                "EXPLORE" -> {
-                                    ExploreScreen(
-                                        onOpenDetail = ::openDetail,
-                                        onOpenSeasonalChart = { year, season ->
-                                            backStack.add(AppRoute.SeasonalChart(year = year, season = season))
-                                        },
-                                        onOpenSettings = { backStack.add(AppRoute.Settings) },
-                                    )
-                                }
+                                    "EXPLORE" -> {
+                                        ExploreScreen(
+                                            onOpenDetail = ::openDetail,
+                                            onOpenSeasonalChart = { year, season ->
+                                                backStack.add(AppRoute.SeasonalChart(year = year, season = season))
+                                            },
+                                            onOpenRankings = { mediaType, initialRanking ->
+                                                backStack.add(AppRoute.Rankings(mediaType = mediaType, initialRanking = initialRanking))
+                                            },
+                                            onOpenSettings = { backStack.add(AppRoute.Settings) },
+                                            isActive = tabKey == activeTabName,
+                                        )
+                                    }
 
-                                "STATS" -> {
-                                    StatsScreen(
-                                        onOpenSettings = { backStack.add(AppRoute.Settings) },
-                                        onOpenDetail = ::openDetail,
-                                    )
-                                }
+                                    "STATS" -> {
+                                        StatsScreen(
+                                            onOpenSettings = { backStack.add(AppRoute.Settings) },
+                                            onOpenDetail = ::openDetail,
+                                        )
+                                    }
 
-                                else -> {
-                                    HomeScreen(
-                                        onOpenDetail = ::openDetail,
-                                        onOpenSettings = { backStack.add(AppRoute.Settings) },
-                                        onCustomizeHome = { backStack.add(AppRoute.HomeFeedSettings) },
-                                        onOpenExplore = { switchTab(AppRoute.Explore) },
-                                        onOpenSeasonalChart = { year, season ->
-                                            backStack.add(AppRoute.SeasonalChart(year = year, season = season))
-                                        },
-                                        onOpenRankings = { mediaType, initialRanking ->
-                                            backStack.add(AppRoute.Rankings(mediaType = mediaType, initialRanking = initialRanking))
-                                        },
-                                        onOpenNews = { article ->
-                                            backStack.add(
-                                                AppRoute.NewsArticle(
-                                                    url = article.url,
-                                                    title = article.title,
-                                                    summary = article.summary,
-                                                    imageUrl = article.imageUrl,
-                                                    publishedAt = article.publishedAt,
-                                                    category = article.category,
-                                                    source = article.source,
-                                                ),
-                                            )
-                                        },
-                                    )
+                                    else -> {
+                                        HomeScreen(
+                                            onOpenDetail = ::openDetail,
+                                            onOpenSettings = { backStack.add(AppRoute.Settings) },
+                                            onCustomizeHome = { backStack.add(AppRoute.HomeFeedSettings) },
+                                            onOpenExplore = { switchTab(AppRoute.Explore) },
+                                            onOpenSeasonalChart = { year, season ->
+                                                backStack.add(AppRoute.SeasonalChart(year = year, season = season))
+                                            },
+                                            onOpenRankings = { mediaType, initialRanking ->
+                                                backStack.add(AppRoute.Rankings(mediaType = mediaType, initialRanking = initialRanking))
+                                            },
+                                            onOpenNews = { article ->
+                                                backStack.add(
+                                                    AppRoute.NewsArticle(
+                                                        url = article.url,
+                                                        title = article.title,
+                                                        summary = article.summary,
+                                                        imageUrl = article.imageUrl,
+                                                        publishedAt = article.publishedAt,
+                                                        category = article.category,
+                                                        source = article.source,
+                                                    ),
+                                                )
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                entry<AppRoute.Settings> {
-                    SettingsScreen(
-                        onBack = ::navigateUp,
-                        onSignedOut = { resetTo(AppRoute.Auth) },
-                        onOpenHomeFeedSettings = { backStack.add(AppRoute.HomeFeedSettings) },
-                        onOpenLibraryCardsSettings = { backStack.add(AppRoute.LibraryCardsSettings) },
-                    )
-                }
-                entry<AppRoute.HomeFeedSettings> {
-                    HomeFeedSettingsScreen(
-                        onBack = ::navigateUp,
-                    )
-                }
-                entry<AppRoute.LibraryCardsSettings> {
-                    LibraryCardsSettingsScreen(
-                        onBack = ::navigateUp,
-                    )
-                }
-                entry<AppRoute.Detail> { key ->
-                    DetailScreen(
-                        malId = key.malId,
-                        mediaType = key.mediaType,
-                        onBack = ::navigateUp,
-                        onOpenDetail = ::openDetail,
-                        onOpenEntity = { kind, malId, name, entityUrl ->
-                            backStack.add(
-                                AppRoute.MalEntity(
-                                    kind = kind,
-                                    malId = malId,
-                                    name = name,
-                                    url = entityUrl,
-                                ),
-                            )
-                        },
-                    )
-                }
-                entry<AppRoute.SeasonalChart> { key ->
-                    SeasonalChartScreen(
-                        year = key.year,
-                        season = key.season,
-                        onBack = ::navigateUp,
-                        onOpenDetail = ::openDetail,
-                    )
-                }
-                entry<AppRoute.Rankings> { key ->
-                    RankingsScreen(
-                        mediaType = key.mediaType,
-                        initialRanking = key.initialRanking,
-                        onBack = ::navigateUp,
-                        onOpenDetail = ::openDetail,
-                    )
-                }
-                entry<AppRoute.NewsArticle> { key ->
-                    NewsArticleScreen(
-                        url = key.url,
-                        title = key.title,
-                        summary = key.summary,
-                        imageUrl = key.imageUrl,
-                        publishedAt = key.publishedAt,
-                        category = key.category,
-                        source = key.source,
-                        onBack = ::navigateUp,
-                        onOpenDetail = ::openDetail,
-                        onOpenNews = { newsUrl, newsTitle ->
-                            backStack.add(
-                                AppRoute.NewsArticle(
-                                    url = newsUrl,
-                                    title = newsTitle,
-                                    summary = "",
-                                ),
-                            )
-                        },
-                        onOpenEntity = { kind, malId, name, entityUrl ->
-                            backStack.add(
-                                AppRoute.MalEntity(
-                                    kind = kind,
-                                    malId = malId,
-                                    name = name,
-                                    url = entityUrl,
-                                ),
-                            )
-                        },
-                    )
-                }
-                entry<AppRoute.MalEntity> { key ->
-                    MalEntityScreen(
-                        kind = key.kind,
-                        malId = key.malId,
-                        name = key.name,
-                        url = key.url,
-                        onBack = ::navigateUp,
-                        onOpenDetail = ::openDetail,
-                    )
-                }
-            },
-            modifier = innerModifier,
-        )
+                    entry<AppRoute.Settings> {
+                        SettingsScreen(
+                            onBack = ::navigateUp,
+                            onSignedOut = { resetTo(AppRoute.Auth) },
+                            onOpenHomeFeedSettings = { backStack.add(AppRoute.HomeFeedSettings) },
+                            onOpenLibraryCardsSettings = { backStack.add(AppRoute.LibraryCardsSettings) },
+                        )
+                    }
+                    entry<AppRoute.HomeFeedSettings> {
+                        HomeFeedSettingsScreen(
+                            onBack = ::navigateUp,
+                        )
+                    }
+                    entry<AppRoute.LibraryCardsSettings> {
+                        LibraryCardsSettingsScreen(
+                            onBack = ::navigateUp,
+                        )
+                    }
+                    entry<AppRoute.Detail> { key ->
+                        DetailScreen(
+                            malId = key.malId,
+                            mediaType = key.mediaType,
+                            onBack = ::navigateUp,
+                            onOpenDetail = ::openDetail,
+                            onOpenEntity = { kind, malId, name, entityUrl ->
+                                backStack.add(
+                                    AppRoute.MalEntity(
+                                        kind = kind,
+                                        malId = malId,
+                                        name = name,
+                                        url = entityUrl,
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                    entry<AppRoute.SeasonalChart> { key ->
+                        SeasonalChartScreen(
+                            year = key.year,
+                            season = key.season,
+                            onBack = ::navigateUp,
+                            onOpenDetail = ::openDetail,
+                        )
+                    }
+                    entry<AppRoute.Rankings> { key ->
+                        RankingsScreen(
+                            mediaType = key.mediaType,
+                            initialRanking = key.initialRanking,
+                            onBack = ::navigateUp,
+                            onOpenDetail = ::openDetail,
+                        )
+                    }
+                    entry<AppRoute.NewsArticle> { key ->
+                        NewsArticleScreen(
+                            url = key.url,
+                            title = key.title,
+                            summary = key.summary,
+                            imageUrl = key.imageUrl,
+                            publishedAt = key.publishedAt,
+                            category = key.category,
+                            source = key.source,
+                            onBack = ::navigateUp,
+                            onOpenDetail = ::openDetail,
+                            onOpenNews = { newsUrl, newsTitle ->
+                                backStack.add(
+                                    AppRoute.NewsArticle(
+                                        url = newsUrl,
+                                        title = newsTitle,
+                                        summary = "",
+                                    ),
+                                )
+                            },
+                            onOpenEntity = { kind, malId, name, entityUrl ->
+                                backStack.add(
+                                    AppRoute.MalEntity(
+                                        kind = kind,
+                                        malId = malId,
+                                        name = name,
+                                        url = entityUrl,
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                    entry<AppRoute.MalEntity> { key ->
+                        MalEntityScreen(
+                            kind = key.kind,
+                            malId = key.malId,
+                            name = key.name,
+                            url = key.url,
+                            onBack = ::navigateUp,
+                            onOpenDetail = ::openDetail,
+                        )
+                    }
+                },
+                modifier = innerModifier,
+            )
+        }
     }
 
     if (useRail) {

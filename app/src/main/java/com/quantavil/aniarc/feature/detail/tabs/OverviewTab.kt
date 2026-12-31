@@ -233,7 +233,6 @@ internal fun OverviewTabContent(
                             coverAccentHex = recEnrich?.coverAccentHex,
                             mediaType = rec.mediaType,
                             meanScore = rec.meanScore,
-                            showTrackingOverlay = false,
                             onClick = { onOpenDetail(rec.malId, rec.mediaType) },
                             modifier = Modifier.width(128.dp),
                         )

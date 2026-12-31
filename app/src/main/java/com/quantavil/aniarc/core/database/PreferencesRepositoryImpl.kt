@@ -310,8 +310,10 @@ class PreferencesRepositoryImpl @Inject constructor(
             prefs[Keys.SHOW_USER_SCORE_BADGE] = imported.showUserScoreBadge
             prefs[Keys.USER_SCORE_BADGE_CORNER] = imported.userScoreBadgeCorner.name
             prefs[Keys.DUB_BADGE_CORNER] = imported.dubBadgeCorner.name
+            val validOrder = imported.homeSectionOrder.distinct()
+            val normalizedOrder = validOrder + HomeSection.entries.map { it.name }.filterNot { it in validOrder }
             prefs[Keys.DISABLED_HOME_SECTIONS] = json.encodeToString(imported.disabledHomeSections)
-            prefs[Keys.HOME_SECTION_ORDER] = json.encodeToString(imported.homeSectionOrder)
+            prefs[Keys.HOME_SECTION_ORDER] = json.encodeToString(normalizedOrder)
             prefs[Keys.RECENT_SEARCHES] = json.encodeToString(imported.recentSearches.take(8))
         }
     }

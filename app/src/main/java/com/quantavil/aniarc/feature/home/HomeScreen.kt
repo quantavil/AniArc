@@ -69,6 +69,7 @@ import com.quantavil.aniarc.core.designsystem.components.LandscapeBannerCard
 import com.quantavil.aniarc.core.designsystem.components.MediaRailSkeleton
 import com.quantavil.aniarc.core.designsystem.components.OfflineBannerPill
 import com.quantavil.aniarc.core.designsystem.components.SectionHeader
+import com.quantavil.aniarc.core.designsystem.components.SectionHeaderSkeleton
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 import com.quantavil.aniarc.core.domain.model.AnimeSeason
@@ -202,8 +203,9 @@ internal fun HomeScreenContent(
     val heroPagerState = rememberPagerState(pageCount = { uiState.heroItems.size.coerceAtLeast(1) })
     val scrolled: () -> Float = remember(listState) {
         {
-            if (listState.firstVisibleItemIndex == 0) {
-                listState.firstVisibleItemScrollOffset.toFloat()
+            val heroInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "hero_carousel" }
+            if (heroInfo != null) {
+                (-heroInfo.offset).coerceAtLeast(0).toFloat()
             } else {
                 HERO_GONE
             }
@@ -283,9 +285,7 @@ internal fun HomeScreenContent(
                     } else if (uiState.isLoading) {
                         if (heroEnabled) {
                             item(key = "skeleton_hero", contentType = "skeleton_hero") {
-                                Box(modifier = Modifier.padding(top = 96.dp)) {
-                                    HeroBannerSkeleton()
-                                }
+                                HeroBannerSkeleton()
                             }
                         } else {
                             item(key = "skeleton_top_spacer", contentType = "top_bar") {
@@ -298,25 +298,25 @@ internal fun HomeScreenContent(
                                 )
                             }
                         }
+                        if (seasonalEnabled) {
+                            item(key = "skeleton_seasonal", contentType = "skeleton_rail") {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.padding(top = 20.dp),
+                                ) {
+                                    SectionHeaderSkeleton()
+                                    MediaRailSkeleton(cardWidth = RAIL_CARD_WIDTH)
+                                }
+                            }
+                        }
                         if (newsEnabled) {
                             item(key = "skeleton_news", contentType = "skeleton_news") {
                                 Column(
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.padding(top = 28.dp),
                                 ) {
-                                    SectionHeader(title = stringResource(R.string.home_news_title))
+                                    SectionHeaderSkeleton(width = 128.dp)
                                     NewsRailSkeleton()
-                                }
-                            }
-                        }
-                        if (seasonalEnabled) {
-                            item(key = "skeleton_seasonal", contentType = "skeleton_rail") {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.padding(top = 28.dp),
-                                ) {
-                                    SectionHeader(title = stringResource(R.string.home_top_seasonal_title))
-                                    MediaRailSkeleton(cardWidth = RAIL_CARD_WIDTH)
                                 }
                             }
                         }
@@ -351,7 +351,7 @@ internal fun HomeScreenContent(
                             }
                         }
 
-                        if (uiState.isOffline) {
+                        if (!heroIsFirst && uiState.isOffline) {
                             item(key = "offline_banner", contentType = "offline_banner") {
                                 Box(
                                     contentAlignment = Alignment.Center,
@@ -365,6 +365,39 @@ internal fun HomeScreenContent(
                                 ) {
                                     OfflineBannerPill(message = stringResource(R.string.offline_banner))
                                 }
+                            }
+                        }
+
+                        fun androidx.compose.foundation.lazy.LazyListScope.posterRailItem(
+                            section: HomeSection,
+                            isFirst: Boolean,
+                            key: String,
+                            keyPrefix: String,
+                            titleRes: Int,
+                            subtitleRes: Int,
+                            items: List<com.quantavil.aniarc.core.domain.model.MediaItem>,
+                            mediaType: MediaType,
+                            onActionClick: (() -> Unit)?,
+                        ) {
+                            item(key = key, contentType = "poster_rail") {
+                                HomePosterRail(
+                                    keyPrefix = keyPrefix,
+                                    title = stringResource(titleRes),
+                                    subtitle = stringResource(subtitleRes),
+                                    items = items,
+                                    mediaType = mediaType,
+                                    titleLanguage = uiState.titleLanguage,
+                                    enrichmentLookup = enrichmentLookup,
+                                    entriesById = if (mediaType == MediaType.ANIME) {
+                                        uiState.entriesByAnimeId
+                                    } else {
+                                        uiState.entriesByMangaId
+                                    },
+                                    topPadding = if (isFirst) 12.dp else 32.dp,
+                                    onActionClick = onActionClick,
+                                    onOpenDetail = onOpenDetail,
+                                    listState = railStateFor(section.name),
+                                )
                             }
                         }
 
@@ -410,6 +443,22 @@ internal fun HomeScreenContent(
                                             }
                                         }
                                     }
+                                    if (heroIsFirst && uiState.isOffline) {
+                                        item(key = "offline_banner", contentType = "offline_banner") {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(
+                                                        top = 14.dp,
+                                                        start = AniArcSpacing.ScreenHorizontal,
+                                                        end = AniArcSpacing.ScreenHorizontal,
+                                                    ),
+                                            ) {
+                                                OfflineBannerPill(message = stringResource(R.string.offline_banner))
+                                            }
+                                        }
+                                    }
                                 }
 
                                 HomeSection.NEWS -> {
@@ -445,27 +494,20 @@ internal fun HomeScreenContent(
                                     }
                                 }
 
-                                HomeSection.THIS_SEASON -> {
-                                    item(key = "top_seasonal_rail", contentType = "poster_rail") {
-                                        HomePosterRail(
-                                            keyPrefix = "seasonal",
-                                            title = stringResource(R.string.home_top_seasonal_title),
-                                            subtitle = stringResource(R.string.home_top_seasonal_subtitle),
-                                            items = uiState.topSeasonalItems,
-                                            mediaType = MediaType.ANIME,
-                                            titleLanguage = uiState.titleLanguage,
-                                            enrichmentLookup = enrichmentLookup,
-                                            entriesById = uiState.entriesByAnimeId,
-                                            topPadding = if (isFirst) 12.dp else 32.dp,
-                                            onActionClick = {
-                                                val season = AnimeSeason.current()
-                                                onOpenSeasonalChart(season.year, season.season)
-                                            },
-                                            onOpenDetail = onOpenDetail,
-                                            listState = railStateFor(section.name),
-                                        )
-                                    }
-                                }
+                                HomeSection.THIS_SEASON -> posterRailItem(
+                                    section = section,
+                                    isFirst = isFirst,
+                                    key = "top_seasonal_rail",
+                                    keyPrefix = "seasonal",
+                                    titleRes = R.string.home_top_seasonal_title,
+                                    subtitleRes = R.string.home_top_seasonal_subtitle,
+                                    items = uiState.topSeasonalItems,
+                                    mediaType = MediaType.ANIME,
+                                    onActionClick = {
+                                        val season = AnimeSeason.current()
+                                        onOpenSeasonalChart(season.year, season.season)
+                                    },
+                                )
 
                                 HomeSection.AIRING_THIS_WEEK -> {
                                     item(key = "airing_rail", contentType = "airing_rail") {
@@ -515,156 +557,93 @@ internal fun HomeScreenContent(
                                     }
                                 }
 
-                                HomeSection.SUGGESTED_ANIME -> {
-                                    item(key = "suggested_anime_rail", contentType = "poster_rail") {
-                                        HomePosterRail(
-                                            keyPrefix = "suggested",
-                                            title = stringResource(R.string.home_suggested_title),
-                                            subtitle = stringResource(R.string.home_suggested_subtitle),
-                                            items = uiState.suggestedAnimeItems,
-                                            mediaType = MediaType.ANIME,
-                                            titleLanguage = uiState.titleLanguage,
-                                            enrichmentLookup = enrichmentLookup,
-                                            entriesById = uiState.entriesByAnimeId,
-                                            topPadding = if (isFirst) 12.dp else 32.dp,
-                                            onActionClick = null,
-                                            onOpenDetail = onOpenDetail,
-                                            listState = railStateFor(section.name),
-                                        )
-                                    }
-                                }
+                                HomeSection.SUGGESTED_ANIME -> posterRailItem(
+                                    section = section,
+                                    isFirst = isFirst,
+                                    key = "suggested_anime_rail",
+                                    keyPrefix = "suggested",
+                                    titleRes = R.string.home_suggested_title,
+                                    subtitleRes = R.string.home_suggested_subtitle,
+                                    items = uiState.suggestedAnimeItems,
+                                    mediaType = MediaType.ANIME,
+                                    onActionClick = null,
+                                )
 
-                                HomeSection.UPCOMING_ANIME -> {
-                                    item(key = "upcoming_anime_rail", contentType = "poster_rail") {
-                                        HomePosterRail(
-                                            keyPrefix = "upcoming",
-                                            title = stringResource(R.string.home_upcoming_title),
-                                            subtitle = stringResource(R.string.home_upcoming_subtitle),
-                                            items = uiState.upcomingAnimeItems,
-                                            mediaType = MediaType.ANIME,
-                                            titleLanguage = uiState.titleLanguage,
-                                            enrichmentLookup = enrichmentLookup,
-                                            entriesById = uiState.entriesByAnimeId,
-                                            topPadding = if (isFirst) 12.dp else 32.dp,
-                                            onActionClick = {
-                                                onOpenRankings(MediaType.ANIME, HomeViewModel.UPCOMING_RANKING)
-                                            },
-                                            onOpenDetail = onOpenDetail,
-                                            listState = railStateFor(section.name),
-                                        )
-                                    }
-                                }
+                                HomeSection.UPCOMING_ANIME -> posterRailItem(
+                                    section = section,
+                                    isFirst = isFirst,
+                                    key = "upcoming_anime_rail",
+                                    keyPrefix = "upcoming",
+                                    titleRes = R.string.home_upcoming_title,
+                                    subtitleRes = R.string.home_upcoming_subtitle,
+                                    items = uiState.upcomingAnimeItems,
+                                    mediaType = MediaType.ANIME,
+                                    onActionClick = { onOpenRankings(MediaType.ANIME, HomeViewModel.UPCOMING_RANKING) },
+                                )
 
-                                HomeSection.TOP_ANIME -> {
-                                    item(key = "top_anime_rail", contentType = "poster_rail") {
-                                        HomePosterRail(
-                                            keyPrefix = "top_anime",
-                                            title = stringResource(R.string.home_top_anime_title),
-                                            subtitle = stringResource(R.string.home_top_anime_subtitle),
-                                            items = uiState.topAnimeItems,
-                                            mediaType = MediaType.ANIME,
-                                            titleLanguage = uiState.titleLanguage,
-                                            enrichmentLookup = enrichmentLookup,
-                                            entriesById = uiState.entriesByAnimeId,
-                                            topPadding = if (isFirst) 12.dp else 32.dp,
-                                            onActionClick = {
-                                                onOpenRankings(MediaType.ANIME, HomeViewModel.ALL_RANKING)
-                                            },
-                                            onOpenDetail = onOpenDetail,
-                                            listState = railStateFor(section.name),
-                                        )
-                                    }
-                                }
+                                HomeSection.TOP_ANIME -> posterRailItem(
+                                    section = section,
+                                    isFirst = isFirst,
+                                    key = "top_anime_rail",
+                                    keyPrefix = "top_anime",
+                                    titleRes = R.string.home_top_anime_title,
+                                    subtitleRes = R.string.home_top_anime_subtitle,
+                                    items = uiState.topAnimeItems,
+                                    mediaType = MediaType.ANIME,
+                                    onActionClick = { onOpenRankings(MediaType.ANIME, HomeViewModel.ALL_RANKING) },
+                                )
 
-                                HomeSection.POPULAR_ANIME -> {
-                                    item(key = "popular_anime_rail", contentType = "poster_rail") {
-                                        HomePosterRail(
-                                            keyPrefix = "pop_anime",
-                                            title = stringResource(R.string.home_popular_anime_title),
-                                            subtitle = stringResource(R.string.home_popular_anime_subtitle),
-                                            items = uiState.popularAnimeItems,
-                                            mediaType = MediaType.ANIME,
-                                            titleLanguage = uiState.titleLanguage,
-                                            enrichmentLookup = enrichmentLookup,
-                                            entriesById = uiState.entriesByAnimeId,
-                                            topPadding = if (isFirst) 12.dp else 32.dp,
-                                            onActionClick = {
-                                                onOpenRankings(MediaType.ANIME, HomeViewModel.POPULAR_RANKING)
-                                            },
-                                            onOpenDetail = onOpenDetail,
-                                            listState = railStateFor(section.name),
-                                        )
-                                    }
-                                }
+                                HomeSection.POPULAR_ANIME -> posterRailItem(
+                                    section = section,
+                                    isFirst = isFirst,
+                                    key = "popular_anime_rail",
+                                    keyPrefix = "pop_anime",
+                                    titleRes = R.string.home_popular_anime_title,
+                                    subtitleRes = R.string.home_popular_anime_subtitle,
+                                    items = uiState.popularAnimeItems,
+                                    mediaType = MediaType.ANIME,
+                                    onActionClick = { onOpenRankings(MediaType.ANIME, HomeViewModel.POPULAR_RANKING) },
+                                )
 
-                                HomeSection.TOP_MANGA -> {
-                                    item(key = "top_manga_rail", contentType = "poster_rail") {
-                                        HomePosterRail(
-                                            keyPrefix = "top_manga",
-                                            title = stringResource(R.string.home_top_manga_title),
-                                            subtitle = stringResource(R.string.home_top_manga_subtitle),
-                                            items = uiState.topMangaItems,
-                                            mediaType = MediaType.MANGA,
-                                            titleLanguage = uiState.titleLanguage,
-                                            enrichmentLookup = enrichmentLookup,
-                                            entriesById = uiState.entriesByMangaId,
-                                            topPadding = if (isFirst) 12.dp else 32.dp,
-                                            onActionClick = {
-                                                onOpenRankings(MediaType.MANGA, HomeViewModel.ALL_RANKING)
-                                            },
-                                            onOpenDetail = onOpenDetail,
-                                            listState = railStateFor(section.name),
-                                        )
-                                    }
-                                }
+                                HomeSection.TOP_MANGA -> posterRailItem(
+                                    section = section,
+                                    isFirst = isFirst,
+                                    key = "top_manga_rail",
+                                    keyPrefix = "top_manga",
+                                    titleRes = R.string.home_top_manga_title,
+                                    subtitleRes = R.string.home_top_manga_subtitle,
+                                    items = uiState.topMangaItems,
+                                    mediaType = MediaType.MANGA,
+                                    onActionClick = { onOpenRankings(MediaType.MANGA, HomeViewModel.ALL_RANKING) },
+                                )
 
-                                HomeSection.POPULAR_MANGA -> {
-                                    item(key = "popular_manga_rail", contentType = "poster_rail") {
-                                        HomePosterRail(
-                                            keyPrefix = "manga",
-                                            title = stringResource(R.string.home_popular_manga_title),
-                                            subtitle = stringResource(R.string.home_popular_manga_subtitle),
-                                            items = uiState.popularMangaItems,
-                                            mediaType = MediaType.MANGA,
-                                            titleLanguage = uiState.titleLanguage,
-                                            enrichmentLookup = enrichmentLookup,
-                                            entriesById = uiState.entriesByMangaId,
-                                            topPadding = if (isFirst) 12.dp else 32.dp,
-                                            onActionClick = {
-                                                onOpenRankings(MediaType.MANGA, HomeViewModel.POPULAR_RANKING)
-                                            },
-                                            onOpenDetail = onOpenDetail,
-                                            listState = railStateFor(section.name),
-                                        )
-                                    }
-                                }
+                                HomeSection.POPULAR_MANGA -> posterRailItem(
+                                    section = section,
+                                    isFirst = isFirst,
+                                    key = "popular_manga_rail",
+                                    keyPrefix = "manga",
+                                    titleRes = R.string.home_popular_manga_title,
+                                    subtitleRes = R.string.home_popular_manga_subtitle,
+                                    items = uiState.popularMangaItems,
+                                    mediaType = MediaType.MANGA,
+                                    onActionClick = { onOpenRankings(MediaType.MANGA, HomeViewModel.POPULAR_RANKING) },
+                                )
 
                                 else -> {
                                     val extraMeta = extraRankingRailMeta(section)
                                     val itemsForSection = uiState.extraRankingItems[section].orEmpty()
                                     if (extraMeta != null && itemsForSection.isNotEmpty()) {
-                                        item(key = "extra_rail_${section.name}", contentType = "poster_rail") {
-                                            HomePosterRail(
-                                                keyPrefix = section.name.lowercase(Locale.US),
-                                                title = stringResource(extraMeta.titleRes),
-                                                subtitle = stringResource(extraMeta.subtitleRes),
-                                                items = itemsForSection,
-                                                mediaType = extraMeta.mediaType,
-                                                titleLanguage = uiState.titleLanguage,
-                                                enrichmentLookup = enrichmentLookup,
-                                                entriesById = if (extraMeta.mediaType == MediaType.ANIME) {
-                                                    uiState.entriesByAnimeId
-                                                } else {
-                                                    uiState.entriesByMangaId
-                                                },
-                                                topPadding = if (isFirst) 12.dp else 32.dp,
-                                                onActionClick = {
-                                                    onOpenRankings(extraMeta.mediaType, extraMeta.rankingType)
-                                                },
-                                                onOpenDetail = onOpenDetail,
-                                                listState = railStateFor(section.name),
-                                            )
-                                        }
+                                        posterRailItem(
+                                            section = section,
+                                            isFirst = isFirst,
+                                            key = "extra_rail_${section.name}",
+                                            keyPrefix = section.name.lowercase(Locale.US),
+                                            titleRes = extraMeta.titleRes,
+                                            subtitleRes = extraMeta.subtitleRes,
+                                            items = itemsForSection,
+                                            mediaType = extraMeta.mediaType,
+                                            onActionClick = { onOpenRankings(extraMeta.mediaType, extraMeta.rankingType) },
+                                        )
                                     }
                                 }
                             }

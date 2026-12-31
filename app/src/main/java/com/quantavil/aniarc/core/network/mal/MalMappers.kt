@@ -272,7 +272,7 @@ object MalMappers {
             val jstZoned = ZonedDateTime.of(baseJstDate, parsedTime, JST_ZONE)
             val localZoned = jstZoned.withZoneSameInstant(targetZone)
             val dayLabel = localZoned.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
-            val timeLabel = localZoned.format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
+            val timeLabel = localZoned.format(LOCAL_TIME_FORMAT)
             val zoneLabel = localZoned.zone.getDisplayName(TextStyle.SHORT, Locale.getDefault())
             return "$dayLabel at $timeLabel $zoneLabel"
         }

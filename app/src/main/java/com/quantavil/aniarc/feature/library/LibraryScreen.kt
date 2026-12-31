@@ -74,6 +74,7 @@ fun LibraryScreen(
     onOpenDetail: (Int, MediaType) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    isActive: Boolean = true,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -100,7 +101,13 @@ fun LibraryScreen(
         isSearchFocused = false
     }
 
-    BackHandler(enabled = isSearchFocused || searchQuery.isNotEmpty()) {
+    LaunchedEffect(isActive) {
+        if (!isActive && isSearchFocused) {
+            dismissSearch(clearQuery = false)
+        }
+    }
+
+    BackHandler(enabled = isActive && (isSearchFocused || searchQuery.isNotEmpty())) {
         dismissSearch(clearQuery = true)
     }
 

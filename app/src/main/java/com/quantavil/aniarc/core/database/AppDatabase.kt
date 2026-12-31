@@ -21,7 +21,7 @@ import com.quantavil.aniarc.core.database.entity.UserEntryEntity
         EnrichmentEntity::class,
         RelationEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(DatabaseConverters::class)
@@ -39,6 +39,12 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE user_entries ADD COLUMN retryCount INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE user_entries ADD COLUMN lastSyncError TEXT")
                 db.execSQL("ALTER TABLE user_entries ADD COLUMN syncGenerationId INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE media_relations ADD COLUMN meanScore REAL")
             }
         }
     }

@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.designsystem.components.ExpressiveChoicePills
 import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
 import com.quantavil.aniarc.core.designsystem.components.formatProgressText
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
@@ -148,33 +149,15 @@ internal fun LibraryQuickEditSheet(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                val scheme = MaterialTheme.colorScheme
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ListStatus.entries.forEach { status ->
-                        val selected = item.entry.status == status
-                        val accent = statusColor(status)
-                        val onAccent = onStatusColor(status)
-                        ToggleButton(
-                            checked = selected,
-                            onCheckedChange = { onStatusSelect(status) },
-                            colors = ToggleButtonDefaults.colors(
-                                containerColor = scheme.surfaceContainerHigh,
-                                contentColor = scheme.onSurfaceVariant,
-                                checkedContainerColor = accent,
-                                checkedContentColor = onAccent,
-                            ),
-                        ) {
-                            Text(
-                                text = formatStatusLabel(status, item.media.mediaType),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            )
-                        }
-                    }
-                }
+                ExpressiveChoicePills(
+                    options = ListStatus.entries,
+                    selected = item.entry.status,
+                    label = { formatStatusLabel(it, item.media.mediaType) },
+                    onSelect = onStatusSelect,
+                    contentPadding = PaddingValues(0.dp),
+                    accentFor = { statusColor(it) },
+                    accentContentFor = { onStatusColor(it) },
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

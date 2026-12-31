@@ -10,11 +10,12 @@
 
     <string name="explore_recent_searches">Recent searches</string>
     <string name="explore_clear_all">Clear all</string>
-    <string name="explore_search_back_cd">Close search</string>
     <string name="explore_fill_recent_cd">Fill %1$s into search box</string>
     <string name="explore_remove_recent_cd">Remove %1$s from recent searches</string>
 
-    <string name="explore_seasonal_title">Explore by Season</string>
+    <string name="explore_seasonal_card_title">Seasonal</string>
+    <string name="explore_rankings_card_title">Rankings</string>
+    <string name="explore_rankings_card_subtitle">Top charts</string>
     <string name="explore_season_winter_year">Winter %1$d</string>
     <string name="explore_season_spring_year">Spring %1$d</string>
     <string name="explore_season_summer_year">Summer %1$d</string>
@@ -56,6 +57,7 @@
     <string name="rankings_empty_title">No rankings available</string>
     <string name="rankings_empty_body">Try another ranking category or switch between Anime and Manga.</string>
     <string name="rankings_error_title">Could not load rankings</string>
+    <string name="rankings_spotlight_tag">#1 %1$s</string>
 
     <string name="explore_categories_title">Browse Categories</string>
     <string name="explore_category_action">Action</string>

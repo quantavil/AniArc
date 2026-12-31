@@ -11,7 +11,6 @@
     </plurals>
 
     <string name="library_status_count_format">%1$s (%2$d)</string>
-    <string name="library_plus_one">+1</string>
     <string name="library_increment_episode_cd">Add 1 episode to %1$s</string>
     <string name="library_decrement_episode_cd">Remove 1 episode from %1$s</string>
     <string name="library_increment_chapter_cd">Add 1 chapter to %1$s</string>

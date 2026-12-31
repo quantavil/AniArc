@@ -51,10 +51,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.designsystem.components.DiscoveryPosterCard
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveChoicePills
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
-import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.tabular
@@ -236,31 +236,19 @@ fun SeasonalChartScreen(
                 }
 
                 else -> {
+                    val distinctSeasonal = uiState.seasonalItems.distinctBy { it.malId }
                     items(
-                        items = uiState.seasonalItems,
+                        items = distinctSeasonal,
                         key = { "season_${it.malId}" },
                     ) { item ->
                         val enrichment = uiState.enrichmentFor(item)
                         val entry = uiState.libraryEntriesMap[item.malId]
-                        val metaLine = remember(item.format, item.releaseYear) {
-                            buildList {
-                                item.format.takeIf { it.isNotBlank() }?.let { add(it.uppercase(Locale.US)) }
-                                item.releaseYear?.let { add(it.toString()) }
-                            }.joinToString("  ·  ").ifBlank { null }
-                        }
-                        MediaPosterCard(
-                            malId = item.malId,
+                        DiscoveryPosterCard(
+                            media = item,
                             title = item.displayTitle(uiState.titleLanguage),
                             posterUrl = enrichment?.hdCoverUrl ?: item.posterUrl,
                             coverAccentHex = enrichment?.coverAccentHex,
-                            mediaType = MediaType.ANIME,
-                            meanScore = item.meanScore,
-                            showTitle = true,
-                            showTrackingOverlay = false,
-                            showScoreBadge = true,
-                            metaLine = metaLine,
-                            libraryStatusDot = entry?.status,
-                            cornerRadius = 16.dp,
+                            libraryStatus = entry?.status,
                             onClick = { onOpenDetail(item.malId, MediaType.ANIME) },
                             modifier = Modifier.fillMaxWidth(),
                         )

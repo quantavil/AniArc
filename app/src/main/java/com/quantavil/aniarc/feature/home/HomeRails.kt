@@ -49,7 +49,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.formatCompactCount
-import com.quantavil.aniarc.core.designsystem.components.MediaPosterCard
+import com.quantavil.aniarc.core.designsystem.components.DiscoveryPosterCard
 import com.quantavil.aniarc.core.designsystem.components.SectionHeader
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.components.pressScale
@@ -281,46 +281,6 @@ internal fun NewsRailSkeleton(
     }
 }
 
-/**
- * Clean read-only discovery poster card: artwork with optional score pill top-left and
- * quiet library status dot top-right, title + compact format/year metadata beneath.
- * Zero mutation actions or progress bars.
- */
-@Composable
-internal fun DiscoveryPosterCard(
-    media: MediaItem,
-    title: String,
-    posterUrl: String?,
-    coverAccentHex: Int?,
-    libraryStatus: ListStatus?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val metaLine = remember(media.format, media.releaseYear) {
-        buildList {
-            media.format.takeIf { it.isNotBlank() }?.let { add(it.uppercase(Locale.US)) }
-            media.releaseYear?.let { add(it.toString()) }
-        }.joinToString("  ·  ").ifBlank { null }
-    }
-
-    MediaPosterCard(
-        malId = media.malId,
-        title = title,
-        posterUrl = posterUrl,
-        coverAccentHex = coverAccentHex,
-        mediaType = media.mediaType,
-        meanScore = media.meanScore,
-        showTitle = true,
-        showTrackingOverlay = false,
-        showScoreBadge = true,
-        metaLine = metaLine,
-        libraryStatusDot = libraryStatus,
-        cornerRadius = 16.dp,
-        onClick = onClick,
-        modifier = modifier,
-    )
-}
-
 internal fun formatAiringMeta(media: MediaItem): String? = buildList {
     media.format.takeIf { it.isNotBlank() }?.let { add(it.uppercase(Locale.US)) }
     media.memberCount?.takeIf { it > 0 }?.let { add(formatCompactCount(it)) }
@@ -452,13 +412,14 @@ internal fun HomePosterRail(
             subtitle = subtitle,
             onActionClick = onActionClick,
         )
+        val distinctItems = remember(items) { items.distinctBy { it.malId } }
         LazyRow(
             state = listState,
             contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(
-                items = items,
+                items = distinctItems,
                 key = { "${keyPrefix}_${it.malId}" },
                 contentType = { "poster_card" },
             ) { media ->

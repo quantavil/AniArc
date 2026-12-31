@@ -1,5 +1,7 @@
 package com.quantavil.aniarc.feature.explore
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,15 +10,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -33,7 +36,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -47,7 +49,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -55,8 +62,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.formatCompactCount
 import com.quantavil.aniarc.core.designsystem.components.ConnectedChoiceGroup
@@ -64,17 +75,23 @@ import com.quantavil.aniarc.core.designsystem.components.ExpressiveChoicePills
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
+import com.quantavil.aniarc.core.designsystem.components.RankNumeral
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.components.formatMediaFormatLabel
 import com.quantavil.aniarc.core.designsystem.components.formatScore
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
+import com.quantavil.aniarc.core.designsystem.components.rememberRankNumeral
 import com.quantavil.aniarc.core.designsystem.components.statusColor
+import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
+
+private val RANK_CARD_SHAPE = RoundedCornerShape(22.dp)
+private val SPOTLIGHT_SHAPE = RoundedCornerShape(26.dp)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -176,17 +193,24 @@ fun RankingsScreen(
 
             when {
                 uiState.isLoading && uiState.items.isEmpty() -> {
+                    item(key = "spotlight_skel", contentType = "skeleton_spotlight") {
+                        SkeletonBox(
+                            shape = SPOTLIGHT_SHAPE,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .height(176.dp),
+                        )
+                    }
                     itemsIndexed(
-                        items = List(8) { it },
+                        items = List(6) { it },
                         key = { _, idx -> "rank_skel_$idx" },
                         contentType = { _, _ -> "skeleton_row" },
-                    ) { index, _ ->
+                    ) { _, _ ->
                         RankedSkeletonRow(
-                            index = index,
-                            count = 8,
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)
-                                .padding(top = if (index == 0) 0.dp else ListItemDefaults.SegmentedGap),
+                                .padding(top = 9.dp),
                         )
                     }
                 }
@@ -251,16 +275,37 @@ fun RankingsScreen(
                         }
                     }
 
+                    val spotlightItem = uiState.items.first()
+                    item(
+                        key = "spotlight_${spotlightItem.mediaType}_${spotlightItem.malId}",
+                        contentType = "spotlight",
+                    ) {
+                        RankSpotlightHeroCard(
+                            item = spotlightItem,
+                            categoryLabel = activeRankingLabel,
+                            enrichment = uiState.enrichmentFor(spotlightItem),
+                            entry = uiState.libraryEntriesMap[spotlightItem.malId],
+                            titleLanguage = uiState.titleLanguage,
+                            onClick = { onOpenDetail(spotlightItem.malId, spotlightItem.mediaType) },
+                            onQuickAdd = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.quickAdd(spotlightItem)
+                            },
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .padding(bottom = 12.dp),
+                        )
+                    }
+
+                    val remaining = uiState.items.drop(1).distinctBy { it.mediaType to it.malId }
                     itemsIndexed(
-                        items = uiState.items,
+                        items = remaining,
                         key = { _, item -> "ranked_${item.mediaType}_${item.malId}" },
                         contentType = { _, _ -> "ranked_row" },
                     ) { index, item ->
-                        RankedMediaRow(
-                            rank = index + 1,
+                        RankedBannerFadeRow(
+                            rank = index + 2,
                             item = item,
-                            index = index,
-                            count = uiState.items.size,
                             enrichment = uiState.enrichmentFor(item),
                             entry = uiState.libraryEntriesMap[item.malId],
                             titleLanguage = uiState.titleLanguage,
@@ -271,7 +316,7 @@ fun RankingsScreen(
                             },
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)
-                                .padding(top = if (index == 0) 0.dp else ListItemDefaults.SegmentedGap),
+                                .padding(top = if (index == 0) 0.dp else 9.dp),
                         )
                     }
                 }
@@ -282,11 +327,119 @@ fun RankingsScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun RankedMediaRow(
+private fun RankSpotlightHeroCard(
+    item: MediaItem,
+    categoryLabel: String,
+    enrichment: AiringEnrichment?,
+    entry: UserEntry?,
+    titleLanguage: TitleLanguage,
+    onClick: () -> Unit,
+    onQuickAdd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val displayTitle = item.displayTitle(titleLanguage)
+    val bannerUrl = enrichment?.bannerUrl ?: enrichment?.hdCoverUrl ?: item.posterUrl
+    val oneNumeral = rememberRankNumeral(number = 1, height = 104.dp)
+    val scrimColor = MaterialTheme.colorScheme.scrim
+
+    Surface(
+        onClick = onClick,
+        shape = SPOTLIGHT_SHAPE,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(176.dp),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            MediaArtwork(
+                malId = item.malId,
+                imageUrl = bannerUrl,
+                contentDescription = displayTitle,
+                coverAccentHex = enrichment?.coverAccentHex,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val brush = Brush.horizontalGradient(
+                            0f to scrimColor.copy(alpha = 0.88f),
+                            0.58f to scrimColor.copy(alpha = 0.45f),
+                            1f to scrimColor.copy(alpha = 0.2f),
+                        )
+                        onDrawBehind { drawRect(brush) }
+                    },
+            )
+
+            RankNumeral(
+                numeral = oneNumeral,
+                coverAccentHex = enrichment?.coverAccentHex,
+                strokeWidth = 0.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 18.dp)
+                    .offset(y = 10.dp),
+            )
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth(0.72f)
+                    .padding(16.dp),
+            ) {
+                val tagText = buildString {
+                    append(stringResource(R.string.rankings_spotlight_tag, categoryLabel.uppercase()))
+                    item.meanScore?.takeIf { it > 0f }?.let {
+                        append("  ·  ★ ${formatScore(it)}")
+                    }
+                }
+                Text(
+                    text = tagText,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = OnScrimColor.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = displayTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Black,
+                    color = OnScrimColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val meta = formatMediaMeta(item)
+                if (meta.isNotBlank()) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.labelMedium.tabular(),
+                        color = OnScrimColor.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                QuickAddOrStatusAction(
+                    item = item,
+                    entry = entry,
+                    testTagPrefix = "rankings_add",
+                    onQuickAdd = onQuickAdd,
+                    onScrim = true,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RankedBannerFadeRow(
     rank: Int,
     item: MediaItem,
-    index: Int,
-    count: Int,
     enrichment: AiringEnrichment?,
     entry: UserEntry?,
     titleLanguage: TitleLanguage,
@@ -296,189 +449,186 @@ private fun RankedMediaRow(
 ) {
     val displayTitle = item.displayTitle(titleLanguage)
     val posterUrl = enrichment?.hdCoverUrl ?: item.posterUrl
-    val shape = ListItemDefaults.segmentedShapes(index = index, count = count).shape
-    val rankContainerColor = when (rank) {
-        1 -> MaterialTheme.colorScheme.primaryContainer
-        2 -> MaterialTheme.colorScheme.secondaryContainer
-        3 -> MaterialTheme.colorScheme.tertiaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerHighest
-    }
-    val rankContentColor = when (rank) {
-        1 -> MaterialTheme.colorScheme.onPrimaryContainer
-        2 -> MaterialTheme.colorScheme.onSecondaryContainer
-        3 -> MaterialTheme.colorScheme.onTertiaryContainer
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val fadeUrl = enrichment?.bannerUrl ?: posterUrl
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val numeral = rememberRankNumeral(number = rank, height = 38.dp)
+    val context = LocalContext.current
 
     Surface(
         onClick = onClick,
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier.fillMaxWidth(),
+        shape = RANK_CARD_SHAPE,
+        color = cardColor,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 102.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = rankContainerColor,
-                contentColor = rankContentColor,
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (!fadeUrl.isNullOrBlank()) {
+                val request = remember(context, fadeUrl) {
+                    ImageRequest.Builder(context)
+                        .data(fadeUrl)
+                        .crossfade(false)
+                        .build()
+                }
+                Box(modifier = Modifier.matchParentSize()) {
+                    AsyncImage(
+                        model = request,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.36f,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxWidth(0.72f)
+                            .fillMaxHeight()
+                            .drawWithCache {
+                                val fade = Brush.horizontalGradient(
+                                    0f to cardColor,
+                                    0.55f to cardColor.copy(alpha = 0.55f),
+                                    1f to Color.Transparent,
+                                )
+                                onDrawWithContent {
+                                    drawContent()
+                                    drawRect(fade)
+                                }
+                            },
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .widthIn(min = 38.dp)
-                    .height(30.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
             ) {
                 Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier.width(if (rank >= 10) 92.dp else 80.dp),
                 ) {
-                    Text(
-                        text = "#$rank",
-                        style = MaterialTheme.typography.labelLarge.tabular(),
-                        fontWeight = FontWeight.Black,
-                        maxLines = 1,
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(54.dp)
+                            .height(78.dp)
+                            .clip(RoundedCornerShape(13.dp)),
+                    ) {
+                        MediaArtwork(
+                            malId = item.malId,
+                            imageUrl = posterUrl,
+                            contentDescription = displayTitle,
+                            coverAccentHex = enrichment?.coverAccentHex,
+                            crossfadeMs = 0,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    RankNumeral(
+                        numeral = numeral,
+                        coverAccentHex = enrichment?.coverAccentHex,
+                        cutoutColor = cardColor,
+                        strokeWidth = 8.dp,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .zIndex(2f)
+                            .offset(y = 2.dp),
                     )
                 }
-            }
 
-            Box(
-                modifier = Modifier
-                    .width(56.dp)
-                    .height(82.dp)
-                    .clip(RoundedCornerShape(14.dp)),
-            ) {
-                MediaArtwork(
-                    malId = item.malId,
-                    imageUrl = posterUrl,
-                    contentDescription = displayTitle,
-                    coverAccentHex = enrichment?.coverAccentHex,
-                    crossfadeMs = 0,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+                Spacer(Modifier.width(12.dp))
 
-            Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = displayTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val meta = buildList {
-                    if (item.format.isNotBlank()) add(formatMediaFormatLabel(item.format))
-                    item.releaseYear?.let { add(it.toString()) }
-                    item.totalUnits?.let { units ->
-                        add(if (item.mediaType == MediaType.ANIME) "$units ep" else "$units ch")
-                    }
-                }.joinToString(" • ")
-                if (meta.isNotBlank()) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
                     Text(
-                        text = meta,
-                        style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        text = displayTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                val validScore = item.meanScore?.takeIf { it > 0f }
-                val validMembers = item.memberCount?.takeIf { it > 0 }
-                if (validScore != null || validMembers != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (validScore != null) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Star,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = formatScore(validScore),
-                                    style = MaterialTheme.typography.labelMedium.tabular(),
-                                    fontWeight = FontWeight.Bold,
-                                )
+                    val meta = formatMediaMeta(item)
+                    if (meta.isNotBlank()) {
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.bodySmall.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    val validScore = item.meanScore?.takeIf { it > 0f }
+                    val validMembers = item.memberCount?.takeIf { it > 0 }
+                    if (validScore != null || validMembers != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 2.dp),
+                        ) {
+                            if (validScore != null) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.88f),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Star,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                        Text(
+                                            text = formatScore(validScore),
+                                            style = MaterialTheme.typography.labelSmall.tabular(),
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
                             }
-                        }
-                        if (validMembers != null) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.People,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = formatCompactCount(validMembers),
-                                    style = MaterialTheme.typography.labelMedium.tabular(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            if (validMembers != null) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.People,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = formatCompactCount(validMembers),
+                                        style = MaterialTheme.typography.labelSmall.tabular(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            if (entry != null) {
-                Surface(
-                    shape = CircleShape,
-                    color = statusColor(entry.status).copy(alpha = 0.16f),
-                ) {
-                    Text(
-                        text = formatStatusLabel(entry.status, item.mediaType),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = statusColor(entry.status),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
-            } else {
-                FilledTonalButton(
-                    onClick = onQuickAdd,
-                    shapes = ButtonDefaults.shapes(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .heightIn(min = 38.dp)
-                        .testTag("rankings_add_${item.malId}"),
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.explore_add_btn),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                Spacer(Modifier.width(8.dp))
+
+                QuickAddOrStatusAction(
+                    item = item,
+                    entry = entry,
+                    testTagPrefix = "rankings_add",
+                    onQuickAdd = onQuickAdd,
+                )
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RankedSkeletonRow(
-    index: Int,
-    count: Int,
     modifier: Modifier = Modifier,
 ) {
-    val shape = ListItemDefaults.segmentedShapes(index = index, count = count).shape
     Surface(
-        shape = shape,
+        shape = RANK_CARD_SHAPE,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -490,16 +640,16 @@ private fun RankedSkeletonRow(
                 .padding(12.dp),
         ) {
             SkeletonBox(
-                shape = CircleShape,
+                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
-                    .width(38.dp)
-                    .height(28.dp),
+                    .width(34.dp)
+                    .height(34.dp),
             )
             SkeletonBox(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(13.dp),
                 modifier = Modifier
-                    .width(56.dp)
-                    .height(82.dp),
+                    .width(54.dp)
+                    .height(78.dp),
             )
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -520,8 +670,8 @@ private fun RankedSkeletonRow(
                 SkeletonBox(
                     shape = CircleShape,
                     modifier = Modifier
-                        .width(48.dp)
-                        .height(11.dp),
+                        .width(52.dp)
+                        .height(16.dp),
                 )
             }
         }

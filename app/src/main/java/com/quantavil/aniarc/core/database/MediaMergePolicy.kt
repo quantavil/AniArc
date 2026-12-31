@@ -64,9 +64,14 @@ internal object MediaMergePolicy {
         val existingHasArt = !existing.hdCoverUrl.isNullOrBlank() || !existing.bannerUrl.isNullOrBlank()
         val incomingHasArt = !incoming.hdCoverUrl.isNullOrBlank() || !incoming.bannerUrl.isNullOrBlank()
         return when {
-            existingHasArt && !incomingHasArt -> existing
+            existingHasArt && !incomingHasArt -> existing.copy(
+                fetchedAtEpochMs = maxOf(existing.fetchedAtEpochMs, incoming.fetchedAtEpochMs),
+            )
+
             incomingHasArt && !existingHasArt -> incoming
+
             incoming.fetchedAtEpochMs >= existing.fetchedAtEpochMs -> incoming
+
             else -> existing
         }
     }

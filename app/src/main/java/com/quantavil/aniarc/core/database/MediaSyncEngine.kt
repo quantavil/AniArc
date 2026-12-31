@@ -59,50 +59,26 @@ internal class MediaSyncEngine(
     }
 
     suspend fun pushEntryImmediate(pending: UserEntry, capturedEpoch: Long): UserEntry = withEntryLock(pending.malId, pending.mediaType) {
-        if (sessionEpoch.get() != capturedEpoch) return@withEntryLock pending
-        val push = runCatchingNonCancel { trackerRepository.pushEntryUpdate(pending) }
-            .getOrElse { Result.failure(it) }
-        if (sessionEpoch.get() != capturedEpoch) return@withEntryLock pending
-        if (push.isSuccess) {
-            val remoteEntry = push.getOrThrow().copy(
-                syncState = SyncState.SYNCED,
-                mutationVersion = pending.mutationVersion,
-                retryCount = 0,
-                lastSyncError = null,
-            )
-            database.withTransaction {
-                val current = userEntryDao.getByIdIncludingPending(pending.malId, pending.mediaType)
-                if (current != null &&
-                    current.syncState == SyncState.PENDING_UPDATE &&
-                    current.mutationVersion == pending.mutationVersion
-                ) {
-                    userEntryDao.upsert(UserEntryEntity.fromDomain(remoteEntry))
-                    remoteEntry
-                } else {
-                    current?.toDomain() ?: pending
-                }
-            }
-        } else {
-            val error = push.exceptionOrNull()
-            if (error is AuthRequiredException) {
-                return@withEntryLock pending
-            }
-            val deadLettered = recordEntrySyncFailure(
-                malId = pending.malId,
-                type = pending.mediaType,
-                mutationVersion = pending.mutationVersion,
-                previousRetryCount = pending.retryCount,
-                pendingState = SyncState.PENDING_UPDATE,
-                error = error,
-            )
-            if (!deadLettered) {
-                syncScheduler.enqueuePendingSync()
-            }
-            pending.copy(
+        when (val outcome = pushUpdateInternal(pending, capturedEpoch)) {
+            is EntryDrainOutcome.Updated -> outcome.entry
+
+            EntryDrainOutcome.Skipped, is EntryDrainOutcome.AuthRequired -> pending
+
+            EntryDrainOutcome.DeadLettered -> pending.copy(
                 retryCount = pending.retryCount + 1,
-                lastSyncError = error?.message?.take(MediaMergePolicy.MAX_SYNC_ERROR_LEN),
-                syncState = if (deadLettered) SyncState.SYNC_FAILED else SyncState.PENDING_UPDATE,
+                syncState = SyncState.SYNC_FAILED,
             )
+
+            is EntryDrainOutcome.RetryableFailure -> {
+                syncScheduler.enqueuePendingSync()
+                pending.copy(
+                    retryCount = pending.retryCount + 1,
+                    lastSyncError = outcome.error?.message?.take(MediaMergePolicy.MAX_SYNC_ERROR_LEN),
+                    syncState = SyncState.PENDING_UPDATE,
+                )
+            }
+
+            EntryDrainOutcome.Succeeded -> pending
         }
     }
 
@@ -112,35 +88,16 @@ internal class MediaSyncEngine(
         deletedVersion: Long,
         capturedEpoch: Long,
     ) = withEntryLock(malId, type) {
-        if (sessionEpoch.get() != capturedEpoch) return@withEntryLock
-        val del = runCatchingNonCancel { trackerRepository.deleteEntry(malId, type) }
-            .getOrElse { Result.failure(it) }
-        if (sessionEpoch.get() != capturedEpoch) return@withEntryLock
-        if (del.isSuccess) {
-            database.withTransaction {
-                val current = userEntryDao.getByIdIncludingPending(malId, type)
-                if (current != null &&
-                    current.syncState == SyncState.PENDING_DELETE &&
-                    current.mutationVersion == deletedVersion
-                ) {
-                    userEntryDao.hardDelete(malId, type)
-                }
-            }
-        } else {
-            val error = del.exceptionOrNull()
-            if (error is AuthRequiredException) return@withEntryLock
-            val currentRetryCount = userEntryDao.getByIdIncludingPending(malId, type)?.retryCount ?: 0
-            val deadLettered = recordEntrySyncFailure(
-                malId = malId,
-                type = type,
-                mutationVersion = deletedVersion,
-                previousRetryCount = currentRetryCount,
-                pendingState = SyncState.PENDING_DELETE,
-                error = error,
-            )
-            if (!deadLettered) {
-                syncScheduler.enqueuePendingSync()
-            }
+        val currentRetryCount = userEntryDao.getByIdIncludingPending(malId, type)?.retryCount ?: 0
+        val outcome = pushDeleteInternal(
+            malId = malId,
+            type = type,
+            mutationVersion = deletedVersion,
+            previousRetryCount = currentRetryCount,
+            capturedEpoch = capturedEpoch,
+        )
+        if (outcome is EntryDrainOutcome.RetryableFailure) {
+            syncScheduler.enqueuePendingSync()
         }
     }
 
@@ -219,7 +176,7 @@ internal class MediaSyncEngine(
                     ?: return@withEntryLock
                 when (fresh.syncState) {
                     SyncState.PENDING_UPDATE -> {
-                        val result = pushPendingUpdate(fresh, capturedEpoch)
+                        val result = pushUpdateInternal(fresh.toDomain(), capturedEpoch)
                         if (result is EntryDrainOutcome.AuthRequired) {
                             authError = result.error
                         } else if (result is EntryDrainOutcome.RetryableFailure) {
@@ -229,7 +186,13 @@ internal class MediaSyncEngine(
                     }
 
                     SyncState.PENDING_DELETE -> {
-                        val result = pushPendingDelete(fresh, capturedEpoch)
+                        val result = pushDeleteInternal(
+                            malId = fresh.malId,
+                            type = fresh.mediaType,
+                            mutationVersion = fresh.mutationVersion,
+                            previousRetryCount = fresh.retryCount,
+                            capturedEpoch = capturedEpoch,
+                        )
                         if (result is EntryDrainOutcome.AuthRequired) {
                             authError = result.error
                         } else if (result is EntryDrainOutcome.RetryableFailure) {
@@ -248,58 +211,71 @@ internal class MediaSyncEngine(
         return DrainResult(failedPushCount, failedDeleteCount, lastDrainError, null)
     }
 
-    private suspend fun pushPendingUpdate(
-        fresh: UserEntryEntity,
+    private suspend fun pushUpdateInternal(
+        pending: UserEntry,
         capturedEpoch: Long,
     ): EntryDrainOutcome {
-        val push = trackerRepository.pushEntryUpdate(fresh.toDomain())
+        if (sessionEpoch.get() != capturedEpoch) return EntryDrainOutcome.Skipped
+        val push = runCatchingNonCancel { trackerRepository.pushEntryUpdate(pending) }
+            .getOrElse { Result.failure(it) }
         if (sessionEpoch.get() != capturedEpoch) return EntryDrainOutcome.Skipped
         if (push.isSuccess) {
-            val remoteEntry = push.getOrThrow().copy(
-                syncState = SyncState.SYNCED,
-                mutationVersion = fresh.mutationVersion,
-                retryCount = 0,
-                lastSyncError = null,
-            )
-            database.withTransaction {
-                val current = userEntryDao.getByIdIncludingPending(fresh.malId, fresh.mediaType)
+            val remoteRaw = push.getOrThrow()
+            val resolved = database.withTransaction {
+                val current = userEntryDao.getByIdIncludingPending(pending.malId, pending.mediaType)
                 // Only mark SYNCED if the user hasn't made a newer edit while the push was in flight.
                 if (current != null &&
                     current.syncState == SyncState.PENDING_UPDATE &&
-                    current.mutationVersion == fresh.mutationVersion
+                    current.mutationVersion == pending.mutationVersion
                 ) {
-                    userEntryDao.upsert(UserEntryEntity.fromDomain(remoteEntry))
+                    val merged = remoteRaw.copy(
+                        isFavorite = current.isFavorite,
+                        scoreRaw = remoteRaw.scoreRaw ?: current.scoreRaw,
+                        syncState = SyncState.SYNCED,
+                        mutationVersion = pending.mutationVersion,
+                        retryCount = 0,
+                        lastSyncError = null,
+                    )
+                    userEntryDao.upsert(UserEntryEntity.fromDomain(merged))
+                    merged
+                } else {
+                    current?.toDomain() ?: pending
                 }
             }
-            return EntryDrainOutcome.Succeeded
+            return EntryDrainOutcome.Updated(resolved)
         }
         val err = push.exceptionOrNull()
         if (err is AuthRequiredException) return EntryDrainOutcome.AuthRequired(err)
         val deadLettered = recordEntrySyncFailure(
-            malId = fresh.malId,
-            type = fresh.mediaType,
-            mutationVersion = fresh.mutationVersion,
-            previousRetryCount = fresh.retryCount,
+            malId = pending.malId,
+            type = pending.mediaType,
+            mutationVersion = pending.mutationVersion,
+            previousRetryCount = pending.retryCount,
             pendingState = SyncState.PENDING_UPDATE,
             error = err,
         )
         return if (deadLettered) EntryDrainOutcome.DeadLettered else EntryDrainOutcome.RetryableFailure(err)
     }
 
-    private suspend fun pushPendingDelete(
-        fresh: UserEntryEntity,
+    private suspend fun pushDeleteInternal(
+        malId: Int,
+        type: MediaType,
+        mutationVersion: Long,
+        previousRetryCount: Int,
         capturedEpoch: Long,
     ): EntryDrainOutcome {
-        val del = trackerRepository.deleteEntry(fresh.malId, fresh.mediaType)
+        if (sessionEpoch.get() != capturedEpoch) return EntryDrainOutcome.Skipped
+        val del = runCatchingNonCancel { trackerRepository.deleteEntry(malId, type) }
+            .getOrElse { Result.failure(it) }
         if (sessionEpoch.get() != capturedEpoch) return EntryDrainOutcome.Skipped
         if (del.isSuccess) {
             database.withTransaction {
-                val current = userEntryDao.getByIdIncludingPending(fresh.malId, fresh.mediaType)
+                val current = userEntryDao.getByIdIncludingPending(malId, type)
                 if (current != null &&
                     current.syncState == SyncState.PENDING_DELETE &&
-                    current.mutationVersion == fresh.mutationVersion
+                    current.mutationVersion == mutationVersion
                 ) {
-                    userEntryDao.hardDelete(fresh.malId, fresh.mediaType)
+                    userEntryDao.hardDelete(malId, type)
                 }
             }
             return EntryDrainOutcome.Succeeded
@@ -307,10 +283,10 @@ internal class MediaSyncEngine(
         val err = del.exceptionOrNull()
         if (err is AuthRequiredException) return EntryDrainOutcome.AuthRequired(err)
         val deadLettered = recordEntrySyncFailure(
-            malId = fresh.malId,
-            type = fresh.mediaType,
-            mutationVersion = fresh.mutationVersion,
-            previousRetryCount = fresh.retryCount,
+            malId = malId,
+            type = type,
+            mutationVersion = mutationVersion,
+            previousRetryCount = previousRetryCount,
             pendingState = SyncState.PENDING_DELETE,
             error = err,
         )
@@ -338,6 +314,8 @@ internal class MediaSyncEngine(
                 val local = existingEntries[key]
                 if (local == null || local.syncState == SyncState.SYNCED) {
                     val syncedEntry = remoteEntry.copy(
+                        isFavorite = local?.isFavorite ?: remoteEntry.isFavorite,
+                        scoreRaw = remoteEntry.scoreRaw ?: local?.scoreRaw,
                         syncState = SyncState.SYNCED,
                         mutationVersion = local?.mutationVersion ?: 0L,
                         retryCount = 0,
@@ -405,6 +383,7 @@ internal class MediaSyncEngine(
 
     private sealed interface EntryDrainOutcome {
         data object Succeeded : EntryDrainOutcome
+        data class Updated(val entry: UserEntry) : EntryDrainOutcome
         data object Skipped : EntryDrainOutcome
         data object DeadLettered : EntryDrainOutcome
         data class RetryableFailure(val error: Throwable?) : EntryDrainOutcome

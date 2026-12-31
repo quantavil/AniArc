@@ -34,23 +34,7 @@ internal fun decodeStringList(raw: String): List<String> {
         .mapNotNull { part -> part.trim().takeIf { it.isNotEmpty() } }
 }
 
-internal fun decodeStringSet(raw: String): Set<String> {
-    val firstNonWs = raw.indexOfFirst { !it.isWhitespace() }
-    if (firstNonWs == -1) return emptySet()
-    if (raw[firstNonWs] == '[') {
-        return runCatching { roomJson.decodeFromString<Set<String>>(raw.trim()) }
-            .getOrDefault(emptySet())
-    }
-    val parts = raw.split(STRING_LIST_DELIMITER_CHAR)
-    val result = LinkedHashSet<String>(parts.size)
-    for (part in parts) {
-        val cleaned = part.trim()
-        if (cleaned.isNotEmpty()) {
-            result.add(cleaned)
-        }
-    }
-    return result
-}
+internal fun decodeStringSet(raw: String): Set<String> = decodeStringList(raw).toCollection(LinkedHashSet())
 
 @Entity(
     tableName = "media_items",
@@ -266,6 +250,7 @@ data class RelationEntity(
     val relationType: String,
     val targetTitle: String,
     val targetPosterUrl: String?,
+    val meanScore: Float? = null,
 ) {
     fun toDomain(): MediaRelation = MediaRelation(
         sourceMalId = sourceMalId,
@@ -275,6 +260,7 @@ data class RelationEntity(
         relationType = relationType,
         targetTitle = targetTitle,
         targetPosterUrl = targetPosterUrl,
+        meanScore = meanScore,
     )
 
     companion object {
@@ -286,6 +272,7 @@ data class RelationEntity(
             relationType = item.relationType,
             targetTitle = item.targetTitle,
             targetPosterUrl = item.targetPosterUrl,
+            meanScore = item.meanScore,
         )
     }
 }

@@ -1,6 +1,7 @@
 package com.quantavil.aniarc
 
 import androidx.work.ListenableWorker
+import com.quantavil.aniarc.core.database.MediaMergePolicy
 import com.quantavil.aniarc.core.database.MediaRepositoryImpl
 import com.quantavil.aniarc.core.database.entity.MediaEntity
 import com.quantavil.aniarc.core.database.entity.UserEntryEntity
@@ -245,7 +246,7 @@ class EnrichmentAndSyncTest {
             updatedAtEpochMs = 0L,
         )
 
-        val merged = MediaRepositoryImpl.mergeMediaPreservingRichFields(rich, sparse)
+        val merged = MediaMergePolicy.mergeMediaPreservingRichFields(rich, sparse)
         assertEquals("Frieren: Beyond Journey's End", merged.titleEnglish)
         assertEquals("tv", merged.format)
         assertEquals(28, merged.totalUnits)
@@ -317,22 +318,22 @@ class EnrichmentAndSyncTest {
 
     @Test
     fun mediaRepositoryPolicies_deadLetterAndEmptyRemoteGuardAndEntityRoundTrip() {
-        assertTrue(MediaRepositoryImpl.shouldDeleteAllSyncedOnEmptyRemote(0))
-        assertTrue(MediaRepositoryImpl.shouldDeleteAllSyncedOnEmptyRemote(1))
-        assertFalse(MediaRepositoryImpl.shouldDeleteAllSyncedOnEmptyRemote(2))
-        assertFalse(MediaRepositoryImpl.shouldDeleteAllSyncedOnEmptyRemote(1_496))
+        assertTrue(MediaMergePolicy.shouldDeleteAllSyncedOnEmptyRemote(0))
+        assertTrue(MediaMergePolicy.shouldDeleteAllSyncedOnEmptyRemote(1))
+        assertFalse(MediaMergePolicy.shouldDeleteAllSyncedOnEmptyRemote(2))
+        assertFalse(MediaMergePolicy.shouldDeleteAllSyncedOnEmptyRemote(1_496))
 
         assertEquals(
             1 to SyncState.SYNC_FAILED,
-            MediaRepositoryImpl.computeNextSyncFailure(0, SyncState.PENDING_UPDATE, PermanentSyncException(400, "bad")),
+            MediaMergePolicy.computeNextSyncFailure(0, SyncState.PENDING_UPDATE, PermanentSyncException(400, "bad")),
         )
         assertEquals(
             1 to SyncState.PENDING_UPDATE,
-            MediaRepositoryImpl.computeNextSyncFailure(0, SyncState.PENDING_UPDATE, IllegalStateException("503")),
+            MediaMergePolicy.computeNextSyncFailure(0, SyncState.PENDING_UPDATE, IllegalStateException("503")),
         )
         assertEquals(
             MediaRepositoryImpl.MAX_ENTRY_SYNC_RETRIES to SyncState.SYNC_FAILED,
-            MediaRepositoryImpl.computeNextSyncFailure(
+            MediaMergePolicy.computeNextSyncFailure(
                 MediaRepositoryImpl.MAX_ENTRY_SYNC_RETRIES - 1,
                 SyncState.PENDING_DELETE,
                 IllegalStateException("503"),

@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -43,12 +42,12 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RocketLaunch
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.SentimentVerySatisfied
 import androidx.compose.material.icons.rounded.Settings
@@ -76,6 +75,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,7 +84,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -111,11 +110,10 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.quantavil.aniarc.R
-import com.quantavil.aniarc.core.designsystem.components.ConnectedChoiceGroup
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
-import com.quantavil.aniarc.core.designsystem.components.ExpressiveSearchField
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
+import com.quantavil.aniarc.core.designsystem.components.MediaOmnibox
 import com.quantavil.aniarc.core.designsystem.components.expressiveSquish
 import com.quantavil.aniarc.core.designsystem.components.formatMediaFormatLabel
 import com.quantavil.aniarc.core.designsystem.components.formatScore
@@ -132,7 +130,6 @@ import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSciFi
 import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSeason
 import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSliceOfLife
 import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSports
-import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.artworkColorScheme
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
@@ -193,8 +190,10 @@ private val DOCK_CLEARANCE = 112.dp
 fun ExploreScreen(
     onOpenDetail: (Int, MediaType) -> Unit,
     onOpenSeasonalChart: (Int, String) -> Unit,
+    onOpenRankings: (MediaType, String) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    isActive: Boolean = true,
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -233,7 +232,14 @@ fun ExploreScreen(
         },
     )
 
-    BackHandler(enabled = isSearchFocused) {
+    LaunchedEffect(isActive) {
+        if (!isActive && isSearchFocused) {
+            focusManager.clearFocus(force = true)
+            isSearchFocused = false
+        }
+    }
+
+    BackHandler(enabled = isActive && isSearchFocused) {
         focusManager.clearFocus()
     }
 
@@ -277,49 +283,23 @@ fun ExploreScreen(
                         },
                     )
 
-                    ExpressiveSearchField(
-                        value = uiState.query,
-                        onValueChange = viewModel::onQueryChange,
+                    MediaOmnibox(
+                        query = uiState.query,
+                        mediaType = uiState.mediaType,
                         placeholder = searchPlaceholder,
                         clearContentDescription = stringResource(R.string.explore_search_clear_cd),
+                        isFocused = isSearchFocused,
+                        onFocusChange = { isSearchFocused = it },
+                        onQueryChange = viewModel::onQueryChange,
+                        onClearSearch = viewModel::clearQuery,
+                        onSelectMediaType = viewModel::onMediaTypeChange,
                         onSearch = {
                             viewModel.submitSearch()
                             focusManager.clearFocus()
                         },
-                        onClear = viewModel::clearQuery,
-                        leadingIcon = if (isSearchFocused || isSearchActive) {
-                            {
-                                IconButton(
-                                    onClick = {
-                                        viewModel.clearQuery()
-                                        focusManager.clearFocus()
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        contentDescription = stringResource(R.string.explore_search_back_cd),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            }
-                        } else {
-                            {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 6.dp),
-                                )
-                            }
-                        },
-                        containerColor = if (isSearchFocused) {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        fieldModifier = Modifier
-                            .testTag("explore_search_input")
-                            .onFocusChanged { isSearchFocused = it.isFocused },
+                        inputTestTag = "explore_search_input",
+                        animeSegmentTestTag = "explore_segment_anime",
+                        mangaSegmentTestTag = "explore_segment_manga",
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
 
@@ -345,18 +325,6 @@ fun ExploreScreen(
                                 .padding(top = 8.dp),
                         )
                     }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    ConnectedChoiceGroup(
-                        options = listOf(MediaType.ANIME, MediaType.MANGA),
-                        selected = uiState.mediaType,
-                        label = { type ->
-                            stringResource(if (type == MediaType.ANIME) R.string.explore_scope_anime else R.string.explore_scope_manga)
-                        },
-                        onSelect = viewModel::onMediaTypeChange,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
                 }
             }
 
@@ -405,48 +373,30 @@ fun ExploreScreen(
                     }
 
                     uiState.searchResults.isNotEmpty() -> {
-                        val topResult = uiState.searchResults.first()
-                        val topEnrichment = uiState.enrichmentFor(topResult)
-                        item(key = "top_result", contentType = "top_result") {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                            ) {
-                                Text(
-                                    text = pluralStringResource(
-                                        R.plurals.explore_results_count,
-                                        uiState.searchResults.size,
-                                        uiState.searchResults.size,
-                                    ),
-                                    style = MaterialTheme.typography.labelLarge.tabular(),
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 4.dp),
-                                )
-                                ExploreTopResultCard(
-                                    item = topResult,
-                                    enrichment = topEnrichment,
-                                    entry = uiState.libraryEntriesMap[topResult.malId],
-                                    titleLanguage = uiState.titleLanguage,
-                                    onClick = { onOpenDetail(topResult.malId, topResult.mediaType) },
-                                    onQuickAdd = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.quickAdd(topResult)
-                                    },
-                                )
-                            }
+                        item(key = "results_count", contentType = "results_count") {
+                            Text(
+                                text = pluralStringResource(
+                                    R.plurals.explore_results_count,
+                                    uiState.searchResults.size,
+                                    uiState.searchResults.size,
+                                ),
+                                style = MaterialTheme.typography.labelLarge.tabular(),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                            )
                         }
 
-                        val remaining = uiState.searchResults.drop(1)
+                        val distinctResults = uiState.searchResults.distinctBy { it.mediaType to it.malId }
                         itemsIndexed(
-                            items = remaining,
+                            items = distinctResults,
                             key = { _, item -> "res_${item.mediaType}_${item.malId}" },
                             contentType = { _, _ -> "search_result" },
                         ) { index, item ->
                             ExploreResultRow(
                                 item = item,
                                 index = index,
-                                count = remaining.size,
+                                count = distinctResults.size,
                                 enrichment = uiState.enrichmentFor(item),
                                 entry = uiState.libraryEntriesMap[item.malId],
                                 titleLanguage = uiState.titleLanguage,
@@ -457,7 +407,7 @@ fun ExploreScreen(
                                 },
                                 modifier = Modifier
                                     .padding(horizontal = 16.dp)
-                                    .padding(top = if (index == 0) 14.dp else ListItemDefaults.SegmentedGap),
+                                    .padding(top = if (index == 0) 4.dp else ListItemDefaults.SegmentedGap),
                             )
                         }
                     }
@@ -497,25 +447,43 @@ fun ExploreScreen(
                                 .semantics { heading() },
                         )
 
-                        // Full-width hero tile for Seasonal Chart
-                        MeltingBentoTile(
-                            title = stringResource(R.string.explore_seasonal_title),
-                            subtitle = if (topSeasonal != null) {
-                                "$seasonalLabel • ${topSeasonal.displayTitle(uiState.titleLanguage)}"
-                            } else {
-                                seasonalLabel
-                            },
-                            icon = Icons.Rounded.CalendarMonth,
-                            seedColor = GenreSeedSeason,
-                            dark = darkPage,
-                            context = context,
-                            imageUrl = topSeasonalArt,
-                            height = 152.dp,
-                            cornerRadius = 38.dp,
-                            isHero = true,
-                            onClick = { onOpenSeasonalChart(uiState.seasonalYear, uiState.seasonalSeason) },
+                        // Dual launch cards: Seasonal + Rankings
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth(),
-                        )
+                        ) {
+                            MeltingBentoTile(
+                                title = stringResource(R.string.explore_seasonal_card_title),
+                                subtitle = seasonalLabel,
+                                icon = Icons.Rounded.CalendarMonth,
+                                seedColor = GenreSeedSeason,
+                                dark = darkPage,
+                                context = context,
+                                imageUrl = topSeasonalArt,
+                                height = 122.dp,
+                                cornerRadius = 28.dp,
+                                onClick = { onOpenSeasonalChart(uiState.seasonalYear, uiState.seasonalSeason) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            MeltingBentoTile(
+                                title = stringResource(R.string.explore_rankings_card_title),
+                                subtitle = stringResource(R.string.explore_rankings_card_subtitle),
+                                icon = Icons.Rounded.Leaderboard,
+                                seedColor = GenreSeedFantasy,
+                                dark = darkPage,
+                                context = context,
+                                imageUrl = artPool.getOrNull(1),
+                                height = 122.dp,
+                                cornerRadius = 28.dp,
+                                onClick = {
+                                    onOpenRankings(
+                                        uiState.mediaType,
+                                        RankingCategories.rankingIdsFor(uiState.mediaType).first(),
+                                    )
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
 
                         // Asymmetric alternating pairs (OpenStream GenreWall rhythm: 1.25f : 1f)
                         EXPLORE_GENRE_TILE_ROWS.forEachIndexed { rowIndex, pair ->
@@ -540,7 +508,6 @@ fun ExploreScreen(
                                         imageUrl = artUrl,
                                         height = 114.dp,
                                         cornerRadius = 28.dp,
-                                        isHero = false,
                                         onClick = {
                                             focusManager.clearFocus()
                                             viewModel.submitSearch(tile.query)
@@ -568,7 +535,6 @@ private fun MeltingBentoTile(
     imageUrl: String?,
     height: Dp,
     cornerRadius: Dp,
-    isHero: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -604,7 +570,7 @@ private fun MeltingBentoTile(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .fillMaxHeight()
-                        .fillMaxWidth(if (isHero) 0.78f else 0.72f)
+                        .fillMaxWidth(0.72f)
                         .drawWithCache {
                             val horizontalScrim = Brush.horizontalGradient(
                                 0f to container,
@@ -630,28 +596,8 @@ private fun MeltingBentoTile(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(16.dp)
-                    .size(if (isHero) 28.dp else 22.dp),
+                    .size(22.dp),
             )
-
-            if (isHero) {
-                Surface(
-                    shape = CircleShape,
-                    color = scheme.primary,
-                    contentColor = scheme.onPrimary,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(14.dp)
-                        .size(38.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
 
             Column(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -661,7 +607,7 @@ private fun MeltingBentoTile(
             ) {
                 Text(
                     text = title,
-                    style = if (isHero) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Black,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -815,118 +761,6 @@ private fun RecentSearchesDropdown(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ExploreTopResultCard(
-    item: MediaItem,
-    enrichment: AiringEnrichment?,
-    entry: UserEntry?,
-    titleLanguage: TitleLanguage,
-    onClick: () -> Unit,
-    onQuickAdd: () -> Unit,
-) {
-    val displayTitle = item.displayTitle(titleLanguage)
-    val bannerUrl = enrichment?.bannerUrl ?: enrichment?.hdCoverUrl ?: item.posterUrl
-    val interaction = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        interactionSource = interaction,
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(210.dp)
-            .expressiveSquish(interaction, 0.97f),
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            MediaArtwork(
-                malId = item.malId,
-                imageUrl = bannerUrl,
-                contentDescription = displayTitle,
-                coverAccentHex = enrichment?.coverAccentHex,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.1f to Color.Transparent,
-                            1f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.88f),
-                        ),
-                    ),
-            )
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(18.dp),
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = displayTitle,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Black,
-                        color = OnScrimColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val meta = buildList {
-                        item.meanScore?.takeIf { it > 0f }?.let { add("★ ${formatScore(it)}") }
-                        if (item.format.isNotBlank()) add(formatMediaFormatLabel(item.format))
-                        item.releaseYear?.let { add(it.toString()) }
-                    }.joinToString(" • ")
-                    if (meta.isNotBlank()) {
-                        Text(
-                            text = meta,
-                            style = MaterialTheme.typography.labelMedium.tabular(),
-                            color = OnScrimColor.copy(alpha = 0.82f),
-                        )
-                    }
-                }
-                if (entry != null) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.78f),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(statusColor(entry.status)),
-                            )
-                            Text(
-                                text = formatStatusLabel(entry.status, item.mediaType),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = OnScrimColor,
-                            )
-                        }
-                    }
-                } else {
-                    Button(
-                        onClick = onQuickAdd,
-                        shapes = ButtonDefaults.shapes(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                        modifier = Modifier.testTag("explore_add_${item.malId}"),
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.explore_add_btn), fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
 private fun ExploreResultRow(
     item: MediaItem,
     index: Int,
@@ -982,13 +816,7 @@ private fun ExploreResultRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val meta = buildList {
-                    if (item.format.isNotBlank()) add(formatMediaFormatLabel(item.format))
-                    item.releaseYear?.let { add(it.toString()) }
-                    item.totalUnits?.let { units ->
-                        add(if (item.mediaType == MediaType.ANIME) "$units ep" else "$units ch")
-                    }
-                }.joinToString(" • ")
+                val meta = formatMediaMeta(item)
                 if (meta.isNotBlank()) {
                     Text(
                         text = meta,
@@ -1016,37 +844,12 @@ private fun ExploreResultRow(
                 }
             }
 
-            if (entry != null) {
-                Surface(
-                    shape = CircleShape,
-                    color = statusColor(entry.status).copy(alpha = 0.16f),
-                ) {
-                    Text(
-                        text = formatStatusLabel(entry.status, item.mediaType),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = statusColor(entry.status),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
-            } else {
-                FilledTonalButton(
-                    onClick = onQuickAdd,
-                    shapes = ButtonDefaults.shapes(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .heightIn(min = 38.dp)
-                        .testTag("explore_add_${item.malId}"),
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.explore_add_btn),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
+            QuickAddOrStatusAction(
+                item = item,
+                entry = entry,
+                testTagPrefix = "explore_add",
+                onQuickAdd = onQuickAdd,
+            )
         }
     }
 }

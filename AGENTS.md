@@ -55,9 +55,9 @@ app/src/main/java/com/quantavil/aniarc/
 ├── core/
 │   ├── common/            # runCatchingNonCancel, DateFormatters, compact count formatter, ExternalLinks, TimeSources
 │   ├── data/              # SwitchingTrackerRepository, DefaultDetailExtrasRepository, DefaultNewsRepository, DefaultDubRepository
-│   ├── database/          # Room 2.8.5 AppDatabase (v2 + MIGRATION_1_2), DAOs, entities, MediaRepositoryImpl, MediaSyncEngine, MediaMergePolicy, MediaChunkedStore, PreferencesRepositoryImpl
+│   ├── database/          # Room 2.8.5 AppDatabase (v3 + MIGRATION_1_2, MIGRATION_2_3), DAOs, entities, MediaRepositoryImpl, MediaSyncEngine, MediaMergePolicy, MediaChunkedStore, PreferencesRepositoryImpl
 │   ├── designsystem/
-│   │   ├── components/    # M3 Expressive cards, carousel, badges, format labels, sliders, shimmer
+│   │   ├── components/    # M3 Expressive cards, MediaOmnibox, RankNumeral, badges, format labels, sliders, shimmer
 │   │   └── theme/         # Dynamic color, OLED dark scheme, artwork schemes, shapes, typography
 │   ├── di/                # Hilt bindings (CoreModules, debug/release HttpLoggingInstaller)
 │   ├── domain/
@@ -76,7 +76,7 @@ app/src/main/java/com/quantavil/aniarc/
 ├── feature/
 │   ├── auth/              # Custom Tabs OAuth2 login, callback activity, demo entry
 │   ├── detail/            # DetailContract, DetailSupplementalLoader, DetailViewModel, DetailScreen, DetailTabBar, CompactDetailLayout, WideDetailLayout, entry editor
-│   ├── explore/           # Omnibox-style search, RankingCategories, RankingsViewModel/Screen, SeasonalChartScreen, QuickAddSnackbarEffect
+│   ├── explore/           # MediaOmnibox search, RankingCategories, RankingsViewModel/Screen, SeasonalChartScreen, ExploreRowComponents, QuickAddSnackbarEffect
 │   ├── home/              # HomeContract, HomeHeroBuilder, HomeCatalogLoader, HomeViewModel, HomeScreen, HomeHeroGlow, HomeOverlayTopBar, HomeRails, HomeEmptyStates
 │   ├── library/           # LibraryScreen, LibraryTopSection, LibraryPosterGridCard, LibrarySegmentedListRow, LibraryQuickEditSheet, SinglePassFilter
 │   ├── news/              # Native MAL News article reader (Jsoup + cache4k) & in-app MAL entity screens (MalEntityScreen/MalEntityViewModel)
@@ -99,7 +99,7 @@ app/src/main/java/com/quantavil/aniarc/
 6. **Code hygiene & debuggability:**
    - No `!!` force-unwraps, no `GlobalScope`, no `TODO()` stubs in merged code.
    - Annotate every `*UiState` class with `@Immutable`.
-   - Prefer `rememberBottomSheetState` over deprecated `rememberModalBottomSheetState`.
+   - **No deprecated APIs allowed:** Never introduce or leave deprecated Kotlin, AndroidX, or Compose APIs when a current stable replacement exists in `gradle/libs.versions.toml` (e.g., use `BasicTextField(state: TextFieldState, ...)` with `rememberSyncedTextFieldState` instead of `BasicTextField(value, onValueChange, ...)`, and `rememberBottomSheetState` instead of `rememberModalBottomSheetState`). Treat deprecation warnings in newly written or modified code as blockers.
    - Use `runCatchingNonCancel` from `core/common/Coroutines.kt` instead of catching raw `Throwable`. Log non-fatal exceptions with `Timber.w(e, ...)` (planted in debug builds only); never log tokens, auth headers, `local.properties`, or `MAL_CLIENT_ID`.
    - Use `core/common/ExternalLinks.kt` for URL opening, YouTube handoff, sharing, and clipboard copy.
    - Use `rememberViewModelStoreNavEntryDecorator()` with Navigation 3 so stacked `Detail` destinations keep isolated ViewModels.

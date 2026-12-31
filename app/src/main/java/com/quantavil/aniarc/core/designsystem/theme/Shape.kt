@@ -13,9 +13,7 @@ val AniArcShapes = Shapes(
 )
 
 object AniArcShapeTokens {
-    val HeroCard = RoundedCornerShape(36.dp)
     val PosterCard = RoundedCornerShape(22.dp)
-    val BottomSheet = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val Chip = RoundedCornerShape(12.dp)
     val Pill = RoundedCornerShape(percent = 50)
 }

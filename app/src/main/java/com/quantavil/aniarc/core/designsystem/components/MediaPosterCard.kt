@@ -11,12 +11,10 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -33,8 +31,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -45,11 +41,10 @@ import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimStart
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
-import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
+import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
-import com.quantavil.aniarc.core.domain.model.SyncState
-import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import java.util.Locale
 
 /**
  * Clean, unobstructed poster card matching OpenStream's visual restraint:
@@ -68,18 +63,8 @@ fun MediaPosterCard(
     coverAccentHex: Int? = null,
     mediaType: MediaType = MediaType.ANIME,
     meanScore: Float? = null,
-    userScore: Int? = null,
-    progress: Int? = null,
-    totalUnits: Int? = null,
-    status: ListStatus? = null,
-    syncState: SyncState = SyncState.SYNCED,
-    format: String? = null,
-    nextEpisodeNumber: Int? = null,
-    nextAiringAtEpochSec: Long? = null,
-    onLongClick: (() -> Unit)? = null,
     crossfadeMs: Int = 0,
     showTitle: Boolean = true,
-    showTrackingOverlay: Boolean = false,
     showScoreBadge: Boolean = true,
     metaLine: String? = null,
     libraryStatusDot: ListStatus? = null,
@@ -87,35 +72,12 @@ fun MediaPosterCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val haptics = LocalHapticFeedback.current
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.955f else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "posterScale",
     )
-    val baseShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
-    val shape = if (showTrackingOverlay) {
-        val corner by animateDpAsState(
-            targetValue = if (pressed) cornerRadius + 8.dp else cornerRadius,
-            animationSpec = ExpressiveMotion.spatialSpec(),
-            label = "posterCorner",
-        )
-        remember(corner) { RoundedCornerShape(corner.coerceAtLeast(0.dp)) }
-    } else {
-        baseShape
-    }
-
-    val progressFraction = if (showTrackingOverlay && progress != null) {
-        remember(progress, totalUnits) {
-            when {
-                totalUnits != null && totalUnits > 0 -> (progress.toFloat() / totalUnits.toFloat()).coerceIn(0f, 1f)
-                progress > 0 -> 0.15f
-                else -> 0f
-            }
-        }
-    } else {
-        null
-    }
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
     Column(
         modifier = modifier
@@ -128,12 +90,6 @@ fun MediaPosterCard(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
-                onLongClick = onLongClick?.let { callback ->
-                    {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        callback()
-                    }
-                },
             ),
     ) {
         Box(
@@ -168,15 +124,7 @@ fun MediaPosterCard(
                 )
             }
 
-            if (showTrackingOverlay && userScore != null && userScore > 0) {
-                UserScoreBadge(
-                    score = userScore,
-                    compact = true,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp),
-                )
-            } else if (!showTrackingOverlay && libraryStatusDot != null) {
+            if (libraryStatusDot != null) {
                 val statusLabel = formatStatusLabel(libraryStatusDot, mediaType)
                 Box(
                     modifier = Modifier
@@ -188,83 +136,6 @@ fun MediaPosterCard(
                         .border(width = 1.dp, color = HeroScrimEnd.copy(alpha = 0.8f), shape = CircleShape)
                         .semantics { contentDescription = statusLabel },
                 )
-            }
-
-            // Only show minimal subtle bottom overlay when explicitly requested (e.g., Library/Home tracking rails).
-            if (showTrackingOverlay && (progress != null || syncState == SyncState.PENDING_UPDATE)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(0.32f)
-                        .align(Alignment.BottomCenter)
-                        .drawWithCache {
-                            val scrimBrush = Brush.verticalGradient(
-                                colors = listOf(HeroScrimStart, HeroScrimEnd.copy(alpha = 0.72f)),
-                                startY = 0f,
-                                endY = size.height,
-                            )
-                            onDrawBehind { drawRect(brush = scrimBrush) }
-                        },
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomStart)
-                        .padding(
-                            start = 8.dp,
-                            end = 8.dp,
-                            bottom = if (progressFraction != null) 7.dp else 6.dp,
-                        ),
-                ) {
-                    if (progress != null) {
-                        Text(
-                            text = formatProgressText(
-                                progress = progress,
-                                totalUnits = totalUnits,
-                                mediaType = mediaType,
-                                includePrefix = false,
-                                spacedSlash = false,
-                            ),
-                            style = MaterialTheme.typography.labelSmall.tabular(),
-                            fontWeight = FontWeight.Bold,
-                            color = OnScrimColor,
-                            maxLines = 1,
-                        )
-                    } else {
-                        Box(modifier = Modifier)
-                    }
-                    if (syncState == SyncState.PENDING_UPDATE) {
-                        PendingSyncDot(
-                            size = 7.dp,
-                            borderColor = HeroScrimEnd,
-                        )
-                    }
-                }
-            }
-
-            if (showTrackingOverlay && progressFraction != null) {
-                val animatedProgress by animateFloatAsState(
-                    targetValue = progressFraction,
-                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                    label = "posterProgress",
-                )
-                val barColor = if (status != null) statusColor(status) else MaterialTheme.colorScheme.primary
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(OnScrimColor.copy(alpha = 0.24f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(animatedProgress.coerceIn(0f, 1f))
-                            .fillMaxHeight()
-                            .background(barColor),
-                    )
-                }
             }
         }
 
@@ -298,45 +169,39 @@ fun MediaPosterCard(
 }
 
 /**
- * Convenience overload for displaying a [LibraryItem] directly in Home or Library grids.
+ * Clean read-only discovery poster card: artwork with optional score pill top-left and
+ * quiet library status dot top-right, title + compact format/year metadata beneath.
  */
 @Composable
-fun MediaPosterCard(
-    item: LibraryItem,
-    titleLanguage: TitleLanguage,
+fun DiscoveryPosterCard(
+    media: MediaItem,
+    title: String,
+    posterUrl: String?,
+    coverAccentHex: Int?,
+    libraryStatus: ListStatus?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null,
-    crossfadeMs: Int = 0,
-    showTitle: Boolean = true,
-    showTrackingOverlay: Boolean = true,
-    showScoreBadge: Boolean = true,
-    metaLine: String? = null,
-    cornerRadius: Dp = 18.dp,
 ) {
+    val metaLine = remember(media.format, media.releaseYear) {
+        buildList {
+            media.format.takeIf { it.isNotBlank() }?.let { add(it.uppercase(Locale.US)) }
+            media.releaseYear?.let { add(it.toString()) }
+        }.joinToString("  ·  ").ifBlank { null }
+    }
+
     MediaPosterCard(
-        malId = item.media.malId,
-        title = item.media.displayTitle(titleLanguage),
-        posterUrl = item.enrichment?.hdCoverUrl ?: item.media.posterUrl,
-        coverAccentHex = item.enrichment?.coverAccentHex,
-        mediaType = item.media.mediaType,
-        meanScore = item.media.meanScore,
-        userScore = item.entry.score.takeIf { it > 0 },
-        progress = item.entry.progress,
-        totalUnits = item.media.totalUnits,
-        status = item.entry.status,
-        syncState = item.entry.syncState,
-        format = item.media.format,
-        nextEpisodeNumber = item.enrichment?.nextEpisodeNumber,
-        nextAiringAtEpochSec = item.enrichment?.nextAiringAtEpochSec,
-        onClick = onClick,
-        onLongClick = onLongClick,
-        crossfadeMs = crossfadeMs,
-        showTitle = showTitle,
-        showTrackingOverlay = showTrackingOverlay,
-        showScoreBadge = showScoreBadge,
+        malId = media.malId,
+        title = title,
+        posterUrl = posterUrl,
+        coverAccentHex = coverAccentHex,
+        mediaType = media.mediaType,
+        meanScore = media.meanScore,
+        showTitle = true,
+        showScoreBadge = true,
         metaLine = metaLine,
-        cornerRadius = cornerRadius,
+        libraryStatusDot = libraryStatus,
+        cornerRadius = 16.dp,
+        onClick = onClick,
         modifier = modifier,
     )
 }

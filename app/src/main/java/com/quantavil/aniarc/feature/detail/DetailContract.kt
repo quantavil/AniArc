@@ -109,15 +109,6 @@ data class DetailUiState(
 ) {
     val effectiveTitleLanguage: TitleLanguage
         get() = activeTitleOverride ?: titleLanguage
-
-    val isMediaStatsLoading: Boolean
-        get() = isScoreStatsLoading || isVideosLoading || isThemesLoading || isExternalLinksLoading
-
-    val mediaStatsLoaded: Boolean
-        get() = scoreStatsLoaded && videosLoaded && themesLoaded && externalLinksLoaded
-
-    val mediaStatsError: String?
-        get() = scoreStatsError ?: videosError ?: themesError ?: externalLinksError
 }
 
 sealed interface DetailEvent {

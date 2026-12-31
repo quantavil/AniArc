@@ -204,14 +204,8 @@ interface MediaDao {
     @Query("SELECT * FROM media_items WHERE mediaType = :mediaType AND malId IN (:malIds)")
     suspend fun getByIds(mediaType: MediaType, malIds: List<Int>): List<MediaEntity>
 
-    @Query("SELECT * FROM media_items WHERE mediaType = :mediaType ORDER BY meanScore DESC")
-    fun observeByType(mediaType: MediaType): Flow<List<MediaEntity>>
-
     @Query("SELECT * FROM media_items")
     fun observeAll(): Flow<List<MediaEntity>>
-
-    @Query("SELECT * FROM media_items")
-    suspend fun getAllSnapshot(): List<MediaEntity>
 
     @Query("SELECT COUNT(*) FROM media_items")
     suspend fun count(): Int
@@ -246,17 +240,8 @@ interface UserEntryDao {
     )
     fun observeContinueJoinByType(mediaType: MediaType, limit: Int): Flow<List<LibraryJoinRow>>
 
-    @Query("SELECT * FROM user_entries WHERE syncState != 'PENDING_DELETE' ORDER BY updatedAtEpochMs DESC")
-    fun observeVisibleAll(): Flow<List<UserEntryEntity>>
-
     @Query("SELECT * FROM user_entries WHERE mediaType = :mediaType AND syncState != 'PENDING_DELETE' ORDER BY updatedAtEpochMs DESC")
     fun observeVisibleByType(mediaType: MediaType): Flow<List<UserEntryEntity>>
-
-    @Query("SELECT * FROM user_entries WHERE mediaType = :mediaType AND status = 'CURRENT' AND syncState != 'PENDING_DELETE' ORDER BY updatedAtEpochMs DESC LIMIT :limit")
-    fun observeCurrentByType(mediaType: MediaType, limit: Int): Flow<List<UserEntryEntity>>
-
-    @Query("SELECT * FROM user_entries WHERE status = 'CURRENT' AND syncState != 'PENDING_DELETE' ORDER BY updatedAtEpochMs DESC LIMIT :limit")
-    fun observeCurrentAll(limit: Int): Flow<List<UserEntryEntity>>
 
     @Query("SELECT * FROM user_entries WHERE malId = :malId AND mediaType = :mediaType AND syncState != 'PENDING_DELETE' LIMIT 1")
     fun observeVisibleById(malId: Int, mediaType: MediaType): Flow<UserEntryEntity?>
@@ -337,9 +322,6 @@ interface EnrichmentDao {
     @Query("SELECT * FROM airing_enrichment")
     fun observeAll(): Flow<List<EnrichmentEntity>>
 
-    @Query("SELECT * FROM airing_enrichment")
-    suspend fun getAllSnapshot(): List<EnrichmentEntity>
-
     @Query("SELECT * FROM airing_enrichment WHERE malId = :malId AND mediaType = :mediaType LIMIT 1")
     fun observeById(malId: Int, mediaType: MediaType): Flow<EnrichmentEntity?>
 
@@ -402,4 +384,7 @@ interface RelationDao {
 
     @Query("SELECT * FROM media_relations WHERE sourceMalId = :malId AND sourceType = :mediaType")
     suspend fun getForMedia(malId: Int, mediaType: MediaType): List<RelationEntity>
+
+    @Query("DELETE FROM media_relations WHERE sourceMalId = :malId AND sourceType = :mediaType")
+    suspend fun deleteForMedia(malId: Int, mediaType: MediaType)
 }

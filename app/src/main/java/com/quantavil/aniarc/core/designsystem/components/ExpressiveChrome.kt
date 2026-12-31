@@ -28,6 +28,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
@@ -51,8 +54,11 @@ import androidx.compose.material3.ToggleButtonColors
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.theme.LocalOledBlack
@@ -79,6 +86,7 @@ import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.StatusOnVibrantColor
 import com.quantavil.aniarc.core.designsystem.theme.artworkColorScheme
 import com.quantavil.aniarc.core.designsystem.theme.withOledSurfaces
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Tactile spring squish on press matching OpenStream's surface interactions.
@@ -98,25 +106,6 @@ fun Modifier.expressiveSquish(
         scaleX = scale
         scaleY = scale
     }
-}
-
-/**
- * Applies a full tonal Material 3 palette derived from an arbitrary seed color,
- * preserving OLED dark overrides when enabled.
- */
-@Composable
-fun SeedColorTheme(
-    seedColor: Color,
-    dark: Boolean = isDarkPage,
-    content: @Composable () -> Unit,
-) {
-    val oled = LocalOledBlack.current
-    val scheme = remember(seedColor, dark, oled) {
-        artworkColorScheme(seedColor, dark).let {
-            if (dark && oled) it.withOledSurfaces() else it
-        }
-    }
-    MaterialTheme(colorScheme = scheme, content = content)
 }
 
 /**
@@ -293,78 +282,6 @@ fun <T> ConnectedChoiceGroup(
 }
 
 /**
- * Pill-shaped borderless search field matching OpenStream's Search & Library bars.
- */
-@Composable
-fun ExpressiveSearchField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    modifier: Modifier = Modifier,
-    fieldModifier: Modifier = Modifier,
-    clearContentDescription: String = "Clear search",
-    onSearch: (() -> Unit)? = null,
-    onClear: (() -> Unit)? = null,
-    leadingIcon: (@Composable () -> Unit)? = null,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
-) {
-    val focusManager = LocalFocusManager.current
-    TextField(
-        value = value,
-        onValueChange = onValueChange,
-        placeholder = {
-            Text(
-                text = placeholder,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        leadingIcon = leadingIcon ?: {
-            Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 6.dp),
-            )
-        },
-        trailingIcon = {
-            if (value.isNotEmpty()) {
-                IconButton(onClick = { (onClear ?: { onValueChange("") })() }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = clearContentDescription,
-                    )
-                }
-            }
-        },
-        singleLine = true,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-        shape = CircleShape,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(
-            onSearch = {
-                onSearch?.invoke()
-                focusManager.clearFocus()
-            },
-        ),
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = containerColor,
-            unfocusedContainerColor = containerColor,
-            disabledContainerColor = containerColor,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            disabledIndicatorColor = Color.Transparent,
-        ),
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .then(fieldModifier),
-    )
-}
-
-/**
  * Horizontally scrollable row of M3 Expressive ToggleButton pills that morph shape when active.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -490,10 +407,13 @@ fun CompactSegmentedToggle(
 }
 
 @Composable
-private fun CompactTogglePill(
+internal fun CompactTogglePill(
     label: String,
     isSelected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    minHeight: Dp = 34.dp,
+    textStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelSmall,
 ) {
     val scheme = MaterialTheme.colorScheme
     Surface(
@@ -501,8 +421,8 @@ private fun CompactTogglePill(
         shape = CircleShape,
         color = if (isSelected) scheme.primary else Color.Transparent,
         contentColor = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariant,
-        modifier = Modifier
-            .heightIn(min = 34.dp)
+        modifier = modifier
+            .heightIn(min = minHeight)
             .semantics {
                 role = Role.RadioButton
                 selected = isSelected
@@ -514,9 +434,10 @@ private fun CompactTogglePill(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                style = textStyle,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                 maxLines = 1,
+                softWrap = false,
             )
         }
     }
@@ -596,4 +517,34 @@ fun EmptyStateCookieBadge(
             modifier = Modifier.size(48.dp),
         )
     }
+}
+
+/**
+ * Creates a [TextFieldState] synced bidirectionally with an external [value] / [onValueChange]
+ * pair without cursor jumping or feedback loops.
+ */
+@Composable
+fun rememberSyncedTextFieldState(
+    value: String,
+    onValueChange: (String) -> Unit,
+): TextFieldState {
+    val state = rememberTextFieldState(initialText = value)
+    val currentValue by rememberUpdatedState(value)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+
+    LaunchedEffect(value) {
+        if (state.text.toString() != value) {
+            state.setTextAndPlaceCursorAtEnd(value)
+        }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }
+            .distinctUntilChanged()
+            .collect { latest ->
+                if (latest != currentValue) {
+                    currentOnValueChange(latest)
+                }
+            }
+    }
+    return state
 }

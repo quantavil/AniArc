@@ -1,19 +1,11 @@
 package com.quantavil.aniarc.core.network.mal
 
 import com.quantavil.aniarc.core.common.clockMsToTimeSource
-import com.quantavil.aniarc.core.common.isSafeHttpUrl
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.di.BaseHttpClient
-import com.quantavil.aniarc.core.domain.model.MalEntityKind
-import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.NewsArticle
 import com.quantavil.aniarc.core.domain.model.NewsArticleDetail
-import com.quantavil.aniarc.core.domain.model.NewsBodyBlock
-import com.quantavil.aniarc.core.domain.model.NewsInlineLink
 import com.quantavil.aniarc.core.domain.model.NewsLinkTarget
-import com.quantavil.aniarc.core.domain.model.NewsRelatedMedia
-import com.quantavil.aniarc.core.domain.model.NewsTextSpan
-import com.quantavil.aniarc.core.domain.model.NewsTextStyle
 import io.github.reactivecircus.cache4k.Cache
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -25,8 +17,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.jsoup.Jsoup
-import org.jsoup.nodes.Element
-import org.jsoup.nodes.TextNode
 import org.jsoup.parser.Parser
 import org.xml.sax.InputSource
 import java.io.StringReader
@@ -35,14 +25,12 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.util.EnumMap
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.time.Duration.Companion.milliseconds
 import com.quantavil.aniarc.core.network.mal.parseMalLinkTarget as parseLinkTarget
-import org.jsoup.nodes.Node as JsoupNode
 import org.w3c.dom.Element as XmlElement
 import org.w3c.dom.Node as XmlNode
 
@@ -101,7 +89,9 @@ class MalNewsClient internal constructor(
                 }
             }
 
-            val parsed = parseRss(xml = xml, nowMs = clockMs())
+            val parsed = withContext(Dispatchers.Default) {
+                parseRss(xml = xml, nowMs = clockMs())
+            }
             if (parsed.isNotEmpty()) {
                 feedCache.put(FEED_CACHE_KEY, parsed)
             }
@@ -133,7 +123,9 @@ class MalNewsClient internal constructor(
                 }
             }
 
-            val parsed = parseArticleHtml(url = normalizedUrl, html = html)
+            val parsed = withContext(Dispatchers.Default) {
+                parseArticleHtml(url = normalizedUrl, html = html)
+            }
             articleCache.put(normalizedUrl, parsed)
             parsed
         }
@@ -224,7 +216,6 @@ class MalNewsClient internal constructor(
 
     companion object {
         const val DEFAULT_FEED_URL = "https://myanimelist.net/rss/news.xml"
-        private const val MAL_BASE_URL = "https://myanimelist.net"
         private const val FEED_CACHE_KEY = "rss_feed"
         const val REQUEST_TIMEOUT_MS = 10_000L
         const val CACHE_TTL_MS = 15L * 60L * 1_000L

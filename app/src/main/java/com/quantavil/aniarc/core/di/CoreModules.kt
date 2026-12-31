@@ -14,10 +14,6 @@ import com.quantavil.aniarc.core.data.SwitchingTrackerRepository
 import com.quantavil.aniarc.core.database.AppDatabase
 import com.quantavil.aniarc.core.database.MediaRepositoryImpl
 import com.quantavil.aniarc.core.database.PreferencesRepositoryImpl
-import com.quantavil.aniarc.core.database.dao.EnrichmentDao
-import com.quantavil.aniarc.core.database.dao.MediaDao
-import com.quantavil.aniarc.core.database.dao.RelationDao
-import com.quantavil.aniarc.core.database.dao.UserEntryDao
 import com.quantavil.aniarc.core.domain.repository.DetailExtrasRepository
 import com.quantavil.aniarc.core.domain.repository.DubRepository
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
@@ -57,20 +53,8 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "aniarc.db")
-        .addMigrations(AppDatabase.MIGRATION_1_2)
+        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
         .build()
-
-    @Provides
-    fun provideMediaDao(db: AppDatabase): MediaDao = db.mediaDao()
-
-    @Provides
-    fun provideUserEntryDao(db: AppDatabase): UserEntryDao = db.userEntryDao()
-
-    @Provides
-    fun provideEnrichmentDao(db: AppDatabase): EnrichmentDao = db.enrichmentDao()
-
-    @Provides
-    fun provideRelationDao(db: AppDatabase): RelationDao = db.relationDao()
 }
 
 @Module

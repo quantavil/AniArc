@@ -347,33 +347,6 @@ fun AiringCountdownPill(
 }
 
 @Composable
-fun FormatChipPill(
-    label: String,
-    modifier: Modifier = Modifier,
-    onScrim: Boolean = false,
-) {
-    if (label.isBlank()) return
-    val container = if (onScrim) {
-        OnScrimColor.copy(alpha = 0.18f)
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer
-    }
-    val content = if (onScrim) OnScrimColor else MaterialTheme.colorScheme.onSecondaryContainer
-
-    Text(
-        text = label.uppercase(Locale.US),
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = content,
-        maxLines = 1,
-        modifier = modifier
-            .clip(AniArcShapeTokens.Chip)
-            .background(container)
-            .padding(horizontal = 7.dp, vertical = 2.dp),
-    )
-}
-
-@Composable
 fun PendingSyncDot(
     modifier: Modifier = Modifier,
     size: Dp = 8.dp,

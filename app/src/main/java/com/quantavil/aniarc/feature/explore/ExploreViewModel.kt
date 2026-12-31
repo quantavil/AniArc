@@ -151,9 +151,6 @@ class ExploreViewModel @Inject constructor(
                     executeSearch(req.query, req.mediaType)
                 }
         }
-
-        val initialSeason = AnimeSeason.current()
-        loadSeasonalChart(initialSeason.year, initialSeason.season)
     }
 
     fun onQueryChange(newQuery: String) {
@@ -420,8 +417,6 @@ class ExploreViewModel @Inject constructor(
 
         val SEASON_IDS: List<String> = AnimeSeason.ALL
 
-        val DEFAULT_SEASONAL_YEAR: Int
-            get() = AnimeSeason.current().year
         val DEFAULT_SEASONAL_SEASON: String
             get() = AnimeSeason.current().season
         const val MIN_SEASON_YEAR = 1970

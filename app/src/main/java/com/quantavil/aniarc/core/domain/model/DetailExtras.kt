@@ -14,12 +14,11 @@ enum class DubStatus {
 @Serializable
 enum class DubConfidence(
     val slug: String,
-    val minSources: Int,
     val label: String,
 ) {
-    LOW("low", 1, "Any source"),
-    NORMAL("normal", 2, "Normal (2+)"),
-    HIGH("high", 3, "High (3+)"),
+    LOW("low", "Any source"),
+    NORMAL("normal", "Normal (2+)"),
+    HIGH("high", "High (3+)"),
 }
 
 @Serializable

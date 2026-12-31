@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,8 +26,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -90,11 +92,13 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.DateFormatters
+import com.quantavil.aniarc.core.designsystem.components.ExpressiveChoicePills
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 import com.quantavil.aniarc.core.designsystem.components.MediaArtwork
 import com.quantavil.aniarc.core.designsystem.components.formatStatusLabel
 import com.quantavil.aniarc.core.designsystem.components.onStatusColor
 import com.quantavil.aniarc.core.designsystem.components.pressScale
+import com.quantavil.aniarc.core.designsystem.components.rememberSyncedTextFieldState
 import com.quantavil.aniarc.core.designsystem.components.statusColor
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
@@ -769,61 +773,16 @@ private fun EditorStatusPillRow(
     mediaType: MediaType,
     onSelect: (ListStatus) -> Unit,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-    ) {
-        ListStatus.entries.forEach { option ->
-            val isSelected = selectedStatus == option
-            val accent = statusColor(option)
-            val onAccent = onStatusColor(option)
-            val containerColor by animateColorAsState(
-                targetValue = if (isSelected) {
-                    accent
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-                animationSpec = ExpressiveMotion.fastEffectsSpec(),
-                label = "editorStatusBg_${option.name}",
-            )
-            val contentColor by animateColorAsState(
-                targetValue = if (isSelected) {
-                    onAccent
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = ExpressiveMotion.fastEffectsSpec(),
-                label = "editorStatusFg_${option.name}",
-            )
-            Surface(
-                onClick = { onSelect(option) },
-                shape = AniArcShapeTokens.Pill,
-                color = containerColor,
-                contentColor = contentColor,
-                modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .semantics {
-                        role = Role.RadioButton
-                        selected = isSelected
-                    },
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                ) {
-                    Text(
-                        text = formatStatusLabel(option, mediaType),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
-        }
-    }
+    ExpressiveChoicePills(
+        options = ListStatus.entries,
+        selected = selectedStatus,
+        label = { formatStatusLabel(it, mediaType) },
+        onSelect = onSelect,
+        contentPadding = PaddingValues(0.dp),
+        accentFor = { statusColor(it) },
+        accentContentFor = { onStatusColor(it) },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -923,10 +882,18 @@ private fun FillMeterProgressPill(
             ) {
                 if (isEditing) {
                     var hadFocus by remember { mutableStateOf(false) }
-                    BasicTextField(
+                    val progressFieldState = rememberSyncedTextFieldState(
                         value = textValue,
                         onValueChange = onTextChange,
-                        singleLine = true,
+                    )
+                    BasicTextField(
+                        state = progressFieldState,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        inputTransformation = InputTransformation {
+                            if (!asCharSequence().all { it.isDigit() }) {
+                                revertAllChanges()
+                            }
+                        },
                         textStyle = MaterialTheme.typography.titleMedium.tabular().copy(
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Black,
@@ -937,9 +904,7 @@ private fun FillMeterProgressPill(
                             keyboardType = KeyboardType.Number,
                             imeAction = ImeAction.Done,
                         ),
-                        keyboardActions = KeyboardActions(
-                            onDone = { isEditing = false },
-                        ),
+                        onKeyboardAction = { isEditing = false },
                         modifier = Modifier
                             .width(72.dp)
                             .clip(RoundedCornerShape(10.dp))
@@ -1102,27 +1067,35 @@ private fun InlineDateCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Box(modifier = Modifier.weight(1f)) {
-                    if (value.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.editor_date_placeholder),
-                            style = MaterialTheme.typography.bodySmall.tabular(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            maxLines = 1,
-                        )
-                    }
-                    BasicTextField(
+                    val dateFieldState = rememberSyncedTextFieldState(
                         value = value,
                         onValueChange = onValueChange,
-                        singleLine = true,
+                    )
+                    BasicTextField(
+                        state = dateFieldState,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = MaterialTheme.typography.bodySmall.tabular().copy(
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold,
                         ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
+                            keyboardType = KeyboardType.Ascii,
                             imeAction = ImeAction.Done,
                         ),
+                        decorator = { innerTextField ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (dateFieldState.text.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.editor_date_placeholder),
+                                        style = MaterialTheme.typography.bodySmall.tabular(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                        maxLines = 1,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

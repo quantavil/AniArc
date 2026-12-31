@@ -363,20 +363,6 @@ data class ProgressUpdateResult(
 )
 
 @Immutable
-data class RankingCategory(
-    val id: String,
-    val label: String,
-    val mediaType: MediaType,
-)
-
-@Immutable
-data class SyncSummary(
-    val animeCount: Int = 0,
-    val mangaCount: Int = 0,
-    val syncedAtEpochMs: Long = 0L,
-)
-
-@Immutable
 data class BackupPayload(
     val version: Int = 2,
     val exportedAtEpochMs: Long,

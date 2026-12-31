@@ -154,7 +154,7 @@ class DefaultNewsRepository @Inject constructor(
         fallbackPublishedAt: String?,
     ): Result<NewsArticleDetail> {
         val normalizedUrl = MalNewsClient.normalizeArticleUrl(url)
-        return if (normalizedUrl.trimEnd('/') == DEMO_NEWS_URL) {
+        return if (isDemoMode()) {
             Result.success(
                 FakeDetailExtras.demoArticleDetail(
                     url = normalizedUrl,
@@ -165,12 +165,14 @@ class DefaultNewsRepository @Inject constructor(
                 ),
             )
         } else {
-            malNewsClient.fetchArticleDetail(normalizedUrl)
+            malNewsClient.fetchArticleDetail(normalizedUrl).map { detail ->
+                detail.copy(
+                    title = detail.title?.takeIf { it.isNotBlank() } ?: fallbackTitle.takeIf { it.isNotBlank() },
+                    heroImageUrl = detail.heroImageUrl?.takeIf { it.isNotBlank() } ?: fallbackImageUrl,
+                    publishedLabel = detail.publishedLabel?.takeIf { it.isNotBlank() } ?: fallbackPublishedAt,
+                )
+            }
         }
-    }
-
-    private companion object {
-        const val DEMO_NEWS_URL = "https://myanimelist.net/news"
     }
 }
 

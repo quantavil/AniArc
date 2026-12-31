@@ -1,6 +1,7 @@
 package com.quantavil.aniarc.core.database
 
 import androidx.room.withTransaction
+import com.quantavil.aniarc.core.common.DateFormatters
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.database.entity.EnrichmentEntity
 import com.quantavil.aniarc.core.database.entity.MediaEntity
@@ -34,7 +35,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -115,11 +115,8 @@ class MediaRepositoryImpl @Inject constructor(
         observeLibrary(MediaType.ANIME),
     ) { upcomingIds, libraryItems ->
         if (upcomingIds.isEmpty()) return@combine emptyList()
-        val idSet = upcomingIds.toSet()
         val itemMap = libraryItems.associateBy { it.media.malId }
-        upcomingIds.mapNotNull { id ->
-            if (id in idSet) itemMap[id] else null
-        }
+        upcomingIds.mapNotNull { id -> itemMap[id] }
     }
 
     override fun observeEntry(malId: Int, type: MediaType): Flow<UserEntry?> = userEntryDao.observeVisibleById(malId, type).map { it?.toDomain() }
@@ -157,6 +154,7 @@ class MediaRepositoryImpl @Inject constructor(
                 if (effectiveEnrich != null && effectiveEnrich !== existingEnrich) {
                     enrichmentDao.upsertAll(listOf(EnrichmentEntity.fromDomain(effectiveEnrich)))
                 }
+                relationDao.deleteForMedia(malId, type)
                 if (detail.relations.isNotEmpty()) {
                     relationDao.upsertAll(detail.relations.map { RelationEntity.fromDomain(it) })
                 }
@@ -186,7 +184,7 @@ class MediaRepositoryImpl @Inject constructor(
         if (syncEngine.currentSessionEpoch() != capturedEpoch) {
             return Result.failure(AuthRequiredException("Session changed"))
         }
-        val today = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val today = LocalDate.now().format(DateFormatters.STRICT_ISO_DATE)
         val result = database.withTransaction {
             if (syncEngine.currentSessionEpoch() != capturedEpoch) {
                 return@withTransaction null
@@ -290,7 +288,7 @@ class MediaRepositoryImpl @Inject constructor(
 
     override suspend fun addToLibrary(media: MediaItem, status: ListStatus): Result<UserEntry> {
         val capturedEpoch = syncEngine.currentSessionEpoch()
-        val today = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val today = LocalDate.now().format(DateFormatters.STRICT_ISO_DATE)
         val prefs = preferencesRepository.preferences.first()
         if (syncEngine.currentSessionEpoch() != capturedEpoch) {
             return Result.failure(AuthRequiredException("Session changed"))
@@ -470,11 +468,6 @@ class MediaRepositoryImpl @Inject constructor(
         widgetRefresher.refreshContinueWidget()
     }
 
-    override suspend fun clearUserEntries() {
-        userEntryDao.clearAll()
-        widgetRefresher.refreshContinueWidget()
-    }
-
     override suspend fun cancelAndClearSession(clearAuthPrefs: suspend () -> Unit) {
         syncEngine.nextSessionEpoch()
         syncScheduler.cancelAllSyncWork()
@@ -489,32 +482,29 @@ class MediaRepositoryImpl @Inject constructor(
 
     override suspend fun syncWithTracker(): Result<Unit> = syncEngine.syncWithTracker()
 
-    override suspend fun searchMedia(query: String, type: MediaType): Result<List<MediaItem>> = trackerRepository.searchMedia(query, type).onSuccess { items -> upsertMediaItems(items) }
+    override suspend fun searchMedia(query: String, type: MediaType): Result<List<MediaItem>> = fetchAndCacheMedia {
+        trackerRepository.searchMedia(query, type)
+    }
 
-    override suspend fun fetchSeasonalAnime(year: Int, season: String): Result<List<MediaItem>> = trackerRepository.fetchSeasonalAnime(year, season).onSuccess { items -> upsertMediaItems(items) }
+    override suspend fun fetchSeasonalAnime(year: Int, season: String): Result<List<MediaItem>> = fetchAndCacheMedia {
+        trackerRepository.fetchSeasonalAnime(year, season)
+    }
 
-    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = trackerRepository.fetchSuggestions(limit).onSuccess { items -> upsertMediaItems(items) }
+    override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = fetchAndCacheMedia {
+        trackerRepository.fetchSuggestions(limit)
+    }
 
-    override suspend fun fetchRankings(type: MediaType, rankingType: String): Result<List<MediaItem>> = trackerRepository.fetchRankings(type, rankingType).onSuccess { items -> upsertMediaItems(items) }
+    override suspend fun fetchRankings(type: MediaType, rankingType: String): Result<List<MediaItem>> = fetchAndCacheMedia {
+        trackerRepository.fetchRankings(type, rankingType)
+    }
+
+    private suspend fun fetchAndCacheMedia(
+        fetch: suspend () -> Result<List<MediaItem>>,
+    ): Result<List<MediaItem>> = fetch()
+        .map { items -> items.distinctBy { it.malId } }
+        .onSuccess { items -> upsertMediaItems(items) }
 
     companion object {
         const val MAX_ENTRY_SYNC_RETRIES = 5
-
-        internal fun shouldDeleteAllSyncedOnEmptyRemote(localSyncedCount: Int): Boolean = MediaMergePolicy.shouldDeleteAllSyncedOnEmptyRemote(localSyncedCount)
-
-        internal fun computeNextSyncFailure(
-            previousRetryCount: Int,
-            pendingState: SyncState,
-            error: Throwable?,
-        ): Pair<Int, SyncState> = MediaMergePolicy.computeNextSyncFailure(
-            previousRetryCount = previousRetryCount,
-            pendingState = pendingState,
-            error = error,
-        )
-
-        internal fun mergeMediaPreservingRichFields(
-            existing: MediaItem?,
-            incoming: MediaItem,
-        ): MediaItem = MediaMergePolicy.mergeMediaPreservingRichFields(existing, incoming)
     }
 }

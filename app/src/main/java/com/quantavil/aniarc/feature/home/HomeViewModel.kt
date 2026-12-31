@@ -46,6 +46,7 @@ class HomeViewModel @Inject constructor(
     private val fetchedGroups = mutableSetOf<HomeCatalogGroup>()
     private val inFlightGroups = mutableSetOf<HomeCatalogGroup>()
     private var trailersPrefetched = false
+    private var trailerJob: kotlinx.coroutines.Job? = null
 
     private val _events = MutableSharedFlow<HomeEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<HomeEvent> = _events.asSharedFlow()
@@ -185,6 +186,7 @@ class HomeViewModel @Inject constructor(
     fun onTrailerClick(item: HeroBannerItem) {
         val directUrl = preferredTrailerUrl(item.trailerYoutubeId, item.trailerUrl)
         if (directUrl != null) {
+            trailerJob?.cancel()
             loadingTrailerMalId.value = null
             _events.tryEmit(HomeEvent.OpenYouTube(directUrl))
             return
@@ -192,6 +194,8 @@ class HomeViewModel @Inject constructor(
 
         val cached = trailerCache.value[item.malId]
         if (cached != null) {
+            trailerJob?.cancel()
+            loadingTrailerMalId.value = null
             val cachedUrl = preferredTrailerUrl(cached.youtubeId, cached.watchUrl)
             if (cachedUrl != null) {
                 _events.tryEmit(HomeEvent.OpenYouTube(cachedUrl))
@@ -201,7 +205,12 @@ class HomeViewModel @Inject constructor(
             return
         }
 
-        viewModelScope.launch {
+        if (loadingTrailerMalId.value == item.malId && trailerJob?.isActive == true) {
+            return
+        }
+
+        trailerJob?.cancel()
+        trailerJob = viewModelScope.launch {
             loadingTrailerMalId.value = item.malId
             val fetched = catalogLoader.fetchVideos(item.malId)
             val trailerInfo = fetched.getOrNull()?.let(::extractTrailerInfo)
@@ -210,9 +219,10 @@ class HomeViewModel @Inject constructor(
             if (fetched.isSuccess) {
                 trailerCache.value = trailerCache.value + (item.malId to trailerInfo)
             }
-            if (loadingTrailerMalId.value == item.malId) {
-                loadingTrailerMalId.value = null
+            if (loadingTrailerMalId.value != item.malId) {
+                return@launch
             }
+            loadingTrailerMalId.value = null
 
             val resolvedUrl = preferredTrailerUrl(trailerInfo.youtubeId, trailerInfo.watchUrl)
             if (resolvedUrl != null) {

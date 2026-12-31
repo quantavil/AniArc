@@ -84,9 +84,6 @@ object ExpressiveMotion {
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     fun finiteSpatialSpec(): FiniteAnimationSpec<IntOffset> = if (reducedMotion()) snap() else MaterialTheme.motionScheme.defaultSpatialSpec()
-
-    @Composable
-    fun finiteSizeSpec(): FiniteAnimationSpec<IntSize> = if (reducedMotion()) snap() else spring(stiffness = 500f, dampingRatio = 1f)
 }
 
 /** True when the current surface background is dark. */

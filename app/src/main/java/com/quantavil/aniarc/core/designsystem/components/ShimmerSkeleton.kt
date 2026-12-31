@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -130,40 +130,73 @@ fun SkeletonBox(
     )
 }
 
+private val HERO_SKELETON_SHAPE = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)
+
+/**
+ * Full-bleed hero placeholder matching [HeroBannerCarousel]'s exact height and bottom CTA layout.
+ */
 @Composable
 fun HeroBannerSkeleton(
     modifier: Modifier = Modifier,
-    aspectRatio: Float = 16f / 10f,
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    val cutoutColor = MaterialTheme.colorScheme.background.copy(alpha = 0.78f)
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = AniArcSpacing.ScreenHorizontal)
+            .height(heroBannerHeight)
+            .clip(HERO_SKELETON_SHAPE)
+            .shimmer(
+                baseColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                highlightColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            )
             .clearAndSetSemantics { },
     ) {
-        SkeletonBox(
-            shape = AniArcShapeTokens.HeroCard,
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(aspectRatio),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SkeletonBox(
-                shape = AniArcShapeTokens.Pill,
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 24.dp, vertical = 34.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = cutoutColor,
                 modifier = Modifier
-                    .width(24.dp)
-                    .height(7.dp),
-            )
-            repeat(3) {
-                SkeletonBox(
+                    .width(230.dp)
+                    .height(48.dp),
+            ) {}
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(
                     shape = AniArcShapeTokens.Pill,
-                    modifier = Modifier.size(7.dp),
-                )
+                    color = cutoutColor,
+                    modifier = Modifier
+                        .width(148.dp)
+                        .height(50.dp),
+                ) {}
+                Surface(
+                    shape = AniArcShapeTokens.Pill,
+                    color = cutoutColor,
+                    modifier = Modifier
+                        .width(126.dp)
+                        .height(50.dp),
+                ) {}
             }
         }
     }
+}
+
+@Composable
+fun SectionHeaderSkeleton(
+    modifier: Modifier = Modifier,
+    width: Dp = 180.dp,
+) {
+    SkeletonBox(
+        shape = AniArcShapeTokens.Pill,
+        modifier = modifier
+            .padding(horizontal = AniArcSpacing.ScreenHorizontal)
+            .width(width)
+            .height(22.dp),
+    )
 }
 
 @Composable
@@ -176,83 +209,6 @@ fun MediaPosterCardSkeleton(
             .fillMaxWidth()
             .aspectRatio(2f / 3f),
     )
-}
-
-@Composable
-fun ContinueTrackingCardSkeleton(
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        shape = AniArcShapeTokens.PosterCard,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier
-            .width(260.dp)
-            .clearAndSetSemantics { },
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(10.dp),
-        ) {
-            SkeletonBox(
-                shape = AniArcShapeTokens.Chip,
-                modifier = Modifier
-                    .width(74.dp)
-                    .aspectRatio(2f / 3f),
-            )
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                SkeletonBox(
-                    shape = AniArcShapeTokens.Chip,
-                    modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .height(14.dp),
-                )
-                SkeletonBox(
-                    shape = AniArcShapeTokens.Chip,
-                    modifier = Modifier
-                        .fillMaxWidth(0.55f)
-                        .height(12.dp),
-                )
-                SkeletonBox(
-                    shape = AniArcShapeTokens.Pill,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp),
-                )
-                Row(
-                    horizontalArrangement = Arrangement.End,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    SkeletonBox(
-                        shape = AniArcShapeTokens.Pill,
-                        modifier = Modifier
-                            .width(56.dp)
-                            .height(34.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun ContinueTrackingRailSkeleton(
-    modifier: Modifier = Modifier,
-    itemCount: Int = 2,
-) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
-        horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),
-        userScrollEnabled = false,
-        modifier = modifier,
-    ) {
-        items(itemCount) {
-            ContinueTrackingCardSkeleton()
-        }
-    }
 }
 
 @Composable

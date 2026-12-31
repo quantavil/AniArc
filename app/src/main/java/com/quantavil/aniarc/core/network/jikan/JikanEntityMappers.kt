@@ -99,7 +99,7 @@ internal fun mapProducerEntityDetail(
 
     val works = animeList.mapNotNull { anime ->
         toEntityWork(anime.malId, MediaType.ANIME, anime.title, anime.images?.bestUrl(), anime.type, anime.score)
-    }
+    }.distinctBy { it.mediaType to it.malId }
 
     return MalEntityDetail(
         kind = MalEntityKind.PRODUCER,
@@ -119,7 +119,7 @@ internal fun mapMagazineEntityDetail(
 ): MalEntityDetail {
     val works = mangaList.mapNotNull { manga ->
         toEntityWork(manga.malId, MediaType.MANGA, manga.title, manga.images?.bestUrl(), manga.type, manga.score)
-    }
+    }.distinctBy { it.mediaType to it.malId }
     val name = fallbackName.trim().ifEmpty { "Magazine #$malId" }
     return MalEntityDetail(
         kind = MalEntityKind.MAGAZINE,
