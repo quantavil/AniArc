@@ -88,6 +88,7 @@ import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSports
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
@@ -152,6 +153,7 @@ fun AuthScreen(
                     "error" -> AuthErrorContent(
                         errorRes = errorRes ?: R.string.auth_error_token_exchange,
                         canRetrySync = uiState.canRetryInitialSync,
+                        lastAttemptedProvider = uiState.lastAttemptedProvider,
                         onRetry = { viewModel.retry(context) },
                         onSkip = { viewModel.continueAsGuest() },
                     )
@@ -170,6 +172,7 @@ fun AuthScreen(
                 ) {
                     Button(
                         onClick = { viewModel.startMalLogin(context) },
+                        enabled = !uiState.isBusy,
                         shapes = ButtonDefaults.shapes(),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -188,7 +191,28 @@ fun AuthScreen(
                     }
 
                     FilledTonalButton(
+                        onClick = { viewModel.startAniListLogin(context) },
+                        enabled = !uiState.isBusy,
+                        shapes = ButtonDefaults.shapes(),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .testTag("auth_connect_anilist_btn"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.auth_connect_anilist),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+
+                    FilledTonalButton(
                         onClick = { viewModel.continueAsGuest() },
+                        enabled = !uiState.isBusy,
                         shapes = ButtonDefaults.shapes(),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
@@ -358,6 +382,9 @@ private fun AuthSyncingContent(uiState: AuthUiState) {
             modifier = Modifier.padding(28.dp),
         ) {
             val label = when {
+                uiState.phase == AuthPhase.SYNCING_ANILIST ->
+                    stringResource(R.string.auth_syncing_anilist)
+
                 uiState.phase == AuthPhase.SYNCING_MAL && uiState.syncStage == MediaType.MANGA ->
                     stringResource(R.string.auth_syncing_manga)
 
@@ -372,18 +399,20 @@ private fun AuthSyncingContent(uiState: AuthUiState) {
                 textAlign = TextAlign.Center,
             )
             LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SyncCountPill(
-                    label = pluralStringResource(R.plurals.auth_sync_anime_count, uiState.animeCount, uiState.animeCount),
-                    done = uiState.syncStage == MediaType.MANGA,
-                )
-                SyncCountPill(
-                    label = pluralStringResource(R.plurals.auth_sync_manga_count, uiState.mangaCount, uiState.mangaCount),
-                    done = false,
-                )
+            if (uiState.phase == AuthPhase.SYNCING_MAL) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SyncCountPill(
+                        label = pluralStringResource(R.plurals.auth_sync_anime_count, uiState.animeCount, uiState.animeCount),
+                        done = uiState.syncStage == MediaType.MANGA,
+                    )
+                    SyncCountPill(
+                        label = pluralStringResource(R.plurals.auth_sync_manga_count, uiState.mangaCount, uiState.mangaCount),
+                        done = false,
+                    )
+                }
             }
         }
     }
@@ -422,6 +451,7 @@ private fun SyncCountPill(label: String, done: Boolean) {
 private fun AuthErrorContent(
     errorRes: Int,
     canRetrySync: Boolean,
+    lastAttemptedProvider: TrackerProvider,
     onRetry: () -> Unit,
     onSkip: () -> Unit,
 ) {
@@ -465,10 +495,13 @@ private fun AuthErrorContent(
             ) {
                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
+                val retryLabelRes = when {
+                    canRetrySync -> R.string.auth_retry_sync
+                    lastAttemptedProvider == TrackerProvider.ANILIST -> R.string.auth_connect_anilist
+                    else -> R.string.auth_connect_mal
+                }
                 Text(
-                    text = stringResource(
-                        if (canRetrySync) R.string.auth_retry_sync else R.string.auth_connect_mal,
-                    ),
+                    text = stringResource(retryLabelRes),
                     fontWeight = FontWeight.Bold,
                 )
             }

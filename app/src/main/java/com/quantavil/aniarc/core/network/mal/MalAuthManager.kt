@@ -199,7 +199,8 @@ class MalAuthManager internal constructor(
             return@withLock Result.failure(IllegalStateException("MAL_CLIENT_ID is not configured."))
         }
 
-        val tokenToUse = staleRefreshToken ?: stored.refreshToken
+        val tokenToUse = (staleRefreshToken ?: stored.refreshToken)?.takeIf { it.isNotBlank() }
+            ?: return@withLock Result.failure(IllegalStateException("No stored refresh token"))
         return@withLock try {
             val response = httpClient.submitForm(
                 url = TOKEN_URL,

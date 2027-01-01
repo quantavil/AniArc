@@ -12,8 +12,12 @@ import com.quantavil.aniarc.BuildConfig
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
+import com.quantavil.aniarc.core.network.anilist.AniListAuthCancelledException
+import com.quantavil.aniarc.core.network.anilist.AniListAuthManager
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlClient
 import com.quantavil.aniarc.core.network.mal.AuthCancelledException
 import com.quantavil.aniarc.core.network.mal.MalAuthManager
 import com.quantavil.aniarc.core.network.mal.MalStateMismatchException
@@ -37,6 +41,7 @@ enum class AuthPhase {
     AWAITING_BROWSER,
     EXCHANGING_TOKEN,
     SYNCING_MAL,
+    SYNCING_ANILIST,
 }
 
 @Immutable
@@ -48,10 +53,13 @@ data class AuthUiState(
     @param:StringRes val errorMessageRes: Int? = null,
     val canRetryInitialSync: Boolean = false,
     val isClientIdMissing: Boolean = BuildConfig.MAL_CLIENT_ID.isBlank(),
+    val isAniListClientIdMissing: Boolean = BuildConfig.ANILIST_CLIENT_ID.isBlank(),
+    val lastAttemptedProvider: TrackerProvider = TrackerProvider.MAL,
 ) {
     val isBusy: Boolean
         get() = phase == AuthPhase.EXCHANGING_TOKEN ||
-            phase == AuthPhase.SYNCING_MAL
+            phase == AuthPhase.SYNCING_MAL ||
+            phase == AuthPhase.SYNCING_ANILIST
 }
 
 sealed interface AuthEvent {
@@ -62,6 +70,8 @@ sealed interface AuthEvent {
 class AuthViewModel @Inject constructor(
     private val malAuthManager: MalAuthManager,
     private val malTrackerRepository: MalTrackerRepository,
+    private val aniListAuthManager: AniListAuthManager,
+    private val aniListGraphQlClient: AniListGraphQlClient,
     private val mediaRepository: MediaRepository,
     private val preferencesRepository: PreferencesRepository,
 ) : ViewModel() {
@@ -69,6 +79,7 @@ class AuthViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(
         AuthUiState(
             isClientIdMissing = !malAuthManager.isClientIdConfigured,
+            isAniListClientIdMissing = !aniListAuthManager.isClientIdConfigured,
         ),
     )
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
@@ -83,6 +94,14 @@ class AuthViewModel @Inject constructor(
                 .collect {
                     val uri = malAuthManager.consumePendingCallbackUri() ?: return@collect
                     handleCallbackUri(uri)
+                }
+        }
+        viewModelScope.launch {
+            aniListAuthManager.pendingCallbackUri
+                .filterNotNull()
+                .collect {
+                    val uri = aniListAuthManager.consumePendingCallbackUri() ?: return@collect
+                    handleAniListCallbackUri(uri)
                 }
         }
         viewModelScope.launch {
@@ -109,6 +128,7 @@ class AuthViewModel @Inject constructor(
                     errorMessageRes = R.string.auth_error_missing_client_id,
                     canRetryInitialSync = false,
                     isClientIdMissing = true,
+                    lastAttemptedProvider = TrackerProvider.MAL,
                 )
             }
             return
@@ -120,59 +140,72 @@ class AuthViewModel @Inject constructor(
                     phase = AuthPhase.AWAITING_BROWSER,
                     errorMessageRes = null,
                     canRetryInitialSync = false,
+                    lastAttemptedProvider = TrackerProvider.MAL,
                 )
             }
-            val authUri = try {
-                malAuthManager.createAuthorizationUri()
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: IllegalArgumentException) {
-                _uiState.update {
-                    it.copy(
-                        phase = AuthPhase.IDLE,
-                        errorMessageRes = R.string.auth_error_missing_client_id,
-                    )
-                }
-                return@launch
-            } catch (_: Exception) {
-                _uiState.update {
-                    it.copy(
-                        phase = AuthPhase.IDLE,
-                        errorMessageRes = R.string.auth_error_token_exchange,
-                    )
-                }
-                return@launch
-            }
+            val authUri = createAuthUriOrShowError(
+                missingClientIdRes = R.string.auth_error_missing_client_id,
+                fallbackErrorRes = R.string.auth_error_token_exchange,
+                block = malAuthManager::createAuthorizationUri,
+            ) ?: return@launch
 
-            try {
-                val customTabsIntent = CustomTabsIntent.Builder()
-                    .setShowTitle(true)
-                    .build()
-                customTabsIntent.launchUrl(context, authUri)
-            } catch (_: ActivityNotFoundException) {
-                _uiState.update {
-                    it.copy(
-                        phase = AuthPhase.IDLE,
-                        errorMessageRes = R.string.auth_error_browser_unavailable,
-                    )
-                }
+            launchCustomTab(
+                context = context,
+                authUri = authUri,
+                browserUnavailableRes = R.string.auth_error_browser_unavailable,
+            )
+        }
+    }
+
+    fun startAniListLogin(context: Context) {
+        if (_uiState.value.isBusy) return
+        if (!aniListAuthManager.isClientIdConfigured) {
+            _uiState.update {
+                it.copy(
+                    phase = AuthPhase.IDLE,
+                    errorMessageRes = R.string.auth_error_missing_anilist_client_id,
+                    canRetryInitialSync = false,
+                    isAniListClientIdMissing = true,
+                    lastAttemptedProvider = TrackerProvider.ANILIST,
+                )
             }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    phase = AuthPhase.AWAITING_BROWSER,
+                    errorMessageRes = null,
+                    canRetryInitialSync = false,
+                    lastAttemptedProvider = TrackerProvider.ANILIST,
+                )
+            }
+            val authUri = createAuthUriOrShowError(
+                missingClientIdRes = R.string.auth_error_missing_anilist_client_id,
+                fallbackErrorRes = R.string.auth_error_anilist_sign_in,
+                block = aniListAuthManager::createAuthorizationUri,
+            ) ?: return@launch
+
+            launchCustomTab(
+                context = context,
+                authUri = authUri,
+                browserUnavailableRes = R.string.auth_error_anilist_browser_unavailable,
+            )
         }
     }
 
     fun onBrowserResumedWithoutCallback() {
         val current = _uiState.value
-        if (current.phase == AuthPhase.AWAITING_BROWSER && malAuthManager.pendingCallbackUri.value == null) {
+        val noPendingCallback = malAuthManager.pendingCallbackUri.value == null &&
+            aniListAuthManager.pendingCallbackUri.value == null
+        if (current.phase == AuthPhase.AWAITING_BROWSER && noPendingCallback) {
             _uiState.update { it.copy(phase = AuthPhase.IDLE) }
         }
     }
 
     fun handleCallbackUri(uri: Uri) {
-        if (_uiState.value.phase == AuthPhase.EXCHANGING_TOKEN ||
-            _uiState.value.phase == AuthPhase.SYNCING_MAL
-        ) {
-            return
-        }
+        if (_uiState.value.isBusy) return
 
         viewModelScope.launch {
             _uiState.update {
@@ -180,6 +213,7 @@ class AuthViewModel @Inject constructor(
                     phase = AuthPhase.EXCHANGING_TOKEN,
                     errorMessageRes = null,
                     canRetryInitialSync = false,
+                    lastAttemptedProvider = TrackerProvider.MAL,
                 )
             }
 
@@ -212,11 +246,58 @@ class AuthViewModel @Inject constructor(
         }
     }
 
+    fun handleAniListCallbackUri(uri: Uri) {
+        if (_uiState.value.isBusy) return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    phase = AuthPhase.EXCHANGING_TOKEN,
+                    errorMessageRes = null,
+                    canRetryInitialSync = false,
+                    lastAttemptedProvider = TrackerProvider.ANILIST,
+                )
+            }
+
+            val tokenResult = runCatchingNonCancel {
+                aniListAuthManager.handleCallbackUri(uri).getOrThrow()
+            }
+
+            if (tokenResult.isFailure) {
+                val error = tokenResult.exceptionOrNull()
+                val messageRes = if (error is AniListAuthCancelledException) {
+                    R.string.auth_error_anilist_cancelled
+                } else {
+                    R.string.auth_error_anilist_sign_in
+                }
+                _uiState.update {
+                    it.copy(
+                        phase = AuthPhase.IDLE,
+                        errorMessageRes = messageRes,
+                        canRetryInitialSync = false,
+                    )
+                }
+                return@launch
+            }
+
+            completeAniListSignIn()
+        }
+    }
+
     fun retry(context: Context) {
-        if (_uiState.value.canRetryInitialSync) {
-            viewModelScope.launch { performInitialSync() }
+        val state = _uiState.value
+        if (state.canRetryInitialSync) {
+            viewModelScope.launch {
+                when (state.lastAttemptedProvider) {
+                    TrackerProvider.ANILIST -> completeAniListSignIn()
+                    TrackerProvider.MAL -> performInitialSync()
+                }
+            }
         } else {
-            startMalLogin(context)
+            when (state.lastAttemptedProvider) {
+                TrackerProvider.ANILIST -> startAniListLogin(context)
+                TrackerProvider.MAL -> startMalLogin(context)
+            }
         }
     }
 
@@ -225,6 +306,52 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             preferencesRepository.setGuestMode(true)
             _events.send(AuthEvent.NavigateToHome)
+        }
+    }
+
+    private suspend fun createAuthUriOrShowError(
+        @StringRes missingClientIdRes: Int,
+        @StringRes fallbackErrorRes: Int,
+        block: suspend () -> Uri,
+    ): Uri? = try {
+        block()
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: IllegalArgumentException) {
+        _uiState.update {
+            it.copy(
+                phase = AuthPhase.IDLE,
+                errorMessageRes = missingClientIdRes,
+            )
+        }
+        null
+    } catch (_: Exception) {
+        _uiState.update {
+            it.copy(
+                phase = AuthPhase.IDLE,
+                errorMessageRes = fallbackErrorRes,
+            )
+        }
+        null
+    }
+
+    private fun launchCustomTab(
+        context: Context,
+        authUri: Uri,
+        @StringRes browserUnavailableRes: Int,
+    ) {
+        try {
+            val customTabsIntent = CustomTabsIntent.Builder()
+                .setShowTitle(true)
+                .build()
+            customTabsIntent.launchUrl(context, authUri)
+        } catch (_: ActivityNotFoundException) {
+            _uiState.update {
+                it.copy(
+                    phase = AuthPhase.IDLE,
+                    errorMessageRes = browserUnavailableRes,
+                )
+            }
         }
     }
 
@@ -238,6 +365,7 @@ class AuthViewModel @Inject constructor(
                 mangaCount = 0,
                 errorMessageRes = null,
                 canRetryInitialSync = false,
+                lastAttemptedProvider = TrackerProvider.MAL,
             )
         }
 
@@ -245,14 +373,14 @@ class AuthViewModel @Inject constructor(
         try {
             val profileResult = malTrackerRepository.fetchCurrentUser()
             if (profileResult.isFailure) {
-                failInitialSync()
+                failInitialSync(R.string.auth_error_initial_sync)
                 return
             }
             val profile = profileResult.getOrThrow()
 
             val syncResult = mediaRepository.syncWithTracker()
             if (syncResult.isFailure) {
-                failInitialSync()
+                failInitialSync(R.string.auth_error_initial_sync)
                 return
             }
 
@@ -260,13 +388,14 @@ class AuthViewModel @Inject constructor(
                 username = profile.username,
                 avatarUrl = profile.avatarUrl,
             )
+            preferencesRepository.setActiveTracker(TrackerProvider.MAL)
             preferencesRepository.setLastSyncedEpochMs(System.currentTimeMillis())
             navigated = true
             _events.send(AuthEvent.NavigateToHome)
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Exception) {
-            failInitialSync()
+            failInitialSync(R.string.auth_error_initial_sync)
         } finally {
             if (!navigated) {
                 _uiState.update { state ->
@@ -280,11 +409,54 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    private fun failInitialSync() {
+    private suspend fun completeAniListSignIn() {
+        _uiState.update {
+            it.copy(
+                phase = AuthPhase.SYNCING_ANILIST,
+                syncStage = null,
+                animeCount = 0,
+                mangaCount = 0,
+                errorMessageRes = null,
+                canRetryInitialSync = false,
+                lastAttemptedProvider = TrackerProvider.ANILIST,
+            )
+        }
+
+        var navigated = false
+        try {
+            val result = aniListGraphQlClient.fetchCurrentUser()
+            preferencesRepository.setAniListAuthSession(
+                username = result.profile.username,
+                avatarUrl = result.profile.avatarUrl,
+                scoreFormat = result.scoreFormat,
+            )
+            preferencesRepository.setActiveTracker(TrackerProvider.ANILIST)
+            // Initial AniList list sync via mediaRepository.syncWithTracker() waits for Room v4 to
+            // wire MediaSyncEngine to TrackerRegistry.
+            navigated = true
+            _events.send(AuthEvent.NavigateToHome)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            failInitialSync(R.string.auth_error_anilist_initial_sync)
+        } finally {
+            if (!navigated) {
+                _uiState.update { state ->
+                    if (state.phase == AuthPhase.SYNCING_ANILIST) {
+                        state.copy(phase = AuthPhase.IDLE)
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+    }
+
+    private fun failInitialSync(@StringRes messageRes: Int) {
         _uiState.update {
             it.copy(
                 phase = AuthPhase.IDLE,
-                errorMessageRes = R.string.auth_error_initial_sync,
+                errorMessageRes = messageRes,
                 canRetryInitialSync = true,
             )
         }

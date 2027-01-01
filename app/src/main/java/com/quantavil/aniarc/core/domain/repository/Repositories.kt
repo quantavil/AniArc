@@ -15,9 +15,11 @@ import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ProgressUpdateResult
+import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.StatsSnapshot
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -113,6 +115,14 @@ interface PreferencesRepository {
     suspend fun setLastSyncedEpochMs(epochMs: Long)
     suspend fun applyBackupPreferences(imported: AppPreferences)
     suspend fun clearAuthSession()
+    suspend fun setActiveTracker(provider: TrackerProvider)
+    suspend fun setAniListAuthSession(
+        username: String,
+        avatarUrl: String?,
+        scoreFormat: ScoreFormat,
+    )
+    suspend fun setAniListScoreFormat(format: ScoreFormat)
+    suspend fun clearAniListAuthSession()
 }
 
 interface SyncScheduler {

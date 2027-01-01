@@ -31,6 +31,12 @@ val malClientId: String =
         .replace("\\", "\\\\")
         .replace("\"", "\\\"")
 
+val anilistClientId: String =
+    secret("ANILIST_CLIENT_ID")
+        .orEmpty()
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+
 val releaseStoreFile: String? = secret("RELEASE_STORE_FILE")
 val releaseStorePassword: String? = secret("RELEASE_STORE_PASSWORD")
 val releaseKeyAlias: String? = secret("RELEASE_KEY_ALIAS")
@@ -64,6 +70,7 @@ android {
 
         buildConfigField("String", "MAL_CLIENT_ID", "\"$malClientId\"")
         buildConfigField("String", "MAL_REDIRECT_URI", "\"aniarc://auth/callback\"")
+        buildConfigField("String", "ANILIST_CLIENT_ID", "\"$anilistClientId\"")
         buildConfigField("String", "GITHUB_REPO", "\"quantavil/AniArc\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

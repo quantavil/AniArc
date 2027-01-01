@@ -175,6 +175,11 @@ class BackupManagerTest {
                 "avatarUrl",
                 "lastActiveTab",
                 "lastSyncedEpochMs",
+                "activeTracker",
+                "anilistSignedIn",
+                "anilistUsername",
+                "anilistAvatarUrl",
+                "anilistScoreFormat",
             ),
             instanceFieldNames(BackupPreferencesDto::class.java),
         )

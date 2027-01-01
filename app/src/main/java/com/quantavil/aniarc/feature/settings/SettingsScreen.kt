@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.StarHalf
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.ColorLens
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Explicit
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
@@ -53,6 +55,7 @@ import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
@@ -115,10 +118,13 @@ import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.groupedPageBackground
 import com.quantavil.aniarc.core.designsystem.theme.tabular
+import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
+import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -347,6 +353,19 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+
+            // Connected Trackers group
+            item(key = "group_trackers") {
+                ConnectedTrackersGroup(
+                    prefs = prefs,
+                    isConnectingAniList = uiState.isConnectingAniList,
+                    isAniListClientIdConfigured = uiState.isAniListClientIdConfigured,
+                    onConnectAniList = { viewModel.startAniListLogin(context) },
+                    onDisconnectAniList = viewModel::disconnectAniList,
+                    onSelectActiveTracker = viewModel::setActiveTracker,
+                    onSelectScoreFormat = viewModel::setAniListScoreFormat,
+                )
             }
 
             // Appearance group
@@ -707,6 +726,165 @@ fun SettingsScreen(
             },
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ConnectedTrackersGroup(
+    prefs: AppPreferences,
+    isConnectingAniList: Boolean,
+    isAniListClientIdConfigured: Boolean,
+    onConnectAniList: () -> Unit,
+    onDisconnectAniList: () -> Unit,
+    onSelectActiveTracker: (TrackerProvider) -> Unit,
+    onSelectScoreFormat: (ScoreFormat) -> Unit,
+) {
+    val showActiveTracker = prefs.hasAnySignedInTracker
+    val showScoreFormat = prefs.anilistSignedIn || prefs.activeTracker == TrackerProvider.ANILIST
+    val rowCount = 2 + (if (showActiveTracker) 1 else 0) + (if (showScoreFormat) 1 else 0)
+
+    ExpressiveSettingsGroup(
+        title = stringResource(R.string.settings_section_trackers),
+        busy = isConnectingAniList,
+    ) {
+        TrackerAccountRow(
+            index = 0,
+            count = rowCount,
+            icon = Icons.Rounded.Link,
+            title = stringResource(R.string.settings_tracker_mal),
+            supporting = prefs.username?.takeIf { prefs.isSignedIn && it.isNotBlank() }
+                ?: stringResource(R.string.settings_account_guest),
+            active = prefs.isSignedIn,
+            trailing = null,
+        )
+        TrackerAccountRow(
+            index = 1,
+            count = rowCount,
+            icon = Icons.Rounded.Link,
+            title = stringResource(R.string.settings_tracker_anilist),
+            supporting = prefs.anilistUsername?.takeIf { prefs.anilistSignedIn && it.isNotBlank() }
+                ?: stringResource(R.string.settings_account_guest),
+            active = prefs.anilistSignedIn,
+            trailing = {
+                AniListActionButton(
+                    isSignedIn = prefs.anilistSignedIn,
+                    isConnecting = isConnectingAniList,
+                    isClientIdConfigured = isAniListClientIdConfigured,
+                    onConnect = onConnectAniList,
+                    onDisconnect = onDisconnectAniList,
+                )
+            },
+        )
+        var nextIndex = 2
+        if (showActiveTracker) {
+            SettingsChoiceRow(
+                index = nextIndex,
+                count = rowCount,
+                icon = Icons.Rounded.SwapHoriz,
+                title = stringResource(R.string.settings_active_tracker),
+                options = TrackerProvider.entries,
+                selected = prefs.activeTracker,
+                label = { provider ->
+                    when (provider) {
+                        TrackerProvider.MAL -> stringResource(R.string.settings_tracker_mal)
+                        TrackerProvider.ANILIST -> stringResource(R.string.settings_tracker_anilist)
+                    }
+                },
+                onSelect = onSelectActiveTracker,
+            )
+            nextIndex += 1
+        }
+        if (showScoreFormat) {
+            SettingsFlowChoiceRow(
+                index = nextIndex,
+                count = rowCount,
+                icon = Icons.AutoMirrored.Rounded.StarHalf,
+                title = stringResource(R.string.settings_score_format),
+                options = ScoreFormat.entries,
+                selected = prefs.anilistScoreFormat,
+                label = { format -> scoreFormatLabel(format) },
+                onSelect = onSelectScoreFormat,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AniListActionButton(
+    isSignedIn: Boolean,
+    isConnecting: Boolean,
+    isClientIdConfigured: Boolean,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    if (isSignedIn) {
+        FilledTonalButton(
+            onClick = onDisconnect,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_tracker_disconnect),
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    } else {
+        Button(
+            onClick = onConnect,
+            enabled = isClientIdConfigured && !isConnecting,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_tracker_connect),
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TrackerAccountRow(
+    index: Int,
+    count: Int,
+    icon: ImageVector,
+    title: String,
+    supporting: String,
+    active: Boolean,
+    trailing: (@Composable () -> Unit)?,
+) {
+    SegmentedListItem(
+        onClick = {},
+        enabled = false,
+        shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            disabledContentColor = MaterialTheme.colorScheme.onSurface,
+            disabledSupportingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            disabledLeadingContentColor = MaterialTheme.colorScheme.onSurface,
+            disabledTrailingContentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        leadingContent = { MorphingRowIcon(icon, active = active) },
+        supportingContent = {
+            Text(
+                text = supporting,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = trailing,
+    ) {
+        Text(title, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun scoreFormatLabel(format: ScoreFormat): String = when (format) {
+    ScoreFormat.POINT_100 -> stringResource(R.string.settings_score_format_point_100)
+    ScoreFormat.POINT_10_DECIMAL -> stringResource(R.string.settings_score_format_point_10_decimal)
+    ScoreFormat.POINT_10 -> stringResource(R.string.settings_score_format_point_10)
+    ScoreFormat.POINT_5 -> stringResource(R.string.settings_score_format_point_5)
+    ScoreFormat.POINT_3 -> stringResource(R.string.settings_score_format_point_3)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

@@ -16,12 +16,17 @@ import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.designsystem.theme.AniArcTheme
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.NewsLinkTarget
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
+import com.quantavil.aniarc.core.network.anilist.AniListAuthManager
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlClient
+import com.quantavil.aniarc.core.network.anilist.AniListLinkTarget
+import com.quantavil.aniarc.core.network.anilist.parseAniListLinkTarget
 import com.quantavil.aniarc.core.network.mal.MalAuthManager
 import com.quantavil.aniarc.core.network.mal.parseMalLinkTarget
 import com.quantavil.aniarc.core.sync.AiringNotificationWorker
@@ -29,7 +34,9 @@ import com.quantavil.aniarc.navigation.AppNavDisplay
 import com.quantavil.aniarc.navigation.AppRoute
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -43,6 +50,12 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var malAuthManager: MalAuthManager
+
+    @Inject
+    lateinit var aniListAuthManager: AniListAuthManager
+
+    @Inject
+    lateinit var aniListGraphQlClient: AniListGraphQlClient
 
     private val pendingDeepLink = MutableStateFlow<AppRoute?>(null)
 
@@ -79,6 +92,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            LaunchedEffect(aniListAuthManager, aniListGraphQlClient) {
+                merge(
+                    aniListAuthManager.sessionExpired,
+                    aniListGraphQlClient.sessionExpired,
+                ).collect {
+                    preferencesRepository.clearAniListAuthSession()
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.auth_error_anilist_sign_in),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+
             val darkTheme = when (prefs?.themeMode ?: ThemeMode.DARK) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.DARK -> true
@@ -92,7 +119,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     if (prefs != null) {
-                        val canEnterApp = prefs.isSignedIn || prefs.isGuestMode
+                        val canEnterApp = prefs.hasAnySignedInTracker || prefs.isGuestMode
                         AppNavDisplay(
                             startSignedIn = canEnterApp,
                             initialTab = prefs.lastActiveTab,
@@ -132,10 +159,48 @@ class MainActivity : ComponentActivity() {
         }
         if (intent.action == Intent.ACTION_VIEW) {
             val url = intent.data?.toString() ?: return
+            if (handleAniListDeepLink(url)) {
+                intent.data = null
+                return
+            }
             val route = mapMalUrlToRoute(url) ?: return
             pendingDeepLink.value = route
             intent.data = null
         }
+    }
+
+    private fun handleAniListDeepLink(url: String): Boolean {
+        val (anilistId, mediaType) = when (val target = parseAniListLinkTarget(url)) {
+            is AniListLinkTarget.Anime -> target.anilistId to MediaType.ANIME
+            is AniListLinkTarget.Manga -> target.anilistId to MediaType.MANGA
+            else -> return false
+        }
+        lifecycleScope.launch {
+            runCatchingNonCancel {
+                aniListGraphQlClient.fetchMediaDetail(anilistId, mediaType)
+            }.onSuccess { detail ->
+                if (detail.media.malId > 0) {
+                    pendingDeepLink.value = AppRoute.Detail(
+                        malId = detail.media.malId,
+                        mediaType = mediaType,
+                    )
+                } else {
+                    Timber.w(
+                        "Skipping AniList deep link without MAL id: type=%s anilistId=%d",
+                        mediaType,
+                        anilistId,
+                    )
+                }
+            }.onFailure { error ->
+                Timber.w(
+                    error,
+                    "Failed to resolve AniList deep link: type=%s anilistId=%d",
+                    mediaType,
+                    anilistId,
+                )
+            }
+        }
+        return true
     }
 
     private fun mapMalUrlToRoute(url: String): AppRoute? = when (val target = parseMalLinkTarget(url, "")) {

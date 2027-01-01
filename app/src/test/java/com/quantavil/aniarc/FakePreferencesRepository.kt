@@ -7,8 +7,10 @@ import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.MainTab
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,5 +116,31 @@ internal class FakePreferencesRepository(
     }
     override suspend fun clearAuthSession() {
         flow.value = flow.value.copy(isSignedIn = false, isGuestMode = false)
+    }
+    override suspend fun setActiveTracker(provider: TrackerProvider) {
+        flow.value = flow.value.copy(activeTracker = provider)
+    }
+    override suspend fun setAniListAuthSession(
+        username: String,
+        avatarUrl: String?,
+        scoreFormat: ScoreFormat,
+    ) {
+        flow.value = flow.value.copy(
+            anilistSignedIn = true,
+            isGuestMode = false,
+            anilistUsername = username,
+            anilistAvatarUrl = avatarUrl,
+            anilistScoreFormat = scoreFormat,
+        )
+    }
+    override suspend fun setAniListScoreFormat(format: ScoreFormat) {
+        flow.value = flow.value.copy(anilistScoreFormat = format)
+    }
+    override suspend fun clearAniListAuthSession() {
+        flow.value = flow.value.copy(
+            anilistSignedIn = false,
+            anilistUsername = null,
+            anilistAvatarUrl = null,
+        )
     }
 }

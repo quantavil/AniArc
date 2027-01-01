@@ -18,8 +18,10 @@ import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.MainTab
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -87,6 +89,11 @@ class PreferencesRepositoryImpl @Inject constructor(
         val USERNAME = stringPreferencesKey("username")
         val AVATAR_URL = stringPreferencesKey("avatar_url")
         val LAST_SYNCED_MS = longPreferencesKey("last_synced_ms")
+        val ACTIVE_TRACKER = stringPreferencesKey("active_tracker")
+        val ANILIST_SIGNED_IN = booleanPreferencesKey("anilist_signed_in")
+        val ANILIST_USERNAME = stringPreferencesKey("anilist_username")
+        val ANILIST_AVATAR_URL = stringPreferencesKey("anilist_avatar_url")
+        val ANILIST_SCORE_FORMAT = stringPreferencesKey("anilist_score_format")
     }
 
     private val prefsState: StateFlow<AppPreferences?> = context.aniArcPrefsDataStore.data
@@ -146,6 +153,13 @@ class PreferencesRepositoryImpl @Inject constructor(
                 username = prefs[Keys.USERNAME],
                 avatarUrl = prefs[Keys.AVATAR_URL],
                 lastSyncedEpochMs = prefs[Keys.LAST_SYNCED_MS] ?: 0L,
+                activeTracker = TrackerProvider.fromId(prefs[Keys.ACTIVE_TRACKER]) ?: TrackerProvider.MAL,
+                anilistSignedIn = prefs[Keys.ANILIST_SIGNED_IN] ?: false,
+                anilistUsername = prefs[Keys.ANILIST_USERNAME],
+                anilistAvatarUrl = prefs[Keys.ANILIST_AVATAR_URL],
+                anilistScoreFormat = prefs[Keys.ANILIST_SCORE_FORMAT]
+                    ?.let { runCatching { ScoreFormat.valueOf(it) }.getOrNull() }
+                    ?: ScoreFormat.POINT_10_DECIMAL,
             )
         }
         .stateIn(
@@ -367,6 +381,36 @@ class PreferencesRepositoryImpl @Inject constructor(
             it.remove(Keys.AVATAR_URL)
             it.remove(Keys.LAST_ACTIVE_TAB)
             it[Keys.LAST_SYNCED_MS] = 0L
+        }
+    }
+
+    override suspend fun setActiveTracker(provider: TrackerProvider) {
+        context.aniArcPrefsDataStore.edit { it[Keys.ACTIVE_TRACKER] = provider.id }
+    }
+
+    override suspend fun setAniListAuthSession(
+        username: String,
+        avatarUrl: String?,
+        scoreFormat: ScoreFormat,
+    ) {
+        context.aniArcPrefsDataStore.edit {
+            it[Keys.ANILIST_SIGNED_IN] = true
+            it[Keys.IS_GUEST_MODE] = false
+            it[Keys.ANILIST_USERNAME] = username
+            it[Keys.ANILIST_SCORE_FORMAT] = scoreFormat.name
+            if (avatarUrl != null) it[Keys.ANILIST_AVATAR_URL] = avatarUrl else it.remove(Keys.ANILIST_AVATAR_URL)
+        }
+    }
+
+    override suspend fun setAniListScoreFormat(format: ScoreFormat) {
+        context.aniArcPrefsDataStore.edit { it[Keys.ANILIST_SCORE_FORMAT] = format.name }
+    }
+
+    override suspend fun clearAniListAuthSession() {
+        context.aniArcPrefsDataStore.edit {
+            it[Keys.ANILIST_SIGNED_IN] = false
+            it.remove(Keys.ANILIST_USERNAME)
+            it.remove(Keys.ANILIST_AVATAR_URL)
         }
     }
 

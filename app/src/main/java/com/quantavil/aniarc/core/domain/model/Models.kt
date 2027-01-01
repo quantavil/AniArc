@@ -336,7 +336,25 @@ data class AppPreferences(
     val username: String? = null,
     val avatarUrl: String? = null,
     val lastSyncedEpochMs: Long = 0L,
+    val activeTracker: TrackerProvider = TrackerProvider.MAL,
+    val anilistSignedIn: Boolean = false,
+    val anilistUsername: String? = null,
+    val anilistAvatarUrl: String? = null,
+    val anilistScoreFormat: ScoreFormat = ScoreFormat.POINT_10_DECIMAL,
 ) {
+    val hasAnySignedInTracker: Boolean
+        get() = isSignedIn || anilistSignedIn
+
+    fun activeUsername(): String? = when (activeTracker) {
+        TrackerProvider.MAL -> username ?: anilistUsername
+        TrackerProvider.ANILIST -> anilistUsername ?: username
+    }
+
+    fun activeAvatarUrl(): String? = when (activeTracker) {
+        TrackerProvider.MAL -> avatarUrl ?: anilistAvatarUrl
+        TrackerProvider.ANILIST -> anilistAvatarUrl ?: avatarUrl
+    }
+
     fun isHomeSectionEnabled(section: HomeSection): Boolean = section.name !in disabledHomeSections
 
     fun resolvedHomeSectionOrder(): List<HomeSection> {

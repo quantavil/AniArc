@@ -16,10 +16,12 @@ import com.quantavil.aniarc.core.domain.model.MainTab
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.SyncPartialFailureException
 import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
@@ -384,6 +386,32 @@ class MediaRepositorySyncTest {
         }
         override suspend fun clearAuthSession() {
             flow.value = flow.value.copy(isSignedIn = false, isGuestMode = false, username = null, avatarUrl = null, lastSyncedEpochMs = 0L)
+        }
+        override suspend fun setActiveTracker(provider: TrackerProvider) {
+            flow.value = flow.value.copy(activeTracker = provider)
+        }
+        override suspend fun setAniListAuthSession(
+            username: String,
+            avatarUrl: String?,
+            scoreFormat: ScoreFormat,
+        ) {
+            flow.value = flow.value.copy(
+                anilistSignedIn = true,
+                isGuestMode = false,
+                anilistUsername = username,
+                anilistAvatarUrl = avatarUrl,
+                anilistScoreFormat = scoreFormat,
+            )
+        }
+        override suspend fun setAniListScoreFormat(format: ScoreFormat) {
+            flow.value = flow.value.copy(anilistScoreFormat = format)
+        }
+        override suspend fun clearAniListAuthSession() {
+            flow.value = flow.value.copy(
+                anilistSignedIn = false,
+                anilistUsername = null,
+                anilistAvatarUrl = null,
+            )
         }
     }
 

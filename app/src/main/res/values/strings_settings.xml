@@ -5,8 +5,21 @@
     <string name="settings_section_content">Content &amp; Feed</string>
     <string name="settings_section_language">Title Language</string>
     <string name="settings_section_tracking">Tracking &amp; Alerts</string>
+    <string name="settings_section_trackers">Connected Trackers</string>
     <string name="settings_section_data">Data &amp; Backup</string>
     <string name="settings_section_about">About</string>
+
+    <string name="settings_active_tracker">Active Tracker</string>
+    <string name="settings_tracker_mal">MyAnimeList</string>
+    <string name="settings_tracker_anilist">AniList</string>
+    <string name="settings_tracker_connect">Connect</string>
+    <string name="settings_tracker_disconnect">Disconnect</string>
+    <string name="settings_score_format">Score Display Format</string>
+    <string name="settings_score_format_point_100">100-Point (85)</string>
+    <string name="settings_score_format_point_10_decimal">10-Point Decimal (8.5)</string>
+    <string name="settings_score_format_point_10">10-Point (9)</string>
+    <string name="settings_score_format_point_5">5-Star (4)</string>
+    <string name="settings_score_format_point_3">3-Point Smiley</string>
 
     <string name="settings_account_connected">Connected to MyAnimeList</string>
     <string name="settings_account_guest">Not signed in</string>

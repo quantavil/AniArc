@@ -2,11 +2,13 @@
 <resources>
     <string name="auth_tagline">Track every arc. Synced live.</string>
     <string name="auth_connect_mal">Connect MyAnimeList</string>
+    <string name="auth_connect_anilist">Connect AniList</string>
     <string name="auth_skip_guest">Skip for now</string>
     <string name="auth_footer_security">OAuth2 PKCE • Direct on-device sync</string>
     <string name="auth_syncing_token">Finishing sign-in…</string>
     <string name="auth_syncing_anime">Syncing Anime List…</string>
     <string name="auth_syncing_manga">Syncing Manga List…</string>
+    <string name="auth_syncing_anilist">Syncing AniList…</string>
     <plurals name="auth_sync_anime_count">
         <item quantity="one">%1$d anime</item>
         <item quantity="other">%1$d anime</item>
@@ -21,6 +23,12 @@
     <string name="auth_error_token_exchange">Unable to connect to MyAnimeList right now. Check your connection and try again.</string>
     <string name="auth_error_initial_sync">Connected to MyAnimeList, but initial list sync failed. Tap retry to finish syncing.</string>
     <string name="auth_error_browser_unavailable">No browser is available to open MyAnimeList login. You can skip and browse for now.</string>
+    <string name="auth_error_missing_anilist_client_id">AniList Client ID is not configured in this build. You can still skip and browse News and Genres.</string>
+    <string name="auth_error_anilist_sign_in">Unable to connect to AniList right now. Check your connection and try again.</string>
+    <string name="auth_error_anilist_cancelled">AniList sign-in was cancelled.</string>
+    <string name="auth_error_anilist_state_mismatch">AniList sign-in verification failed. Please try connecting again.</string>
+    <string name="auth_error_anilist_browser_unavailable">No browser is available to open AniList login. You can skip and browse for now.</string>
+    <string name="auth_error_anilist_initial_sync">Connected to AniList, but initial list sync failed. Tap retry to finish syncing.</string>
     <string name="auth_session_expired">Session expired. Please sign in to MyAnimeList again.</string>
     <string name="auth_retry_sync">Retry Sync</string>
     <string name="auth_emblem_content_desc">AniArc logo</string>

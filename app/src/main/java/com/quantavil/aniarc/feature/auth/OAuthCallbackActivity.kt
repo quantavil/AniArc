@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import com.quantavil.aniarc.MainActivity
+import com.quantavil.aniarc.core.network.anilist.AniListAuthManager
 import com.quantavil.aniarc.core.network.mal.MalAuthManager
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -13,6 +14,9 @@ import javax.inject.Inject
 class OAuthCallbackActivity : ComponentActivity() {
     @Inject
     lateinit var malAuthManager: MalAuthManager
+
+    @Inject
+    lateinit var anilistAuthManager: AniListAuthManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,8 +31,7 @@ class OAuthCallbackActivity : ComponentActivity() {
 
     private fun handleCallbackIntent(intent: Intent?) {
         val data = intent?.data
-        if (intent?.action == Intent.ACTION_VIEW && data != null && isMatchingCallback(data)) {
-            malAuthManager.onRedirectUriReceived(data)
+        if (intent?.action == Intent.ACTION_VIEW && data != null && routeCallback(data)) {
             val resumeMainIntent = Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
@@ -37,7 +40,25 @@ class OAuthCallbackActivity : ComponentActivity() {
         finish()
     }
 
-    private fun isMatchingCallback(uri: Uri): Boolean = uri.scheme == MalAuthManager.REDIRECT_SCHEME &&
+    private fun routeCallback(uri: Uri): Boolean = when {
+        isMalCallback(uri) -> {
+            malAuthManager.onRedirectUriReceived(uri)
+            true
+        }
+
+        isAniListCallback(uri) -> {
+            anilistAuthManager.onCallbackReceived(uri)
+            true
+        }
+
+        else -> false
+    }
+
+    private fun isMalCallback(uri: Uri): Boolean = uri.scheme == MalAuthManager.REDIRECT_SCHEME &&
         uri.host == MalAuthManager.REDIRECT_HOST &&
         uri.path == MalAuthManager.REDIRECT_PATH
+
+    private fun isAniListCallback(uri: Uri): Boolean = uri.scheme == AniListAuthManager.REDIRECT_SCHEME &&
+        uri.host == AniListAuthManager.REDIRECT_HOST &&
+        uri.path == AniListAuthManager.REDIRECT_PATH
 }

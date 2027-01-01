@@ -141,6 +141,13 @@ class AniListEnrichmentClient internal constructor(
                     contentType(ContentType.Application.Json)
                     setBody(payload)
                 }
+                rateLimiter.onResponse(
+                    statusCode = response.status.value,
+                    limitHeader = response.headers[HEADER_RATE_LIMIT_LIMIT],
+                    remainingHeader = response.headers[HEADER_RATE_LIMIT_REMAINING],
+                    resetEpochHeader = response.headers[HEADER_RATE_LIMIT_RESET],
+                    retryAfterHeader = response.headers[HttpHeaders.RetryAfter],
+                )
 
                 when {
                     response.status == HttpStatusCode.TooManyRequests -> {
@@ -230,6 +237,10 @@ class AniListEnrichmentClient internal constructor(
 
         const val BANNER_TTL_MS = 7L * 24 * 60 * 60 * 1000
         const val AIRING_TTL_MS = 6L * 60 * 60 * 1000
+
+        private const val HEADER_RATE_LIMIT_LIMIT = "X-RateLimit-Limit"
+        private const val HEADER_RATE_LIMIT_REMAINING = "X-RateLimit-Remaining"
+        private const val HEADER_RATE_LIMIT_RESET = "X-RateLimit-Reset"
 
         private val HEX_COLOR_REGEX = Regex("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 
