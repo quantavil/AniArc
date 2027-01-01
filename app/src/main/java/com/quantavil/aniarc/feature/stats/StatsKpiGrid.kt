@@ -38,12 +38,7 @@ import com.quantavil.aniarc.core.domain.model.StatsSnapshot
 import kotlin.math.roundToInt
 
 @Composable
-internal fun StatsKpiGrid(
-    scope: MediaType?,
-    stats: StatsSnapshot,
-    totalTitles: Int,
-    modifier: Modifier = Modifier,
-) {
+internal fun StatsKpiGrid(scope: MediaType?, stats: StatsSnapshot, totalTitles: Int, modifier: Modifier = Modifier) {
     val completed = stats.statusCounts[ListStatus.COMPLETED] ?: 0
     val completedPct = if (totalTitles > 0) ((completed * 100f) / totalTitles).roundToInt() else 0
     val ratedCount = (totalTitles - stats.unratedCount).coerceAtLeast(0)

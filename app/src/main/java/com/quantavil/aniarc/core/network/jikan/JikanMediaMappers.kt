@@ -125,10 +125,7 @@ internal fun mapReviewsResponse(dto: JikanReviewsResponseDto): List<MediaReview>
     )
 }
 
-internal fun mapCharactersResponse(
-    dto: JikanCharactersResponseDto,
-    maxCharacters: Int,
-): List<MediaCharacter> = dto.data
+internal fun mapCharactersResponse(dto: JikanCharactersResponseDto, maxCharacters: Int): List<MediaCharacter> = dto.data
     .mapNotNull { edge ->
         val character = edge.character ?: return@mapNotNull null
         val name = character.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null

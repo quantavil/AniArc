@@ -38,12 +38,7 @@ sealed interface AppRoute : NavKey {
     data object About : AppRoute
 
     @Serializable
-    data class Detail(
-        val malId: Int,
-        val mediaType: MediaType,
-        val mediaKey: String? = null,
-        val anilistId: Int? = null,
-    ) : AppRoute {
+    data class Detail(val malId: Int, val mediaType: MediaType, val mediaKey: String? = null, val anilistId: Int? = null) : AppRoute {
         fun resolveMediaKey(): String = mediaKey?.takeIf { it.isNotBlank() }
             ?: MediaKey.forIds(malId = malId.takeIf { it > 0 }, anilistId = anilistId).value
     }
@@ -55,11 +50,7 @@ sealed interface AppRoute : NavKey {
     data class Rankings(val mediaType: MediaType, val initialRanking: String) : AppRoute
 
     @Serializable
-    data class GenreBrowse(
-        val mediaType: MediaType,
-        val initialGenreId: Int? = null,
-        val initialGenreName: String? = null,
-    ) : AppRoute
+    data class GenreBrowse(val mediaType: MediaType, val initialGenreId: Int? = null, val initialGenreName: String? = null) : AppRoute
 
     @Serializable
     data class NewsArticle(
@@ -73,10 +64,5 @@ sealed interface AppRoute : NavKey {
     ) : AppRoute
 
     @Serializable
-    data class MalEntity(
-        val kind: MalEntityKind,
-        val malId: Int,
-        val name: String = "",
-        val url: String = "",
-    ) : AppRoute
+    data class MalEntity(val kind: MalEntityKind, val malId: Int, val name: String = "", val url: String = "") : AppRoute
 }

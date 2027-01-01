@@ -15,16 +15,10 @@ import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class MalSyncProgress(
-    val activeType: MediaType? = null,
-    val animeCount: Int = 0,
-    val mangaCount: Int = 0,
-)
+data class MalSyncProgress(val activeType: MediaType? = null, val animeCount: Int = 0, val mangaCount: Int = 0)
 
 @Singleton
-class MalTrackerRepository @Inject constructor(
-    private val apiClient: MalApiClient,
-) : TrackerRepository {
+class MalTrackerRepository @Inject constructor(private val apiClient: MalApiClient) : TrackerRepository {
     override val providerId: String = "mal"
 
     private val _syncProgress = MutableStateFlow(MalSyncProgress())
@@ -64,7 +58,9 @@ class MalTrackerRepository @Inject constructor(
     override suspend fun pushEntryUpdate(entry: UserEntry): Result<UserEntry> = runCatchingNonCancel { apiClient.patchEntry(entry) }
         .recoverCatching { throw mapPermanentSyncError(it) }
 
-    override suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit> = runCatchingNonCancel { apiClient.deleteEntry(malId, type) }
+    override suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit> = runCatchingNonCancel {
+        apiClient.deleteEntry(malId, type)
+    }
         .recoverCatching { throw mapPermanentSyncError(it) }
 
     private fun mapPermanentSyncError(error: Throwable): Throwable {
@@ -78,20 +74,12 @@ class MalTrackerRepository @Inject constructor(
         return error
     }
 
-    override suspend fun searchMedia(
-        query: String,
-        type: MediaType,
-        limit: Int,
-        offset: Int,
-    ): Result<List<MediaItem>> = runCatchingNonCancel {
-        apiClient.searchMedia(query = query, type = type, limit = limit, offset = offset)
-    }
+    override suspend fun searchMedia(query: String, type: MediaType, limit: Int, offset: Int): Result<List<MediaItem>> =
+        runCatchingNonCancel {
+            apiClient.searchMedia(query = query, type = type, limit = limit, offset = offset)
+        }
 
-    override suspend fun fetchSeasonalAnime(
-        year: Int,
-        season: String,
-        limit: Int,
-    ): Result<List<MediaItem>> = runCatchingNonCancel {
+    override suspend fun fetchSeasonalAnime(year: Int, season: String, limit: Int): Result<List<MediaItem>> = runCatchingNonCancel {
         apiClient.fetchSeasonalAnime(year = year, season = season, limit = limit)
     }
 
@@ -99,11 +87,7 @@ class MalTrackerRepository @Inject constructor(
         apiClient.fetchSuggestions(limit = limit)
     }
 
-    override suspend fun fetchRankings(
-        type: MediaType,
-        rankingType: String,
-        limit: Int,
-    ): Result<List<MediaItem>> = runCatchingNonCancel {
+    override suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int): Result<List<MediaItem>> = runCatchingNonCancel {
         apiClient.fetchRankings(type = type, rankingType = rankingType, limit = limit)
     }
 

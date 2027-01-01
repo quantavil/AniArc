@@ -43,11 +43,7 @@ internal fun decodeStringList(raw: String): List<String> {
 
 internal fun decodeStringSet(raw: String): Set<String> = decodeStringList(raw).toCollection(LinkedHashSet())
 
-internal fun resolveMediaKey(
-    mediaKey: String,
-    malId: Int,
-    anilistId: Int?,
-): String {
+internal fun resolveMediaKey(mediaKey: String, malId: Int, anilistId: Int?): String {
     if (mediaKey.isNotBlank()) return mediaKey
     return when {
         malId > 0 -> "${MediaKey.MAL_PREFIX}:$malId"
@@ -209,10 +205,7 @@ data class UserEntryEntity(
     )
 
     companion object {
-        fun fromDomain(
-            entry: UserEntry,
-            syncGenerationId: Long = 0L,
-        ): UserEntryEntity = UserEntryEntity(
+        fun fromDomain(entry: UserEntry, syncGenerationId: Long = 0L): UserEntryEntity = UserEntryEntity(
             mediaKey = resolveMediaKey(entry.mediaKey, entry.malId, null),
             malId = entry.malId.takeIf { it > 0 },
             mediaType = entry.mediaType,
@@ -428,12 +421,7 @@ data class MediaDetailEntity(
     )
 
     companion object {
-        fun fromDomain(
-            mediaKey: String,
-            mediaType: MediaType,
-            detail: MediaDetail,
-            cachedAtEpochMs: Long,
-        ): MediaDetailEntity {
+        fun fromDomain(mediaKey: String, mediaType: MediaType, detail: MediaDetail, cachedAtEpochMs: Long): MediaDetailEntity {
             val scoreStats = detail.initialScoreStats
             return MediaDetailEntity(
                 mediaKey = mediaKey,

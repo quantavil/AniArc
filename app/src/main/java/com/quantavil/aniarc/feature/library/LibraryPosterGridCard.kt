@@ -445,10 +445,7 @@ private val BOTTOM_CORNERS = setOf(
 )
 
 @Composable
-internal fun LibrarySyncBadge(
-    syncState: SyncState,
-    modifier: Modifier = Modifier,
-) {
+internal fun LibrarySyncBadge(syncState: SyncState, modifier: Modifier = Modifier) {
     val isFailed = syncState == SyncState.SYNC_FAILED
     val containerColor = if (isFailed) {
         MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.94f)

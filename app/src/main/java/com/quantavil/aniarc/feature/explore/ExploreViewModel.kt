@@ -52,8 +52,6 @@ data class ExploreUiState(
     val seasonalYear: Int = AnimeSeason.current().year,
     val seasonalSeason: String = AnimeSeason.current().season,
     val seasonalItems: ImmutableList<MediaItem> = persistentListOf(),
-    val hasSeasonalError: Boolean = false,
-    val seasonalError: String? = null,
     val isLoadingSeasonal: Boolean = false,
     val libraryEntriesMap: ImmutableMap<String, UserEntry> = persistentMapOf(),
     val enrichmentsMap: ImmutableMap<Pair<String, MediaType>, AiringEnrichment> = persistentMapOf(),
@@ -87,12 +85,7 @@ class ExploreViewModel @Inject constructor(
     )
     val events: Flow<QuickAddEvent> = itemActions.events
 
-    private data class SearchRequest(
-        val query: String,
-        val mediaType: MediaType,
-        val immediate: Boolean = false,
-        val requestId: Long = 0L,
-    )
+    private data class SearchRequest(val query: String, val mediaType: MediaType, val immediate: Boolean = false, val requestId: Long = 0L)
 
     private val requestSeq = AtomicLong(0L)
     private val searchRequests = MutableStateFlow<SearchRequest?>(null)
@@ -168,7 +161,7 @@ class ExploreViewModel @Inject constructor(
                     if (!changed) return@collect
 
                     val current = _localState.value
-                    if (current.seasonalItems.isNotEmpty() || current.hasSeasonalError || current.isLoadingSeasonal) {
+                    if (current.seasonalItems.isNotEmpty() || current.isLoadingSeasonal) {
                         loadSeasonalChart(current.seasonalYear, current.seasonalSeason)
                     }
                     val trimmed = current.query.trim()
@@ -301,8 +294,6 @@ class ExploreViewModel @Inject constructor(
                 seasonalYear = clampedYear,
                 seasonalSeason = normalizedSeason,
                 isLoadingSeasonal = true,
-                hasSeasonalError = false,
-                seasonalError = null,
             )
         }
         seasonalJob = viewModelScope.launch {
@@ -315,18 +306,14 @@ class ExploreViewModel @Inject constructor(
                             it.copy(
                                 seasonalItems = items.toImmutableList(),
                                 isLoadingSeasonal = false,
-                                hasSeasonalError = false,
-                                seasonalError = null,
                             )
                         }
                         itemActions.enrichMissingItems(items, MediaType.ANIME, uiState.value.enrichmentsMap)
                     }
-                    .onFailure { err ->
+                    .onFailure {
                         _localState.update {
                             it.copy(
                                 isLoadingSeasonal = false,
-                                hasSeasonalError = true,
-                                seasonalError = err.message?.takeIf { msg -> msg.isNotBlank() },
                             )
                         }
                     }
@@ -342,11 +329,6 @@ class ExploreViewModel @Inject constructor(
                 }
             }
         }
-    }
-
-    fun retrySeasonalChart() {
-        val current = _localState.value
-        loadSeasonalChart(current.seasonalYear, current.seasonalSeason)
     }
 
     fun removeRecentSearch(query: String) {

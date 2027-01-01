@@ -37,9 +37,7 @@ data class NewsArticleUiState(
 )
 
 @HiltViewModel
-class NewsArticleViewModel @Inject constructor(
-    private val newsRepository: NewsRepository,
-) : ViewModel() {
+class NewsArticleViewModel @Inject constructor(private val newsRepository: NewsRepository) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NewsArticleUiState())
     val uiState: StateFlow<NewsArticleUiState> = _uiState.asStateFlow()

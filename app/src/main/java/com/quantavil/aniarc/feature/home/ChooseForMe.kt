@@ -129,6 +129,8 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -171,25 +173,19 @@ private enum class TimeFilter {
 
 /** A card in the pile. [id] separates repeated titles and picks which side each card leans. */
 @Immutable
-private data class DeckCard(
-    val id: Int,
-    val item: MediaItem,
-)
+private data class DeckCard(val id: Int, val item: MediaItem)
 
 @Immutable
-private data class PickerPool(
-    val distinctItems: List<MediaItem>,
-    val weightedItems: List<MediaItem>,
-)
+private data class PickerPool(val distinctItems: ImmutableList<MediaItem>, val weightedItems: ImmutableList<MediaItem>)
 
 @Immutable
 private data class TimeMatches(
     val filter: TimeFilter,
     val time: Int,
-    val continueItems: List<LibraryItem>,
-    val planningAnime: List<LibraryItem>,
-    val movies: List<MediaItem>,
-    val seriesAndShorts: List<MediaItem>,
+    val continueItems: ImmutableList<LibraryItem>,
+    val planningAnime: ImmutableList<LibraryItem>,
+    val movies: ImmutableList<MediaItem>,
+    val seriesAndShorts: ImmutableList<MediaItem>,
 ) {
     val isEmpty: Boolean
         get() = continueItems.isEmpty() &&
@@ -249,14 +245,25 @@ private fun matchesTimeFilter(media: MediaItem, filter: TimeFilter): Boolean {
     }
 }
 
+private fun collectNonPlanningKeys(uiState: HomeUiState): Set<String> = buildSet {
+    uiState.entriesByAnimeKey.forEach { (key, entry) ->
+        if (entry.status != ListStatus.PLANNING) add("${MediaType.ANIME.name}_$key")
+    }
+    uiState.entriesByMangaKey.forEach { (key, entry) ->
+        if (entry.status != ListStatus.PLANNING) add("${MediaType.MANGA.name}_$key")
+    }
+}
+
 private fun buildPickerPool(uiState: HomeUiState, filter: PickFilter): PickerPool {
     val planningKeys = HashSet<String>(uiState.planningItems.size)
     val suggestedKeys = HashSet<String>(uiState.suggestedAnimeItems.size)
+    val trackedNonPlanningKeys = collectNonPlanningKeys(uiState)
     val distinctByKey = LinkedHashMap<String, MediaItem>()
 
-    fun addSource(items: Iterable<MediaItem>, targetKeys: MutableSet<String>? = null) {
+    fun addSource(items: Iterable<MediaItem>, targetKeys: MutableSet<String>? = null, excludeTracked: Boolean = false) {
         for (media in items) {
             val key = mediaItemKey(media)
+            if (excludeTracked && key in trackedNonPlanningKeys) continue
             targetKeys?.add(key)
             if (matchesPickFilter(media, filter)) {
                 distinctByKey.putIfAbsent(key, media)
@@ -265,17 +272,17 @@ private fun buildPickerPool(uiState: HomeUiState, filter: PickFilter): PickerPoo
     }
 
     addSource(uiState.planningItems.map { it.media }, planningKeys)
-    addSource(uiState.suggestedAnimeItems, suggestedKeys)
-    addSource(uiState.topSeasonalItems)
-    addSource(uiState.airingCatalogItems)
-    addSource(uiState.upcomingAnimeItems)
-    addSource(uiState.topAnimeItems)
-    addSource(uiState.popularAnimeItems)
-    addSource(uiState.topMangaItems)
-    addSource(uiState.popularMangaItems)
-    uiState.extraRankingItems.values.forEach { addSource(it) }
+    addSource(uiState.suggestedAnimeItems, suggestedKeys, excludeTracked = true)
+    addSource(uiState.topSeasonalItems, excludeTracked = true)
+    addSource(uiState.airingCatalogItems, excludeTracked = true)
+    addSource(uiState.upcomingAnimeItems, excludeTracked = true)
+    addSource(uiState.topAnimeItems, excludeTracked = true)
+    addSource(uiState.popularAnimeItems, excludeTracked = true)
+    addSource(uiState.topMangaItems, excludeTracked = true)
+    addSource(uiState.popularMangaItems, excludeTracked = true)
+    uiState.extraRankingItems.values.forEach { addSource(it, excludeTracked = true) }
 
-    val distinct = distinctByKey.values.toList()
+    val distinct = distinctByKey.values.toImmutableList()
     val weighted = buildList(distinct.size + planningKeys.size + suggestedKeys.size) {
         distinct.forEach { media ->
             val key = mediaItemKey(media)
@@ -284,18 +291,14 @@ private fun buildPickerPool(uiState: HomeUiState, filter: PickFilter): PickerPoo
                 add(media)
             }
         }
-    }
+    }.toImmutableList()
     return PickerPool(
         distinctItems = distinct,
         weightedItems = weighted,
     )
 }
 
-private fun buildTimeMatches(
-    uiState: HomeUiState,
-    selectedMinutes: Int,
-    filter: TimeFilter,
-): TimeMatches {
+private fun buildTimeMatches(uiState: HomeUiState, selectedMinutes: Int, filter: TimeFilter): TimeMatches {
     val shownKeys = HashSet<String>()
 
     val continueItems = uiState.currentAnimeItems
@@ -347,20 +350,16 @@ private fun buildTimeMatches(
     return TimeMatches(
         filter = filter,
         time = selectedMinutes,
-        continueItems = continueItems,
-        planningAnime = planningAnime,
-        movies = movies,
-        seriesAndShorts = seriesAndShorts,
+        continueItems = continueItems.toImmutableList(),
+        planningAnime = planningAnime.toImmutableList(),
+        movies = movies.toImmutableList(),
+        seriesAndShorts = seriesAndShorts.toImmutableList(),
     )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ChooseForMeCards(
-    onPickClick: () -> Unit,
-    onTimeClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun ChooseForMeCards(onPickClick: () -> Unit, onTimeClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(
         modifier = modifier
@@ -519,10 +518,7 @@ private fun HelpCard(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun CloseButton(
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun CloseButton(onClose: () -> Unit, modifier: Modifier = Modifier) {
     FilledTonalIconButton(
         onClick = onClose,
         shapes = IconButtonDefaults.shapes(),
@@ -830,11 +826,7 @@ internal fun PickForMeOverlay(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun KindChoice(
-    kind: PickFilter,
-    onSelect: (PickFilter) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun KindChoice(kind: PickFilter, onSelect: (PickFilter) -> Unit, modifier: Modifier = Modifier) {
     val labelAnything = stringResource(R.string.home_pick_filter_anything)
     val labelSeries = stringResource(R.string.home_pick_filter_series)
     val labelMovies = stringResource(R.string.home_pick_filter_movies)
@@ -952,12 +944,7 @@ private fun FannedPosterDeck(
 
 /** Title and synopsis reserving fixed space while shuffling so buttons never jump. */
 @Composable
-private fun PickWords(
-    picked: MediaItem?,
-    titleLanguage: TitleLanguage,
-    centered: Boolean,
-    modifier: Modifier = Modifier,
-) {
+private fun PickWords(picked: MediaItem?, titleLanguage: TitleLanguage, centered: Boolean, modifier: Modifier = Modifier) {
     val align = if (centered) TextAlign.Center else TextAlign.Start
     AnimatedContent(
         targetState = picked,
@@ -1099,11 +1086,7 @@ private fun PickButtons(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PickEmptyState(
-    isFiltered: Boolean,
-    onResetFilter: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun PickEmptyState(isFiltered: Boolean, onResetFilter: () -> Unit, modifier: Modifier = Modifier) {
     ExpressiveEmptyState(
         icon = Icons.Rounded.FilterAltOff,
         title = stringResource(R.string.home_pick_empty_title),
@@ -1289,11 +1272,7 @@ internal fun TimeToSpareOverlay(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TimeFilterChoice(
-    filter: TimeFilter,
-    onSelect: (TimeFilter) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun TimeFilterChoice(filter: TimeFilter, onSelect: (TimeFilter) -> Unit, modifier: Modifier = Modifier) {
     val labelAnything = stringResource(R.string.home_time_filter_anything)
     val labelSeries = stringResource(R.string.home_time_filter_series)
     val labelMovies = stringResource(R.string.home_time_filter_movies)
@@ -1444,10 +1423,7 @@ private fun TimeShelvesInTurn(
 
 /** Expands and collapses with its last non-empty list still rendered during exit. */
 @Composable
-private fun <T> Shelf(
-    items: List<T>,
-    content: @Composable (List<T>) -> Unit,
-) {
+private fun <T> Shelf(items: List<T>, content: @Composable (List<T>) -> Unit) {
     val last = remember { mutableListOf(items) }
     if (items.isNotEmpty()) last[0] = items
     AnimatedVisibility(

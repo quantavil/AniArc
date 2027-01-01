@@ -93,10 +93,7 @@ class AniListAuthManager internal constructor(
         rawQuery = uri.encodedQuery,
     )
 
-    suspend fun handleCallbackFragment(
-        rawFragment: String?,
-        rawQuery: String?,
-    ): Result<TokenPair> = callbackMutex.withLock {
+    suspend fun handleCallbackFragment(rawFragment: String?, rawQuery: String?): Result<TokenPair> = callbackMutex.withLock {
         val pendingSession = tokenStore.readPkceSession(PROVIDER_ID)
             ?: return@withLock Result.failure(IllegalStateException("No pending AniList sign-in session"))
         if (isPkceSessionExpired(pendingSession)) {

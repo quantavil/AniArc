@@ -15,9 +15,7 @@ import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
-internal class FakePreferencesRepository(
-    initial: AppPreferences = AppPreferences(),
-) : PreferencesRepository {
+internal class FakePreferencesRepository(initial: AppPreferences = AppPreferences()) : PreferencesRepository {
     private val flow = MutableStateFlow(initial)
     override val currentPreferences: AppPreferences
         get() = flow.value
@@ -120,11 +118,7 @@ internal class FakePreferencesRepository(
     override suspend fun setActiveTracker(provider: TrackerProvider) {
         flow.value = flow.value.copy(activeTracker = provider)
     }
-    override suspend fun setAniListAuthSession(
-        username: String,
-        avatarUrl: String?,
-        scoreFormat: ScoreFormat,
-    ) {
+    override suspend fun setAniListAuthSession(username: String, avatarUrl: String?, scoreFormat: ScoreFormat) {
         flow.value = flow.value.copy(
             anilistSignedIn = true,
             isGuestMode = false,

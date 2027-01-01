@@ -103,9 +103,10 @@ internal fun HttpClientConfig<*>.installBaseHttpRetryPolicy() {
 object DatabaseModule {
     @Provides
     @Singleton
-    fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "aniarc.db")
-        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
-        .build()
+    fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase =
+        Room.databaseBuilder(context, AppDatabase::class.java, "aniarc.db")
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
+            .build()
 }
 
 @Module
@@ -148,25 +149,23 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideImageLoader(
-        @ApplicationContext context: Context,
-        @ImageHttpClient httpClient: HttpClient,
-    ): ImageLoader = ImageLoader.Builder(context)
-        .components {
-            add(KtorNetworkFetcherFactory(httpClient = { httpClient }))
-        }
-        .memoryCache {
-            MemoryCache.Builder()
-                .maxSizePercent(context, 0.25)
-                .build()
-        }
-        .diskCache {
-            DiskCache.Builder()
-                .directory(context.cacheDir.resolve("image_cache"))
-                .maxSizeBytes(150L * 1024L * 1024L)
-                .build()
-        }
-        .build()
+    fun provideImageLoader(@ApplicationContext context: Context, @ImageHttpClient httpClient: HttpClient): ImageLoader =
+        ImageLoader.Builder(context)
+            .components {
+                add(KtorNetworkFetcherFactory(httpClient = { httpClient }))
+            }
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizePercent(context, 0.25)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(context.cacheDir.resolve("image_cache"))
+                    .maxSizeBytes(150L * 1024L * 1024L)
+                    .build()
+            }
+            .build()
 }
 
 @Module

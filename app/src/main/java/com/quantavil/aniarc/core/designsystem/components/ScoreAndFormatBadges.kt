@@ -150,11 +150,7 @@ fun formatProgressText(
     return "$prefix $counts"
 }
 
-fun formatAiringCountdown(
-    nextEp: Int?,
-    nextAiringSec: Long?,
-    nowSec: Long = System.currentTimeMillis() / 1000L,
-): String? {
+fun formatAiringCountdown(nextEp: Int?, nextAiringSec: Long?, nowSec: Long = System.currentTimeMillis() / 1000L): String? {
     if (nextAiringSec == null) return null
     val remaining = nextAiringSec - nowSec
     if (remaining <= 0L) return null
@@ -173,12 +169,7 @@ fun formatAiringCountdown(
 }
 
 @Composable
-fun ScoreBadge(
-    score: Float,
-    modifier: Modifier = Modifier,
-    compact: Boolean = true,
-    onScrim: Boolean = true,
-) {
+fun ScoreBadge(score: Float, modifier: Modifier = Modifier, compact: Boolean = true, onScrim: Boolean = true) {
     val container = if (onScrim) {
         HeroScrimEnd.copy(alpha = 0.78f)
     } else {
@@ -215,12 +206,7 @@ fun ScoreBadge(
 }
 
 @Composable
-fun UserScoreBadge(
-    score: Int,
-    modifier: Modifier = Modifier,
-    compact: Boolean = true,
-    colorCoded: Boolean = true,
-) {
+fun UserScoreBadge(score: Int, modifier: Modifier = Modifier, compact: Boolean = true, colorCoded: Boolean = true) {
     if (score <= 0) return
     val container = if (colorCoded) {
         ratingBandColor(score).copy(alpha = 0.96f)
@@ -305,11 +291,7 @@ fun AiringCountdownPill(
 }
 
 @Composable
-fun PendingSyncDot(
-    modifier: Modifier = Modifier,
-    size: Dp = 8.dp,
-    borderColor: Color = MaterialTheme.colorScheme.surface,
-) {
+fun PendingSyncDot(modifier: Modifier = Modifier, size: Dp = 8.dp, borderColor: Color = MaterialTheme.colorScheme.surface) {
     val description = stringResource(R.string.sync_pending_cd)
     Box(
         modifier = modifier
@@ -322,10 +304,7 @@ fun PendingSyncDot(
 }
 
 @Composable
-fun OfflineBannerPill(
-    modifier: Modifier = Modifier,
-    message: String? = null,
-) {
+fun OfflineBannerPill(modifier: Modifier = Modifier, message: String? = null) {
     val resolvedMessage = message ?: stringResource(R.string.offline_banner)
     Surface(
         shape = AniArcShapeTokens.Pill,

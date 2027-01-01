@@ -37,11 +37,7 @@ import com.quantavil.aniarc.core.designsystem.theme.lerpScheme
 import com.quantavil.aniarc.core.designsystem.theme.withOledSurfaces
 import io.github.reactivecircus.cache4k.Cache
 
-private data class ArtworkSchemeKey(
-    val accentHex: Int,
-    val isDark: Boolean,
-    val oled: Boolean,
-)
+private data class ArtworkSchemeKey(val accentHex: Int, val isDark: Boolean, val oled: Boolean)
 
 private const val MAX_ARTWORK_SCHEME_CACHE_SIZE = 32L
 
@@ -75,7 +71,8 @@ object ExpressiveMotion {
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
-    fun finiteSpatialSpec(): FiniteAnimationSpec<IntOffset> = if (reducedMotion()) snap() else MaterialTheme.motionScheme.defaultSpatialSpec()
+    fun finiteSpatialSpec(): FiniteAnimationSpec<IntOffset> =
+        if (reducedMotion()) snap() else MaterialTheme.motionScheme.defaultSpatialSpec()
 }
 
 /** True when the current surface background is dark. */
@@ -87,10 +84,7 @@ val onArtwork: Color
     @Composable get() = if (isDarkPage) MaterialTheme.colorScheme.onBackground else OnScrimColor
 
 @Composable
-fun rememberArtworkScheme(
-    accentHex: Int?,
-    dark: Boolean? = null,
-): ColorScheme {
+fun rememberArtworkScheme(accentHex: Int?, dark: Boolean? = null): ColorScheme {
     val base = MaterialTheme.colorScheme
     val oled = LocalOledBlack.current
     val isDark = dark ?: (base.background.luminance() < 0.5f)
@@ -114,11 +108,7 @@ fun rememberArtworkScheme(
  * cross-fading smoothly when the active item changes.
  */
 @Composable
-fun ArtworkTheme(
-    accentHex: Int?,
-    dark: Boolean? = null,
-    content: @Composable () -> Unit,
-) {
+fun ArtworkTheme(accentHex: Int?, dark: Boolean? = null, content: @Composable () -> Unit) {
     val target = rememberArtworkScheme(accentHex, dark)
     val spec = ExpressiveMotion.effectsSpec<Float>()
     val fade = remember { Animatable(1f) }

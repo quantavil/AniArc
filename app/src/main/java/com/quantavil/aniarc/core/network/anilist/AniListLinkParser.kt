@@ -6,31 +6,17 @@ import com.quantavil.aniarc.core.domain.model.MediaKey
 import java.util.Locale
 
 sealed interface AniListLinkTarget {
-    data class Anime(
-        val anilistId: Int,
-        val mediaKey: MediaKey = MediaKey.forAniList(anilistId),
-    ) : AniListLinkTarget
+    data class Anime(val anilistId: Int, val mediaKey: MediaKey = MediaKey.forAniList(anilistId)) : AniListLinkTarget
 
-    data class Manga(
-        val anilistId: Int,
-        val mediaKey: MediaKey = MediaKey.forAniList(anilistId),
-    ) : AniListLinkTarget
+    data class Manga(val anilistId: Int, val mediaKey: MediaKey = MediaKey.forAniList(anilistId)) : AniListLinkTarget
 
-    data class Character(
-        val anilistId: Int,
-    ) : AniListLinkTarget
+    data class Character(val anilistId: Int) : AniListLinkTarget
 
-    data class Staff(
-        val anilistId: Int,
-    ) : AniListLinkTarget
+    data class Staff(val anilistId: Int) : AniListLinkTarget
 
-    data class Studio(
-        val anilistId: Int,
-    ) : AniListLinkTarget
+    data class Studio(val anilistId: Int) : AniListLinkTarget
 
-    data class External(
-        val url: String,
-    ) : AniListLinkTarget
+    data class External(val url: String) : AniListLinkTarget
 }
 
 private val ANILIST_ENTITY_URL_REGEX =

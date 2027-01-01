@@ -71,10 +71,7 @@ import kotlinx.collections.immutable.toImmutableMap
 import kotlin.math.abs
 
 @Immutable
-internal data class GenreTileArt(
-    val imageUrl: String,
-    val accentHex: Int? = null,
-)
+internal data class GenreTileArt(val imageUrl: String, val accentHex: Int? = null)
 
 @Immutable
 internal data class ExploreTileArtwork(
@@ -148,11 +145,7 @@ private val GENRE_SEED_RULES: List<Pair<List<String>, Color>> = listOf(
     listOf("seinen", "shounen", "avant garde") to GenreSeedSeason,
 )
 
-internal fun resolveGenreSeedColor(
-    genreName: String,
-    previousRowColors: Set<Color> = emptySet(),
-    seedIndex: Int = 0,
-): Color {
+internal fun resolveGenreSeedColor(genreName: String, previousRowColors: Set<Color> = emptySet(), seedIndex: Int = 0): Color {
     val lower = genreName.trim().lowercase()
     val preferred = GENRE_SEED_RULES.firstOrNull { (keys, _) ->
         keys.any { key -> key in lower }
@@ -260,9 +253,7 @@ internal fun buildFranchiseKeys(item: MediaItem): Set<String> {
     return keys
 }
 
-private class GenreArtworkPool(
-    private val candidates: List<ArtworkCandidate>,
-) {
+private class GenreArtworkPool(private val candidates: List<ArtworkCandidate>) {
     private val usedMediaKeys = HashSet<String>()
     private val usedUrls = HashSet<String>()
     private val usedFranchiseKeys = HashSet<String>()

@@ -358,11 +358,7 @@ fun HeroBannerCarousel(
 }
 
 @Composable
-private fun HeroPageMarks(
-    pager: PagerState,
-    count: Int,
-    modifier: Modifier = Modifier,
-) {
+private fun HeroPageMarks(pager: PagerState, count: Int, modifier: Modifier = Modifier) {
     val color = onArtwork
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(

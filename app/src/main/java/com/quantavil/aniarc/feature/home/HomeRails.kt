@@ -74,9 +74,7 @@ internal val LANDSCAPE_CARD_WIDTH = 286.dp
 internal val NEWS_CARD_SHAPE = RoundedCornerShape(20.dp)
 
 @Immutable
-internal class EnrichmentLookup(
-    private val byKey: Map<Pair<String, MediaType>, AiringEnrichment>,
-) {
+internal class EnrichmentLookup(private val byKey: Map<Pair<String, MediaType>, AiringEnrichment>) {
     operator fun get(mediaKey: String, mediaType: MediaType): AiringEnrichment? = byKey[mediaKey to mediaType]
 
     companion object {
@@ -86,11 +84,7 @@ internal class EnrichmentLookup(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun NewsBannerCard(
-    article: NewsArticle,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun NewsBannerCard(article: NewsArticle, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interactionSource = remember { MutableInteractionSource() }
     val openArticleLabel = stringResource(R.string.home_cd_open_article)
     val metaLine = remember(article.source, article.publishedAt) {
@@ -217,9 +211,7 @@ internal fun NewsBannerCard(
 }
 
 @Composable
-internal fun NewsRailSkeleton(
-    modifier: Modifier = Modifier,
-) {
+internal fun NewsRailSkeleton(modifier: Modifier = Modifier) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -278,12 +270,7 @@ internal fun formatAiringMeta(media: MediaItem): String? = buildList {
     media.memberCount?.takeIf { it > 0 }?.let { add(formatCompactCount(it)) }
 }.joinToString("  ·  ").ifBlank { null }
 
-internal data class ExtraRankingRailMeta(
-    val titleRes: Int,
-    val subtitleRes: Int,
-    val mediaType: MediaType,
-    val rankingType: String,
-)
+internal data class ExtraRankingRailMeta(val titleRes: Int, val subtitleRes: Int, val mediaType: MediaType, val rankingType: String)
 
 internal fun extraRankingRailMeta(section: HomeSection): ExtraRankingRailMeta? = when (section) {
     HomeSection.TOP_TV_SERIES -> ExtraRankingRailMeta(

@@ -446,13 +446,7 @@ private fun GenresDirectoryContent(
 }
 
 @Composable
-private fun GenreTonalChip(
-    genre: MediaGenre,
-    seedColor: Color,
-    dark: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun GenreTonalChip(genre: MediaGenre, seedColor: Color, dark: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
     val scheme = remember(seedColor, dark) { genreTileColorScheme(seedColor, dark) }
     val countLabel = remember(genre.count) {

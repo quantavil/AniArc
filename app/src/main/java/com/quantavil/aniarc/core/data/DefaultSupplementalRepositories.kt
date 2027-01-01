@@ -40,54 +40,33 @@ class DefaultDetailExtrasRepository @Inject constructor(
     private suspend fun allowNsfw(): Boolean = preferencesRepository.currentPreferences?.allowNsfw
         ?: preferencesRepository.preferences.first().allowNsfw
 
-    override suspend fun fetchReviews(
-        malId: Int,
-        type: MediaType,
-        forceRefresh: Boolean,
-    ): Result<List<MediaReview>> = jikanApiClient.fetchReviews(malId, type, forceRefresh = forceRefresh)
+    override suspend fun fetchReviews(malId: Int, type: MediaType, forceRefresh: Boolean): Result<List<MediaReview>> =
+        jikanApiClient.fetchReviews(malId, type, forceRefresh = forceRefresh)
 
-    override suspend fun fetchCharacters(
-        malId: Int,
-        type: MediaType,
-        forceRefresh: Boolean,
-    ): Result<List<MediaCharacter>> = jikanApiClient.fetchCharacters(malId, type, forceRefresh = forceRefresh)
+    override suspend fun fetchCharacters(malId: Int, type: MediaType, forceRefresh: Boolean): Result<List<MediaCharacter>> =
+        jikanApiClient.fetchCharacters(malId, type, forceRefresh = forceRefresh)
 
-    override suspend fun fetchScoreStats(
-        malId: Int,
-        type: MediaType,
-        forceRefresh: Boolean,
-    ): Result<MediaScoreStats> = jikanApiClient.fetchScoreStats(malId, type, forceRefresh = forceRefresh)
+    override suspend fun fetchScoreStats(malId: Int, type: MediaType, forceRefresh: Boolean): Result<MediaScoreStats> =
+        jikanApiClient.fetchScoreStats(malId, type, forceRefresh = forceRefresh)
 
-    override suspend fun fetchVideos(
-        malId: Int,
-        mediaType: MediaType,
-        forceRefresh: Boolean,
-    ): Result<List<MediaVideo>> = jikanApiClient.fetchVideos(malId, forceRefresh = forceRefresh)
+    override suspend fun fetchVideos(malId: Int, mediaType: MediaType, forceRefresh: Boolean): Result<List<MediaVideo>> =
+        jikanApiClient.fetchVideos(malId, forceRefresh = forceRefresh)
 
-    override suspend fun fetchThemes(
-        malId: Int,
-        mediaType: MediaType,
-        forceRefresh: Boolean,
-    ): Result<MediaThemeSongs> = jikanApiClient.fetchThemes(malId, forceRefresh = forceRefresh)
+    override suspend fun fetchThemes(malId: Int, mediaType: MediaType, forceRefresh: Boolean): Result<MediaThemeSongs> =
+        jikanApiClient.fetchThemes(malId, forceRefresh = forceRefresh)
 
-    override suspend fun fetchTopOna(
-        limit: Int,
-        forceRefresh: Boolean,
-    ): Result<List<MediaItem>> = jikanApiClient.fetchTopOna(
+    override suspend fun fetchTopOna(limit: Int, forceRefresh: Boolean): Result<List<MediaItem>> = jikanApiClient.fetchTopOna(
         limit = limit,
         allowNsfw = allowNsfw(),
         forceRefresh = forceRefresh,
     )
 
-    override suspend fun fetchGenres(
-        type: MediaType,
-        category: GenreCategory,
-        forceRefresh: Boolean,
-    ): Result<List<MediaGenre>> = jikanApiClient.fetchGenres(
-        type = type,
-        category = category,
-        forceRefresh = forceRefresh,
-    )
+    override suspend fun fetchGenres(type: MediaType, category: GenreCategory, forceRefresh: Boolean): Result<List<MediaGenre>> =
+        jikanApiClient.fetchGenres(
+            type = type,
+            category = category,
+            forceRefresh = forceRefresh,
+        )
 
     override suspend fun fetchMediaByGenre(
         type: MediaType,
@@ -119,9 +98,7 @@ class DefaultDetailExtrasRepository @Inject constructor(
 }
 
 @Singleton
-class DefaultNewsRepository @Inject constructor(
-    private val malNewsClient: MalNewsClient,
-) : NewsRepository {
+class DefaultNewsRepository @Inject constructor(private val malNewsClient: MalNewsClient) : NewsRepository {
 
     override suspend fun fetchNews(limit: Int): Result<List<NewsArticle>> = malNewsClient.fetchNews(limit)
 
@@ -148,9 +125,7 @@ class DefaultNewsRepository @Inject constructor(
 }
 
 @Singleton
-class DefaultDubRepository @Inject constructor(
-    private val dubInfoClient: DubInfoClient,
-) : DubRepository {
+class DefaultDubRepository @Inject constructor(private val dubInfoClient: DubInfoClient) : DubRepository {
 
     override fun observeDubIndex(): Flow<DubIndex> = dubInfoClient.dubIndex
 
@@ -158,12 +133,7 @@ class DefaultDubRepository @Inject constructor(
         dubInfoClient.ensureLoaded(language, confidence)
     }
 
-    override suspend fun statusFor(
-        malId: Int,
-        type: MediaType,
-        language: DubLanguage,
-        confidence: DubConfidence,
-    ): DubStatus {
+    override suspend fun statusFor(malId: Int, type: MediaType, language: DubLanguage, confidence: DubConfidence): DubStatus {
         dubInfoClient.ensureLoaded(language, confidence)
         return dubInfoClient.dubIndex.value.statusFor(malId, type, language, confidence)
     }

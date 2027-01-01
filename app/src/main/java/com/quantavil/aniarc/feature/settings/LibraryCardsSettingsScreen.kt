@@ -103,11 +103,7 @@ private val ALL_CORNERS = listOf(
 )
 
 @Composable
-fun LibraryCardsSettingsScreen(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    viewModel: SettingsViewModel = hiltViewModel(),
-) {
+fun LibraryCardsSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, viewModel: SettingsViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = androidx.compose.runtime.remember { SnackbarHostState() }
 
@@ -343,10 +339,7 @@ internal fun LibraryCardsSettingsContent(
 }
 
 @Composable
-private fun GroupTitle(
-    text: String,
-    modifier: Modifier = Modifier,
-) {
+private fun GroupTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleMedium,
@@ -438,11 +431,7 @@ private fun BadgeConfigRow(
 }
 
 @Composable
-private fun BadgeCornerStrip(
-    selectedCorner: BadgeCorner,
-    onSelectCorner: (BadgeCorner) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun BadgeCornerStrip(selectedCorner: BadgeCorner, onSelectCorner: (BadgeCorner) -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -522,10 +511,7 @@ private fun CornerPosterGlyph(
 }
 
 @Composable
-private fun LiveCardPreview(
-    columns: Int,
-    badgeConfig: CardBadgeConfig,
-) {
+private fun LiveCardPreview(columns: Int, badgeConfig: CardBadgeConfig) {
     val cardWidth by animateDpAsState(
         targetValue = if (columns == 2) 172.dp else 130.dp,
         animationSpec = ExpressiveMotion.spatialSpec(),
@@ -663,12 +649,7 @@ private fun LiveCardPreview(
 }
 
 @Composable
-private fun cornerRowSubtitle(
-    enabled: Boolean,
-    corner: BadgeCorner,
-    enabledCorners: List<BadgeCorner>,
-    isDub: Boolean = false,
-): String {
+private fun cornerRowSubtitle(enabled: Boolean, corner: BadgeCorner, enabledCorners: List<BadgeCorner>, isDub: Boolean = false): String {
     if (!enabled) return stringResource(R.string.settings_library_cards_hidden)
     val cornerText = cornerFullLabel(corner)
     val isStacked = enabledCorners.count { it == corner } > 1

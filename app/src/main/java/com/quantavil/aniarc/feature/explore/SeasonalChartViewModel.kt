@@ -73,7 +73,7 @@ class SeasonalChartViewModel @Inject constructor(
     val events: Flow<QuickAddEvent> = itemActions.events
 
     private val prefsSliceFlow = preferencesRepository.preferences
-        .map { prefs -> prefs.titleLanguage to prefs.allowNsfw }
+        .map { it.titleLanguage }
         .distinctUntilChanged()
 
     private val animeEntriesFlow = mediaRepository.observeAllEntriesMap(MediaType.ANIME)
@@ -84,7 +84,7 @@ class SeasonalChartViewModel @Inject constructor(
         prefsSliceFlow,
         animeEntriesFlow,
         enrichmentsFlow,
-    ) { local, (titleLang, _), animeEntries, enrichments ->
+    ) { local, titleLang, animeEntries, enrichments ->
         local.copy(
             titleLanguage = titleLang,
             libraryEntriesMap = animeEntries.toImmutableMap(),

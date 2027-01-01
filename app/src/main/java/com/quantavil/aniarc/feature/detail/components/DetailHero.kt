@@ -411,11 +411,7 @@ internal fun DetailTopOverlayBar(
 }
 
 @Composable
-internal fun DubStatusPill(
-    dubStatus: DubStatus,
-    onScrim: Boolean,
-    modifier: Modifier = Modifier,
-) {
+internal fun DubStatusPill(dubStatus: DubStatus, onScrim: Boolean, modifier: Modifier = Modifier) {
     val (labelRes, icon) = when (dubStatus) {
         DubStatus.DUBBED -> R.string.detail_dub_sub_and_dub to Icons.Rounded.RecordVoiceOver
         DubStatus.PARTIAL_DUB -> R.string.dub_badge_partial to Icons.Rounded.Headphones
@@ -468,11 +464,7 @@ internal fun DubStatusPill(
 }
 
 @Composable
-internal fun TitleLanguagePill(
-    language: TitleLanguage,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun TitleLanguagePill(language: TitleLanguage, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val label = stringResource(
         when (language) {
             TitleLanguage.ENGLISH -> R.string.detail_lang_short_en

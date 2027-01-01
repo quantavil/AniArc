@@ -52,11 +52,7 @@ private data class GitHubAssetDto(
 )
 
 @Singleton
-class ReleaseUpdaterClient internal constructor(
-    private val httpClient: HttpClient,
-    private val json: Json,
-    private val repo: String,
-) {
+class ReleaseUpdaterClient internal constructor(private val httpClient: HttpClient, private val json: Json, private val repo: String) {
     @Inject
     constructor(
         @BaseHttpClient httpClient: HttpClient,
@@ -86,8 +82,8 @@ class ReleaseUpdaterClient internal constructor(
                 tagName = dto.tagName,
                 name = dto.name?.takeIf { it.isNotBlank() } ?: dto.tagName,
                 body = dto.body.orEmpty(),
-                htmlUrl = dto.htmlUrl.takeIf(::isAllowedReleasePageUrl).orEmpty(),
-                apkDownloadUrl = apkAsset?.browserDownloadUrl?.takeIf(::isAllowedReleaseAssetUrl),
+                htmlUrl = dto.htmlUrl.takeIf { isAllowedReleasePageUrl(it, repo) }.orEmpty(),
+                apkDownloadUrl = apkAsset?.browserDownloadUrl?.takeIf { isAllowedReleaseAssetUrl(it, repo) },
                 apkSizeBytes = apkAsset?.size?.takeIf { it > 0L },
                 apkSha256 = apkAsset?.digest
                     ?.removePrefix("sha256:")
@@ -100,14 +96,14 @@ class ReleaseUpdaterClient internal constructor(
         private const val GITHUB_ACCEPT_HEADER = "application/vnd.github+json"
         private const val USER_AGENT = "AniArc"
         private const val APK_CONTENT_TYPE = "application/vnd.android.package-archive"
-        private const val RELEASE_PAGE_PATH = "/quantavil/AniArc/releases/"
-        private const val RELEASE_ASSET_PATH = "/quantavil/AniArc/releases/download/"
         private const val GITHUB_HOST = "github.com"
         private val SHA256_HEX_REGEX = Regex("^[a-fA-F0-9]{64}$")
 
-        internal fun isAllowedReleasePageUrl(url: String): Boolean = isAllowedReleaseUrl(url, RELEASE_PAGE_PATH)
+        internal fun isAllowedReleasePageUrl(url: String, repo: String = BuildConfig.GITHUB_REPO): Boolean =
+            isAllowedReleaseUrl(url, "/$repo/releases/")
 
-        internal fun isAllowedReleaseAssetUrl(url: String): Boolean = isAllowedReleaseUrl(url, RELEASE_ASSET_PATH)
+        internal fun isAllowedReleaseAssetUrl(url: String, repo: String = BuildConfig.GITHUB_REPO): Boolean =
+            isAllowedReleaseUrl(url, "/$repo/releases/download/")
 
         private fun isAllowedReleaseUrl(url: String, requiredPathPrefix: String): Boolean {
             val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false

@@ -105,20 +105,17 @@ class MediaRepositoryImpl @Inject constructor(
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
 
-    override fun observeUpcomingAiringCandidates(
-        nowEpochSec: Long,
-        horizonEpochSec: Long,
-        limit: Int,
-    ): Flow<List<LibraryItem>> = activeProviderFlow().flatMapLatest { provider ->
-        combine(
-            enrichmentDao.observeUpcomingAiringIds(provider, nowEpochSec + 1L, horizonEpochSec, limit),
-            userEntryDao.observeLibraryJoinByType(provider, MediaType.ANIME).map { rows -> rows.map { it.toDomain() } },
-        ) { upcomingKeys, libraryItems ->
-            if (upcomingKeys.isEmpty()) return@combine emptyList()
-            val itemMap = libraryItems.associateBy { it.media.mediaKey }
-            upcomingKeys.mapNotNull { key -> itemMap[key] }
-        }
-    }.flowOn(Dispatchers.Default)
+    override fun observeUpcomingAiringCandidates(nowEpochSec: Long, horizonEpochSec: Long, limit: Int): Flow<List<LibraryItem>> =
+        activeProviderFlow().flatMapLatest { provider ->
+            combine(
+                enrichmentDao.observeUpcomingAiringIds(provider, nowEpochSec + 1L, horizonEpochSec, limit),
+                userEntryDao.observeLibraryJoinByType(provider, MediaType.ANIME).map { rows -> rows.map { it.toDomain() } },
+            ) { upcomingKeys, libraryItems ->
+                if (upcomingKeys.isEmpty()) return@combine emptyList()
+                val itemMap = libraryItems.associateBy { it.media.mediaKey }
+                upcomingKeys.mapNotNull { key -> itemMap[key] }
+            }
+        }.flowOn(Dispatchers.Default)
 
     override fun observeEntry(malId: Int, type: MediaType): Flow<UserEntry?> = activeProviderFlow()
         .flatMapLatest { provider -> userEntryDao.observeVisibleById(provider, malId, type) }
@@ -208,11 +205,8 @@ class MediaRepositoryImpl @Inject constructor(
         return getMediaDetailByKey(mediaKey = mediaKey, externalIds = externalIds, type = type)
     }
 
-    override suspend fun getMediaDetailByKey(
-        mediaKey: String,
-        externalIds: ExternalIds,
-        type: MediaType,
-    ): Result<MediaDetail> = getMediaDetailResultByKey(mediaKey, externalIds, type).map { it.detail }
+    override suspend fun getMediaDetailByKey(mediaKey: String, externalIds: ExternalIds, type: MediaType): Result<MediaDetail> =
+        getMediaDetailResultByKey(mediaKey, externalIds, type).map { it.detail }
 
     override suspend fun getMediaDetailResultByKey(
         mediaKey: String,
@@ -610,25 +604,17 @@ class MediaRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun getMediaIdsNeedingEnrichment(
-        type: MediaType,
-        staleBeforeMs: Long,
-        limit: Int,
-    ): List<Int> = enrichmentDao.getStaleMediaIds(type, staleBeforeMs, limit)
+    override suspend fun getMediaIdsNeedingEnrichment(type: MediaType, staleBeforeMs: Long, limit: Int): List<Int> =
+        enrichmentDao.getStaleMediaIds(type, staleBeforeMs, limit)
 
-    override suspend fun getReleasingAnimeIdsNeedingAiring(
-        staleBeforeMs: Long,
-        limit: Int,
-    ): List<Int> = enrichmentDao.getStaleReleasingAnimeIds(staleBeforeMs, limit)
+    override suspend fun getReleasingAnimeIdsNeedingAiring(staleBeforeMs: Long, limit: Int): List<Int> =
+        enrichmentDao.getStaleReleasingAnimeIds(staleBeforeMs, limit)
 
     override suspend fun cancelAndClearSession(clearAuthPrefs: suspend () -> Unit) {
         clearProviderSession(TrackerProvider.MAL, clearAuthPrefs)
     }
 
-    override suspend fun clearProviderSession(
-        provider: TrackerProvider,
-        clearAuthPrefs: suspend () -> Unit,
-    ) {
+    override suspend fun clearProviderSession(provider: TrackerProvider, clearAuthPrefs: suspend () -> Unit) {
         syncEngine.nextSessionEpoch()
         syncScheduler.cancelAllSyncWork()
         syncEngine.withSyncLock {
@@ -659,9 +645,7 @@ class MediaRepositoryImpl @Inject constructor(
         trackerRegistry.requireService(activeProvider()).fetchRankings(type, rankingType)
     }
 
-    private suspend fun fetchAndCacheMedia(
-        fetch: suspend () -> Result<List<MediaItem>>,
-    ): Result<List<MediaItem>> = fetch()
+    private suspend fun fetchAndCacheMedia(fetch: suspend () -> Result<List<MediaItem>>): Result<List<MediaItem>> = fetch()
         .map { items -> items.distinctBy { resolveMediaKey(it.mediaKey, it.malId, it.anilistId) } }
         .onSuccess { items -> upsertMediaItems(items) }
 }

@@ -56,7 +56,8 @@ private class FakeExploreMediaRepository(
 
     override fun observeLibrary(type: MediaType?): Flow<List<LibraryItem>> = emptyFlow()
     override fun observeContinueTracking(type: MediaType?, limit: Int): Flow<List<LibraryItem>> = emptyFlow()
-    override fun observeUpcomingAiringCandidates(nowEpochSec: Long, horizonEpochSec: Long, limit: Int): Flow<List<LibraryItem>> = emptyFlow()
+    override fun observeUpcomingAiringCandidates(nowEpochSec: Long, horizonEpochSec: Long, limit: Int): Flow<List<LibraryItem>> =
+        emptyFlow()
     override fun observeEntry(malId: Int, type: MediaType): Flow<UserEntry?> = emptyFlow()
     override fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?> = emptyFlow()
     override fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?> = emptyFlow()
@@ -71,10 +72,12 @@ private class FakeExploreMediaRepository(
     override fun observeStats(type: MediaType?): Flow<StatsSnapshot> = flowOf(StatsSnapshot())
 
     override suspend fun getMediaDetail(malId: Int, type: MediaType): Result<MediaDetail> = Result.failure(UnsupportedOperationException())
-    override suspend fun incrementProgress(malId: Int, type: MediaType): Result<ProgressUpdateResult> = Result.failure(UnsupportedOperationException())
+    override suspend fun incrementProgress(malId: Int, type: MediaType): Result<ProgressUpdateResult> =
+        Result.failure(UnsupportedOperationException())
     override suspend fun restoreEntry(entry: UserEntry): Result<Unit> = Result.success(Unit)
     override suspend fun saveEntry(entry: UserEntry): Result<UserEntry> = Result.success(entry)
-    override suspend fun addToLibrary(media: MediaItem, status: ListStatus): Result<UserEntry> = Result.failure(UnsupportedOperationException())
+    override suspend fun addToLibrary(media: MediaItem, status: ListStatus): Result<UserEntry> =
+        Result.failure(UnsupportedOperationException())
     override suspend fun markForDeletion(malId: Int, type: MediaType): Result<Unit> = Result.success(Unit)
     override suspend fun upsertMediaItems(items: List<MediaItem>) = Unit
     override suspend fun upsertEnrichments(enrichments: List<AiringEnrichment>) = Unit
@@ -118,10 +121,8 @@ private class FakeExploreMediaRepository(
     override suspend fun fetchRankings(type: MediaType, rankingType: String): Result<List<MediaItem>> = Result.success(emptyList())
 }
 
-private class MutableAllowNsfwPrefs(
-    private val delegate: PreferencesRepository,
-    initial: AppPreferences = AppPreferences(),
-) : PreferencesRepository by delegate {
+private class MutableAllowNsfwPrefs(private val delegate: PreferencesRepository, initial: AppPreferences = AppPreferences()) :
+    PreferencesRepository by delegate {
     private val state = MutableStateFlow(initial)
     override val currentPreferences: AppPreferences
         get() = state.value

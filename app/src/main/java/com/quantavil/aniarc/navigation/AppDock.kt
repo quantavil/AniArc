@@ -65,19 +65,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
 
-internal data class DockTabItem(
-    val route: AppRoute,
-    val labelRes: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-)
+internal data class DockTabItem(val route: AppRoute, val labelRes: Int, val selectedIcon: ImageVector, val unselectedIcon: ImageVector)
 
 @Stable
-internal class DockState(
-    private val foldAfterPx: Float,
-    private val unfoldAfterPx: Float,
-    initialCanFold: Boolean,
-) {
+internal class DockState(private val foldAfterPx: Float, private val unfoldAfterPx: Float, initialCanFold: Boolean) {
     var canFold by mutableStateOf(initialCanFold)
     var folded by mutableStateOf(false)
         private set
@@ -95,11 +86,7 @@ internal class DockState(
     }
 
     val connection = object : NestedScrollConnection {
-        override fun onPostScroll(
-            consumed: Offset,
-            available: Offset,
-            source: NestedScrollSource,
-        ): Offset {
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             if (!canFold || consumed.y == 0f) {
                 if (available.y > 0f) unfold()
                 return Offset.Zero
@@ -368,10 +355,7 @@ internal fun AppFloatingDock(
     }
 }
 
-private data class DockTabSizing(
-    val openTab: Dp,
-    val closedTab: Dp,
-)
+private data class DockTabSizing(val openTab: Dp, val closedTab: Dp)
 
 @Composable
 private fun measureDockTabSizing(tabs: List<DockTabItem>): DockTabSizing {

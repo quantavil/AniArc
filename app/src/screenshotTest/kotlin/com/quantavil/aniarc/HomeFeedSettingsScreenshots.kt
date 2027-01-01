@@ -14,10 +14,7 @@ private fun buildHomeFeedSettingsFixture(): AppPreferences = AppPreferences(
 )
 
 @Composable
-private fun HomeFeedSettingsPreview(
-    darkTheme: Boolean,
-    oledBlack: Boolean,
-) {
+private fun HomeFeedSettingsPreview(darkTheme: Boolean, oledBlack: Boolean) {
     AniArcTheme(
         darkTheme = darkTheme,
         dynamicColor = false,

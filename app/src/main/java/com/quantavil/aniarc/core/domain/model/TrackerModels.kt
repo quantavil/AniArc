@@ -6,10 +6,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @Serializable
-enum class TrackerProvider(
-    val id: String,
-    val displayName: String,
-) {
+enum class TrackerProvider(val id: String, val displayName: String) {
     MAL("mal", "MyAnimeList"),
     ANILIST("anilist", "AniList"),
     ;
@@ -24,9 +21,7 @@ enum class TrackerProvider(
 
 @Serializable
 @JvmInline
-value class MediaKey(
-    val value: String,
-) {
+value class MediaKey(val value: String) {
     init {
         require(value.isNotBlank()) { "MediaKey must not be blank" }
     }
@@ -63,10 +58,7 @@ value class MediaKey(
             return MediaKey("$ANILIST_PREFIX:$anilistId")
         }
 
-        fun forIds(
-            malId: Int?,
-            anilistId: Int?,
-        ): MediaKey = when {
+        fun forIds(malId: Int?, anilistId: Int?): MediaKey = when {
             malId != null && malId > 0 -> forMal(malId)
             anilistId != null && anilistId > 0 -> forAniList(anilistId)
             else -> throw IllegalArgumentException("At least one positive external ID is required (malId=$malId, anilistId=$anilistId)")
@@ -81,10 +73,7 @@ value class MediaKey(
 
 @Immutable
 @Serializable
-data class ExternalIds(
-    val malId: Int? = null,
-    val anilistId: Int? = null,
-) {
+data class ExternalIds(val malId: Int? = null, val anilistId: Int? = null) {
     fun primaryKey(): MediaKey = MediaKey.forIds(malId = malId, anilistId = anilistId)
 
     fun hasMalId(): Boolean = malId != null && malId > 0

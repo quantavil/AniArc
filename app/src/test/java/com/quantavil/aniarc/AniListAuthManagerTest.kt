@@ -32,11 +32,7 @@ private class ProviderScopedInMemoryTokenStore : TokenStore {
         ?.let { TokenReadResult.Valid(it) }
         ?: TokenReadResult.Missing
 
-    override suspend fun saveTokens(
-        providerId: String,
-        tokens: TokenPair,
-        requireRefreshToken: Boolean,
-    ) {
+    override suspend fun saveTokens(providerId: String, tokens: TokenPair, requireRefreshToken: Boolean) {
         if (requireRefreshToken) {
             require(!tokens.refreshToken.isNullOrBlank()) { "refreshToken required for $providerId" }
         }
@@ -48,11 +44,7 @@ private class ProviderScopedInMemoryTokenStore : TokenStore {
         pkceByProvider.remove(providerId)
     }
 
-    override suspend fun savePkceSession(
-        providerId: String,
-        codeVerifier: String,
-        state: String,
-    ) {
+    override suspend fun savePkceSession(providerId: String, codeVerifier: String, state: String) {
         pkceByProvider[providerId] = PkceSession(codeVerifier = codeVerifier, state = state)
     }
 

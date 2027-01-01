@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -61,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,20 +114,28 @@ import com.quantavil.aniarc.core.domain.model.UserEntry
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.time.format.DateTimeParseException
 import kotlin.math.roundToInt
 
 private fun isValidCalendarDate(raw: String): Boolean {
     val candidate = raw.trim()
     if (candidate.isEmpty()) return true
-    return runCatching { LocalDate.parse(candidate, DateFormatters.STRICT_ISO_DATE) }.isSuccess
+    return try {
+        LocalDate.parse(candidate, DateFormatters.STRICT_ISO_DATE)
+        true
+    } catch (_: DateTimeParseException) {
+        false
+    }
 }
 
-private fun parseIsoToUtcMillis(raw: String): Long? = runCatching {
+private fun parseIsoToUtcMillis(raw: String): Long? = try {
     LocalDate.parse(raw.trim(), DateFormatters.STRICT_ISO_DATE)
         .atStartOfDay(ZoneOffset.UTC)
         .toInstant()
         .toEpochMilli()
-}.getOrNull()
+} catch (_: DateTimeParseException) {
+    null
+}
 
 private fun formatUtcMillisToIso(epochMillis: Long): String = Instant
     .ofEpochMilli(epochMillis)
@@ -210,16 +220,17 @@ internal fun EntryEditorSheetContent(
     val haptics = LocalHapticFeedback.current
     val today = remember { LocalDate.now().format(DateFormatters.STRICT_ISO_DATE) }
 
-    var status by remember(entry.malId, entry.mediaType) { mutableStateOf(entry.status) }
-    var progress by remember(entry.malId, entry.mediaType) { mutableIntStateOf(entry.progress) }
-    var progressText by remember(entry.malId, entry.mediaType) { mutableStateOf(entry.progress.toString()) }
-    var volumesProgress by remember(entry.malId, entry.mediaType) { mutableIntStateOf(entry.volumesProgress) }
-    var volumesText by remember(entry.malId, entry.mediaType) { mutableStateOf(entry.volumesProgress.toString()) }
-    var score by remember(entry.malId, entry.mediaType) { mutableIntStateOf(entry.score) }
-    var startDate by remember(entry.malId, entry.mediaType) { mutableStateOf(entry.startDate.orEmpty()) }
-    var finishDate by remember(entry.malId, entry.mediaType) { mutableStateOf(entry.finishDate.orEmpty()) }
-    var repeatCount by remember(entry.malId, entry.mediaType) { mutableIntStateOf(entry.repeatCount) }
-    var notes by remember(entry.malId, entry.mediaType) { mutableStateOf(entry.notes.orEmpty()) }
+    val stateKey = arrayOf<Any>(entry.mediaKey, entry.mediaType.name, entry.provider.id)
+    var status by rememberSaveable(*stateKey) { mutableStateOf(entry.status) }
+    var progress by rememberSaveable(*stateKey) { mutableIntStateOf(entry.progress) }
+    var progressText by rememberSaveable(*stateKey) { mutableStateOf(entry.progress.toString()) }
+    var volumesProgress by rememberSaveable(*stateKey) { mutableIntStateOf(entry.volumesProgress) }
+    var volumesText by rememberSaveable(*stateKey) { mutableStateOf(entry.volumesProgress.toString()) }
+    var score by rememberSaveable(*stateKey) { mutableIntStateOf(entry.score) }
+    var startDate by rememberSaveable(*stateKey) { mutableStateOf(entry.startDate.orEmpty()) }
+    var finishDate by rememberSaveable(*stateKey) { mutableStateOf(entry.finishDate.orEmpty()) }
+    var repeatCount by rememberSaveable(*stateKey) { mutableIntStateOf(entry.repeatCount) }
+    var notes by rememberSaveable(*stateKey) { mutableStateOf(entry.notes.orEmpty()) }
     var activeDatePicker by remember { mutableStateOf<ActiveDatePicker?>(null) }
 
     val startDateError = startDate.isNotBlank() && !isValidCalendarDate(startDate)
@@ -229,7 +240,8 @@ internal fun EntryEditorSheetContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .imePadding(),
     ) {
         // Melted 16:9 Banner Header
         EditorBannerHeader(
@@ -774,11 +786,7 @@ private fun EditorBannerHeader(
 }
 
 @Composable
-private fun EditorStatusPillRow(
-    selectedStatus: ListStatus,
-    mediaType: MediaType,
-    onSelect: (ListStatus) -> Unit,
-) {
+private fun EditorStatusPillRow(selectedStatus: ListStatus, mediaType: MediaType, onSelect: (ListStatus) -> Unit) {
     ExpressiveChoicePills(
         options = ListStatus.entries,
         selected = selectedStatus,
@@ -1151,11 +1159,7 @@ private fun InlineDateCard(
 }
 
 @Composable
-private fun CompactCountStepper(
-    value: Int,
-    onDecrement: () -> Unit,
-    onIncrement: () -> Unit,
-) {
+private fun CompactCountStepper(value: Int, onDecrement: () -> Unit, onIncrement: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val canDecrement = value > 0
     val canIncrement = value < 999
@@ -1230,12 +1234,7 @@ private fun CompactCountStepper(
 }
 
 @Composable
-private fun EditorSection(
-    title: String,
-    hint: String? = null,
-    hintHighlight: Boolean = false,
-    content: @Composable () -> Unit,
-) {
+private fun EditorSection(title: String, hint: String? = null, hintHighlight: Boolean = false, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

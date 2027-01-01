@@ -42,14 +42,9 @@ data class StatsUiState(
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
 )
 
-private data class ComputedScopeStats(
-    val stats: StatsSnapshot,
-    val topRatedItems: List<LibraryItem>,
-)
+private data class ComputedScopeStats(val stats: StatsSnapshot, val topRatedItems: List<LibraryItem>)
 
-private data class ComputedAllScopes(
-    val byScope: Map<MediaType?, ComputedScopeStats>,
-)
+private data class ComputedAllScopes(val byScope: Map<MediaType?, ComputedScopeStats>)
 
 @HiltViewModel
 class StatsViewModel @Inject constructor(

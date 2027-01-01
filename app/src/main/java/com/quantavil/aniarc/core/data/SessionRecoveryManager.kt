@@ -86,11 +86,7 @@ class SessionRecoveryManager @Inject constructor(
         NotificationManagerCompat.from(context).cancelAll()
     }
 
-    private suspend fun clearProviderAuthState(
-        provider: TrackerProvider,
-        malSignedIn: Boolean,
-        aniListSignedIn: Boolean,
-    ) {
+    private suspend fun clearProviderAuthState(provider: TrackerProvider, malSignedIn: Boolean, aniListSignedIn: Boolean) {
         when (provider) {
             TrackerProvider.MAL -> {
                 malAuthManager.clearSession()

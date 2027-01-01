@@ -9,11 +9,7 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import dagger.hilt.android.EntryPointAccessors
 
 class IncrementProgressAction : ActionCallback {
-    override suspend fun onAction(
-        context: Context,
-        glanceId: GlanceId,
-        parameters: ActionParameters,
-    ) {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val mediaKey = parameters[KEY_MEDIA_KEY]?.takeIf { it.isNotBlank() }
         val malId = parameters[KEY_MAL_ID]
         val mediaTypeName = parameters[KEY_MEDIA_TYPE] ?: return

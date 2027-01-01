@@ -33,11 +33,7 @@ import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 
 @Composable
-internal fun DetailTabBar(
-    selectedTab: DetailTab,
-    onSelectTab: (DetailTab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun DetailTabBar(selectedTab: DetailTab, onSelectTab: (DetailTab) -> Unit, modifier: Modifier = Modifier) {
     val overviewLabel = stringResource(R.string.detail_tab_overview)
     val reviewsLabel = stringResource(R.string.detail_tab_reviews)
     val charactersLabel = stringResource(R.string.detail_tab_characters)

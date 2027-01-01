@@ -8,12 +8,7 @@ import java.time.format.DateTimeFormatter
  * clamped to [0, maxMs].
  */
 object RetryAfterParser {
-    fun parseMs(
-        headerValue: String?,
-        nowMs: Long,
-        maxMs: Long,
-        minimumMs: Long = 0L,
-    ): Long? {
+    fun parseMs(headerValue: String?, nowMs: Long, maxMs: Long, minimumMs: Long = 0L): Long? {
         val raw = headerValue?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val seconds = raw.toLongOrNull()
         if (seconds != null) {

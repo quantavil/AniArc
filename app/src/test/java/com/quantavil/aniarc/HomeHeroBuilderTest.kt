@@ -25,11 +25,7 @@ import org.junit.Test
 
 class HomeHeroBuilderTest {
 
-    private fun anime(
-        id: Int,
-        format: String = "tv",
-        title: String = "Anime $id",
-    ): MediaItem = MediaItem(
+    private fun anime(id: Int, format: String = "tv", title: String = "Anime $id"): MediaItem = MediaItem(
         malId = id,
         mediaType = MediaType.ANIME,
         titleRomaji = title,

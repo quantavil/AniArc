@@ -193,9 +193,7 @@ class SettingsViewModel @Inject constructor(
         if (transientState.value.isConnectingAniList) return
         transientState.update { it.copy(isConnectingAniList = true) }
         try {
-            val tokenResult = runCatchingNonCancel {
-                aniListAuthManager.handleCallbackUri(uri).getOrThrow()
-            }
+            val tokenResult = aniListAuthManager.handleCallbackUri(uri)
             if (tokenResult.isFailure) {
                 val error = tokenResult.exceptionOrNull()
                 if (error !is AniListAuthCancelledException) {

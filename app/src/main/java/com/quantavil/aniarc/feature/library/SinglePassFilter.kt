@@ -11,11 +11,7 @@ import java.util.Locale
  * Pure single-pass O(N) fused filter followed by deterministic sort for Library lists.
  * Uses Set<String>.containsAll on media.genres so genre matching stays linear.
  */
-fun filterLibraryEntries(
-    entries: List<LibraryItem>,
-    filter: FilterState,
-    titleLang: TitleLanguage,
-): List<LibraryItem> {
+fun filterLibraryEntries(entries: List<LibraryItem>, filter: FilterState, titleLang: TitleLanguage): List<LibraryItem> {
     val q = filter.query.trim().lowercase(Locale.ROOT)
     val scoreRange = filter.scoreRange
     val yearRange = filter.yearRange
@@ -23,6 +19,7 @@ fun filterLibraryEntries(
     val genres = filter.genres
     val status = filter.status
     val useMalScore = filter.useMalScoreForRange
+    val normalizedFilterGenres = genres.mapTo(hashSetOf()) { it.trim().lowercase() }
 
     val filtered = buildList(entries.size) {
         for (item in entries) {
@@ -41,7 +38,10 @@ fun filterLibraryEntries(
                 if (year == null || year !in yearRange) continue
             }
             if (formats.isNotEmpty() && item.media.format !in formats) continue
-            if (genres.isNotEmpty() && !item.media.genres.containsAll(genres)) continue
+            if (normalizedFilterGenres.isNotEmpty()) {
+                val itemGenres = item.media.genres.mapTo(hashSetOf()) { it.trim().lowercase() }
+                if (!itemGenres.containsAll(normalizedFilterGenres)) continue
+            }
             if (q.isNotEmpty() && !item.matchesQuery(q, titleLang)) continue
             add(item)
         }
@@ -96,11 +96,7 @@ fun collectAvailableFormats(entries: List<LibraryItem>): List<String> {
     return formatSet.sortedWith(String.CASE_INSENSITIVE_ORDER)
 }
 
-private fun buildComparator(
-    sortField: SortField,
-    ascending: Boolean,
-    titleLang: TitleLanguage,
-): Comparator<LibraryItem> {
+private fun buildComparator(sortField: SortField, ascending: Boolean, titleLang: TitleLanguage): Comparator<LibraryItem> {
     val titleTieBreaker = Comparator<LibraryItem> { a, b ->
         String.CASE_INSENSITIVE_ORDER.compare(
             a.media.displayTitle(titleLang),

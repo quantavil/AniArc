@@ -3,6 +3,7 @@ package com.quantavil.aniarc.navigation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 
 /**
  * In-process handoff for notification taps. The non-exported [com.quantavil.aniarc.AiringNotificationActivity]
@@ -16,9 +17,5 @@ object NotificationDeepLinkBus {
         pendingRoute.value = route
     }
 
-    fun consume(): AppRoute? {
-        val route = pendingRoute.value
-        pendingRoute.value = null
-        return route
-    }
+    fun consume(): AppRoute? = pendingRoute.getAndUpdate { null }
 }

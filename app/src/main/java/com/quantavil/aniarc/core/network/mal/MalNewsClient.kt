@@ -108,10 +108,7 @@ class MalNewsClient internal constructor(
         }
     }
 
-    suspend fun fetchArticleDetail(
-        url: String,
-        forceRefresh: Boolean = false,
-    ): Result<NewsArticleDetail> {
+    suspend fun fetchArticleDetail(url: String, forceRefresh: Boolean = false): Result<NewsArticleDetail> {
         val normalizedUrl = normalizeArticleUrl(url)
         if (!isPinnedMalNewsUrl(normalizedUrl)) {
             return Result.failure(IllegalArgumentException("Invalid article URL"))
@@ -360,7 +357,4 @@ class MalNewsClient internal constructor(
     }
 }
 
-class MalNewsException(
-    val statusCode: Int,
-    override val message: String,
-) : Exception(message)
+class MalNewsException(val statusCode: Int, override val message: String) : Exception(message)

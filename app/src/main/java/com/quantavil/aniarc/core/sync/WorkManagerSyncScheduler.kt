@@ -18,9 +18,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class WorkManagerSyncScheduler @Inject constructor(
-    @ApplicationContext private val context: Context,
-) : SyncScheduler {
+class WorkManagerSyncScheduler @Inject constructor(@ApplicationContext private val context: Context) : SyncScheduler {
 
     private val workManager: WorkManager
         get() = WorkManager.getInstance(context)

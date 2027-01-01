@@ -77,11 +77,7 @@ internal class ExploreItemActions(
         }
     }
 
-    fun enrichMissingItems(
-        items: List<MediaItem>,
-        type: MediaType,
-        currentEnrichments: Map<Pair<String, MediaType>, AiringEnrichment>,
-    ) {
+    fun enrichMissingItems(items: List<MediaItem>, type: MediaType, currentEnrichments: Map<Pair<String, MediaType>, AiringEnrichment>) {
         val missingIds = items
             .asSequence()
             .filter { it.mediaType == type && it.malId > 0 }

@@ -13,10 +13,7 @@ data class JikanImageSetDto(
 )
 
 @Serializable
-data class JikanImagesDto(
-    val jpg: JikanImageSetDto? = null,
-    val webp: JikanImageSetDto? = null,
-) {
+data class JikanImagesDto(val jpg: JikanImageSetDto? = null, val webp: JikanImageSetDto? = null) {
     fun bestUrl(): String? = webp?.largeImageUrl?.takeIf { it.isNotBlank() }
         ?: jpg?.largeImageUrl?.takeIf { it.isNotBlank() }
         ?: webp?.imageUrl?.takeIf { it.isNotBlank() }
@@ -32,9 +29,7 @@ data class JikanImagesDto(
 // --- Reviews ---
 
 @Serializable
-data class JikanReviewsResponseDto(
-    val data: List<JikanReviewDto> = emptyList(),
-)
+data class JikanReviewsResponseDto(val data: List<JikanReviewDto> = emptyList())
 
 @Serializable
 data class JikanReviewDto(
@@ -64,17 +59,12 @@ data class JikanReviewReactionsDto(
 )
 
 @Serializable
-data class JikanReviewUserDto(
-    val username: String? = null,
-    val images: JikanImagesDto? = null,
-)
+data class JikanReviewUserDto(val username: String? = null, val images: JikanImagesDto? = null)
 
 // --- Characters ---
 
 @Serializable
-data class JikanCharactersResponseDto(
-    val data: List<JikanCharacterEdgeDto> = emptyList(),
-)
+data class JikanCharactersResponseDto(val data: List<JikanCharacterEdgeDto> = emptyList())
 
 @Serializable
 data class JikanCharacterEdgeDto(
@@ -85,31 +75,18 @@ data class JikanCharacterEdgeDto(
 )
 
 @Serializable
-data class JikanCharacterDto(
-    @SerialName("mal_id") val malId: Int = 0,
-    val name: String? = null,
-    val images: JikanImagesDto? = null,
-)
+data class JikanCharacterDto(@SerialName("mal_id") val malId: Int = 0, val name: String? = null, val images: JikanImagesDto? = null)
 
 @Serializable
-data class JikanVoiceActorEdgeDto(
-    val person: JikanPersonDto? = null,
-    val language: String? = null,
-)
+data class JikanVoiceActorEdgeDto(val person: JikanPersonDto? = null, val language: String? = null)
 
 @Serializable
-data class JikanPersonDto(
-    @SerialName("mal_id") val malId: Int = 0,
-    val name: String? = null,
-    val images: JikanImagesDto? = null,
-)
+data class JikanPersonDto(@SerialName("mal_id") val malId: Int = 0, val name: String? = null, val images: JikanImagesDto? = null)
 
 // --- Statistics ---
 
 @Serializable
-data class JikanStatisticsResponseDto(
-    val data: JikanStatisticsDto? = null,
-)
+data class JikanStatisticsResponseDto(val data: JikanStatisticsDto? = null)
 
 @Serializable
 data class JikanStatisticsDto(
@@ -125,18 +102,12 @@ data class JikanStatisticsDto(
 )
 
 @Serializable
-data class JikanScoreBucketDto(
-    val score: Int? = null,
-    val votes: Int? = null,
-    val percentage: Float? = null,
-)
+data class JikanScoreBucketDto(val score: Int? = null, val votes: Int? = null, val percentage: Float? = null)
 
 // --- Videos ---
 
 @Serializable
-data class JikanVideosResponseDto(
-    val data: JikanVideosDataDto? = null,
-)
+data class JikanVideosResponseDto(val data: JikanVideosDataDto? = null)
 
 @Serializable
 data class JikanVideosDataDto(
@@ -146,10 +117,7 @@ data class JikanVideosDataDto(
 )
 
 @Serializable
-data class JikanPromoDto(
-    val title: String? = null,
-    val trailer: JikanTrailerDto? = null,
-)
+data class JikanPromoDto(val title: String? = null, val trailer: JikanTrailerDto? = null)
 
 @Serializable
 data class JikanTrailerDto(
@@ -162,10 +130,7 @@ data class JikanTrailerDto(
 )
 
 @Serializable
-data class JikanMusicVideoDto(
-    val title: String? = null,
-    val video: JikanTrailerDto? = null,
-)
+data class JikanMusicVideoDto(val title: String? = null, val video: JikanTrailerDto? = null)
 
 @Serializable
 data class JikanEpisodeVideoDto(
@@ -178,15 +143,10 @@ data class JikanEpisodeVideoDto(
 // --- Themes ---
 
 @Serializable
-data class JikanThemesResponseDto(
-    val data: JikanThemesDto? = null,
-)
+data class JikanThemesResponseDto(val data: JikanThemesDto? = null)
 
 @Serializable
-data class JikanThemesDto(
-    val openings: List<String> = emptyList(),
-    val endings: List<String> = emptyList(),
-)
+data class JikanThemesDto(val openings: List<String> = emptyList(), val endings: List<String> = emptyList())
 
 // --- Pagination & Genres ---
 
@@ -198,39 +158,24 @@ data class JikanPaginationDto(
 )
 
 @Serializable
-data class JikanGenresResponseDto(
-    val data: List<JikanGenreDto> = emptyList(),
-)
+data class JikanGenresResponseDto(val data: List<JikanGenreDto> = emptyList())
 
 @Serializable
-data class JikanGenreDto(
-    @SerialName("mal_id") val malId: Int = 0,
-    val name: String? = null,
-    val count: Int? = null,
-)
+data class JikanGenreDto(@SerialName("mal_id") val malId: Int = 0, val name: String? = null, val count: Int? = null)
 
 @Serializable
-data class JikanPublishedDto(
-    val prop: JikanPublishedPropDto? = null,
-)
+data class JikanPublishedDto(val prop: JikanPublishedPropDto? = null)
 
 @Serializable
-data class JikanPublishedPropDto(
-    val from: JikanDatePartDto? = null,
-)
+data class JikanPublishedPropDto(val from: JikanDatePartDto? = null)
 
 @Serializable
-data class JikanDatePartDto(
-    val year: Int? = null,
-)
+data class JikanDatePartDto(val year: Int? = null)
 
 // --- Top Anime ---
 
 @Serializable
-data class JikanTopAnimeResponseDto(
-    val pagination: JikanPaginationDto? = null,
-    val data: List<JikanTopAnimeDto> = emptyList(),
-)
+data class JikanTopAnimeResponseDto(val pagination: JikanPaginationDto? = null, val data: List<JikanTopAnimeDto> = emptyList())
 
 @Serializable
 data class JikanTopAnimeDto(
@@ -257,23 +202,15 @@ data class JikanTopAnimeDto(
 )
 
 @Serializable
-data class JikanNameDto(
-    val name: String? = null,
-)
+data class JikanNameDto(val name: String? = null)
 
 // --- Entity details (people, characters, producers, magazines) ---
 
 @Serializable
-data class JikanMediaRefDto(
-    @SerialName("mal_id") val malId: Int = 0,
-    val title: String? = null,
-    val images: JikanImagesDto? = null,
-)
+data class JikanMediaRefDto(@SerialName("mal_id") val malId: Int = 0, val title: String? = null, val images: JikanImagesDto? = null)
 
 @Serializable
-data class JikanPersonFullResponseDto(
-    val data: JikanPersonFullDto? = null,
-)
+data class JikanPersonFullResponseDto(val data: JikanPersonFullDto? = null)
 
 @Serializable
 data class JikanPersonFullDto(
@@ -292,28 +229,16 @@ data class JikanPersonFullDto(
 )
 
 @Serializable
-data class JikanPersonVoiceDto(
-    val role: String? = null,
-    val anime: JikanMediaRefDto? = null,
-    val character: JikanCharacterDto? = null,
-)
+data class JikanPersonVoiceDto(val role: String? = null, val anime: JikanMediaRefDto? = null, val character: JikanCharacterDto? = null)
 
 @Serializable
-data class JikanPersonAnimePositionDto(
-    val position: String? = null,
-    val anime: JikanMediaRefDto? = null,
-)
+data class JikanPersonAnimePositionDto(val position: String? = null, val anime: JikanMediaRefDto? = null)
 
 @Serializable
-data class JikanPersonMangaPositionDto(
-    val position: String? = null,
-    val manga: JikanMediaRefDto? = null,
-)
+data class JikanPersonMangaPositionDto(val position: String? = null, val manga: JikanMediaRefDto? = null)
 
 @Serializable
-data class JikanCharacterFullResponseDto(
-    val data: JikanCharacterFullDto? = null,
-)
+data class JikanCharacterFullResponseDto(val data: JikanCharacterFullDto? = null)
 
 @Serializable
 data class JikanCharacterFullDto(
@@ -329,27 +254,16 @@ data class JikanCharacterFullDto(
 )
 
 @Serializable
-data class JikanCharacterAnimeDto(
-    val role: String? = null,
-    val anime: JikanMediaRefDto? = null,
-)
+data class JikanCharacterAnimeDto(val role: String? = null, val anime: JikanMediaRefDto? = null)
 
 @Serializable
-data class JikanCharacterMangaDto(
-    val role: String? = null,
-    val manga: JikanMediaRefDto? = null,
-)
+data class JikanCharacterMangaDto(val role: String? = null, val manga: JikanMediaRefDto? = null)
 
 @Serializable
-data class JikanProducerFullResponseDto(
-    val data: JikanProducerFullDto? = null,
-)
+data class JikanProducerFullResponseDto(val data: JikanProducerFullDto? = null)
 
 @Serializable
-data class JikanProducerTitleDto(
-    val type: String? = null,
-    val title: String? = null,
-)
+data class JikanProducerTitleDto(val type: String? = null, val title: String? = null)
 
 @Serializable
 data class JikanProducerFullDto(
@@ -363,10 +277,7 @@ data class JikanProducerFullDto(
 )
 
 @Serializable
-data class JikanMangaListResponseDto(
-    val pagination: JikanPaginationDto? = null,
-    val data: List<JikanMangaSummaryDto> = emptyList(),
-)
+data class JikanMangaListResponseDto(val pagination: JikanPaginationDto? = null, val data: List<JikanMangaSummaryDto> = emptyList())
 
 @Serializable
 data class JikanMangaSummaryDto(

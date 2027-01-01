@@ -29,11 +29,7 @@ import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 
 @Composable
-internal fun DetailLoadingSkeleton(
-    heroHeight: Dp,
-    wide: Boolean,
-    modifier: Modifier = Modifier,
-) {
+internal fun DetailLoadingSkeleton(heroHeight: Dp, wide: Boolean, modifier: Modifier = Modifier) {
     if (wide) {
         Row(
             modifier = modifier.fillMaxSize(),
@@ -211,9 +207,7 @@ internal fun DetailLoadingSkeleton(
 }
 
 @Composable
-internal fun ReviewCardSkeleton(
-    modifier: Modifier = Modifier,
-) {
+internal fun ReviewCardSkeleton(modifier: Modifier = Modifier) {
     Surface(
         shape = AniArcShapeTokens.PosterCard,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -259,9 +253,7 @@ internal fun ReviewCardSkeleton(
 }
 
 @Composable
-internal fun CharacterCardSkeleton(
-    modifier: Modifier = Modifier,
-) {
+internal fun CharacterCardSkeleton(modifier: Modifier = Modifier) {
     Surface(
         shape = AniArcShapeTokens.PosterCard,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -307,9 +299,7 @@ internal fun CharacterCardSkeleton(
 }
 
 @Composable
-internal fun StatsMediaSkeleton(
-    modifier: Modifier = Modifier,
-) {
+internal fun StatsMediaSkeleton(modifier: Modifier = Modifier) {
     Column(
         verticalArrangement = Arrangement.spacedBy(AniArcSpacing.SectionVertical),
         modifier = modifier.fillMaxWidth(),

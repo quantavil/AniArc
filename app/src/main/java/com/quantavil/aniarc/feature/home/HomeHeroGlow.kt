@@ -55,12 +55,7 @@ private class HeroGlowBrushCache {
  * pure black without full-screen overdraw or per-frame Brush allocations.
  */
 @Composable
-internal fun HomeHeroGlow(
-    items: List<HeroBannerItem>,
-    pager: PagerState,
-    scrolled: () -> Float,
-    modifier: Modifier = Modifier,
-) {
+internal fun HomeHeroGlow(items: List<HeroBannerItem>, pager: PagerState, scrolled: () -> Float, modifier: Modifier = Modifier) {
     if (items.isEmpty()) return
 
     val background = MaterialTheme.colorScheme.background

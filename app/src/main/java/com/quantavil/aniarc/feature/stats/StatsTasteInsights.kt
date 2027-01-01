@@ -121,11 +121,7 @@ internal fun TasteInsightsSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TasteDeltaCard(
-    deltaItem: RatingDeltaItem,
-    titleLanguage: TitleLanguage,
-    onClick: () -> Unit,
-) {
+private fun TasteDeltaCard(deltaItem: RatingDeltaItem, titleLanguage: TitleLanguage, onClick: () -> Unit) {
     val item = deltaItem.item
     val title = item.media.displayTitle(titleLanguage)
     val isPositive = deltaItem.delta >= 0f

@@ -90,10 +90,7 @@ internal data class ExtraRankingSpec(
     val rankingType: String,
 )
 
-internal data class HeroTrailerInfo(
-    val youtubeId: String?,
-    val watchUrl: String?,
-)
+internal data class HeroTrailerInfo(val youtubeId: String?, val watchUrl: String?)
 
 internal data class HomeRemoteState(
     val isInitialized: Boolean = false,
@@ -119,10 +116,7 @@ internal data class HomeMediaSnapshot(
     val allEnrichments: Map<Pair<String, MediaType>, AiringEnrichment>,
 )
 
-internal data class HomeTrailerState(
-    val cache: Map<Int, HeroTrailerInfo> = emptyMap(),
-    val loadingMalId: Int? = null,
-)
+internal data class HomeTrailerState(val cache: Map<Int, HeroTrailerInfo> = emptyMap(), val loadingMalId: Int? = null)
 
 internal data class CatalogFetchBundle(
     val seasonal: Result<List<MediaItem>>?,

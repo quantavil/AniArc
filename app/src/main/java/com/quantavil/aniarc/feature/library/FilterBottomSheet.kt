@@ -385,10 +385,7 @@ fun FilterBottomSheet(
 }
 
 @Composable
-private fun SectionHeading(
-    text: String,
-    modifier: Modifier = Modifier,
-) {
+private fun SectionHeading(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
@@ -399,11 +396,7 @@ private fun SectionHeading(
 }
 
 @Composable
-private fun SectionHeadingWithCount(
-    text: String,
-    selectedCount: Int,
-    modifier: Modifier = Modifier,
-) {
+private fun SectionHeadingWithCount(text: String, selectedCount: Int, modifier: Modifier = Modifier) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -428,11 +421,7 @@ private fun SectionHeadingWithCount(
 }
 
 @Composable
-private fun SortDirectionPill(
-    ascending: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun SortDirectionPill(ascending: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         shape = AniArcShapeTokens.Pill,
@@ -465,12 +454,7 @@ private fun SortDirectionPill(
 }
 
 @Composable
-private fun SortOptionPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun SortOptionPill(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -510,12 +494,7 @@ private fun SortOptionPill(
 }
 
 @Composable
-private fun CompactFilterChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun CompactFilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(12.dp),

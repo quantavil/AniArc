@@ -22,17 +22,11 @@ sealed interface QuickAddEvent {
         val anilistId: Int? = null,
     ) : QuickAddEvent
 
-    data class AddFailed(
-        val title: String,
-    ) : QuickAddEvent
+    data class AddFailed(val title: String) : QuickAddEvent
 }
 
 @Composable
-fun QuickAddSnackbarEffect(
-    events: Flow<QuickAddEvent>,
-    snackbarHostState: SnackbarHostState,
-    onOpenDetail: OpenDetailCallback,
-) {
+fun QuickAddSnackbarEffect(events: Flow<QuickAddEvent>, snackbarHostState: SnackbarHostState, onOpenDetail: OpenDetailCallback) {
     val resources = LocalResources.current
     val currentOnOpenDetail by rememberUpdatedState(onOpenDetail)
 

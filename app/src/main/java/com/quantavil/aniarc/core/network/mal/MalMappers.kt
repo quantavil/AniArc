@@ -63,11 +63,7 @@ object MalMappers {
         avatarUrl = dto.picture?.takeIf { it.isNotBlank() },
     )
 
-    fun mapNodeToMediaItem(
-        node: MalMediaNodeDto,
-        type: MediaType,
-        fallbackRank: Int? = null,
-    ): MediaItem {
+    fun mapNodeToMediaItem(node: MalMediaNodeDto, type: MediaType, fallbackRank: Int? = null): MediaItem {
         val totalUnits = when (type) {
             MediaType.ANIME -> node.numEpisodes?.takeIf { it > 0 }
             MediaType.MANGA -> node.numChapters?.takeIf { it > 0 }
@@ -126,11 +122,7 @@ object MalMappers {
         )
     }
 
-    fun mapListStatusToUserEntry(
-        malId: Int,
-        type: MediaType,
-        dto: MalListStatusDto,
-    ): UserEntry {
+    fun mapListStatusToUserEntry(malId: Int, type: MediaType, dto: MalListStatusDto): UserEntry {
         val progress = when (type) {
             MediaType.ANIME -> (dto.numEpisodesWatched ?: 0).coerceAtLeast(0)
             MediaType.MANGA -> (dto.numChaptersRead ?: 0).coerceAtLeast(0)

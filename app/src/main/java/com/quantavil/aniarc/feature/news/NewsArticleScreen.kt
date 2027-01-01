@@ -626,12 +626,7 @@ private fun ArticleHeroHeader(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ArticleTopBar(
-    showOpenOriginal: Boolean,
-    onBack: () -> Unit,
-    onShare: () -> Unit,
-    onOpenOriginal: () -> Unit,
-) {
+private fun ArticleTopBar(showOpenOriginal: Boolean, onBack: () -> Unit, onShare: () -> Unit, onOpenOriginal: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -766,11 +761,7 @@ private fun ArticleParagraph(
 }
 
 @Composable
-private fun ArticleHeading(
-    block: NewsBodyBlock.Heading,
-    onLinkClick: (NewsInlineLink) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun ArticleHeading(block: NewsBodyBlock.Heading, onLinkClick: (NewsInlineLink) -> Unit, modifier: Modifier = Modifier) {
     val annotated = rememberRichArticleText(
         text = block.text,
         spans = block.spans,
@@ -794,11 +785,7 @@ private fun ArticleHeading(
 }
 
 @Composable
-private fun ArticleListItem(
-    block: NewsBodyBlock.ListItem,
-    onLinkClick: (NewsInlineLink) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun ArticleListItem(block: NewsBodyBlock.ListItem, onLinkClick: (NewsInlineLink) -> Unit, modifier: Modifier = Modifier) {
     val annotated = rememberRichArticleText(
         text = block.text,
         spans = block.spans,
@@ -832,11 +819,7 @@ private fun ArticleListItem(
 }
 
 @Composable
-private fun ArticleQuote(
-    block: NewsBodyBlock.Quote,
-    onLinkClick: (NewsInlineLink) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun ArticleQuote(block: NewsBodyBlock.Quote, onLinkClick: (NewsInlineLink) -> Unit, modifier: Modifier = Modifier) {
     val annotated = rememberRichArticleText(
         text = block.text,
         spans = block.spans,
@@ -876,10 +859,7 @@ private fun ArticleQuote(
 }
 
 @Composable
-private fun ArticleInlineImage(
-    block: NewsBodyBlock.Image,
-    modifier: Modifier = Modifier,
-) {
+private fun ArticleInlineImage(block: NewsBodyBlock.Image, modifier: Modifier = Modifier) {
     var isLoaded by remember(block.url) { mutableStateOf(false) }
 
     Column(
@@ -931,11 +911,7 @@ private fun ArticleInlineImage(
 }
 
 @Composable
-private fun ArticleVideoCard(
-    block: NewsBodyBlock.Video,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun ArticleVideoCard(block: NewsBodyBlock.Video, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val thumbnailUrl = remember(block.youtubeId) {
         "https://img.youtube.com/vi/${block.youtubeId}/mqdefault.jpg"
     }
@@ -1019,11 +995,7 @@ private fun ArticleVideoCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MentionedTitlesSection(
-    mediaList: List<NewsRelatedMedia>,
-    onOpenDetail: OpenDetailCallback,
-    modifier: Modifier = Modifier,
-) {
+private fun MentionedTitlesSection(mediaList: List<NewsRelatedMedia>, onOpenDetail: OpenDetailCallback, modifier: Modifier = Modifier) {
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier,
@@ -1081,9 +1053,7 @@ private fun MentionedTitlesSection(
 }
 
 @Composable
-private fun ArticleBodySkeleton(
-    modifier: Modifier = Modifier,
-) {
+private fun ArticleBodySkeleton(modifier: Modifier = Modifier) {
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier,

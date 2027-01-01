@@ -115,10 +115,7 @@ private fun buildHomeFixtureState(): HomeUiState {
 }
 
 @Composable
-private fun HomePreview(
-    darkTheme: Boolean,
-    oledBlack: Boolean,
-) {
+private fun HomePreview(darkTheme: Boolean, oledBlack: Boolean) {
     AniArcTheme(
         darkTheme = darkTheme,
         dynamicColor = false,

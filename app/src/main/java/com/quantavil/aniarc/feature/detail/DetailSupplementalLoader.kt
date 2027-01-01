@@ -5,6 +5,7 @@ import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
+import com.quantavil.aniarc.core.domain.model.DubStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.repository.DetailExtrasRepository
 import com.quantavil.aniarc.core.domain.repository.DubRepository
@@ -72,6 +73,7 @@ class DetailSupplementalLoader @Inject constructor(
         if (!showDubBadge || key.mediaType != MediaType.ANIME || !key.hasMalId) {
             dubJob?.cancel()
             dubRequestedKey = null
+            uiState.update { state -> state.copy(dubStatus = DubStatus.UNKNOWN) }
             return
         }
         val desiredDubKey = Triple(key, language, confidence)
@@ -105,11 +107,7 @@ class DetailSupplementalLoader @Inject constructor(
         }
     }
 
-    fun startProgressiveLoad(
-        scope: CoroutineScope,
-        key: DetailKey,
-        uiState: MutableStateFlow<DetailUiState>,
-    ) {
+    fun startProgressiveLoad(scope: CoroutineScope, key: DetailKey, uiState: MutableStateFlow<DetailUiState>) {
         if (!key.hasMalId) {
             markAllMalSupplementalLoaded(uiState)
             return
@@ -180,11 +178,11 @@ class DetailSupplementalLoader @Inject constructor(
                 if (!completed && generation == waveGeneration) {
                     uiState.update { state ->
                         state.copy(
-                            isReviewsLoading = false,
-                            isCharactersLoading = false,
-                            isScoreStatsLoading = false,
-                            isVideosLoading = false,
-                            isThemesLoading = false,
+                            isReviewsLoading = if (needReviews) false else state.isReviewsLoading,
+                            isCharactersLoading = if (needCharacters) false else state.isCharactersLoading,
+                            isScoreStatsLoading = if (needScores) false else state.isScoreStatsLoading,
+                            isVideosLoading = if (needVideos) false else state.isVideosLoading,
+                            isThemesLoading = if (needThemes) false else state.isThemesLoading,
                         )
                     }
                 }
@@ -192,12 +190,7 @@ class DetailSupplementalLoader @Inject constructor(
         }
     }
 
-    fun loadReviewsIfNeeded(
-        scope: CoroutineScope,
-        key: DetailKey,
-        force: Boolean,
-        uiState: MutableStateFlow<DetailUiState>,
-    ) {
+    fun loadReviewsIfNeeded(scope: CoroutineScope, key: DetailKey, force: Boolean, uiState: MutableStateFlow<DetailUiState>) {
         if (!key.hasMalId) return
         val snapshot = uiState.value
         if (!force && (snapshot.reviewsLoaded || snapshot.isReviewsLoading)) return
@@ -207,12 +200,7 @@ class DetailSupplementalLoader @Inject constructor(
         }
     }
 
-    fun loadCharactersIfNeeded(
-        scope: CoroutineScope,
-        key: DetailKey,
-        force: Boolean,
-        uiState: MutableStateFlow<DetailUiState>,
-    ) {
+    fun loadCharactersIfNeeded(scope: CoroutineScope, key: DetailKey, force: Boolean, uiState: MutableStateFlow<DetailUiState>) {
         if (!key.hasMalId) return
         val snapshot = uiState.value
         if (!force && (snapshot.charactersLoaded || snapshot.isCharactersLoading)) return
@@ -222,12 +210,7 @@ class DetailSupplementalLoader @Inject constructor(
         }
     }
 
-    fun loadMediaStatsIfNeeded(
-        scope: CoroutineScope,
-        key: DetailKey,
-        onlyFailed: Boolean,
-        uiState: MutableStateFlow<DetailUiState>,
-    ) {
+    fun loadMediaStatsIfNeeded(scope: CoroutineScope, key: DetailKey, onlyFailed: Boolean, uiState: MutableStateFlow<DetailUiState>) {
         if (!key.hasMalId) return
         val snapshot = uiState.value
         val isAnime = key.mediaType == MediaType.ANIME
@@ -263,11 +246,7 @@ class DetailSupplementalLoader @Inject constructor(
         }
     }
 
-    fun retryScoreStats(
-        scope: CoroutineScope,
-        key: DetailKey,
-        uiState: MutableStateFlow<DetailUiState>,
-    ) {
+    fun retryScoreStats(scope: CoroutineScope, key: DetailKey, uiState: MutableStateFlow<DetailUiState>) {
         if (!key.hasMalId || uiState.value.isScoreStatsLoading) return
         scoreStatsJob?.cancel()
         scoreStatsJob = scope.launch {
@@ -275,11 +254,7 @@ class DetailSupplementalLoader @Inject constructor(
         }
     }
 
-    fun retryVideos(
-        scope: CoroutineScope,
-        key: DetailKey,
-        uiState: MutableStateFlow<DetailUiState>,
-    ) {
+    fun retryVideos(scope: CoroutineScope, key: DetailKey, uiState: MutableStateFlow<DetailUiState>) {
         if (!key.hasMalId || key.mediaType != MediaType.ANIME || uiState.value.isVideosLoading) return
         videosJob?.cancel()
         videosJob = scope.launch {
@@ -287,11 +262,7 @@ class DetailSupplementalLoader @Inject constructor(
         }
     }
 
-    fun retryThemes(
-        scope: CoroutineScope,
-        key: DetailKey,
-        uiState: MutableStateFlow<DetailUiState>,
-    ) {
+    fun retryThemes(scope: CoroutineScope, key: DetailKey, uiState: MutableStateFlow<DetailUiState>) {
         if (!key.hasMalId || key.mediaType != MediaType.ANIME || uiState.value.isThemesLoading) return
         themesJob?.cancel()
         themesJob = scope.launch {
@@ -369,11 +340,7 @@ class DetailSupplementalLoader @Inject constructor(
         }
     }
 
-    private suspend fun fetchReviews(
-        key: DetailKey,
-        uiState: MutableStateFlow<DetailUiState>,
-        forceRefresh: Boolean = false,
-    ) {
+    private suspend fun fetchReviews(key: DetailKey, uiState: MutableStateFlow<DetailUiState>, forceRefresh: Boolean = false) {
         fetchSection(
             uiState = uiState,
             onStart = { it.copy(isReviewsLoading = true, reviewsError = null) },
@@ -394,11 +361,7 @@ class DetailSupplementalLoader @Inject constructor(
         )
     }
 
-    private suspend fun fetchCharacters(
-        key: DetailKey,
-        uiState: MutableStateFlow<DetailUiState>,
-        forceRefresh: Boolean = false,
-    ) {
+    private suspend fun fetchCharacters(key: DetailKey, uiState: MutableStateFlow<DetailUiState>, forceRefresh: Boolean = false) {
         fetchSection(
             uiState = uiState,
             onStart = { it.copy(isCharactersLoading = true, charactersError = null) },
@@ -419,11 +382,7 @@ class DetailSupplementalLoader @Inject constructor(
         )
     }
 
-    private suspend fun fetchScoreStats(
-        key: DetailKey,
-        uiState: MutableStateFlow<DetailUiState>,
-        forceRefresh: Boolean = false,
-    ) {
+    private suspend fun fetchScoreStats(key: DetailKey, uiState: MutableStateFlow<DetailUiState>, forceRefresh: Boolean = false) {
         fetchSection(
             uiState = uiState,
             onStart = { it.copy(isScoreStatsLoading = true, scoreStatsError = null) },
@@ -458,11 +417,7 @@ class DetailSupplementalLoader @Inject constructor(
         )
     }
 
-    private suspend fun fetchVideos(
-        key: DetailKey,
-        uiState: MutableStateFlow<DetailUiState>,
-        forceRefresh: Boolean = false,
-    ) {
+    private suspend fun fetchVideos(key: DetailKey, uiState: MutableStateFlow<DetailUiState>, forceRefresh: Boolean = false) {
         if (!key.hasMalId) return
         fetchSection(
             uiState = uiState,
@@ -484,11 +439,7 @@ class DetailSupplementalLoader @Inject constructor(
         )
     }
 
-    private suspend fun fetchThemes(
-        key: DetailKey,
-        uiState: MutableStateFlow<DetailUiState>,
-        forceRefresh: Boolean = false,
-    ) {
+    private suspend fun fetchThemes(key: DetailKey, uiState: MutableStateFlow<DetailUiState>, forceRefresh: Boolean = false) {
         if (!key.hasMalId) return
         fetchSection(
             uiState = uiState,

@@ -51,49 +51,28 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class StubGenreExtrasRepository(
-    private val genresGate: CompletableDeferred<Unit>? = null,
-) : DetailExtrasRepository {
+private class StubGenreExtrasRepository(private val genresGate: CompletableDeferred<Unit>? = null) : DetailExtrasRepository {
     val genreCalls = mutableListOf<Pair<MediaType, GenreCategory>>()
     val itemCalls = mutableListOf<Pair<MediaType, Int>>()
 
-    override suspend fun fetchReviews(
-        malId: Int,
-        type: MediaType,
-        forceRefresh: Boolean,
-    ): Result<List<MediaReview>> = Result.success(emptyList())
+    override suspend fun fetchReviews(malId: Int, type: MediaType, forceRefresh: Boolean): Result<List<MediaReview>> =
+        Result.success(emptyList())
 
-    override suspend fun fetchCharacters(
-        malId: Int,
-        type: MediaType,
-        forceRefresh: Boolean,
-    ): Result<List<MediaCharacter>> = Result.success(emptyList())
+    override suspend fun fetchCharacters(malId: Int, type: MediaType, forceRefresh: Boolean): Result<List<MediaCharacter>> =
+        Result.success(emptyList())
 
-    override suspend fun fetchScoreStats(
-        malId: Int,
-        type: MediaType,
-        forceRefresh: Boolean,
-    ): Result<MediaScoreStats> = Result.failure(UnsupportedOperationException())
+    override suspend fun fetchScoreStats(malId: Int, type: MediaType, forceRefresh: Boolean): Result<MediaScoreStats> =
+        Result.failure(UnsupportedOperationException())
 
-    override suspend fun fetchVideos(
-        malId: Int,
-        mediaType: MediaType,
-        forceRefresh: Boolean,
-    ): Result<List<MediaVideo>> = Result.success(emptyList())
+    override suspend fun fetchVideos(malId: Int, mediaType: MediaType, forceRefresh: Boolean): Result<List<MediaVideo>> =
+        Result.success(emptyList())
 
-    override suspend fun fetchThemes(
-        malId: Int,
-        mediaType: MediaType,
-        forceRefresh: Boolean,
-    ): Result<MediaThemeSongs> = Result.failure(UnsupportedOperationException())
+    override suspend fun fetchThemes(malId: Int, mediaType: MediaType, forceRefresh: Boolean): Result<MediaThemeSongs> =
+        Result.failure(UnsupportedOperationException())
 
     override suspend fun fetchTopOna(limit: Int, forceRefresh: Boolean): Result<List<MediaItem>> = Result.success(emptyList())
 
-    override suspend fun fetchGenres(
-        type: MediaType,
-        category: GenreCategory,
-        forceRefresh: Boolean,
-    ): Result<List<MediaGenre>> {
+    override suspend fun fetchGenres(type: MediaType, category: GenreCategory, forceRefresh: Boolean): Result<List<MediaGenre>> {
         genreCalls += type to category
         if (type == MediaType.MANGA) {
             genresGate?.await()
@@ -131,11 +110,8 @@ private class StubGenreExtrasRepository(
 private class StubGenreMediaRepository : MediaRepository {
     override fun observeLibrary(type: MediaType?): Flow<List<LibraryItem>> = emptyFlow()
     override fun observeContinueTracking(type: MediaType?, limit: Int): Flow<List<LibraryItem>> = emptyFlow()
-    override fun observeUpcomingAiringCandidates(
-        nowEpochSec: Long,
-        horizonEpochSec: Long,
-        limit: Int,
-    ): Flow<List<LibraryItem>> = emptyFlow()
+    override fun observeUpcomingAiringCandidates(nowEpochSec: Long, horizonEpochSec: Long, limit: Int): Flow<List<LibraryItem>> =
+        emptyFlow()
     override fun observeEntry(malId: Int, type: MediaType): Flow<UserEntry?> = emptyFlow()
     override fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?> = emptyFlow()
     override fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?> = emptyFlow()

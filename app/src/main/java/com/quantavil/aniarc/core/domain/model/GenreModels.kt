@@ -10,16 +10,7 @@ enum class GenreCategory(val apiFilter: String) {
 }
 
 @Immutable
-data class MediaGenre(
-    val id: Int,
-    val name: String,
-    val count: Int = 0,
-    val category: GenreCategory = GenreCategory.GENRES,
-)
+data class MediaGenre(val id: Int, val name: String, val count: Int = 0, val category: GenreCategory = GenreCategory.GENRES)
 
 @Immutable
-data class GenreMediaPage(
-    val items: List<MediaItem>,
-    val hasNextPage: Boolean = false,
-    val currentPage: Int = 1,
-)
+data class GenreMediaPage(val items: List<MediaItem>, val hasNextPage: Boolean = false, val currentPage: Int = 1)

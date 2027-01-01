@@ -33,10 +33,7 @@ import javax.inject.Singleton
 import kotlin.coroutines.coroutineContext
 
 @Serializable
-internal data class DubListPayloadDto(
-    val dubbed: List<Int> = emptyList(),
-    val partial: List<Int> = emptyList(),
-)
+internal data class DubListPayloadDto(val dubbed: List<Int> = emptyList(), val partial: List<Int> = emptyList())
 
 /**
  * Fetches and caches MyDubList confidence JSON files (matching DailyAL's `dubinfomanager.dart`
@@ -165,10 +162,7 @@ class DubInfoClient internal constructor(
         failureBackoffUntilMs = 0L
     }
 
-    private suspend fun applyStaleFallback(
-        language: DubLanguage,
-        confidence: DubConfidence,
-    ) {
+    private suspend fun applyStaleFallback(language: DubLanguage, confidence: DubConfidence) {
         val stale = readFromDiskCache(language, confidence, allowStale = true)
         if (stale != null) {
             _dubIndex.value = stale
@@ -180,11 +174,7 @@ class DubInfoClient internal constructor(
         }
     }
 
-    internal fun parsePayload(
-        rawJson: String,
-        language: DubLanguage,
-        confidence: DubConfidence,
-    ): DubIndex {
+    internal fun parsePayload(rawJson: String, language: DubLanguage, confidence: DubConfidence): DubIndex {
         val dto = json.decodeFromString<DubListPayloadDto>(rawJson)
         return DubIndex(
             language = language,
@@ -195,11 +185,7 @@ class DubInfoClient internal constructor(
         )
     }
 
-    private suspend fun readFromDiskCache(
-        language: DubLanguage,
-        confidence: DubConfidence,
-        allowStale: Boolean,
-    ): DubIndex? {
+    private suspend fun readFromDiskCache(language: DubLanguage, confidence: DubConfidence, allowStale: Boolean): DubIndex? {
         val dir = cacheDir ?: return null
         return withContext(Dispatchers.IO) {
             runCatchingNonCancel {
@@ -215,11 +201,7 @@ class DubInfoClient internal constructor(
         }
     }
 
-    private suspend fun writeToDiskCache(
-        language: DubLanguage,
-        confidence: DubConfidence,
-        raw: String,
-    ) {
+    private suspend fun writeToDiskCache(language: DubLanguage, confidence: DubConfidence, raw: String) {
         val dir = cacheDir ?: return
         withContext(Dispatchers.IO) {
             val target = cacheFile(dir, language, confidence)
@@ -251,11 +233,8 @@ class DubInfoClient internal constructor(
         }
     }
 
-    private fun cacheFile(
-        dir: File,
-        language: DubLanguage,
-        confidence: DubConfidence,
-    ): File = File(dir, "${confidence.slug}_dubbed_${language.code}.json")
+    private fun cacheFile(dir: File, language: DubLanguage, confidence: DubConfidence): File =
+        File(dir, "${confidence.slug}_dubbed_${language.code}.json")
 
     companion object {
         const val DEFAULT_BASE_ROOT =

@@ -149,7 +149,6 @@
     <ID>MaxLineLength:SeedFixtures.kt:SeedFixtures$SeedRow(96792, "Kimetsu no Yaiba", "Demon Slayer", "鬼滅の刃", "MANGA", "finished", 205, null, 8.19f, 360, 2016, null, listOf("Koyoharu Gotouge"), setOf("Action", "Supernatural"), ListStatus.DROPPED, 50, 0, null, false, null)</ID>
     <ID>MaxLineLength:SeedFixtures.kt:SeedFixtures.SeedRow$synopsis = "A critically acclaimed $format entry in the AniArc demo catalog showcasing live MyAnimeList sync, expressive typography, and instant list tracking for ${english ?: romaji}."</ID>
     <ID>MaxLineLength:StatsMediaTab.kt:val anyError = scoreStatsError != null || (isAnime &amp;&amp; videosError != null) || (isAnime &amp;&amp; themesError != null) || externalLinksError != null</ID>
-    <ID>MaxLineLength:SwitchingTrackerRepository.kt:SwitchingTrackerRepository$override suspend fun syncFullUserList: Result&lt;List&lt;Pair&lt;MediaItem, UserEntry&gt;&gt;&gt;</ID>
     <ID>MaxLineLength:TinkEncryptedTokenStore.kt:TinkEncryptedTokenStore$private fun decrypt: String?</ID>
     <ID>NestedBlockDepth:MalNewsClient.kt:MalNewsClient$internal fun parseArticleHtml: NewsArticleDetail</ID>
     <ID>NestedBlockDepth:StatsCalculator.kt:StatsCalculator$fun compute: StatsSnapshot</ID>
@@ -161,7 +160,6 @@
     <ID>TooGenericExceptionCaught:Coroutines.kt:e: Exception</ID>
     <ID>TooGenericExceptionCaught:DubInfoClient.kt:DubInfoClient$e: Exception</ID>
     <ID>TooGenericExceptionCaught:JikanApiClient.kt:JikanApiClient$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:MalAuthManager.kt:MalAuthManager$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:SettingsViewModel.kt:SettingsViewModel$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SyncWorker.kt:SyncWorker$e: Exception</ID>
   </CurrentIssues>

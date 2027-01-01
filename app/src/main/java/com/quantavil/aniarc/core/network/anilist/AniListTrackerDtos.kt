@@ -8,16 +8,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
 @Serializable
-data class AniListTrackerRequest(
-    val query: String,
-    val variables: JsonObject = JsonObject(emptyMap()),
-)
+data class AniListTrackerRequest(val query: String, val variables: JsonObject = JsonObject(emptyMap()))
 
 @Serializable
-data class AniListTrackerResponse<T>(
-    val data: T? = null,
-    val errors: List<AniListGraphQlError>? = null,
-)
+data class AniListTrackerResponse<T>(val data: T? = null, val errors: List<AniListGraphQlError>? = null)
 
 @Serializable
 data class AniListViewerData(
@@ -34,36 +28,19 @@ data class AniListViewerDto(
 )
 
 @Serializable
-data class AniListAvatarDto(
-    val large: String? = null,
-    val medium: String? = null,
-)
+data class AniListAvatarDto(val large: String? = null, val medium: String? = null)
 
 @Serializable
-data class AniListMediaListOptionsDto(
-    val scoreFormat: String? = null,
-)
+data class AniListMediaListOptionsDto(val scoreFormat: String? = null)
 
 @Serializable
-data class AniListFuzzyDateDto(
-    val year: Int? = null,
-    val month: Int? = null,
-    val day: Int? = null,
-)
+data class AniListFuzzyDateDto(val year: Int? = null, val month: Int? = null, val day: Int? = null)
 
 @Serializable
-data class AniListFuzzyDateInput(
-    val year: Int,
-    val month: Int,
-    val day: Int,
-)
+data class AniListFuzzyDateInput(val year: Int, val month: Int, val day: Int)
 
 @Serializable
-data class AniListMediaTitleDto(
-    val romaji: String? = null,
-    val english: String? = null,
-    val native: String? = null,
-)
+data class AniListMediaTitleDto(val romaji: String? = null, val english: String? = null, val native: String? = null)
 
 @Serializable
 data class AniListTrackerCoverImageDto(
@@ -74,36 +51,22 @@ data class AniListTrackerCoverImageDto(
 )
 
 @Serializable
-data class AniListStudioNodeDto(
-    val id: Int,
-    val name: String,
-)
+data class AniListStudioNodeDto(val id: Int, val name: String)
 
 @Serializable
-data class AniListStudioConnectionDto(
-    val nodes: List<AniListStudioNodeDto> = emptyList(),
-)
+data class AniListStudioConnectionDto(val nodes: List<AniListStudioNodeDto> = emptyList())
 
 @Serializable
-data class AniListMediaEdgeDto(
-    val relationType: String? = null,
-    val node: AniListTrackerMediaDto? = null,
-)
+data class AniListMediaEdgeDto(val relationType: String? = null, val node: AniListTrackerMediaDto? = null)
 
 @Serializable
-data class AniListRelationConnectionDto(
-    val edges: List<AniListMediaEdgeDto> = emptyList(),
-)
+data class AniListRelationConnectionDto(val edges: List<AniListMediaEdgeDto> = emptyList())
 
 @Serializable
-data class AniListRecommendationNodeDto(
-    val mediaRecommendation: AniListTrackerMediaDto? = null,
-)
+data class AniListRecommendationNodeDto(val mediaRecommendation: AniListTrackerMediaDto? = null)
 
 @Serializable
-data class AniListRecommendationConnectionDto(
-    val nodes: List<AniListRecommendationNodeDto> = emptyList(),
-)
+data class AniListRecommendationConnectionDto(val nodes: List<AniListRecommendationNodeDto> = emptyList())
 
 @Serializable
 data class AniListTrackerMediaDto(
@@ -161,9 +124,7 @@ data class AniListMediaListGroupDto(
 )
 
 @Serializable
-data class AniListMediaListCollectionDto(
-    val lists: List<AniListMediaListGroupDto> = emptyList(),
-)
+data class AniListMediaListCollectionDto(val lists: List<AniListMediaListGroupDto> = emptyList())
 
 @Serializable
 data class AniListMediaListCollectionData(
@@ -178,9 +139,7 @@ data class AniListSaveMediaListEntryData(
 )
 
 @Serializable
-data class AniListDeleteResultDto(
-    val deleted: Boolean = false,
-)
+data class AniListDeleteResultDto(val deleted: Boolean = false)
 
 @Serializable
 data class AniListDeleteMediaListEntryData(
@@ -189,9 +148,7 @@ data class AniListDeleteMediaListEntryData(
 )
 
 @Serializable
-data class AniListTrackerPageDto(
-    val media: List<AniListTrackerMediaDto> = emptyList(),
-)
+data class AniListTrackerPageDto(val media: List<AniListTrackerMediaDto> = emptyList())
 
 @Serializable
 data class AniListTrackerPageData(
@@ -208,7 +165,7 @@ data class AniListSingleMediaData(
 /**
  * Lightweight wrapper pairing a tracker-agnostic [UserEntry] with AniList-specific
  * metadata (`remoteEntryId`, `isRepeating`, `isPrivate`, and `anilistMediaId`) so
- * Room v4 can persist them without losing `REPEATING` or entry-level IDs needed for deletion.
+ * Room v5 can persist them without losing `REPEATING` or entry-level IDs needed for deletion.
  */
 data class AniListRemoteEntry(
     val entry: UserEntry,
@@ -218,8 +175,4 @@ data class AniListRemoteEntry(
     val anilistMediaId: Int,
 )
 
-data class AniListViewerResult(
-    val profile: UserProfile,
-    val userId: Int,
-    val scoreFormat: ScoreFormat,
-)
+data class AniListViewerResult(val profile: UserProfile, val userId: Int, val scoreFormat: ScoreFormat)

@@ -25,47 +25,21 @@ interface TrackerListService {
 
     suspend fun syncFullUserList(type: MediaType): Result<List<Pair<MediaItem, UserEntry>>>
 
-    suspend fun pushEntryUpdate(
-        mediaKey: MediaKey,
-        externalIds: ExternalIds,
-        entry: UserEntry,
-    ): Result<UserEntry>
+    suspend fun pushEntryUpdate(mediaKey: MediaKey, externalIds: ExternalIds, entry: UserEntry): Result<UserEntry>
 
-    suspend fun deleteEntry(
-        mediaKey: MediaKey,
-        externalIds: ExternalIds,
-        remoteEntryId: String?,
-        type: MediaType,
-    ): Result<Unit>
+    suspend fun deleteEntry(mediaKey: MediaKey, externalIds: ExternalIds, remoteEntryId: String?, type: MediaType): Result<Unit>
 }
 
 interface TrackerCatalogService {
-    suspend fun searchMedia(
-        query: String,
-        type: MediaType,
-        limit: Int = 25,
-        offset: Int = 0,
-    ): Result<List<MediaItem>>
+    suspend fun searchMedia(query: String, type: MediaType, limit: Int = 25, offset: Int = 0): Result<List<MediaItem>>
 
-    suspend fun fetchSeasonalAnime(
-        year: Int,
-        season: String,
-        limit: Int = 50,
-    ): Result<List<MediaItem>>
+    suspend fun fetchSeasonalAnime(year: Int, season: String, limit: Int = 50): Result<List<MediaItem>>
 
     suspend fun fetchSuggestions(limit: Int = 20): Result<List<MediaItem>>
 
-    suspend fun fetchRankings(
-        type: MediaType,
-        rankingType: String,
-        limit: Int = 30,
-    ): Result<List<MediaItem>>
+    suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int = 30): Result<List<MediaItem>>
 
-    suspend fun fetchMediaDetail(
-        mediaKey: MediaKey,
-        externalIds: ExternalIds,
-        type: MediaType,
-    ): Result<MediaDetail>
+    suspend fun fetchMediaDetail(mediaKey: MediaKey, externalIds: ExternalIds, type: MediaType): Result<MediaDetail>
 }
 
 interface TrackerService :

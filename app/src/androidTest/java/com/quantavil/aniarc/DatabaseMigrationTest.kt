@@ -222,11 +222,7 @@ class DatabaseMigrationTest {
         assertIndexExists(db, "media_relations", "index_media_relations_sourceMalId_sourceType")
     }
 
-    private fun assertIndexExists(
-        db: SupportSQLiteDatabase,
-        tableName: String,
-        expectedIndexName: String,
-    ) {
+    private fun assertIndexExists(db: SupportSQLiteDatabase, tableName: String, expectedIndexName: String) {
         val found = mutableSetOf<String>()
         db.query("PRAGMA index_list(`$tableName`)").use { cursor ->
             val nameIdx = cursor.getColumnIndexOrThrow("name")

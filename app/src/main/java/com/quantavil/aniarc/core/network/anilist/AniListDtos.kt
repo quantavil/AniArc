@@ -4,10 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class AniListGraphQlRequest(
-    val query: String,
-    val variables: AniListBatchVariables,
-)
+data class AniListGraphQlRequest(val query: String, val variables: AniListBatchVariables)
 
 @Serializable
 data class AniListBatchVariables(
@@ -18,16 +15,10 @@ data class AniListBatchVariables(
 )
 
 @Serializable
-data class AniListGraphQlResponse(
-    val data: AniListPageData? = null,
-    val errors: List<AniListGraphQlError>? = null,
-)
+data class AniListGraphQlResponse(val data: AniListPageData? = null, val errors: List<AniListGraphQlError>? = null)
 
 @Serializable
-data class AniListGraphQlError(
-    val message: String? = null,
-    val status: Int? = null,
-)
+data class AniListGraphQlError(val message: String? = null, val status: Int? = null)
 
 @Serializable
 data class AniListPageData(
@@ -36,9 +27,7 @@ data class AniListPageData(
 )
 
 @Serializable
-data class AniListPage(
-    val media: List<AniListMediaDto> = emptyList(),
-)
+data class AniListPage(val media: List<AniListMediaDto> = emptyList())
 
 @Serializable
 data class AniListMediaDto(
@@ -50,13 +39,7 @@ data class AniListMediaDto(
 )
 
 @Serializable
-data class AniListCoverImageDto(
-    val extraLarge: String? = null,
-    val color: String? = null,
-)
+data class AniListCoverImageDto(val extraLarge: String? = null, val color: String? = null)
 
 @Serializable
-data class AniListNextAiringDto(
-    val episode: Int? = null,
-    val airingAt: Long? = null,
-)
+data class AniListNextAiringDto(val episode: Int? = null, val airingAt: Long? = null)

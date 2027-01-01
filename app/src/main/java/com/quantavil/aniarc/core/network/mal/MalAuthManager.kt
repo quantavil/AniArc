@@ -35,10 +35,7 @@ class MalStateMismatchException(message: String = "OAuth state mismatch") : Secu
 
 class MalSessionExpiredException(message: String = "Sign-in session expired. Please try again.") : Exception(message)
 
-class MalApiException(
-    val statusCode: Int,
-    override val message: String,
-) : Exception("MAL API error ($statusCode): $message")
+class MalApiException(val statusCode: Int, override val message: String) : Exception("MAL API error ($statusCode): $message")
 
 @Singleton
 class MalAuthManager internal constructor(
@@ -122,11 +119,7 @@ class MalAuthManager internal constructor(
         error = uri.getQueryParameter("error"),
     )
 
-    suspend fun handleCallbackQuery(
-        code: String?,
-        returnedState: String?,
-        error: String?,
-    ): Result<TokenPair> = callbackMutex.withLock {
+    suspend fun handleCallbackQuery(code: String?, returnedState: String?, error: String?): Result<TokenPair> = callbackMutex.withLock {
         val pkceSession = tokenStore.readPkceSession()
         if (pkceSession != null && isPkceSessionExpired(pkceSession)) {
             _pendingCallbackUri.value = null
@@ -291,12 +284,7 @@ class MalAuthManager internal constructor(
             return String(chars)
         }
 
-        fun buildAuthorizeUrl(
-            clientId: String,
-            redirectUri: String,
-            codeVerifier: String,
-            state: String,
-        ): String {
+        fun buildAuthorizeUrl(clientId: String, redirectUri: String, codeVerifier: String, state: String): String {
             val encodedClientId = encodeQuery(clientId)
             val encodedRedirect = encodeQuery(redirectUri)
             val encodedChallenge = encodeQuery(codeVerifier)

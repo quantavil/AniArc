@@ -139,10 +139,7 @@ internal fun GenresBreakdownCard(
 }
 
 @Composable
-internal fun FormatsDonutCard(
-    items: List<LabeledStat>,
-    modifier: Modifier = Modifier,
-) {
+internal fun FormatsDonutCard(items: List<LabeledStat>, modifier: Modifier = Modifier) {
     val chartItems = items.map { stat ->
         val countLabel = pluralStringResource(R.plurals.stats_genre_count, stat.count, stat.count)
         val detail = if (stat.meanScore > 0f) {
@@ -185,10 +182,7 @@ internal fun FormatsDonutCard(
 }
 
 @Composable
-internal fun ReleaseErasTimelineCard(
-    items: List<LabeledStat>,
-    modifier: Modifier = Modifier,
-) {
+internal fun ReleaseErasTimelineCard(items: List<LabeledStat>, modifier: Modifier = Modifier) {
     // Chronological order: oldest decade on left -> newest on right.
     val chronological = remember(items) { items.asReversed() }
     val chartItems = chronological.map { stat ->
@@ -276,11 +270,7 @@ internal fun LabeledBarsCard(
 }
 
 @Composable
-internal fun TopRatedRailSection(
-    items: List<LibraryItem>,
-    titleLanguage: TitleLanguage,
-    onOpenDetail: OpenDetailCallback,
-) {
+internal fun TopRatedRailSection(items: List<LibraryItem>, titleLanguage: TitleLanguage, onOpenDetail: OpenDetailCallback) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             text = stringResource(R.string.stats_section_top_titles),

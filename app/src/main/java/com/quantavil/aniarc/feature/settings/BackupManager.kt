@@ -31,6 +31,7 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
+import timber.log.Timber
 import java.io.IOException
 import java.io.InputStream
 import javax.inject.Inject
@@ -45,7 +46,12 @@ internal object DubConfidenceCompatSerializer : KSerializer<DubConfidence> {
 
     override fun deserialize(decoder: Decoder): DubConfidence = when (val raw = decoder.decodeString()) {
         "VERY_HIGH" -> DubConfidence.HIGH
-        else -> runCatching { DubConfidence.valueOf(raw) }.getOrNull() ?: DubConfidence.NORMAL
+
+        else -> try {
+            DubConfidence.valueOf(raw)
+        } catch (_: IllegalArgumentException) {
+            DubConfidence.NORMAL
+        }
     }
 }
 
@@ -275,6 +281,7 @@ internal data class BackupEntryDto(
     val isRepeating: Boolean = false,
     val isPrivate: Boolean = false,
     val mediaKey: String? = null,
+    val anilistId: Int? = null,
 ) {
     fun toDomain(): UserEntry = UserEntry(
         malId = malId,
@@ -295,7 +302,7 @@ internal data class BackupEntryDto(
         remoteEntryId = remoteEntryId,
         isRepeating = isRepeating,
         isPrivate = isPrivate,
-        mediaKey = mediaKey?.takeIf { it.isNotBlank() } ?: "mal:$malId",
+        mediaKey = mediaKey?.takeIf { it.isNotBlank() } ?: defaultMediaKey(malId, anilistId),
     )
 
     companion object {
@@ -344,10 +351,7 @@ internal data class BackupDto(
 }
 
 @Singleton
-class BackupManager @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val json: Json,
-) {
+class BackupManager @Inject constructor(@ApplicationContext private val context: Context, private val json: Json) {
     private val exportJson = Json(from = json) {
         prettyPrint = true
         ignoreUnknownKeys = true
@@ -417,7 +421,7 @@ class BackupManager @Inject constructor(
         }
     }
 
-    private fun queryFileSizeBytes(uri: Uri): Long? = try {
+    private suspend fun queryFileSizeBytes(uri: Uri): Long? = runCatchingNonCancel {
         context.contentResolver.query(
             uri,
             arrayOf(OpenableColumns.SIZE),
@@ -432,14 +436,11 @@ class BackupManager @Inject constructor(
                 null
             }
         }
-    } catch (_: Exception) {
-        null
-    }
+    }.onFailure { e ->
+        Timber.w(e, "Failed to query backup file size")
+    }.getOrNull()
 
-    private class LimitedInputStream(
-        private val delegate: InputStream,
-        private val maxBytes: Long,
-    ) : InputStream() {
+    private class LimitedInputStream(private val delegate: InputStream, private val maxBytes: Long) : InputStream() {
         private var bytesRead: Long = 0L
 
         override fun read(): Int {
@@ -532,7 +533,11 @@ class BackupManager @Inject constructor(
         private fun validatePreferenceFields(preferences: BackupPreferencesDto?) {
             if (preferences == null) return
             val oversized = preferences.recentSearches.size > MAX_RECENT_SEARCHES ||
-                preferences.recentSearches.any { exceeds(it, MAX_TITLE_CHARS) }
+                preferences.recentSearches.any { exceeds(it, MAX_TITLE_CHARS) } ||
+                preferences.disabledHomeSections.size > MAX_HOME_SECTIONS ||
+                preferences.disabledHomeSections.any { exceeds(it, MAX_REMOTE_ID_CHARS) } ||
+                preferences.homeSectionOrder.size > MAX_HOME_SECTIONS ||
+                preferences.homeSectionOrder.any { exceeds(it, MAX_REMOTE_ID_CHARS) }
             ensureBackupLimit(!oversized) { "Backup contains oversized preference data" }
         }
 
@@ -553,5 +558,6 @@ class BackupManager @Inject constructor(
         internal const val MAX_REMOTE_ID_CHARS = 256
         internal const val MAX_NAME_LIST_SIZE = 100
         internal const val MAX_RECENT_SEARCHES = 8
+        internal const val MAX_HOME_SECTIONS = 100
     }
 }

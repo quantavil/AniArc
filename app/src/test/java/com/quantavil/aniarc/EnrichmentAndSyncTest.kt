@@ -124,7 +124,20 @@ class EnrichmentAndSyncTest {
             } else {
                 respond(
                     content = """
-                        {"data":{"Page":{"media":[{"id":777,"idMal":42,"bannerImage":"https://banner/42.jpg","coverImage":{"extraLarge":"https://cover/42.jpg","color":"#4A90E2"}}]}}}
+                        {
+                          "data": {
+                            "Page": {
+                              "media": [
+                                {
+                                  "id": 777,
+                                  "idMal": 42,
+                                  "bannerImage": "https://banner/42.jpg",
+                                  "coverImage": { "extraLarge": "https://cover/42.jpg", "color": "#4A90E2" }
+                                }
+                              ]
+                            }
+                          }
+                        }
                     """.trimIndent(),
                     status = HttpStatusCode.OK,
                     headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),

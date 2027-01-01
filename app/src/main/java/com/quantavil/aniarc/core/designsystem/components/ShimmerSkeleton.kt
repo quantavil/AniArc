@@ -47,17 +47,13 @@ import kotlinx.coroutines.launch
  * to avoid `Modifier.composed` allocation overhead.
  * Hidden from accessibility services via [SkeletonBox].
  */
-fun Modifier.shimmer(
-    baseColor: Color,
-    highlightColor: Color,
-    reducedMotion: Boolean = false,
-    active: Boolean = true,
-): Modifier = this then ShimmerModifierElement(
-    baseColor = baseColor,
-    highlightColor = highlightColor,
-    reducedMotion = reducedMotion,
-    active = active,
-)
+fun Modifier.shimmer(baseColor: Color, highlightColor: Color, reducedMotion: Boolean = false, active: Boolean = true): Modifier =
+    this then ShimmerModifierElement(
+        baseColor = baseColor,
+        highlightColor = highlightColor,
+        reducedMotion = reducedMotion,
+        active = active,
+    )
 
 private data class ShimmerModifierElement(
     val baseColor: Color,
@@ -91,12 +87,8 @@ private data class ShimmerModifierElement(
     }
 }
 
-private class ShimmerModifierNode(
-    var baseColor: Color,
-    var highlightColor: Color,
-    var reducedMotion: Boolean,
-    var active: Boolean,
-) : Modifier.Node(),
+private class ShimmerModifierNode(var baseColor: Color, var highlightColor: Color, var reducedMotion: Boolean, var active: Boolean) :
+    Modifier.Node(),
     DrawModifierNode {
     private val progress = Animatable(-1f)
     private var animationJob: Job? = null
@@ -157,10 +149,7 @@ private class ShimmerModifierNode(
 }
 
 @Composable
-private fun Modifier.adaptiveShimmer(
-    baseColor: Color,
-    highlightColor: Color,
-): Modifier {
+private fun Modifier.adaptiveShimmer(baseColor: Color, highlightColor: Color): Modifier {
     val reducedMotion = LocalReducedMotion.current
     val active = LocalTabActive.current
     return shimmer(
@@ -172,10 +161,7 @@ private fun Modifier.adaptiveShimmer(
 }
 
 @Composable
-fun SkeletonBox(
-    modifier: Modifier = Modifier,
-    shape: Shape = AniArcShapeTokens.PosterCard,
-) {
+fun SkeletonBox(modifier: Modifier = Modifier, shape: Shape = AniArcShapeTokens.PosterCard) {
     Box(
         modifier = modifier
             .clip(shape)
@@ -193,9 +179,7 @@ private val HERO_SKELETON_SHAPE = RoundedCornerShape(bottomStart = 32.dp, bottom
  * Full-bleed hero placeholder matching [HeroBannerCarousel]'s exact height and bottom CTA layout.
  */
 @Composable
-fun HeroBannerSkeleton(
-    modifier: Modifier = Modifier,
-) {
+fun HeroBannerSkeleton(modifier: Modifier = Modifier) {
     val cutoutColor = MaterialTheme.colorScheme.background.copy(alpha = 0.78f)
     Box(
         modifier = modifier
@@ -243,10 +227,7 @@ fun HeroBannerSkeleton(
 }
 
 @Composable
-fun SectionHeaderSkeleton(
-    modifier: Modifier = Modifier,
-    width: Dp = 180.dp,
-) {
+fun SectionHeaderSkeleton(modifier: Modifier = Modifier, width: Dp = 180.dp) {
     SkeletonBox(
         shape = AniArcShapeTokens.Pill,
         modifier = modifier
@@ -257,9 +238,7 @@ fun SectionHeaderSkeleton(
 }
 
 @Composable
-fun MediaPosterCardSkeleton(
-    modifier: Modifier = Modifier,
-) {
+fun MediaPosterCardSkeleton(modifier: Modifier = Modifier) {
     SkeletonBox(
         shape = AniArcShapeTokens.PosterCard,
         modifier = modifier
@@ -269,11 +248,7 @@ fun MediaPosterCardSkeleton(
 }
 
 @Composable
-fun MediaRailSkeleton(
-    modifier: Modifier = Modifier,
-    itemCount: Int = 4,
-    cardWidth: Dp = 128.dp,
-) {
+fun MediaRailSkeleton(modifier: Modifier = Modifier, itemCount: Int = 4, cardWidth: Dp = 128.dp) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
         horizontalArrangement = Arrangement.spacedBy(AniArcSpacing.CardGutter),

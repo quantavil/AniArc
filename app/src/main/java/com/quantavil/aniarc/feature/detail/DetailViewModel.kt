@@ -24,6 +24,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -67,12 +69,7 @@ class DetailViewModel @Inject constructor(
     private var observationJob: Job? = null
     private var detailFetchJob: Job? = null
 
-    fun load(
-        malId: Int,
-        mediaType: MediaType,
-        mediaKey: String? = null,
-        anilistId: Int? = null,
-    ) {
+    fun load(malId: Int, mediaType: MediaType, mediaKey: String? = null, anilistId: Int? = null) {
         val resolvedKey = mediaKey?.takeIf { it.isNotBlank() }
             ?: MediaKey.forIds(malId = malId.takeIf { it > 0 }, anilistId = anilistId).value
         val requestedKey = DetailKey(
@@ -184,6 +181,7 @@ class DetailViewModel @Inject constructor(
                     }
                 }
                     .distinctUntilChanged()
+                    .flowOn(Dispatchers.Default)
                     .collect { filteredMap ->
                         _uiState.update { state -> state.copy(enrichmentsMap = filteredMap.toImmutableMap()) }
                     }
@@ -280,10 +278,7 @@ class DetailViewModel @Inject constructor(
         return core.mergeDetailMetadata(loadResult.detail)
     }
 
-    private fun DetailUiState.mergeDetailCore(
-        detail: MediaDetail,
-        isStale: Boolean,
-    ): DetailUiState = copy(
+    private fun DetailUiState.mergeDetailCore(detail: MediaDetail, isStale: Boolean): DetailUiState = copy(
         isLoading = false,
         errorRes = null,
         isDetailStale = isStale,
@@ -312,18 +307,13 @@ class DetailViewModel @Inject constructor(
         return if (hasIncoming) incoming.toImmutableList() else existing
     }
 
-    private fun mergeEnrichment(
-        existing: AiringEnrichment?,
-        incoming: AiringEnrichment?,
-    ): AiringEnrichment? = listOfNotNull(existing, incoming).maxByOrNull { e ->
-        val hasArt = !e.hdCoverUrl.isNullOrBlank() || !e.bannerUrl.isNullOrBlank()
-        if (hasArt) e.fetchedAtEpochMs.coerceAtLeast(1L) else 0L
-    }
+    private fun mergeEnrichment(existing: AiringEnrichment?, incoming: AiringEnrichment?): AiringEnrichment? =
+        listOfNotNull(existing, incoming).maxByOrNull { e ->
+            val hasArt = !e.hdCoverUrl.isNullOrBlank() || !e.bannerUrl.isNullOrBlank()
+            if (hasArt) e.fetchedAtEpochMs.coerceAtLeast(1L) else 0L
+        }
 
-    private fun mergeScoreStats(
-        existing: MediaScoreStats?,
-        initial: MediaScoreStats?,
-    ): MediaScoreStats? {
+    private fun mergeScoreStats(existing: MediaScoreStats?, initial: MediaScoreStats?): MediaScoreStats? {
         if (existing == null) return initial
         if (initial == null) return existing
         val existingStatusSum = existing.statusSum()
@@ -373,10 +363,7 @@ class DetailViewModel @Inject constructor(
         }
     }
 
-    private fun needsCurrentEnrichment(
-        media: MediaItem,
-        known: Map<Pair<String, MediaType>, AiringEnrichment>,
-    ): Boolean {
+    private fun needsCurrentEnrichment(media: MediaItem, known: Map<Pair<String, MediaType>, AiringEnrichment>): Boolean {
         if (media.malId <= 0) return false
         val existing = known[media.mediaKey to media.mediaType] ?: return true
         val isAiringOrUpcoming = media.airingStatus == "currently_airing" ||
@@ -411,11 +398,7 @@ class DetailViewModel @Inject constructor(
         }.map { it.first }.distinct().take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
     }
 
-    private fun launchEnrichment(
-        ids: List<Int>,
-        mediaType: MediaType,
-        label: String,
-    ) {
+    private fun launchEnrichment(ids: List<Int>, mediaType: MediaType, label: String) {
         viewModelScope.launch {
             runCatchingNonCancel {
                 syncCoordinator.enrichMediaIds(ids, mediaType)

@@ -470,32 +470,29 @@ private class ArticleBodyBuilder {
         openAnchors.forEach { it.start = 0 }
     }
 
-    private fun buildBlock(
-        text: String,
-        validLinks: List<NewsInlineLink>,
-        validSpans: List<NewsTextSpan>,
-    ): NewsBodyBlock = when (val mode = blockMode) {
-        is PendingBlockMode.Heading -> NewsBodyBlock.Heading(
-            text = text,
-            level = mode.level.coerceIn(1, 6),
-            spans = validSpans,
-            links = validLinks,
-        )
+    private fun buildBlock(text: String, validLinks: List<NewsInlineLink>, validSpans: List<NewsTextSpan>): NewsBodyBlock =
+        when (val mode = blockMode) {
+            is PendingBlockMode.Heading -> NewsBodyBlock.Heading(
+                text = text,
+                level = mode.level.coerceIn(1, 6),
+                spans = validSpans,
+                links = validLinks,
+            )
 
-        is PendingBlockMode.ListItem -> NewsBodyBlock.ListItem(
-            text = text,
-            ordered = mode.ordered,
-            index = mode.index,
-            spans = validSpans,
-            links = validLinks,
-        )
+            is PendingBlockMode.ListItem -> NewsBodyBlock.ListItem(
+                text = text,
+                ordered = mode.ordered,
+                index = mode.index,
+                spans = validSpans,
+                links = validLinks,
+            )
 
-        PendingBlockMode.Paragraph -> if (quoteDepth > 0) {
-            NewsBodyBlock.Quote(text = text, spans = validSpans, links = validLinks)
-        } else {
-            NewsBodyBlock.Paragraph(text = text, links = validLinks, spans = validSpans)
+            PendingBlockMode.Paragraph -> if (quoteDepth > 0) {
+                NewsBodyBlock.Quote(text = text, spans = validSpans, links = validLinks)
+            } else {
+                NewsBodyBlock.Paragraph(text = text, links = validLinks, spans = validSpans)
+            }
         }
-    }
 
     private fun flushPendingWhitespace() {
         if (out.isEmpty()) {

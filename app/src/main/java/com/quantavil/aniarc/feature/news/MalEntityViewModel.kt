@@ -28,9 +28,7 @@ data class MalEntityUiState(
 )
 
 @HiltViewModel
-class MalEntityViewModel @Inject constructor(
-    private val detailExtrasRepository: DetailExtrasRepository,
-) : ViewModel() {
+class MalEntityViewModel @Inject constructor(private val detailExtrasRepository: DetailExtrasRepository) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MalEntityUiState())
     val uiState: StateFlow<MalEntityUiState> = _uiState.asStateFlow()
@@ -38,13 +36,7 @@ class MalEntityViewModel @Inject constructor(
     private var activeKey: Pair<MalEntityKind, Int>? = null
     private var loadJob: Job? = null
 
-    fun load(
-        kind: MalEntityKind,
-        malId: Int,
-        fallbackName: String,
-        url: String,
-        forceRetry: Boolean = false,
-    ) {
+    fun load(kind: MalEntityKind, malId: Int, fallbackName: String, url: String, forceRetry: Boolean = false) {
         val key = kind to malId
         val hasActiveData = _uiState.value.detail != null || _uiState.value.isLoading
         if (!forceRetry && activeKey == key && hasActiveData) {

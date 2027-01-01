@@ -63,10 +63,7 @@ private fun pickListSamples(): List<Pair<LibraryItem, DubStatus>> {
 }
 
 @Composable
-private fun LibraryGridPreviewContent(
-    darkTheme: Boolean,
-    oledBlack: Boolean,
-) {
+private fun LibraryGridPreviewContent(darkTheme: Boolean, oledBlack: Boolean) {
     val samples = pickGridSamples()
     AniArcTheme(
         darkTheme = darkTheme,
@@ -107,10 +104,7 @@ private fun LibraryGridPreviewContent(
 }
 
 @Composable
-private fun LibraryListPreviewContent(
-    darkTheme: Boolean,
-    oledBlack: Boolean,
-) {
+private fun LibraryListPreviewContent(darkTheme: Boolean, oledBlack: Boolean) {
     val samples = pickListSamples()
     AniArcTheme(
         darkTheme = darkTheme,
@@ -210,11 +204,7 @@ fun LibraryGrid3ColDarkPreview() {
 }
 
 @Composable
-private fun LibraryTopSectionPreviewContent(
-    darkTheme: Boolean,
-    selectedStatus: ListStatus?,
-    oledBlack: Boolean = false,
-) {
+private fun LibraryTopSectionPreviewContent(darkTheme: Boolean, selectedStatus: ListStatus?, oledBlack: Boolean = false) {
     val statusCounts = mapOf(
         ListStatus.CURRENT to 12,
         ListStatus.PLANNING to 8,

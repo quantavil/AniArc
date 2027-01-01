@@ -67,10 +67,7 @@ private const val ASSET_GPL_LICENSE = "licenses/GPL-3.0.txt"
 private const val ASSET_GOOGLE_SANS_LICENSE = "licenses/google-sans-flex-OFL.txt"
 private const val ASSET_SHRIKHAND_LICENSE = "licenses/shrikhand-OFL.txt"
 
-private data class LicenseDocument(
-    @StringRes val titleRes: Int,
-    val assetPath: String,
-)
+private data class LicenseDocument(@StringRes val titleRes: Int, val assetPath: String)
 
 private val bundledLicenseDocuments = listOf(
     LicenseDocument(R.string.about_license_title, ASSET_GPL_LICENSE),
@@ -80,10 +77,7 @@ private val bundledLicenseDocuments = listOf(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AboutScreen(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+fun AboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var selectedDocument by remember { mutableStateOf<LicenseDocument?>(null) }
@@ -256,10 +250,7 @@ fun AboutScreen(
 }
 
 @Composable
-private fun AboutSection(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit,
-) {
+private fun AboutSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -282,14 +273,7 @@ private fun AboutSection(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AboutLinkRow(
-    index: Int,
-    count: Int,
-    icon: ImageVector,
-    title: String,
-    supporting: String,
-    onClick: () -> Unit,
-) {
+private fun AboutLinkRow(index: Int, count: Int, icon: ImageVector, title: String, supporting: String, onClick: () -> Unit) {
     SegmentedListItem(
         onClick = onClick,
         shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
@@ -334,10 +318,7 @@ private fun AboutLinkRow(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LicenseTextDialog(
-    document: LicenseDocument,
-    onDismiss: () -> Unit,
-) {
+private fun LicenseTextDialog(document: LicenseDocument, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val licenseText by produceState<Result<String>?>(initialValue = null, document) {
         value = withContext(Dispatchers.IO) {

@@ -21,9 +21,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class AniListTrackerService @Inject constructor(
-    private val graphQlClient: AniListGraphQlClient,
-) : TrackerService {
+class AniListTrackerService @Inject constructor(private val graphQlClient: AniListGraphQlClient) : TrackerService {
     override val provider: TrackerProvider = TrackerProvider.ANILIST
     override val capabilities: TrackerCapabilities = TrackerProvider.ANILIST.capabilities
 
@@ -38,9 +36,7 @@ class AniListTrackerService @Inject constructor(
         graphQlClient.fetchCurrentUser().profile
     }
 
-    override suspend fun syncFullUserList(
-        type: MediaType,
-    ): Result<List<Pair<MediaItem, UserEntry>>> = runCatchingNonCancel {
+    override suspend fun syncFullUserList(type: MediaType): Result<List<Pair<MediaItem, UserEntry>>> = runCatchingNonCancel {
         _syncProgress.update { it.copy(activeType = type) }
         val list = graphQlClient.fetchFullUserList(type) { count ->
             _syncProgress.update { current ->
@@ -61,67 +57,45 @@ class AniListTrackerService @Inject constructor(
         _syncProgress.update { it.copy(activeType = null) }
     }
 
-    override suspend fun pushEntryUpdate(
-        mediaKey: MediaKey,
-        externalIds: ExternalIds,
-        entry: UserEntry,
-    ): Result<UserEntry> = runCatchingNonCancel {
-        val anilistId = requireAniListId(mediaKey, externalIds)
-        graphQlClient.saveMediaListEntry(
-            anilistMediaId = anilistId,
-            entry = entry,
-            isRepeating = entry.isRepeating,
-            isPrivate = entry.isPrivate,
-        ).entry
-    }
+    override suspend fun pushEntryUpdate(mediaKey: MediaKey, externalIds: ExternalIds, entry: UserEntry): Result<UserEntry> =
+        runCatchingNonCancel {
+            val anilistId = requireAniListId(mediaKey, externalIds)
+            graphQlClient.saveMediaListEntry(
+                anilistMediaId = anilistId,
+                entry = entry,
+                isRepeating = entry.isRepeating,
+                isPrivate = entry.isPrivate,
+            ).entry
+        }
 
-    override suspend fun deleteEntry(
-        mediaKey: MediaKey,
-        externalIds: ExternalIds,
-        remoteEntryId: String?,
-        type: MediaType,
-    ): Result<Unit> = runCatchingNonCancel {
-        val entryId = remoteEntryId?.takeIf { it.isNotBlank() }
-            ?: throw IllegalArgumentException("AniList remoteEntryId is required to delete ${mediaKey.value}")
-        graphQlClient.deleteMediaListEntry(entryId)
-    }
+    override suspend fun deleteEntry(mediaKey: MediaKey, externalIds: ExternalIds, remoteEntryId: String?, type: MediaType): Result<Unit> =
+        runCatchingNonCancel {
+            val entryId = remoteEntryId?.takeIf { it.isNotBlank() }
+                ?: throw IllegalArgumentException("AniList remoteEntryId is required to delete ${mediaKey.value}")
+            graphQlClient.deleteMediaListEntry(entryId)
+        }
 
-    override suspend fun searchMedia(
-        query: String,
-        type: MediaType,
-        limit: Int,
-        offset: Int,
-    ): Result<List<MediaItem>> = runCatchingNonCancel {
-        val page = if (limit > 0) (offset / limit) + 1 else 1
-        graphQlClient.searchMedia(query = query, type = type, limit = limit, page = page)
-    }
+    override suspend fun searchMedia(query: String, type: MediaType, limit: Int, offset: Int): Result<List<MediaItem>> =
+        runCatchingNonCancel {
+            val page = if (limit > 0) (offset / limit) + 1 else 1
+            graphQlClient.searchMedia(query = query, type = type, limit = limit, page = page)
+        }
 
-    override suspend fun fetchSeasonalAnime(
-        year: Int,
-        season: String,
-        limit: Int,
-    ): Result<List<MediaItem>> = runCatchingNonCancel {
+    override suspend fun fetchSeasonalAnime(year: Int, season: String, limit: Int): Result<List<MediaItem>> = runCatchingNonCancel {
         graphQlClient.fetchSeasonalAnime(year = year, season = season, limit = limit)
     }
 
     override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = Result.success(emptyList())
 
-    override suspend fun fetchRankings(
-        type: MediaType,
-        rankingType: String,
-        limit: Int,
-    ): Result<List<MediaItem>> = runCatchingNonCancel {
+    override suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int): Result<List<MediaItem>> = runCatchingNonCancel {
         graphQlClient.fetchRankings(type = type, rankingType = rankingType, limit = limit)
     }
 
-    override suspend fun fetchMediaDetail(
-        mediaKey: MediaKey,
-        externalIds: ExternalIds,
-        type: MediaType,
-    ): Result<MediaDetail> = runCatchingNonCancel {
-        val anilistId = requireAniListId(mediaKey, externalIds)
-        graphQlClient.fetchMediaDetail(anilistMediaId = anilistId, type = type)
-    }
+    override suspend fun fetchMediaDetail(mediaKey: MediaKey, externalIds: ExternalIds, type: MediaType): Result<MediaDetail> =
+        runCatchingNonCancel {
+            val anilistId = requireAniListId(mediaKey, externalIds)
+            graphQlClient.fetchMediaDetail(anilistMediaId = anilistId, type = type)
+        }
 
     private fun requireAniListId(mediaKey: MediaKey, externalIds: ExternalIds): Int {
         val resolved = externalIds.anilistId ?: mediaKey.anilistIdOrNull()

@@ -132,11 +132,7 @@ class AiringNotificationWorker @AssistedInject constructor(
         manager.createNotificationChannel(channel)
     }
 
-    private fun postGroupedNotifications(
-        items: List<LibraryItem>,
-        titleLanguage: TitleLanguage,
-        nowSec: Long,
-    ) {
+    private fun postGroupedNotifications(items: List<LibraryItem>, titleLanguage: TitleLanguage, nowSec: Long) {
         val notificationManager = NotificationManagerCompat.from(applicationContext)
         val launchIntent = applicationContext.packageManager
             .getLaunchIntentForPackage(applicationContext.packageName)

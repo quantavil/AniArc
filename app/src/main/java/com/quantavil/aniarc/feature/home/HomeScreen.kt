@@ -807,9 +807,7 @@ internal fun HomeScreenContent(
 }
 
 @Composable
-private fun ChooseForMeSkeleton(
-    modifier: Modifier = Modifier,
-) {
+private fun ChooseForMeSkeleton(modifier: Modifier = Modifier) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier
@@ -866,10 +864,7 @@ private class StatusScrimBrushCache {
 }
 
 @Composable
-private fun HomeStatusScrim(
-    listState: LazyListState,
-    modifier: Modifier = Modifier,
-) {
+private fun HomeStatusScrim(listState: LazyListState, modifier: Modifier = Modifier) {
     val isScrolledPastHero by remember(listState) {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 300

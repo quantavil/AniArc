@@ -86,23 +86,13 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Immutable
-internal data class ChartDatum(
-    val id: String,
-    val label: String,
-    val value: Float,
-    val detailText: String,
-    val secondaryScore: Float = 0f,
-)
+internal data class ChartDatum(val id: String, val label: String, val value: Float, val detailText: String, val secondaryScore: Float = 0f)
 
 /**
  * Shared animated pill readout for interactive Compose Canvas charts.
  */
 @Composable
-internal fun ChartReadoutPill(
-    text: String,
-    highlighted: Boolean,
-    modifier: Modifier = Modifier,
-) {
+internal fun ChartReadoutPill(text: String, highlighted: Boolean, modifier: Modifier = Modifier) {
     AnimatedContent(
         targetState = text to highlighted,
         transitionSpec = { fadeIn() togetherWith fadeOut() },

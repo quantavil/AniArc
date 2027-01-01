@@ -114,7 +114,11 @@ class HomeViewModel @Inject constructor(
                     computeEnabledSections(preferencesRepository.preferences.first())
                 }.onFailure { e ->
                     Timber.w(e, "Failed to read initial Home preferences")
-                }.getOrElse { HomeSection.entries.toSet() }
+                }.getOrElse {
+                    HomeSection.entries.filter {
+                        it.name !in AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS
+                    }.toSet()
+                }
 
                 fetchHomeCatalogs(
                     enabledSections = enabled,
@@ -313,11 +317,7 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private fun launchBestEffortEnrichment(
-        mediaIds: List<Int>,
-        mediaType: MediaType,
-        logLabel: String,
-    ) {
+    private fun launchBestEffortEnrichment(mediaIds: List<Int>, mediaType: MediaType, logLabel: String) {
         viewModelScope.launch {
             runCatchingNonCancel {
                 syncCoordinator.enrichMediaIds(mediaIds, mediaType)

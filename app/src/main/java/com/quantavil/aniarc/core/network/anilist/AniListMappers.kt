@@ -112,11 +112,7 @@ object AniListMappers {
     /**
      * Maps an AniList media node to [MediaItem].
      */
-    fun mapMediaItem(
-        dto: AniListTrackerMediaDto,
-        fallbackType: MediaType = MediaType.ANIME,
-        fallbackRank: Int? = null,
-    ): MediaItem {
+    fun mapMediaItem(dto: AniListTrackerMediaDto, fallbackType: MediaType = MediaType.ANIME, fallbackRank: Int? = null): MediaItem {
         val resolvedType = parseMediaType(dto.type, fallbackType)
         val romajiTitle = dto.title?.romaji?.takeIf { it.isNotBlank() }
             ?: dto.title?.english?.takeIf { it.isNotBlank() }
@@ -163,11 +159,7 @@ object AniListMappers {
         )
     }
 
-    fun mapAiringEnrichment(
-        dto: AniListTrackerMediaDto,
-        mediaType: MediaType,
-        fetchedAtMs: Long,
-    ): AiringEnrichment? {
+    fun mapAiringEnrichment(dto: AniListTrackerMediaDto, mediaType: MediaType, fetchedAtMs: Long): AiringEnrichment? {
         val banner = dto.bannerImage?.takeIf { it.isNotBlank() }
         val hdCover = dto.coverImage?.extraLarge?.takeIf { it.isNotBlank() }
         val accent = AniListEnrichmentClient.parseHexColor(dto.coverImage?.color)
@@ -193,10 +185,7 @@ object AniListMappers {
         )
     }
 
-    fun mapUserEntry(
-        dto: AniListMediaListEntryDto,
-        mediaType: MediaType,
-    ): AniListRemoteEntry {
+    fun mapUserEntry(dto: AniListMediaListEntryDto, mediaType: MediaType): AniListRemoteEntry {
         val (status, isRepeating) = mapStatusFromAniList(dto.status)
         val scoreRaw = dto.score?.takeIf { it > 0f }?.coerceIn(0f, SCORE_SCALE_MAX.toFloat())
         val scoreInt10 = scoreRaw?.div(10f)?.roundToInt()?.coerceIn(0, 10) ?: 0
@@ -236,9 +225,7 @@ object AniListMappers {
      * Deduplicates entries across AniList `MediaListCollection` lists by entry `id`,
      * always preferring entries from non-custom lists over custom-list duplicates.
      */
-    fun deduplicateMediaListEntries(
-        collection: AniListMediaListCollectionDto,
-    ): List<AniListMediaListEntryDto> {
+    fun deduplicateMediaListEntries(collection: AniListMediaListCollectionDto): List<AniListMediaListEntryDto> {
         val byId = LinkedHashMap<Int, AniListMediaListEntryDto>()
         val nonCustomLists = collection.lists.filter { it.isCustomList != true }
         val customLists = collection.lists.filter { it.isCustomList == true }
@@ -252,11 +239,7 @@ object AniListMappers {
         return byId.values.toList()
     }
 
-    fun mapMediaDetail(
-        dto: AniListTrackerMediaDto,
-        fallbackType: MediaType = MediaType.ANIME,
-        fetchedAtMs: Long = 0L,
-    ): MediaDetail {
+    fun mapMediaDetail(dto: AniListTrackerMediaDto, fallbackType: MediaType = MediaType.ANIME, fetchedAtMs: Long = 0L): MediaDetail {
         val media = mapMediaItem(dto, fallbackType = fallbackType)
         val sourceMalId = dto.idMal ?: 0
         val sourceMediaKey = MediaKey.forIds(malId = dto.idMal?.takeIf { it > 0 }, anilistId = dto.id).value

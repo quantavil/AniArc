@@ -14,9 +14,7 @@ import dagger.multibindings.IntoMap
 @MapKey
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
-annotation class TrackerProviderKey(
-    val value: TrackerProvider,
-)
+annotation class TrackerProviderKey(val value: TrackerProvider)
 
 @Module
 @InstallIn(SingletonComponent::class)

@@ -21,10 +21,7 @@ class HomeCatalogLoader @Inject constructor(
     private val newsRepository: NewsRepository,
     private val detailExtrasRepository: DetailExtrasRepository,
 ) {
-    private fun <T> CoroutineScope.asyncIfRequested(
-        enabled: Boolean,
-        block: suspend () -> Result<T>,
-    ): Deferred<Result<T>>? = if (enabled) {
+    private fun <T> CoroutineScope.asyncIfRequested(enabled: Boolean, block: suspend () -> Result<T>): Deferred<Result<T>>? = if (enabled) {
         async { runCatchingNonCancel { block() }.getOrElse { Result.failure(it) } }
     } else {
         null
@@ -105,14 +102,29 @@ class HomeCatalogLoader @Inject constructor(
             ExtraRankingSpec(HomeSection.TOP_OVAS, HomeCatalogGroup.TOP_OVAS, MediaType.ANIME, HomeViewModel.OVA_RANKING),
             ExtraRankingSpec(HomeSection.TOP_ONAS, HomeCatalogGroup.TOP_ONAS, MediaType.ANIME, HomeViewModel.ONA_RANKING),
             ExtraRankingSpec(HomeSection.TOP_SPECIALS, HomeCatalogGroup.TOP_SPECIALS, MediaType.ANIME, HomeViewModel.SPECIAL_RANKING),
-            ExtraRankingSpec(HomeSection.MOST_FAVORITED_ANIME, HomeCatalogGroup.MOST_FAVORITED_ANIME, MediaType.ANIME, HomeViewModel.FAVORITE_RANKING),
+            ExtraRankingSpec(
+                HomeSection.MOST_FAVORITED_ANIME,
+                HomeCatalogGroup.MOST_FAVORITED_ANIME,
+                MediaType.ANIME,
+                HomeViewModel.FAVORITE_RANKING,
+            ),
             ExtraRankingSpec(HomeSection.TOP_ONESHOTS, HomeCatalogGroup.TOP_ONESHOTS, MediaType.MANGA, HomeViewModel.ONESHOTS_RANKING),
             ExtraRankingSpec(HomeSection.TOP_DOUJINSHI, HomeCatalogGroup.TOP_DOUJINSHI, MediaType.MANGA, HomeViewModel.DOUJIN_RANKING),
-            ExtraRankingSpec(HomeSection.TOP_LIGHT_NOVELS, HomeCatalogGroup.TOP_LIGHT_NOVELS, MediaType.MANGA, HomeViewModel.LIGHTNOVELS_RANKING),
+            ExtraRankingSpec(
+                HomeSection.TOP_LIGHT_NOVELS,
+                HomeCatalogGroup.TOP_LIGHT_NOVELS,
+                MediaType.MANGA,
+                HomeViewModel.LIGHTNOVELS_RANKING,
+            ),
             ExtraRankingSpec(HomeSection.TOP_NOVELS, HomeCatalogGroup.TOP_NOVELS, MediaType.MANGA, HomeViewModel.NOVELS_RANKING),
             ExtraRankingSpec(HomeSection.TOP_MANHWA, HomeCatalogGroup.TOP_MANHWA, MediaType.MANGA, HomeViewModel.MANHWA_RANKING),
             ExtraRankingSpec(HomeSection.TOP_MANHUA, HomeCatalogGroup.TOP_MANHUA, MediaType.MANGA, HomeViewModel.MANHUA_RANKING),
-            ExtraRankingSpec(HomeSection.MOST_FAVORITED_MANGA, HomeCatalogGroup.MOST_FAVORITED_MANGA, MediaType.MANGA, HomeViewModel.FAVORITE_RANKING),
+            ExtraRankingSpec(
+                HomeSection.MOST_FAVORITED_MANGA,
+                HomeCatalogGroup.MOST_FAVORITED_MANGA,
+                MediaType.MANGA,
+                HomeViewModel.FAVORITE_RANKING,
+            ),
         )
 
         fun requiredGroupsFor(enabledSections: Set<HomeSection>): Set<HomeCatalogGroup> = buildSet {
@@ -151,11 +163,7 @@ class HomeCatalogLoader @Inject constructor(
             }
         }
 
-        fun mergeCatalogBundle(
-            current: HomeRemoteState,
-            bundle: CatalogFetchBundle,
-            markOfflineOnFailure: Boolean,
-        ): HomeRemoteState {
+        fun mergeCatalogBundle(current: HomeRemoteState, bundle: CatalogFetchBundle, markOfflineOnFailure: Boolean): HomeRemoteState {
             val results = listOfNotNull(
                 bundle.seasonal,
                 bundle.airing,

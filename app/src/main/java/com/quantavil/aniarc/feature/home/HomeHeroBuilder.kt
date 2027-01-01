@@ -21,7 +21,9 @@ internal const val MAX_HERO_ITEMS = 6
 internal const val RAIL_LIMIT = 18
 private val ALLOWED_HERO_FORMATS = setOf("tv", "movie")
 
-internal fun computeEnabledSections(prefs: AppPreferences): Set<HomeSection> = HomeSection.entries.filter { prefs.isHomeSectionEnabled(it) }.toSet()
+internal fun computeEnabledSections(prefs: AppPreferences): Set<HomeSection> = HomeSection.entries.filter {
+    prefs.isHomeSectionEnabled(it)
+}.toSet()
 
 internal fun buildHomeMediaSnapshot(
     library: List<LibraryItem>,

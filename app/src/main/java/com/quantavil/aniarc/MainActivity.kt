@@ -82,11 +82,21 @@ class MainActivity : ComponentActivity() {
             val prefs = prefsOrNull
 
             LaunchedEffect(malAuthManager) {
-                handleMalSessionExpiry()
+                handleSessionExpiry(
+                    provider = TrackerProvider.MAL,
+                    sessionExpired = malAuthManager.sessionExpired,
+                    acknowledge = malAuthManager::acknowledgeSessionExpired,
+                    messageRes = R.string.auth_session_expired,
+                )
             }
 
             LaunchedEffect(aniListAuthManager) {
-                handleAniListSessionExpiry()
+                handleSessionExpiry(
+                    provider = TrackerProvider.ANILIST,
+                    sessionExpired = aniListAuthManager.sessionExpired,
+                    acknowledge = aniListAuthManager::acknowledgeSessionExpired,
+                    messageRes = R.string.auth_session_expired_anilist,
+                )
             }
 
             val darkTheme = when (prefs?.themeMode ?: ThemeMode.DARK) {
@@ -128,10 +138,15 @@ class MainActivity : ComponentActivity() {
         consumeDeepLinkIntent(intent)
     }
 
-    private suspend fun handleMalSessionExpiry() {
-        malAuthManager.sessionExpired.collect {
-            sessionRecoveryManager.clearProviderSession(TrackerProvider.MAL)
-            malAuthManager.acknowledgeSessionExpired()
+    private suspend fun handleSessionExpiry(
+        provider: TrackerProvider,
+        sessionExpired: kotlinx.coroutines.flow.Flow<Unit>,
+        acknowledge: () -> Unit,
+        messageRes: Int,
+    ) {
+        sessionExpired.collect {
+            sessionRecoveryManager.clearProviderSession(provider)
+            acknowledge()
             val currentPrefs = preferencesRepository.currentPreferences
             val shouldResetToAuth = currentPrefs?.hasAnySignedInTracker != true && currentPrefs?.isGuestMode != true
             if (shouldResetToAuth) {
@@ -139,24 +154,7 @@ class MainActivity : ComponentActivity() {
             }
             Toast.makeText(
                 this@MainActivity,
-                getString(R.string.auth_session_expired),
-                Toast.LENGTH_LONG,
-            ).show()
-        }
-    }
-
-    private suspend fun handleAniListSessionExpiry() {
-        aniListAuthManager.sessionExpired.collect {
-            sessionRecoveryManager.clearProviderSession(TrackerProvider.ANILIST)
-            aniListAuthManager.acknowledgeSessionExpired()
-            val currentPrefs = preferencesRepository.currentPreferences
-            val shouldResetToAuth = currentPrefs?.hasAnySignedInTracker != true && currentPrefs?.isGuestMode != true
-            if (shouldResetToAuth) {
-                sessionReset.tryEmit(Unit)
-            }
-            Toast.makeText(
-                this@MainActivity,
-                getString(R.string.auth_session_expired_anilist),
+                getString(messageRes),
                 Toast.LENGTH_LONG,
             ).show()
         }

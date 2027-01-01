@@ -416,11 +416,7 @@ class GenresViewModel @Inject constructor(
         itemActions.quickAdd(media, uiState.value.titleLanguage)
     }
 
-    private fun resolveGenreByName(
-        type: MediaType,
-        genreName: String,
-        allowNsfw: Boolean,
-    ) {
+    private fun resolveGenreByName(type: MediaType, genreName: String, allowNsfw: Boolean) {
         genresJob?.cancel()
         val requestId = genresRequestSeq.incrementAndGet()
         genresJob = viewModelScope.launch {
@@ -490,11 +486,7 @@ class GenresViewModel @Inject constructor(
         }
     }
 
-    private fun loadGenres(
-        type: MediaType,
-        category: GenreCategory,
-        forceRefresh: Boolean,
-    ) {
+    private fun loadGenres(type: MediaType, category: GenreCategory, forceRefresh: Boolean) {
         val cacheKey = type to category
         val cached = if (!forceRefresh) genreCache[cacheKey] else null
         if (cached != null) {
@@ -562,13 +554,7 @@ class GenresViewModel @Inject constructor(
         }
     }
 
-    private fun loadGenreItems(
-        type: MediaType,
-        genreId: Int,
-        orderBy: String,
-        allowNsfw: Boolean,
-        forceRefresh: Boolean,
-    ) {
+    private fun loadGenreItems(type: MediaType, genreId: Int, orderBy: String, allowNsfw: Boolean, forceRefresh: Boolean) {
         itemsJob?.cancel()
         loadMoreJob?.cancel()
         loadMoreRequestSeq.incrementAndGet()
@@ -637,12 +623,7 @@ class GenresViewModel @Inject constructor(
         }
     }
 
-    private fun prefetchMissingGenreArtwork(
-        type: MediaType,
-        category: GenreCategory,
-        genres: List<MediaGenre>,
-        forceRefresh: Boolean,
-    ) {
+    private fun prefetchMissingGenreArtwork(type: MediaType, category: GenreCategory, genres: List<MediaGenre>, forceRefresh: Boolean) {
         if (genres.isEmpty()) return
         if (category == GenreCategory.EXPLICIT && !_localState.value.allowNsfw) return
         val pool = uiState.value.cachedArtworkItems

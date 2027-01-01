@@ -73,18 +73,12 @@ interface MediaRepository {
     fun observeStats(type: MediaType?): Flow<StatsSnapshot>
 
     suspend fun getMediaDetail(malId: Int, type: MediaType): Result<MediaDetail>
-    suspend fun getMediaDetailByKey(
-        mediaKey: String,
-        externalIds: ExternalIds,
-        type: MediaType,
-    ): Result<MediaDetail> = getMediaDetail(externalIds.malId ?: 0, type)
-    suspend fun getMediaDetailResultByKey(
-        mediaKey: String,
-        externalIds: ExternalIds,
-        type: MediaType,
-    ): Result<MediaDetailLoadResult> = getMediaDetailByKey(mediaKey, externalIds, type).map { detail ->
-        MediaDetailLoadResult(detail = detail)
-    }
+    suspend fun getMediaDetailByKey(mediaKey: String, externalIds: ExternalIds, type: MediaType): Result<MediaDetail> =
+        getMediaDetail(externalIds.malId ?: 0, type)
+    suspend fun getMediaDetailResultByKey(mediaKey: String, externalIds: ExternalIds, type: MediaType): Result<MediaDetailLoadResult> =
+        getMediaDetailByKey(mediaKey, externalIds, type).map { detail ->
+            MediaDetailLoadResult(detail = detail)
+        }
     suspend fun incrementProgress(malId: Int, type: MediaType): Result<ProgressUpdateResult>
     suspend fun incrementProgressByKey(mediaKey: String, type: MediaType): Result<ProgressUpdateResult> {
         val malId = mediaKey.removePrefix("mal:").toIntOrNull() ?: 0
@@ -158,11 +152,7 @@ interface PreferencesRepository {
     suspend fun applyBackupPreferences(imported: AppPreferences)
     suspend fun clearAuthSession()
     suspend fun setActiveTracker(provider: TrackerProvider)
-    suspend fun setAniListAuthSession(
-        username: String,
-        avatarUrl: String?,
-        scoreFormat: ScoreFormat,
-    )
+    suspend fun setAniListAuthSession(username: String, avatarUrl: String?, scoreFormat: ScoreFormat)
     suspend fun setAniListScoreFormat(format: ScoreFormat)
     suspend fun clearAniListAuthSession()
 }

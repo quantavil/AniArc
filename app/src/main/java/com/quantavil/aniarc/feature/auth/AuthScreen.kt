@@ -98,11 +98,7 @@ import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AuthScreen(
-    onNavigateToHome: () -> Unit,
-    modifier: Modifier = Modifier,
-    viewModel: AuthViewModel = hiltViewModel(),
-) {
+fun AuthScreen(onNavigateToHome: () -> Unit, modifier: Modifier = Modifier, viewModel: AuthViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -255,11 +251,7 @@ fun AuthScreen(
     }
 }
 
-private data class OrbitBadge(
-    val icon: ImageVector,
-    val tint: Color,
-    val shape: @Composable () -> Shape,
-)
+private data class OrbitBadge(val icon: ImageVector, val tint: Color, val shape: @Composable () -> Shape)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

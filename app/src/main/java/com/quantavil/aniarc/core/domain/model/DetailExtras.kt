@@ -12,20 +12,14 @@ enum class DubStatus {
 }
 
 @Serializable
-enum class DubConfidence(
-    val slug: String,
-    val label: String,
-) {
+enum class DubConfidence(val slug: String, val label: String) {
     LOW("low", "Any source"),
     NORMAL("normal", "Normal (2+)"),
     HIGH("high", "High (3+)"),
 }
 
 @Serializable
-enum class DubLanguage(
-    val code: String,
-    val label: String,
-) {
+enum class DubLanguage(val code: String, val label: String) {
     ENGLISH("english", "English"),
     SPANISH("spanish", "Spanish"),
     FRENCH("french", "French"),
@@ -43,12 +37,7 @@ data class DubIndex(
     val partialIds: Set<Int> = emptySet(),
     val loaded: Boolean = false,
 ) {
-    fun statusFor(
-        malId: Int,
-        mediaType: MediaType,
-        language: DubLanguage? = null,
-        confidence: DubConfidence? = null,
-    ): DubStatus {
+    fun statusFor(malId: Int, mediaType: MediaType, language: DubLanguage? = null, confidence: DubConfidence? = null): DubStatus {
         if (mediaType != MediaType.ANIME || !loaded) return DubStatus.UNKNOWN
         if (language != null && language != this.language) return DubStatus.UNKNOWN
         if (confidence != null && confidence != this.confidence) return DubStatus.UNKNOWN
@@ -93,12 +82,7 @@ data class MediaReview(
 )
 
 @Immutable
-data class VoiceActorCredit(
-    val malId: Int,
-    val name: String,
-    val imageUrl: String?,
-    val language: String,
-)
+data class VoiceActorCredit(val malId: Int, val name: String, val imageUrl: String?, val language: String)
 
 @Immutable
 data class MediaCharacter(
@@ -122,17 +106,10 @@ data class MediaVideo(
 )
 
 @Immutable
-data class MediaThemeSongs(
-    val openings: List<String> = emptyList(),
-    val endings: List<String> = emptyList(),
-)
+data class MediaThemeSongs(val openings: List<String> = emptyList(), val endings: List<String> = emptyList())
 
 @Immutable
-data class ScoreDistributionBucket(
-    val score: Int,
-    val votes: Int,
-    val percentage: Float,
-)
+data class ScoreDistributionBucket(val score: Int, val votes: Int, val percentage: Float)
 
 @Immutable
 data class MediaScoreStats(
@@ -177,11 +154,7 @@ sealed interface NewsLinkTarget {
     data class News(val newsId: String?, val url: String) : NewsLinkTarget
 
     @Immutable
-    data class Entity(
-        val kind: MalEntityKind,
-        val malId: Int,
-        val name: String,
-    ) : NewsLinkTarget
+    data class Entity(val kind: MalEntityKind, val malId: Int, val name: String) : NewsLinkTarget
 
     @Immutable
     data class External(val url: String) : NewsLinkTarget
@@ -195,11 +168,7 @@ enum class NewsTextStyle {
 }
 
 @Immutable
-data class NewsTextSpan(
-    val style: NewsTextStyle,
-    val start: Int,
-    val end: Int,
-)
+data class NewsTextSpan(val style: NewsTextStyle, val start: Int, val end: Int)
 
 @Immutable
 data class MalEntityWork(
@@ -224,11 +193,8 @@ data class MalEntityDetail(
 @Immutable
 sealed interface NewsBodyBlock {
     @Immutable
-    data class Paragraph(
-        val text: String,
-        val links: List<NewsInlineLink> = emptyList(),
-        val spans: List<NewsTextSpan> = emptyList(),
-    ) : NewsBodyBlock
+    data class Paragraph(val text: String, val links: List<NewsInlineLink> = emptyList(), val spans: List<NewsTextSpan> = emptyList()) :
+        NewsBodyBlock
 
     @Immutable
     data class Heading(
@@ -248,26 +214,17 @@ sealed interface NewsBodyBlock {
     ) : NewsBodyBlock
 
     @Immutable
-    data class Quote(
-        val text: String,
-        val spans: List<NewsTextSpan> = emptyList(),
-        val links: List<NewsInlineLink> = emptyList(),
-    ) : NewsBodyBlock
+    data class Quote(val text: String, val spans: List<NewsTextSpan> = emptyList(), val links: List<NewsInlineLink> = emptyList()) :
+        NewsBodyBlock
 
     @Immutable
     data object Divider : NewsBodyBlock
 
     @Immutable
-    data class Image(
-        val url: String,
-        val caption: String? = null,
-    ) : NewsBodyBlock
+    data class Image(val url: String, val caption: String? = null) : NewsBodyBlock
 
     @Immutable
-    data class Video(
-        val youtubeId: String,
-        val watchUrl: String,
-    ) : NewsBodyBlock
+    data class Video(val youtubeId: String, val watchUrl: String) : NewsBodyBlock
 }
 
 @Immutable
@@ -286,11 +243,7 @@ data class NewsInlineLink(
 )
 
 @Immutable
-data class NewsRelatedMedia(
-    val malId: Int,
-    val mediaType: MediaType,
-    val title: String,
-)
+data class NewsRelatedMedia(val malId: Int, val mediaType: MediaType, val title: String)
 
 @Immutable
 data class NewsArticleDetail(

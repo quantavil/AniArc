@@ -40,15 +40,13 @@ class AniListMappersAndClientTest {
         explicitNulls = false
     }
 
-    private fun createRateLimiter(
-        clockMs: () -> Long = { 1_000L },
-        delayFn: suspend (Long) -> Unit = {},
-    ): TokenBucketRateLimiter = TokenBucketRateLimiter(
-        capacity = 50,
-        refillWindowMs = 60_000L,
-        clockMs = clockMs,
-        delayFn = delayFn,
-    )
+    private fun createRateLimiter(clockMs: () -> Long = { 1_000L }, delayFn: suspend (Long) -> Unit = {}): TokenBucketRateLimiter =
+        TokenBucketRateLimiter(
+            capacity = 50,
+            refillWindowMs = 60_000L,
+            clockMs = clockMs,
+            delayFn = delayFn,
+        )
 
     private fun createClient(
         engine: MockEngine,

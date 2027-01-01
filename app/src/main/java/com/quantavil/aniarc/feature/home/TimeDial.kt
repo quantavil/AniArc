@@ -90,12 +90,7 @@ import kotlin.math.roundToInt
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun TimeDial(
-    time: Int,
-    onChange: (Int) -> Unit,
-    badge: Dp,
-    modifier: Modifier = Modifier,
-) {
+internal fun TimeDial(time: Int, onChange: (Int) -> Unit, badge: Dp, modifier: Modifier = Modifier) {
     val haptics = LocalHapticFeedback.current
     val still = ExpressiveMotion.reducedMotion()
     // Where the ruler stands, in marks from its beginning.
@@ -142,11 +137,7 @@ internal fun TimeDial(
 }
 
 @Composable
-private fun TimeInFigures(
-    time: Int,
-    badge: Dp,
-    still: Boolean,
-) {
+private fun TimeInFigures(time: Int, badge: Dp, still: Boolean) {
     val context = LocalContext.current
     val ink = MaterialTheme.colorScheme.onPrimaryContainer
     val figures = when {
@@ -219,12 +210,7 @@ private fun TimeInFigures(
 }
 
 @Composable
-private fun Ruler(
-    position: Animatable<Float, *>,
-    time: Int,
-    still: Boolean,
-    modifier: Modifier = Modifier,
-) {
+private fun Ruler(position: Animatable<Float, *>, time: Int, still: Boolean, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val gap = with(density) { 16.dp.toPx() }

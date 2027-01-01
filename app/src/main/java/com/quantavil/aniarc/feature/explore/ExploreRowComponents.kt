@@ -470,10 +470,7 @@ internal fun BannerFadeMediaRow(
 }
 
 @Composable
-internal fun BannerFadeSkeletonRow(
-    showRankSlot: Boolean,
-    modifier: Modifier = Modifier,
-) {
+internal fun BannerFadeSkeletonRow(showRankSlot: Boolean, modifier: Modifier = Modifier) {
     Surface(
         shape = RANK_CARD_SHAPE,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,

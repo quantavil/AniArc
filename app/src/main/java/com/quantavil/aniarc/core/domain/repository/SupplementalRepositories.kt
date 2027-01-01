@@ -21,40 +21,17 @@ import com.quantavil.aniarc.core.domain.model.NewsArticleDetail
 import kotlinx.coroutines.flow.Flow
 
 interface DetailExtrasRepository {
-    suspend fun fetchReviews(
-        malId: Int,
-        type: MediaType,
-        forceRefresh: Boolean = false,
-    ): Result<List<MediaReview>>
+    suspend fun fetchReviews(malId: Int, type: MediaType, forceRefresh: Boolean = false): Result<List<MediaReview>>
 
-    suspend fun fetchCharacters(
-        malId: Int,
-        type: MediaType,
-        forceRefresh: Boolean = false,
-    ): Result<List<MediaCharacter>>
+    suspend fun fetchCharacters(malId: Int, type: MediaType, forceRefresh: Boolean = false): Result<List<MediaCharacter>>
 
-    suspend fun fetchScoreStats(
-        malId: Int,
-        type: MediaType,
-        forceRefresh: Boolean = false,
-    ): Result<MediaScoreStats>
+    suspend fun fetchScoreStats(malId: Int, type: MediaType, forceRefresh: Boolean = false): Result<MediaScoreStats>
 
-    suspend fun fetchVideos(
-        malId: Int,
-        mediaType: MediaType = MediaType.ANIME,
-        forceRefresh: Boolean = false,
-    ): Result<List<MediaVideo>>
+    suspend fun fetchVideos(malId: Int, mediaType: MediaType = MediaType.ANIME, forceRefresh: Boolean = false): Result<List<MediaVideo>>
 
-    suspend fun fetchThemes(
-        malId: Int,
-        mediaType: MediaType = MediaType.ANIME,
-        forceRefresh: Boolean = false,
-    ): Result<MediaThemeSongs>
+    suspend fun fetchThemes(malId: Int, mediaType: MediaType = MediaType.ANIME, forceRefresh: Boolean = false): Result<MediaThemeSongs>
 
-    suspend fun fetchTopOna(
-        limit: Int = 25,
-        forceRefresh: Boolean = false,
-    ): Result<List<MediaItem>>
+    suspend fun fetchTopOna(limit: Int = 25, forceRefresh: Boolean = false): Result<List<MediaItem>>
 
     suspend fun fetchGenres(
         type: MediaType,
@@ -97,10 +74,5 @@ interface DubRepository {
 
     suspend fun ensureLoaded(language: DubLanguage, confidence: DubConfidence)
 
-    suspend fun statusFor(
-        malId: Int,
-        type: MediaType,
-        language: DubLanguage,
-        confidence: DubConfidence,
-    ): DubStatus
+    suspend fun statusFor(malId: Int, type: MediaType, language: DubLanguage, confidence: DubConfidence): DubStatus
 }

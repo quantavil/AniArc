@@ -8,11 +8,7 @@ import java.util.Locale
 
 private const val MAX_ENTITY_WORKS = 30
 
-internal fun mapPersonEntityDetail(
-    dto: JikanPersonFullDto,
-    malId: Int,
-    fallbackName: String,
-): MalEntityDetail {
+internal fun mapPersonEntityDetail(dto: JikanPersonFullDto, malId: Int, fallbackName: String): MalEntityDetail {
     val name = dto.name?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackName.trim()
     val nativeName = listOfNotNull(
         dto.familyName?.trim()?.takeIf { it.isNotEmpty() },
@@ -50,11 +46,7 @@ internal fun mapPersonEntityDetail(
     )
 }
 
-internal fun mapCharacterEntityDetail(
-    dto: JikanCharacterFullDto,
-    malId: Int,
-    fallbackName: String,
-): MalEntityDetail {
+internal fun mapCharacterEntityDetail(dto: JikanCharacterFullDto, malId: Int, fallbackName: String): MalEntityDetail {
     val name = dto.name?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackName.trim()
     val subtitle = buildList {
         dto.nameKanji?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
@@ -112,11 +104,7 @@ internal fun mapProducerEntityDetail(
     )
 }
 
-internal fun mapMagazineEntityDetail(
-    mangaList: List<JikanMangaSummaryDto>,
-    malId: Int,
-    fallbackName: String,
-): MalEntityDetail {
+internal fun mapMagazineEntityDetail(mangaList: List<JikanMangaSummaryDto>, malId: Int, fallbackName: String): MalEntityDetail {
     val works = mangaList.mapNotNull { manga ->
         toEntityWork(manga.malId, MediaType.MANGA, manga.title, manga.images?.bestUrl(), manga.type, manga.score)
     }.distinctBy { it.mediaType to it.malId }.take(MAX_ENTITY_WORKS)

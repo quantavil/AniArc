@@ -199,11 +199,7 @@ data class MediaRelation(
 )
 
 @Immutable
-data class LibraryItem(
-    val media: MediaItem,
-    val entry: UserEntry,
-    val enrichment: AiringEnrichment? = null,
-) {
+data class LibraryItem(val media: MediaItem, val entry: UserEntry, val enrichment: AiringEnrichment? = null) {
     val progressFraction: Float
         get() {
             val total = media.totalUnits ?: return if (entry.progress > 0) 0.15f else 0f
@@ -221,10 +217,7 @@ data class LibraryItem(
 }
 
 @Immutable
-data class StudioRef(
-    val malId: Int,
-    val name: String,
-)
+data class StudioRef(val malId: Int, val name: String)
 
 @Immutable
 data class MediaDetail(
@@ -246,11 +239,7 @@ data class MediaDetail(
 )
 
 @Immutable
-data class MediaDetailLoadResult(
-    val detail: MediaDetail,
-    val isStale: Boolean = false,
-    val remoteError: Throwable? = null,
-)
+data class MediaDetailLoadResult(val detail: MediaDetail, val isStale: Boolean = false, val remoteError: Throwable? = null)
 
 @Immutable
 data class FilterState(
@@ -273,28 +262,13 @@ data class FilterState(
 }
 
 @Immutable
-data class GenreStat(
-    val genre: String,
-    val count: Int,
-    val meanScore: Float,
-    val ratedCount: Int = 0,
-)
+data class GenreStat(val genre: String, val count: Int, val meanScore: Float, val ratedCount: Int = 0)
 
 @Immutable
-data class LabeledStat(
-    val label: String,
-    val count: Int,
-    val meanScore: Float,
-    val ratedCount: Int = 0,
-)
+data class LabeledStat(val label: String, val count: Int, val meanScore: Float, val ratedCount: Int = 0)
 
 @Immutable
-data class RatingDeltaItem(
-    val item: LibraryItem,
-    val userScore: Int,
-    val communityScore: Float,
-    val delta: Float,
-)
+data class RatingDeltaItem(val item: LibraryItem, val userScore: Int, val communityScore: Float, val delta: Float)
 
 @Immutable
 data class StatsSnapshot(
@@ -321,12 +295,7 @@ data class StatsSnapshot(
 )
 
 @Immutable
-data class UserProfile(
-    val id: Int,
-    val username: String,
-    val avatarUrl: String? = null,
-    val lastSyncedEpochMs: Long = 0L,
-)
+data class UserProfile(val id: Int, val username: String, val avatarUrl: String? = null, val lastSyncedEpochMs: Long = 0L)
 
 @Immutable
 data class AppPreferences(
@@ -430,22 +399,12 @@ data class BackupPayload(
 )
 
 @Immutable
-data class BackupRestoreSummary(
-    val restoredCount: Int,
-    val skippedCount: Int = 0,
-    val failedEntries: List<String> = emptyList(),
-)
+data class BackupRestoreSummary(val restoredCount: Int, val skippedCount: Int = 0, val failedEntries: List<String> = emptyList())
 
-class AuthRequiredException(
-    message: String = "Authentication required to contact MyAnimeList",
-    cause: Throwable? = null,
-) : Exception(message, cause)
+class AuthRequiredException(message: String = "Authentication required to contact MyAnimeList", cause: Throwable? = null) :
+    Exception(message, cause)
 
-class PermanentSyncException(
-    val statusCode: Int,
-    override val message: String,
-    cause: Throwable? = null,
-) : Exception(message, cause)
+class PermanentSyncException(val statusCode: Int, override val message: String, cause: Throwable? = null) : Exception(message, cause)
 
 class SyncPartialFailureException(
     val failedPushCount: Int,

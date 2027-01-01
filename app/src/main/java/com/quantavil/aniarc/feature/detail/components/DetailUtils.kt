@@ -5,6 +5,7 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import java.net.URLEncoder
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.Locale
 import com.quantavil.aniarc.core.common.buildYouTubeWatchUrl as commonBuildYouTubeWatchUrl
 import com.quantavil.aniarc.core.common.copyToClipboard as commonCopyToClipboard
@@ -24,11 +25,8 @@ internal fun isYoutubeUrl(url: String): Boolean = commonIsYoutubeUrl(url)
 
 internal fun openYoutubeUrl(context: Context, url: String) = commonOpenYoutubeUrl(context, url)
 
-internal fun openYoutubeVideo(
-    context: Context,
-    youtubeId: String?,
-    watchUrl: String?,
-) = commonOpenYoutubeVideo(context, youtubeId, watchUrl)
+internal fun openYoutubeVideo(context: Context, youtubeId: String?, watchUrl: String?) =
+    commonOpenYoutubeVideo(context, youtubeId, watchUrl)
 
 internal fun shareText(context: Context, title: String, text: String) = commonShareText(context, title, text)
 
@@ -62,7 +60,7 @@ internal fun formatShortDate(raw: String?): String? {
     if (raw.isNullOrBlank()) return null
     return try {
         OffsetDateTime.parse(raw).format(shortDateFormatter)
-    } catch (_: Exception) {
+    } catch (_: DateTimeParseException) {
         raw.take(10).takeIf { it.length == 10 }
     }
 }

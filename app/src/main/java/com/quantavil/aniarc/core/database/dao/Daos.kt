@@ -504,12 +504,7 @@ interface EnrichmentDao {
         LIMIT :limit
         """,
     )
-    fun observeUpcomingAiringIds(
-        provider: TrackerProvider,
-        minEpochSec: Long,
-        maxEpochSec: Long,
-        limit: Int,
-    ): Flow<List<String>>
+    fun observeUpcomingAiringIds(provider: TrackerProvider, minEpochSec: Long, maxEpochSec: Long, limit: Int): Flow<List<String>>
 
     @Query("DELETE FROM airing_enrichment")
     suspend fun clearAll()

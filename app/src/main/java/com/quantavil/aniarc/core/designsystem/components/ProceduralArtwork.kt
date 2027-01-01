@@ -36,10 +36,7 @@ import coil3.request.crossfade
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun Modifier.pressScale(
-    interactionSource: InteractionSource,
-    targetScale: Float = 0.96f,
-): Modifier {
+fun Modifier.pressScale(interactionSource: InteractionSource, targetScale: Float = 0.96f): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) targetScale else 1f,
@@ -56,11 +53,7 @@ fun Modifier.pressScale(
  * Resolves a deterministic accent color derived from [accentHex] (when provided by AniList)
  * or blended across the active [colorScheme] roles using [malId].
  */
-fun resolveArtworkSeedColor(
-    malId: Int,
-    accentHex: Int?,
-    colorScheme: ColorScheme,
-): Color {
+fun resolveArtworkSeedColor(malId: Int, accentHex: Int?, colorScheme: ColorScheme): Color {
     if (accentHex != null) {
         val raw = Color(accentHex or (0xFF shl 24))
         return lerp(raw, colorScheme.primary, 0.16f)
@@ -82,12 +75,7 @@ fun resolveArtworkSeedColor(
  * Ensures offline and demo cards without remote artwork still feel designed and cinematic.
  */
 @Composable
-fun ProceduralArtwork(
-    malId: Int,
-    modifier: Modifier = Modifier,
-    coverAccentHex: Int? = null,
-    isHero: Boolean = false,
-) {
+fun ProceduralArtwork(malId: Int, modifier: Modifier = Modifier, coverAccentHex: Int? = null, isHero: Boolean = false) {
     val colorScheme = MaterialTheme.colorScheme
     val seed = remember(malId, coverAccentHex, colorScheme.primary, colorScheme.secondary, colorScheme.tertiary) {
         resolveArtworkSeedColor(malId, coverAccentHex, colorScheme)

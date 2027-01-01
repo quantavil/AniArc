@@ -13,40 +13,22 @@ data class MalTokenResponse(
 )
 
 @Serializable
-data class MalUserProfileDto(
-    val id: Int,
-    val name: String,
-    val picture: String? = null,
-)
+data class MalUserProfileDto(val id: Int, val name: String, val picture: String? = null)
 
 @Serializable
-data class MalPagedResponse<T>(
-    val data: List<T> = emptyList(),
-    val paging: MalPagingDto? = null,
-)
+data class MalPagedResponse<T>(val data: List<T> = emptyList(), val paging: MalPagingDto? = null)
 
 @Serializable
-data class MalPagingDto(
-    val previous: String? = null,
-    val next: String? = null,
-)
+data class MalPagingDto(val previous: String? = null, val next: String? = null)
 
 @Serializable
-data class MalListEdgeDto(
-    val node: MalMediaNodeDto,
-    @SerialName("list_status") val listStatus: MalListStatusDto? = null,
-)
+data class MalListEdgeDto(val node: MalMediaNodeDto, @SerialName("list_status") val listStatus: MalListStatusDto? = null)
 
 @Serializable
-data class MalRankingEdgeDto(
-    val node: MalMediaNodeDto,
-    val ranking: MalRankingInfoDto? = null,
-)
+data class MalRankingEdgeDto(val node: MalMediaNodeDto, val ranking: MalRankingInfoDto? = null)
 
 @Serializable
-data class MalRankingInfoDto(
-    val rank: Int? = null,
-)
+data class MalRankingInfoDto(val rank: Int? = null)
 
 @Serializable
 data class MalMediaNodeDto(
@@ -86,35 +68,19 @@ data class MalMediaNodeDto(
 )
 
 @Serializable
-data class MalPictureDto(
-    val medium: String? = null,
-    val large: String? = null,
-)
+data class MalPictureDto(val medium: String? = null, val large: String? = null)
 
 @Serializable
-data class MalAlternativeTitlesDto(
-    val synonyms: List<String> = emptyList(),
-    val en: String? = null,
-    val ja: String? = null,
-)
+data class MalAlternativeTitlesDto(val synonyms: List<String> = emptyList(), val en: String? = null, val ja: String? = null)
 
 @Serializable
-data class MalGenreDto(
-    val id: Int,
-    val name: String,
-)
+data class MalGenreDto(val id: Int, val name: String)
 
 @Serializable
-data class MalStartSeasonDto(
-    val year: Int? = null,
-    val season: String? = null,
-)
+data class MalStartSeasonDto(val year: Int? = null, val season: String? = null)
 
 @Serializable
-data class MalStudioDto(
-    val id: Int,
-    val name: String,
-)
+data class MalStudioDto(val id: Int, val name: String)
 
 @Serializable
 data class MalBroadcastDto(
@@ -123,10 +89,7 @@ data class MalBroadcastDto(
 )
 
 @Serializable
-data class MalAuthorEdgeDto(
-    val node: MalAuthorNodeDto,
-    val role: String? = null,
-)
+data class MalAuthorEdgeDto(val node: MalAuthorNodeDto, val role: String? = null)
 
 @Serializable
 data class MalAuthorNodeDto(
@@ -136,15 +99,10 @@ data class MalAuthorNodeDto(
 )
 
 @Serializable
-data class MalSerializationEdgeDto(
-    val node: MalSerializationNodeDto,
-)
+data class MalSerializationEdgeDto(val node: MalSerializationNodeDto)
 
 @Serializable
-data class MalSerializationNodeDto(
-    val id: Int,
-    val name: String,
-)
+data class MalSerializationNodeDto(val id: Int, val name: String)
 
 @Serializable
 data class MalListStatusDto(
@@ -169,16 +127,10 @@ data class MalRelatedNodeDto(
 )
 
 @Serializable
-data class MalRecommendationDto(
-    val node: MalMediaNodeDto,
-    @SerialName("num_recommendations") val numRecommendations: Int = 0,
-)
+data class MalRecommendationDto(val node: MalMediaNodeDto, @SerialName("num_recommendations") val numRecommendations: Int = 0)
 
 @Serializable
-data class MalStatisticsDto(
-    val status: MalStatisticsStatusDto? = null,
-    @SerialName("num_list_users") val numListUsers: Int? = null,
-)
+data class MalStatisticsDto(val status: MalStatisticsStatusDto? = null, @SerialName("num_list_users") val numListUsers: Int? = null)
 
 @Serializable
 data class MalStatisticsStatusDto(

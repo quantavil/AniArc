@@ -191,12 +191,7 @@ internal fun StatusBreakdownCard(
 }
 
 @Composable
-internal fun ScoreDistributionCard(
-    stats: StatsSnapshot,
-    selectedScore: Int?,
-    onBarClick: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun ScoreDistributionCard(stats: StatsSnapshot, selectedScore: Int?, onBarClick: (Int) -> Unit, modifier: Modifier = Modifier) {
     val totalRated = stats.scoreDistribution.values.sum()
     Surface(
         shape = RoundedCornerShape(28.dp),

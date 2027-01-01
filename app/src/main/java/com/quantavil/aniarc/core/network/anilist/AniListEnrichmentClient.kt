@@ -59,10 +59,7 @@ class AniListEnrichmentClient internal constructor(
         delayFn = { ms -> delay(ms) },
     )
 
-    suspend fun fetchEnrichmentsDetailed(
-        malIds: List<Int>,
-        mediaType: MediaType,
-    ): EnrichmentBatchResult {
+    suspend fun fetchEnrichmentsDetailed(malIds: List<Int>, mediaType: MediaType): EnrichmentBatchResult {
         val uniqueIds = malIds.filter { it > 0 }.distinct()
         if (uniqueIds.isEmpty()) {
             return EnrichmentBatchResult(
@@ -104,10 +101,7 @@ class AniListEnrichmentClient internal constructor(
         )
     }
 
-    suspend fun fetchEnrichments(
-        malIds: List<Int>,
-        mediaType: MediaType,
-    ): Result<List<AiringEnrichment>> {
+    suspend fun fetchEnrichments(malIds: List<Int>, mediaType: MediaType): Result<List<AiringEnrichment>> {
         val batch = fetchEnrichmentsDetailed(malIds, mediaType)
         return when {
             batch.failedIds.isEmpty() -> Result.success(batch.enrichments)
@@ -122,10 +116,7 @@ class AniListEnrichmentClient internal constructor(
         }
     }
 
-    private suspend fun fetchBatchWithRetry(
-        chunkIds: List<Int>,
-        mediaType: MediaType,
-    ): Result<List<AiringEnrichment>> {
+    private suspend fun fetchBatchWithRetry(chunkIds: List<Int>, mediaType: MediaType): Result<List<AiringEnrichment>> {
         val payload = json.encodeToString(
             AniListGraphQlRequest(
                 query = BATCH_ENRICHMENT_QUERY,
@@ -217,10 +208,7 @@ class AniListEnrichmentClient internal constructor(
         return Result.failure(lastError ?: IOException("AniList request exhausted retries"))
     }
 
-    private fun AniListMediaDto.toDomain(
-        mediaType: MediaType,
-        fetchedAtMs: Long,
-    ): AiringEnrichment? {
+    private fun AniListMediaDto.toDomain(mediaType: MediaType, fetchedAtMs: Long): AiringEnrichment? {
         val malIdValue = idMal ?: return null
         return AiringEnrichment(
             malId = malIdValue,
@@ -283,11 +271,7 @@ class AniListEnrichmentClient internal constructor(
             }
         }
 
-        internal fun parseRetryAfterMs(
-            headerValue: String?,
-            attempt: Int,
-            nowMs: Long = System.currentTimeMillis(),
-        ): Long {
+        internal fun parseRetryAfterMs(headerValue: String?, attempt: Int, nowMs: Long = System.currentTimeMillis()): Long {
             val parsed = RetryAfterParser.parseMs(
                 headerValue = headerValue,
                 nowMs = nowMs,

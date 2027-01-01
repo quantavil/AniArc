@@ -42,7 +42,7 @@ On low-memory machines, run Gradle with the daemon disabled and a bounded heap, 
 ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 ```
 
-CI and release workflows override the heap to `-Xmx3072m` (matching `gradle.properties`); local commands above use `-Xmx2560m`.
+CI uses `-Xmx2560m` (in `.github/workflows/ci.yml`), while `.github/workflows/release.yml` overrides the heap to `-Xmx3072m` (matching `gradle.properties`); local commands above use `-Xmx2560m`.
 
 Required/optional local secrets for live tracker auth (gitignored):
 
@@ -96,7 +96,7 @@ Feature-packaged Unidirectional Data Flow (UDF): `Room Flow -> Repository -> Vie
 app/src/main/java/com/quantavil/aniarc/
 ├── core/
 │   ├── common/            # runCatchingNonCancel, DateFormatters (strict ISO dates, relative time, compact counts), ExternalLinks, TimeSources
-│   ├── data/              # TrackerRegistry, SwitchingTrackerRepository, DefaultSupplementalRepositories
+│   ├── data/              # TrackerRegistry, SessionRecoveryManager, DefaultSupplementalRepositories
 │   ├── database/          # Room 2.8.5 AppDatabase (multi-tracker v5: MIGRATION_1_2..MIGRATION_4_5, (mediaKey, mediaType, provider) keys, media_details snapshots), DAOs, entities, MediaRepositoryImpl, MediaSyncEngine, MediaMergePolicy, MediaChunkedStore, PreferencesRepositoryImpl
 │   ├── designsystem/
 │   │   ├── components/    # M3 Expressive cards, MediaOmnibox, RankNumeral, FullscreenImageViewer (Telephoto), badges, format labels, sliders, shimmer

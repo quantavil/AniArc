@@ -93,10 +93,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * Tactile spring squish on press matching OpenStream's surface interactions.
  */
 @Composable
-fun Modifier.expressiveSquish(
-    interactionSource: InteractionSource,
-    targetScale: Float = 0.96f,
-): Modifier {
+fun Modifier.expressiveSquish(interactionSource: InteractionSource, targetScale: Float = 0.96f): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) targetScale else 1f,
@@ -349,10 +346,7 @@ fun <T> ExpressiveChoicePills(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SettingsIconButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+fun SettingsIconButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     FilledTonalIconButton(
         onClick = onClick,
         shapes = IconButtonDefaults.shapes(),
@@ -486,10 +480,7 @@ fun ExpressiveEmptyState(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun EmptyStateCookieBadge(
-    icon: ImageVector,
-    modifier: Modifier = Modifier,
-) {
+fun EmptyStateCookieBadge(icon: ImageVector, modifier: Modifier = Modifier) {
     val tabActive = LocalTabActive.current
     val turn = if (ExpressiveMotion.reducedMotion() || !tabActive) {
         null
@@ -526,10 +517,7 @@ fun EmptyStateCookieBadge(
  * pair without cursor jumping or feedback loops.
  */
 @Composable
-fun rememberSyncedTextFieldState(
-    value: String,
-    onValueChange: (String) -> Unit,
-): TextFieldState {
+fun rememberSyncedTextFieldState(value: String, onValueChange: (String) -> Unit): TextFieldState {
     val state = rememberTextFieldState(initialText = value)
     val currentValue by rememberUpdatedState(value)
     val currentOnValueChange by rememberUpdatedState(onValueChange)

@@ -104,11 +104,7 @@ fun openYoutubeUrl(context: Context, url: String) {
     openUrlInCustomTabOrBrowser(context, url)
 }
 
-fun openYoutubeVideo(
-    context: Context,
-    youtubeId: String?,
-    watchUrl: String?,
-) {
+fun openYoutubeVideo(context: Context, youtubeId: String?, watchUrl: String?) {
     val safeId = sanitizeYoutubeId(youtubeId)
     val resolvedUrl = when {
         safeId != null -> watchUrl?.takeIf { it.isNotBlank() && isYoutubeUrl(it) } ?: buildYouTubeWatchUrl(safeId)

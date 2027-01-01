@@ -175,12 +175,7 @@ fun AppNavDisplay(
         }
     }
 
-    fun openDetail(
-        malId: Int,
-        mediaType: MediaType,
-        mediaKey: String? = null,
-        anilistId: Int? = null,
-    ) {
+    fun openDetail(malId: Int, mediaType: MediaType, mediaKey: String? = null, anilistId: Int? = null) {
         backStack.add(
             AppRoute.Detail(
                 malId = malId,
@@ -212,8 +207,9 @@ fun AppNavDisplay(
         }
     }
 
-    LaunchedEffect(deepLinkRoute) {
+    LaunchedEffect(deepLinkRoute, backStack.firstOrNull()) {
         val route = deepLinkRoute ?: return@LaunchedEffect
+        if (backStack.firstOrNull() == AppRoute.Auth) return@LaunchedEffect
         if (backStack.lastOrNull() != route) {
             backStack.add(route)
         }

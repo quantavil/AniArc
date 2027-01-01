@@ -70,6 +70,7 @@ colors:
   status-on-vibrant: "#131218"
   on-scrim: "#ffffff"
   hero-scrim-start: "#00000000"
+  # Android/Compose Color(...) uses 0xAARRGGBB: 0x73000000 (45% black) and 0xE6000000 (90% black)
   scrim-mid: "#00000073"
   scrim-end: "#000000e6"
 typography:
@@ -321,7 +322,7 @@ Generous, nested squircle radii paired with spring morphing convey Material 3 Ex
 
 ## Components
 
-Every anime/manga card reuses the shared components in `core/designsystem/components/` (`ScoreBadge`, `UserScoreBadge`, `StatusBadge`, `AiringCountdownPill`, `MediaOmnibox`, `RankNumeral`, `DiscoveryPosterCard`, `PendingSyncDot`, `OfflineBannerPill`) — never inline duplicated pills.
+Every anime/manga card reuses the shared components in `core/designsystem/components/` (`ScoreBadge`, `UserScoreBadge`, `AiringCountdownPill`, `MediaOmnibox`, `RankNumeral`, `DiscoveryPosterCard`, `PendingSyncDot`, `OfflineBannerPill`) — never inline duplicated pills.
 
 ### Card Anatomy & Rating Placement
 
@@ -332,7 +333,7 @@ Every anime/manga card reuses the shared components in `core/designsystem/compon
 | **Library List Row** (`LibrarySegmentedListRow`) | `LibrarySyncBadge` on thumb | — | — | Title, prominent `ScoreBadge` + color-coded `UserScoreBadge` pills + `Format · Year`, status/progress/Ch–Vol toggle/dub chips, flat `4dp` `LinearProgressIndicator`, vertical `-`/`+` pill (`48dp × 48dp` targets) |
 | **Airing Landscape** (`LandscapeBannerCard`) | `ScoreBadge` (MAL `meanScore`) | `AiringCountdownPill` (`Ep 15 • 3h 24m`) | Title + `format · members` | — |
 | **Relation Card** (`OverviewTab`) | `ScoreBadge` (MAL `meanScore`, when `> 0`) | — | Relation pill + type + title | — |
-| **Rankings `#1` Spotlight & Banner-Fade Rows** (`RankSpotlightHeroCard`, shared `BannerFadeMediaRow` in Rankings & Genre Browse) | Shrikhand artwork-tinted cut-out `RankNumeral` (`#1` `104dp` on `192dp` spotlight banner; optional `#2+` `28dp` / `6dp` stroke overlapping `62×90dp` poster in adaptive `84`/`94`/`108dp` slot) | `StatusBadge` or `+ Add` pill (via `QuickAddOrStatusAction`) | Artwork banner fade scrim | Title, `format • year • units`, `★ score` pill + compact `members` (`1.2M`); no fake rank deltas |
+| **Rankings `#1` Spotlight & Banner-Fade Rows** (`RankSpotlightHeroCard`, shared `BannerFadeMediaRow` in Rankings & Genre Browse) | Shrikhand artwork-tinted cut-out `RankNumeral` (`#1` `104dp` on `192dp` spotlight banner; optional `#2+` `28dp` / `6dp` stroke overlapping `62×90dp` poster in adaptive `84`/`94`/`108dp` slot) | Status pill or `+ Add` pill (via `QuickAddOrStatusAction`) | Artwork banner fade scrim | Title, `format • year • units`, `★ score` pill + compact `members` (`1.2M`); no fake rank deltas |
 
 - Omit `ScoreBadge` cleanly when `meanScore == null || meanScore <= 0f` (e.g., unreleased upcoming anime).
 - Progress bars on media cards must always be **flat** (`LinearProgressIndicator` with `StrokeCap.Butt`, `gapSize = 0.dp`, `drawStopIndicator = {}`).
@@ -367,9 +368,9 @@ Every anime/manga card reuses the shared components in `core/designsystem/compon
 - Pill-shaped (`32dp`) floating bar (`54dp` height, folding to `46dp` on scroll when TalkBack touch exploration is off) with a spring-animated active pill and horizontal drag scrubbing. Inactive tabs stay `>= 48dp` wide even at large font scales.
 
 ### Home, Explore & Stats
-- **Home Decision Helpers (`ChooseForMe`):** Connected dual cards (`Cookie7Sided` / `Cookie4Sided` badges, vertical on compact widths and side-by-side on wide widths) for **Can't decide?** (artwork-tinted fanned deck picker with `Anything | Series | Movies | Manga` filter, 2x weighting for `PLANNING` and `SUGGESTED_ANIME`, and `+ Plan` / `StatusBadge`) and **Short on time?** (instant local runtime matcher with `15m`–`2h` presets, M3 `SliderState` slider, flat progress bars on `Pick up where you left off` cards with `Fits N eps` chip, and matching Plan / Movies / Series & Shorts rails).
+- **Home Decision Helpers (`ChooseForMe`):** Connected dual cards (`Cookie7Sided` / `Cookie4Sided` badges, vertical on compact widths and side-by-side on wide widths) for **Can't decide?** (artwork-tinted fanned deck picker with `Anything | Series | Movies | Manga` filter, 2x weighting for `PLANNING` and `SUGGESTED_ANIME`, and `+ Plan` / status pill) and **Short on time?** (instant local runtime matcher with `15m`–`2h` presets, M3 `SliderState` slider, flat progress bars on `Pick up where you left off` cards with `Fits N eps` chip, and matching Plan / Movies / Series & Shorts rails).
 - **Explore:** Uses the shared Library `MediaOmnibox` (inline `Anime | Manga` toggle hidden while focused/typing), dual `Seasonal` + `Rankings` launch cards, asymmetric `1.25 : 1` Bento genre wall, dotless expressive **All Genres** directory cards (`artworkColorScheme` tints from `GenreSeed*` tokens, icon badge, subtle watermark, tabular title count), segmented-list-only search results, and a 3-column Seasonal chart. Idle browse wall stays uncluttered; recent searches appear only inside a vertical dropdown while the search bar is focused.
-- **Rankings & Genre Browse:** `#1` full-banner spotlight card (`192dp`) plus shared `BannerFadeMediaRow` cards (`116dp` min height, `22dp` radius, `62×90dp` poster) with compact Shrikhand cut-out numerals (`28dp`, `6dp` stroke, `R.font.numerals`, SIL OFL) on Rankings and clean poster thumbs on Genre Browse, plus `+ Add` / `StatusBadge` actions. Do not fabricate rank-delta badges (`▲2`, `NEW`) because MAL API v2 does not expose them.
+- **Rankings & Genre Browse:** `#1` full-banner spotlight card (`192dp`) plus shared `BannerFadeMediaRow` cards (`116dp` min height, `22dp` radius, `62×90dp` poster) with compact Shrikhand cut-out numerals (`28dp`, `6dp` stroke, `R.font.numerals`, SIL OFL) on Rankings and clean poster thumbs on Genre Browse, plus `+ Add` / status pill actions. Do not fabricate rank-delta badges (`▲2`, `NEW`) because MAL API v2 does not expose them.
 - **Stats:** Assigns distinct, theme-token charts to each dimension — interactive polygon **Radar** (Genres), **Donut** ring (Formats), chronological **Timeline columns** with mean-score trend (Release Eras), interactive **Histogram** (Score Distribution), and ranked horizontal bars (Studios/Authors).
 
 ### Accessibility

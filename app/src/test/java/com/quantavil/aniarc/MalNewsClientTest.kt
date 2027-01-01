@@ -33,7 +33,9 @@ class MalNewsClientTest {
             <description>Recent anime and manga news.</description>
             <item>
               <title>&amp;#039;Frieren: Beyond Journey&#039;s End&amp;#039; Season 2 Reveals &quot;New&quot; Visual</title>
-              <description><![CDATA[Madhouse unveiled a teaser visual &amp; confirmed staff.&lt;br /&gt;Premieres &amp;#x27;next winter&amp;#x27;.]]></description>
+              <description><![CDATA[
+                Madhouse unveiled a teaser visual &amp; confirmed staff.&lt;br /&gt;Premieres &amp;#x27;next winter&amp;#x27;.
+              ]]></description>
               <media:thumbnail>https://cdn.myanimelist.net/s/common/uploaded_files/frieren.jpg</media:thumbnail>
               <link>https://myanimelist.net/news/71000001</link>
               <guid>https://myanimelist.net/news/71000001</guid>
@@ -174,13 +176,20 @@ class MalNewsClientTest {
                 <div class="news-container pt8 pb12">
                   <h1 class="title">Frieren Season 2 Unveils New Trailer</h1>
                   <div class="information">
-                    by <a href="/profile/NewsDesk">NewsDesk</a><br>Dec 30, 2026 4:00 AM | <a href="#forum" class="comment">1,234 Comments</a>
+                    by <a href="/profile/NewsDesk">NewsDesk</a><br>Dec 30, 2026 4:00 AM |
+                    <a href="#forum" class="comment">1,234 Comments</a>
                   </div>
                   <div class="content clearfix">
                     <img src="https://cdn.myanimelist.net/s/common/uploaded_files/hero.jpg" alt="Season 2 Key Visual" />
                     <br /><br />
-                    The official website for <a href="https://myanimelist.net/anime/52991/Sousou_no_Frieren">Frieren: Beyond Journey&#039;s End</a> revealed a new preview from <a href="https://myanimelist.net/anime/producer/11/Madhouse">Madhouse</a>.<br /><br />
-                    Readers can also catch up on the <a href="https://myanimelist.net/manga/126287/Sousou_no_Frieren">original manga</a> serialized in <a href="https://myanimelist.net/manga/magazine/229/Shounen_Sunday">Shounen Sunday</a>.
+                    The official website for
+                    <a href="https://myanimelist.net/anime/52991/Sousou_no_Frieren">Frieren: Beyond Journey&#039;s End</a>
+                    revealed a new preview from
+                    <a href="https://myanimelist.net/anime/producer/11/Madhouse">Madhouse</a>.<br /><br />
+                    Readers can also catch up on the
+                    <a href="https://myanimelist.net/manga/126287/Sousou_no_Frieren">original manga</a>
+                    serialized in
+                    <a href="https://myanimelist.net/manga/magazine/229/Shounen_Sunday">Shounen Sunday</a>.
                     <div class="video-wrapper">
                       <iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0" frameborder="0"></iframe>
                     </div>

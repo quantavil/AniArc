@@ -51,39 +51,23 @@ internal class MediaSyncEngine(
 
     fun nextSessionEpoch(): Long = sessionEpoch.incrementAndGet()
 
-    fun recordDeletedKeyDuringSync(
-        provider: TrackerProvider,
-        mediaKey: String,
-        type: MediaType,
-    ) {
+    fun recordDeletedKeyDuringSync(provider: TrackerProvider, mediaKey: String, type: MediaType) {
         deletedKeysDuringSync?.add(Triple(provider, mediaKey, type))
     }
 
-    fun recordMutatedKeyDuringSync(
-        provider: TrackerProvider,
-        mediaKey: String,
-        type: MediaType,
-    ) {
+    fun recordMutatedKeyDuringSync(provider: TrackerProvider, mediaKey: String, type: MediaType) {
         mutatedKeysDuringSync?.add(Triple(provider, mediaKey, type))
     }
 
     suspend fun <T> withSyncLock(block: suspend () -> T): T = syncMutex.withLock { block() }
 
-    suspend fun <T> withEntryLock(
-        provider: TrackerProvider,
-        mediaKey: String,
-        type: MediaType,
-        block: suspend () -> T,
-    ): T {
+    suspend fun <T> withEntryLock(provider: TrackerProvider, mediaKey: String, type: MediaType, block: suspend () -> T): T {
         val index = (((provider.ordinal * 31) + mediaKey.hashCode()) * 31 + type.ordinal)
             .and(Int.MAX_VALUE) % ENTRY_MUTEX_STRIPES
         return entryMutexes[index].withLock { block() }
     }
 
-    suspend fun pushEntryImmediate(
-        pending: UserEntry,
-        capturedEpoch: Long,
-    ): UserEntry {
+    suspend fun pushEntryImmediate(pending: UserEntry, capturedEpoch: Long): UserEntry {
         val provider = pending.provider
         val mediaKey = resolveMediaKey(pending.mediaKey, pending.malId, null)
         val normalized = pending.copy(mediaKey = mediaKey)
@@ -207,10 +191,7 @@ internal class MediaSyncEngine(
         }
     }
 
-    private suspend fun drainPendingQueue(
-        provider: TrackerProvider,
-        capturedEpoch: Long,
-    ): DrainResult {
+    private suspend fun drainPendingQueue(provider: TrackerProvider, capturedEpoch: Long): DrainResult {
         var failedPushCount = 0
         var failedDeleteCount = 0
         var lastDrainError: Throwable? = null
@@ -264,11 +245,7 @@ internal class MediaSyncEngine(
         return DrainResult(failedPushCount, failedDeleteCount, lastDrainError, null)
     }
 
-    private suspend fun pushUpdateInternal(
-        provider: TrackerProvider,
-        pending: UserEntry,
-        capturedEpoch: Long,
-    ): EntryDrainOutcome {
+    private suspend fun pushUpdateInternal(provider: TrackerProvider, pending: UserEntry, capturedEpoch: Long): EntryDrainOutcome {
         if (sessionEpoch.get() != capturedEpoch) return EntryDrainOutcome.Skipped
         val mediaKey = resolveMediaKey(pending.mediaKey, pending.malId, null)
         recordMutatedKeyDuringSync(provider, mediaKey, pending.mediaType)
@@ -486,11 +463,8 @@ internal class MediaSyncEngine(
         else -> null
     }
 
-    private fun resolveRemoteFlag(
-        provider: TrackerProvider,
-        remoteValue: Boolean,
-        localValue: Boolean?,
-    ): Boolean = if (provider == TrackerProvider.ANILIST) remoteValue else (localValue ?: remoteValue)
+    private fun resolveRemoteFlag(provider: TrackerProvider, remoteValue: Boolean, localValue: Boolean?): Boolean =
+        if (provider == TrackerProvider.ANILIST) remoteValue else (localValue ?: remoteValue)
 
     private suspend fun reconcileDeletedRemoteEntries(
         provider: TrackerProvider,

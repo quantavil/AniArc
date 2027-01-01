@@ -12,11 +12,7 @@ internal object MediaMergePolicy {
 
     fun shouldDeleteAllSyncedOnEmptyRemote(localSyncedCount: Int): Boolean = localSyncedCount <= 1
 
-    fun computeNextSyncFailure(
-        previousRetryCount: Int,
-        pendingState: SyncState,
-        error: Throwable?,
-    ): Pair<Int, SyncState> {
+    fun computeNextSyncFailure(previousRetryCount: Int, pendingState: SyncState, error: Throwable?): Pair<Int, SyncState> {
         val nextRetry = (previousRetryCount + 1).coerceAtMost(MAX_TRACKED_RETRY_COUNT)
         val nextState = if (error is PermanentSyncException) {
             SyncState.SYNC_FAILED
@@ -26,10 +22,7 @@ internal object MediaMergePolicy {
         return nextRetry to nextState
     }
 
-    fun mergeMediaPreservingRichFields(
-        existing: MediaItem?,
-        incoming: MediaItem,
-    ): MediaItem {
+    fun mergeMediaPreservingRichFields(existing: MediaItem?, incoming: MediaItem): MediaItem {
         if (existing == null) return incoming
         return incoming.copy(
             anilistId = incoming.anilistId ?: existing.anilistId,
@@ -55,10 +48,7 @@ internal object MediaMergePolicy {
         )
     }
 
-    fun pickFresherEnrichment(
-        existing: AiringEnrichment?,
-        incoming: AiringEnrichment?,
-    ): AiringEnrichment? {
+    fun pickFresherEnrichment(existing: AiringEnrichment?, incoming: AiringEnrichment?): AiringEnrichment? {
         if (existing == null) return incoming
         if (incoming == null) return existing
         val existingHasArt = !existing.hdCoverUrl.isNullOrBlank() || !existing.bannerUrl.isNullOrBlank()

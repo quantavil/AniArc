@@ -39,10 +39,7 @@ import javax.inject.Singleton
 
 private val MalPublicCatalogRequest = AttributeKey<Boolean>("MalPublicCatalogRequest")
 
-internal fun HttpClientConfig<*>.installMalBearerAuth(
-    tokenStore: TokenStore,
-    authManager: MalAuthManager,
-) {
+internal fun HttpClientConfig<*>.installMalBearerAuth(tokenStore: TokenStore, authManager: MalAuthManager) {
     install(Auth) {
         bearer {
             cacheTokens = false
@@ -145,10 +142,7 @@ class MalApiClient internal constructor(
         return response.body()
     }
 
-    suspend fun fetchFullUserList(
-        type: MediaType,
-        onPageLoaded: ((Int) -> Unit)? = null,
-    ): List<Pair<MediaItem, UserEntry>> {
+    suspend fun fetchFullUserList(type: MediaType, onPageLoaded: ((Int) -> Unit)? = null): List<Pair<MediaItem, UserEntry>> {
         val listPath = if (type == MediaType.ANIME) "animelist" else "mangalist"
         val fields = if (type == MediaType.ANIME) ANIME_LIST_FIELDS else MANGA_LIST_FIELDS
 
@@ -223,12 +217,7 @@ class MalApiClient internal constructor(
         throw MalApiException(response.status.value, body.ifBlank { response.status.description })
     }
 
-    suspend fun searchMedia(
-        query: String,
-        type: MediaType,
-        limit: Int = 25,
-        offset: Int = 0,
-    ): List<MediaItem> {
+    suspend fun searchMedia(query: String, type: MediaType, limit: Int = 25, offset: Int = 0): List<MediaItem> {
         pace()
         val mediaPath = mediaPathSegment(type)
         val fields = if (type == MediaType.ANIME) ANIME_SUMMARY_FIELDS else MANGA_SUMMARY_FIELDS
@@ -246,11 +235,7 @@ class MalApiClient internal constructor(
         return page.data.map { MalMappers.mapNodeToMediaItem(it.node, type) }
     }
 
-    suspend fun fetchSeasonalAnime(
-        year: Int,
-        season: String,
-        limit: Int = 50,
-    ): List<MediaItem> {
+    suspend fun fetchSeasonalAnime(year: Int, season: String, limit: Int = 50): List<MediaItem> {
         pace()
         val response = client.get("$BASE_URL/anime/season/$year/${season.lowercase()}") {
             markPublicCatalogRequest()
@@ -279,11 +264,7 @@ class MalApiClient internal constructor(
         return page.data.map { MalMappers.mapNodeToMediaItem(it.node, MediaType.ANIME) }
     }
 
-    suspend fun fetchRankings(
-        type: MediaType,
-        rankingType: String,
-        limit: Int = 30,
-    ): List<MediaItem> {
+    suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int = 30): List<MediaItem> {
         pace()
         val mediaPath = mediaPathSegment(type)
         val fields = if (type == MediaType.ANIME) ANIME_SUMMARY_FIELDS else MANGA_SUMMARY_FIELDS

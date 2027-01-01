@@ -65,8 +65,8 @@ android {
         applicationId = "com.quantavil.aniarc"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.2.1"
 
         buildConfigField("String", "MAL_CLIENT_ID", "\"$malClientId\"")
         buildConfigField("String", "MAL_REDIRECT_URI", "\"aniarc://auth/callback\"")
@@ -250,7 +250,8 @@ spotless {
         ktlint().editorConfigOverride(
             mapOf(
                 "ktlint_standard_function-naming" to "disabled",
-                "ktlint_standard_max-line-length" to "140",
+                "max_line_length" to "140",
+                "ktlint_standard_max-line-length" to "enabled",
                 "ktlint_standard_no-wildcard-imports" to "disabled",
                 "ktlint_standard_trailing-comma-on-call-site" to "enabled",
                 "ktlint_standard_trailing-comma-on-declaration-site" to "enabled",

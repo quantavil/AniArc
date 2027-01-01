@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 @Immutable
@@ -345,33 +346,24 @@ class AuthViewModel @Inject constructor(
         @StringRes missingClientIdRes: Int,
         @StringRes fallbackErrorRes: Int,
         block: suspend () -> Uri,
-    ): Uri? = try {
+    ): Uri? = runCatchingNonCancel {
         block()
-    } catch (ce: CancellationException) {
-        throw ce
-    } catch (_: IllegalArgumentException) {
+    }.onFailure { e ->
+        val errorRes = if (e is IllegalArgumentException) {
+            missingClientIdRes
+        } else {
+            Timber.w(e, "Auth flow failed")
+            fallbackErrorRes
+        }
         _uiState.update {
             it.copy(
                 phase = AuthPhase.IDLE,
-                errorMessageRes = missingClientIdRes,
+                errorMessageRes = errorRes,
             )
         }
-        null
-    } catch (_: Exception) {
-        _uiState.update {
-            it.copy(
-                phase = AuthPhase.IDLE,
-                errorMessageRes = fallbackErrorRes,
-            )
-        }
-        null
-    }
+    }.getOrNull()
 
-    private fun launchCustomTab(
-        context: Context,
-        authUri: Uri,
-        @StringRes browserUnavailableRes: Int,
-    ) {
+    private fun launchCustomTab(context: Context, authUri: Uri, @StringRes browserUnavailableRes: Int) {
         try {
             val customTabsIntent = CustomTabsIntent.Builder()
                 .setShowTitle(true)
@@ -403,31 +395,21 @@ class AuthViewModel @Inject constructor(
 
         var navigated = false
         try {
-            val profileResult = malTrackerRepository.fetchCurrentUser()
-            if (profileResult.isFailure) {
+            runCatchingNonCancel {
+                val profile = malTrackerRepository.fetchCurrentUser().getOrThrow()
+                mediaRepository.syncWithTracker(TrackerProvider.MAL).getOrThrow()
+                preferencesRepository.setAuthSession(
+                    username = profile.username,
+                    avatarUrl = profile.avatarUrl,
+                )
+                preferencesRepository.setActiveTracker(TrackerProvider.MAL)
+                preferencesRepository.setLastSyncedEpochMs(System.currentTimeMillis())
+                navigated = true
+                _events.send(AuthEvent.NavigateToHome)
+            }.onFailure { e ->
+                Timber.w(e, "Initial MAL sync failed")
                 failInitialSync(R.string.auth_error_initial_sync)
-                return
             }
-            val profile = profileResult.getOrThrow()
-
-            val syncResult = mediaRepository.syncWithTracker(TrackerProvider.MAL)
-            if (syncResult.isFailure) {
-                failInitialSync(R.string.auth_error_initial_sync)
-                return
-            }
-
-            preferencesRepository.setAuthSession(
-                username = profile.username,
-                avatarUrl = profile.avatarUrl,
-            )
-            preferencesRepository.setActiveTracker(TrackerProvider.MAL)
-            preferencesRepository.setLastSyncedEpochMs(System.currentTimeMillis())
-            navigated = true
-            _events.send(AuthEvent.NavigateToHome)
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (_: Exception) {
-            failInitialSync(R.string.auth_error_initial_sync)
         } finally {
             if (!navigated) {
                 _uiState.update { state ->
@@ -458,26 +440,22 @@ class AuthViewModel @Inject constructor(
 
         var navigated = false
         try {
-            val result = aniListGraphQlClient.fetchCurrentUser()
-            val syncResult = mediaRepository.syncWithTracker(TrackerProvider.ANILIST)
-            if (syncResult.isFailure) {
+            runCatchingNonCancel {
+                val result = aniListGraphQlClient.fetchCurrentUser()
+                mediaRepository.syncWithTracker(TrackerProvider.ANILIST).getOrThrow()
+                preferencesRepository.setAniListAuthSession(
+                    username = result.profile.username,
+                    avatarUrl = result.profile.avatarUrl,
+                    scoreFormat = result.scoreFormat,
+                )
+                preferencesRepository.setActiveTracker(TrackerProvider.ANILIST)
+                preferencesRepository.setLastSyncedEpochMs(System.currentTimeMillis())
+                navigated = true
+                _events.send(AuthEvent.NavigateToHome)
+            }.onFailure { e ->
+                Timber.w(e, "Initial AniList sync failed")
                 failInitialSync(R.string.auth_error_anilist_initial_sync)
-                return
             }
-
-            preferencesRepository.setAniListAuthSession(
-                username = result.profile.username,
-                avatarUrl = result.profile.avatarUrl,
-                scoreFormat = result.scoreFormat,
-            )
-            preferencesRepository.setActiveTracker(TrackerProvider.ANILIST)
-            preferencesRepository.setLastSyncedEpochMs(System.currentTimeMillis())
-            navigated = true
-            _events.send(AuthEvent.NavigateToHome)
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (_: Exception) {
-            failInitialSync(R.string.auth_error_anilist_initial_sync)
         } finally {
             if (!navigated) {
                 _uiState.update { state ->

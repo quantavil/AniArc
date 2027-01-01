@@ -1068,11 +1068,7 @@ private fun scoreFormatLabel(format: ScoreFormat): String = when (format) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ExpressiveSettingsGroup(
-    title: String,
-    busy: Boolean = false,
-    rows: @Composable ColumnScope.() -> Unit,
-) {
+private fun ExpressiveSettingsGroup(title: String, busy: Boolean = false, rows: @Composable ColumnScope.() -> Unit) {
     Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1101,10 +1097,7 @@ private fun ExpressiveSettingsGroup(
  * with primary color when active.
  */
 @Composable
-private fun MorphingRowIcon(
-    icon: ImageVector,
-    active: Boolean = false,
-) {
+private fun MorphingRowIcon(icon: ImageVector, active: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     val container by animateColorAsState(
         targetValue = if (active) scheme.primary else scheme.secondaryContainer,

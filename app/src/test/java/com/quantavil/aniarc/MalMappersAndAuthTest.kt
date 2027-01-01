@@ -293,7 +293,10 @@ class MalMappersAndAuthTest {
                 url.contains("offset=2") -> """
                     {
                       "data": [
-                        { "node": { "id": 3, "title": "Title 3", "num_episodes": 0 }, "list_status": { "status": "watching", "num_episodes_watched": 10 } }
+                        {
+                          "node": { "id": 3, "title": "Title 3", "num_episodes": 0 },
+                          "list_status": { "status": "watching", "num_episodes_watched": 10 }
+                        }
                       ],
                       "paging": {}
                     }
@@ -302,7 +305,10 @@ class MalMappersAndAuthTest {
                 url.contains("offset=1") -> """
                     {
                       "data": [
-                        { "node": { "id": 2, "title": "Title 2", "num_episodes": 12 }, "list_status": { "status": "completed", "score": 8, "num_episodes_watched": 12 } }
+                        {
+                          "node": { "id": 2, "title": "Title 2", "num_episodes": 12 },
+                          "list_status": { "status": "completed", "score": 8, "num_episodes_watched": 12 }
+                        }
                       ],
                       "paging": { "next": "https://api.myanimelist.net/v2/users/@me/animelist?offset=2" }
                     }
@@ -311,7 +317,10 @@ class MalMappersAndAuthTest {
                 else -> """
                     {
                       "data": [
-                        { "node": { "id": 1, "title": "Title 1", "num_episodes": 24, "average_episode_duration": 1440 }, "list_status": { "status": "plan_to_watch", "num_episodes_watched": 0 } }
+                        {
+                          "node": { "id": 1, "title": "Title 1", "num_episodes": 24, "average_episode_duration": 1440 },
+                          "list_status": { "status": "plan_to_watch", "num_episodes_watched": 0 }
+                        }
                       ],
                       "paging": { "next": "https://api.myanimelist.net/v2/users/@me/animelist?offset=1" }
                     }

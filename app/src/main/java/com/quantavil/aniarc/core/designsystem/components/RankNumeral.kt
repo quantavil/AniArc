@@ -26,20 +26,13 @@ import androidx.core.content.res.ResourcesCompat
 import com.quantavil.aniarc.R
 
 @Immutable
-data class RankNumeral(
-    val outline: Path,
-    val width: Dp,
-    val height: Dp,
-)
+data class RankNumeral(val outline: Path, val width: Dp, val height: Dp)
 
 private object RankNumeralFontCache {
     @Volatile
     private var cached: CachedFont? = null
 
-    private data class CachedFont(
-        val typeface: Typeface,
-        val refHeight: Float,
-    )
+    private data class CachedFont(val typeface: Typeface, val refHeight: Float)
 
     fun resolve(context: android.content.Context): Pair<Typeface, Float> {
         cached?.let { return it.typeface to it.refHeight }
@@ -62,10 +55,7 @@ private object RankNumeralFontCache {
  * every digit stands at the same optical height as `"0"` at [height].
  */
 @Composable
-fun rememberRankNumeral(
-    number: Int,
-    height: Dp,
-): RankNumeral {
+fun rememberRankNumeral(number: Int, height: Dp): RankNumeral {
     val context = LocalContext.current
     val density = LocalDensity.current
     val (typeface, refHeight) = remember(context) { RankNumeralFontCache.resolve(context) }

@@ -30,17 +30,9 @@ import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class TokenPair(
-    val accessToken: String,
-    val refreshToken: String? = null,
-    val expiresAtEpochMs: Long,
-)
+data class TokenPair(val accessToken: String, val refreshToken: String? = null, val expiresAtEpochMs: Long)
 
-data class PkceSession(
-    val codeVerifier: String,
-    val state: String,
-    val createdAtEpochMs: Long = 0L,
-)
+data class PkceSession(val codeVerifier: String, val state: String, val createdAtEpochMs: Long = 0L)
 
 sealed interface TokenReadResult {
     data class Valid(val tokens: TokenPair) : TokenReadResult
@@ -65,11 +57,7 @@ interface TokenStore {
         ?.let { TokenReadResult.Valid(it) }
         ?: TokenReadResult.Missing
 
-    suspend fun saveTokens(
-        providerId: String,
-        tokens: TokenPair,
-        requireRefreshToken: Boolean = providerId == DEFAULT_PROVIDER_ID,
-    ) {
+    suspend fun saveTokens(providerId: String, tokens: TokenPair, requireRefreshToken: Boolean = providerId == DEFAULT_PROVIDER_ID) {
         if (providerId == DEFAULT_PROVIDER_ID) {
             saveTokens(tokens)
         }
@@ -178,9 +166,7 @@ internal object TokenStoreKeyFactory {
 }
 
 @Singleton
-class TinkEncryptedTokenStore @Inject constructor(
-    @ApplicationContext private val context: Context,
-) : TokenStore {
+class TinkEncryptedTokenStore @Inject constructor(@ApplicationContext private val context: Context) : TokenStore {
     private val aeadLock = Any()
 
     @Volatile
@@ -248,42 +234,39 @@ class TinkEncryptedTokenStore @Inject constructor(
         }
     }
 
-    override suspend fun saveTokens(
-        providerId: String,
-        tokens: TokenPair,
-        requireRefreshToken: Boolean,
-    ): Unit = withContext(Dispatchers.IO) {
-        prepareStore()
-        val normalizedProviderId = TokenStoreKeyFactory.normalizeProviderId(providerId)
-        val keys = TokenStoreKeyFactory.keysFor(normalizedProviderId)
-        val aad = TokenStoreKeyFactory.aadFor(normalizedProviderId)
+    override suspend fun saveTokens(providerId: String, tokens: TokenPair, requireRefreshToken: Boolean): Unit =
+        withContext(Dispatchers.IO) {
+            prepareStore()
+            val normalizedProviderId = TokenStoreKeyFactory.normalizeProviderId(providerId)
+            val keys = TokenStoreKeyFactory.keysFor(normalizedProviderId)
+            val aad = TokenStoreKeyFactory.aadFor(normalizedProviderId)
 
-        require(tokens.accessToken.isNotBlank()) { "accessToken must not be blank" }
-        require(tokens.expiresAtEpochMs >= 0L) { "expiresAtEpochMs must be non-negative" }
-        val refreshToken = tokens.refreshToken?.takeIf { it.isNotBlank() }
-        if (requireRefreshToken) {
-            require(refreshToken != null) { "refreshToken must not be blank for provider $normalizedProviderId" }
-        }
-
-        val accessCipher = encrypt(tokens.accessToken, aad.accessToken)
-        val refreshCipher = refreshToken?.let { encrypt(it, aad.refreshToken) }
-        val expiresCipher = encrypt(tokens.expiresAtEpochMs.toString(), aad.expiresAt)
-
-        context.aniArcSecureTokenDataStore.edit { prefs ->
-            prefs[keys.accessToken] = accessCipher
-            if (refreshCipher != null) {
-                prefs[keys.refreshToken] = refreshCipher
-            } else {
-                prefs.remove(keys.refreshToken)
+            require(tokens.accessToken.isNotBlank()) { "accessToken must not be blank" }
+            require(tokens.expiresAtEpochMs >= 0L) { "expiresAtEpochMs must be non-negative" }
+            val refreshToken = tokens.refreshToken?.takeIf { it.isNotBlank() }
+            if (requireRefreshToken) {
+                require(refreshToken != null) { "refreshToken must not be blank for provider $normalizedProviderId" }
             }
-            prefs[keys.expiresAtEpochMs] = expiresCipher
-            if (normalizedProviderId == TokenStore.DEFAULT_PROVIDER_ID) {
-                prefs.remove(TokenStoreKeyFactory.legacyKeys.accessToken)
-                prefs.remove(TokenStoreKeyFactory.legacyKeys.refreshToken)
-                prefs.remove(TokenStoreKeyFactory.legacyKeys.expiresAtEpochMs)
+
+            val accessCipher = encrypt(tokens.accessToken, aad.accessToken)
+            val refreshCipher = refreshToken?.let { encrypt(it, aad.refreshToken) }
+            val expiresCipher = encrypt(tokens.expiresAtEpochMs.toString(), aad.expiresAt)
+
+            context.aniArcSecureTokenDataStore.edit { prefs ->
+                prefs[keys.accessToken] = accessCipher
+                if (refreshCipher != null) {
+                    prefs[keys.refreshToken] = refreshCipher
+                } else {
+                    prefs.remove(keys.refreshToken)
+                }
+                prefs[keys.expiresAtEpochMs] = expiresCipher
+                if (normalizedProviderId == TokenStore.DEFAULT_PROVIDER_ID) {
+                    prefs.remove(TokenStoreKeyFactory.legacyKeys.accessToken)
+                    prefs.remove(TokenStoreKeyFactory.legacyKeys.refreshToken)
+                    prefs.remove(TokenStoreKeyFactory.legacyKeys.expiresAtEpochMs)
+                }
             }
         }
-    }
 
     override suspend fun clearTokens(providerId: String): Unit = withContext(Dispatchers.IO) {
         prepareStore()
@@ -296,21 +279,19 @@ class TinkEncryptedTokenStore @Inject constructor(
             prefs.remove(keys.expiresAtEpochMs)
             prefs.remove(keys.pendingCodeVerifier)
             prefs.remove(keys.pendingState)
+            prefs.remove(keys.pendingCreatedAtEpochMs)
             if (normalizedProviderId == TokenStore.DEFAULT_PROVIDER_ID) {
                 prefs.remove(TokenStoreKeyFactory.legacyKeys.accessToken)
                 prefs.remove(TokenStoreKeyFactory.legacyKeys.refreshToken)
                 prefs.remove(TokenStoreKeyFactory.legacyKeys.expiresAtEpochMs)
                 prefs.remove(TokenStoreKeyFactory.legacyKeys.pendingCodeVerifier)
                 prefs.remove(TokenStoreKeyFactory.legacyKeys.pendingState)
+                prefs.remove(TokenStoreKeyFactory.legacyKeys.pendingCreatedAtEpochMs)
             }
         }
     }
 
-    override suspend fun savePkceSession(
-        providerId: String,
-        codeVerifier: String,
-        state: String,
-    ): Unit = withContext(Dispatchers.IO) {
+    override suspend fun savePkceSession(providerId: String, codeVerifier: String, state: String): Unit = withContext(Dispatchers.IO) {
         prepareStore()
         val normalizedProviderId = TokenStoreKeyFactory.normalizeProviderId(providerId)
         val keys = TokenStoreKeyFactory.keysFor(normalizedProviderId)
@@ -437,7 +418,8 @@ class TinkEncryptedTokenStore @Inject constructor(
         String(plaintext, StandardCharsets.UTF_8)
     }
 
-    private fun decrypt(encodedCiphertext: String, associatedData: ByteArray): String? = decryptResult(encodedCiphertext, associatedData).getOrNull()
+    private fun decrypt(encodedCiphertext: String, associatedData: ByteArray): String? =
+        decryptResult(encodedCiphertext, associatedData).getOrNull()
 
     private companion object {
         const val KEYSET_NAME = "aniarc_token_keyset"

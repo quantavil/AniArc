@@ -7,10 +7,7 @@ import java.time.LocalDate
  * (Dec 28–Mar 27 = Winter of the upcoming year, Mar 28–Jun 27 = Spring,
  * Jun 28–Sep 27 = Summer, Sep 28–Dec 27 = Fall).
  */
-data class AnimeSeason(
-    val year: Int,
-    val season: String,
-) {
+data class AnimeSeason(val year: Int, val season: String) {
     companion object {
         const val WINTER = "winter"
         const val SPRING = "spring"

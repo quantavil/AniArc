@@ -76,7 +76,9 @@ object FakeDetailExtras {
                 username = "AureliaReads",
                 avatarUrl = null,
                 date = "2024-03-29T18:10:00+00:00",
-                reviewText = "A remarkably patient fantasy story that treats memory and grief with quiet warmth. Every episode feels hand-crafted, and Evan Call's score carries the stillness between battles just as well as the action.",
+                reviewText = "A remarkably patient fantasy story that treats memory and grief with quiet warmth. " +
+                    "Every episode feels hand-crafted, and Evan Call's score carries the stillness between battles " +
+                    "just as well as the action.",
                 score = 10,
                 tags = listOf("Recommended", "Well-Written"),
                 isSpoiler = false,
@@ -90,7 +92,9 @@ object FakeDetailExtras {
                 username = "FrameByFrame",
                 avatarUrl = null,
                 date = "2024-04-04T09:30:00+00:00",
-                reviewText = "Madhouse sets a new benchmark for mood and character acting. The pacing slows down during the northern journey, which gives the quiet character beats room to breathe—especially in the exam arc.",
+                reviewText = "Madhouse sets a new benchmark for mood and character acting. " +
+                    "The pacing slows down during the northern journey, which gives the quiet character beats room " +
+                    "to breathe—especially in the exam arc.",
                 score = 9,
                 tags = listOf("Recommended"),
                 isSpoiler = true,
@@ -104,7 +108,8 @@ object FakeDetailExtras {
                 username = "SlowBurnCritic",
                 avatarUrl = null,
                 date = "2024-02-12T14:22:00+00:00",
-                reviewText = "Beautiful production values, though viewers expecting constant high-stakes shonen escalation should know this is primarily a reflective road story.",
+                reviewText = "Beautiful production values, though viewers expecting constant high-stakes shonen escalation " +
+                    "should know this is primarily a reflective road story.",
                 score = 8,
                 tags = listOf("Mixed Feelings"),
                 isSpoiler = false,
@@ -122,7 +127,8 @@ object FakeDetailExtras {
                 avatarUrl = null,
                 date = "2025-11-15T12:00:00+00:00",
                 reviewText = if (mediaType == MediaType.ANIME) {
-                    "Consistent direction, memorable framing, and a soundtrack that elevates every turning point. Well worth keeping on your rotation."
+                    "Consistent direction, memorable framing, and a soundtrack that elevates every turning point. " +
+                        "Well worth keeping on your rotation."
                 } else {
                     "Sharp panel composition and confident pacing make this one of the easiest series to binge in a single weekend."
                 },
@@ -139,7 +145,8 @@ object FakeDetailExtras {
                 username = "WeekendCatalog",
                 avatarUrl = null,
                 date = "2025-10-02T20:15:00+00:00",
-                reviewText = "The midpoint twist reframes the earlier arcs nicely, even if a couple of side threads wrap up faster than expected.",
+                reviewText = "The midpoint twist reframes the earlier arcs nicely, " +
+                    "even if a couple of side threads wrap up faster than expected.",
                 score = 8,
                 tags = listOf("Mixed Feelings", "Spoiler"),
                 isSpoiler = true,
@@ -369,7 +376,8 @@ object FakeDetailExtras {
         NewsArticle(
             id = "demo-news-3",
             title = "Award-Winning Mystery Manga Announces TV Anime Adaptation",
-            summary = "The publisher confirmed the adaptation alongside commemorative illustrations from the original creator and character designer.",
+            summary = "The publisher confirmed the adaptation alongside commemorative illustrations " +
+                "from the original creator and character designer.",
             imageUrl = null,
             url = "https://myanimelist.net/news",
             publishedAt = "1d ago",
@@ -398,15 +406,10 @@ object FakeDetailExtras {
         ),
     )
 
-    fun demoArticleDetail(
-        url: String,
-        title: String,
-        summary: String,
-        imageUrl: String?,
-        publishedAt: String?,
-    ): NewsArticleDetail {
+    fun demoArticleDetail(url: String, title: String, summary: String, imageUrl: String?, publishedAt: String?): NewsArticleDetail {
         val linkLabel = "Sousou no Frieren"
-        val secondParagraph = "In this demo preview, inline references such as $linkLabel open directly inside AniArc's native detail screen."
+        val secondParagraph = "In this demo preview, inline references such as $linkLabel " +
+            "open directly inside AniArc's native detail screen."
         val linkStart = secondParagraph.indexOf(linkLabel)
         return NewsArticleDetail(
             url = url,
@@ -441,11 +444,7 @@ object FakeDetailExtras {
         )
     }
 
-    fun entityDetailFor(
-        kind: MalEntityKind,
-        malId: Int,
-        fallbackName: String,
-    ): MalEntityDetail {
+    fun entityDetailFor(kind: MalEntityKind, malId: Int, fallbackName: String): MalEntityDetail {
         val displayName = fallbackName.trim().ifEmpty {
             when (kind) {
                 MalEntityKind.PERSON -> "Tanezaki, Atsumi"
@@ -598,13 +597,7 @@ object FakeDetailExtras {
         return items.sortedBy { it.name.lowercase(Locale.ROOT) }
     }
 
-    fun mediaByGenre(
-        type: MediaType,
-        genreId: Int,
-        page: Int,
-        orderBy: String,
-        allowNsfw: Boolean,
-    ): GenreMediaPage {
+    fun mediaByGenre(type: MediaType, genreId: Int, page: Int, orderBy: String, allowNsfw: Boolean): GenreMediaPage {
         val safePage = page.coerceAtLeast(1)
         if (safePage > 1) {
             return GenreMediaPage(items = emptyList(), hasNextPage = false, currentPage = safePage)

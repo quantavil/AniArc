@@ -114,21 +114,53 @@ class MediaRepositorySyncTest {
                 if (mediaKey.malIdOrNull() == 3) Result.success(Unit) else Result.failure(RuntimeException("Offline"))
             },
             remoteAnime = listOf(
-                sampleMedia(1, MediaType.ANIME) to UserEntry(1, MediaType.ANIME, ListStatus.CURRENT, progress = 7, syncState = SyncState.SYNCED),
-                sampleMedia(2, MediaType.ANIME) to UserEntry(2, MediaType.ANIME, ListStatus.CURRENT, progress = 3, syncState = SyncState.SYNCED),
-                sampleMedia(5, MediaType.ANIME) to UserEntry(5, MediaType.ANIME, ListStatus.CURRENT, progress = 2, syncState = SyncState.SYNCED),
+                sampleMedia(1, MediaType.ANIME) to
+                    UserEntry(1, MediaType.ANIME, ListStatus.CURRENT, progress = 7, syncState = SyncState.SYNCED),
+                sampleMedia(2, MediaType.ANIME) to
+                    UserEntry(2, MediaType.ANIME, ListStatus.CURRENT, progress = 3, syncState = SyncState.SYNCED),
+                sampleMedia(5, MediaType.ANIME) to
+                    UserEntry(5, MediaType.ANIME, ListStatus.CURRENT, progress = 2, syncState = SyncState.SYNCED),
             ),
             remoteManga = listOf(
-                sampleMedia(4, MediaType.MANGA) to UserEntry(4, MediaType.MANGA, ListStatus.PAUSED, progress = 4, syncState = SyncState.SYNCED),
+                sampleMedia(4, MediaType.MANGA) to
+                    UserEntry(4, MediaType.MANGA, ListStatus.PAUSED, progress = 4, syncState = SyncState.SYNCED),
             ),
         )
         val repo = repoWith(tracker)
         db.userEntryDao().upsertAll(
             listOf(
-                UserEntry(1, MediaType.ANIME, ListStatus.CURRENT, progress = 7, updatedAtEpochMs = 100L, syncState = SyncState.PENDING_UPDATE),
-                UserEntry(2, MediaType.ANIME, ListStatus.CURRENT, progress = 11, updatedAtEpochMs = 101L, syncState = SyncState.PENDING_UPDATE),
-                UserEntry(3, MediaType.MANGA, ListStatus.DROPPED, progress = 2, updatedAtEpochMs = 102L, syncState = SyncState.PENDING_DELETE),
-                UserEntry(4, MediaType.MANGA, ListStatus.PAUSED, progress = 4, updatedAtEpochMs = 103L, syncState = SyncState.PENDING_DELETE),
+                UserEntry(
+                    1,
+                    MediaType.ANIME,
+                    ListStatus.CURRENT,
+                    progress = 7,
+                    updatedAtEpochMs = 100L,
+                    syncState = SyncState.PENDING_UPDATE,
+                ),
+                UserEntry(
+                    2,
+                    MediaType.ANIME,
+                    ListStatus.CURRENT,
+                    progress = 11,
+                    updatedAtEpochMs = 101L,
+                    syncState = SyncState.PENDING_UPDATE,
+                ),
+                UserEntry(
+                    3,
+                    MediaType.MANGA,
+                    ListStatus.DROPPED,
+                    progress = 2,
+                    updatedAtEpochMs = 102L,
+                    syncState = SyncState.PENDING_DELETE,
+                ),
+                UserEntry(
+                    4,
+                    MediaType.MANGA,
+                    ListStatus.PAUSED,
+                    progress = 4,
+                    updatedAtEpochMs = 103L,
+                    syncState = SyncState.PENDING_DELETE,
+                ),
                 UserEntry(5, MediaType.ANIME, ListStatus.PLANNING, progress = 0, updatedAtEpochMs = 50L, syncState = SyncState.SYNCED),
                 // Remote-deleted SYNCED row (absent from remoteAnime) must be removed locally!
                 UserEntry(99, MediaType.ANIME, ListStatus.COMPLETED, progress = 12, updatedAtEpochMs = 50L, syncState = SyncState.SYNCED),
@@ -161,7 +193,7 @@ class MediaRepositorySyncTest {
     }
 
     @Test
-    fun restoreBackupAtomic_persistsMediaAndEnqueuesSingleSync() = runTest {
+    fun restoreBackupAtomic_persistsMediaAsSyncedWithoutEnqueuingSync() = runTest {
         val repo = repoWith(FakeTrackerService())
         var prefsApplied = false
         val summary = repo.restoreBackupAtomic(
@@ -177,9 +209,10 @@ class MediaRepositorySyncTest {
         assertEquals(2, summary.restoredCount)
         assertEquals(0, summary.skippedCount)
         assertTrue(prefsApplied)
-        assertEquals(1, scheduler.enqueuedCount)
+        assertEquals(0, scheduler.enqueuedCount)
         val library = repo.observeLibrary(null).first()
         assertEquals(2, library.size)
+        assertTrue(library.all { it.entry.syncState == SyncState.SYNCED })
     }
 
     @Test
@@ -494,11 +527,7 @@ class MediaRepositorySyncTest {
         override suspend fun setActiveTracker(provider: TrackerProvider) {
             flow.value = flow.value.copy(activeTracker = provider)
         }
-        override suspend fun setAniListAuthSession(
-            username: String,
-            avatarUrl: String?,
-            scoreFormat: ScoreFormat,
-        ) {
+        override suspend fun setAniListAuthSession(username: String, avatarUrl: String?, scoreFormat: ScoreFormat) {
             flow.value = flow.value.copy(
                 anilistSignedIn = true,
                 isGuestMode = false,
@@ -519,9 +548,7 @@ class MediaRepositorySyncTest {
         }
     }
 
-    private class FakeTokenStore(
-        private val authenticatedProviders: Set<TrackerProvider>,
-    ) : TokenStore {
+    private class FakeTokenStore(private val authenticatedProviders: Set<TrackerProvider>) : TokenStore {
         override suspend fun readTokens(providerId: String): TokenPair? {
             val provider = TrackerProvider.fromId(providerId) ?: return null
             if (provider !in authenticatedProviders) return null
@@ -562,11 +589,8 @@ class MediaRepositorySyncTest {
             if (type == MediaType.ANIME) remoteAnime else remoteManga,
         )
 
-        override suspend fun pushEntryUpdate(
-            mediaKey: MediaKey,
-            externalIds: ExternalIds,
-            entry: UserEntry,
-        ): Result<UserEntry> = onPush(mediaKey, externalIds, entry)
+        override suspend fun pushEntryUpdate(mediaKey: MediaKey, externalIds: ExternalIds, entry: UserEntry): Result<UserEntry> =
+            onPush(mediaKey, externalIds, entry)
 
         override suspend fun deleteEntry(
             mediaKey: MediaKey,
@@ -575,31 +599,18 @@ class MediaRepositorySyncTest {
             type: MediaType,
         ): Result<Unit> = onDelete(mediaKey, externalIds, remoteEntryId, type)
 
-        override suspend fun searchMedia(
-            query: String,
-            type: MediaType,
-            limit: Int,
-            offset: Int,
-        ): Result<List<MediaItem>> = Result.success(emptyList())
+        override suspend fun searchMedia(query: String, type: MediaType, limit: Int, offset: Int): Result<List<MediaItem>> =
+            Result.success(emptyList())
 
-        override suspend fun fetchSeasonalAnime(
-            year: Int,
-            season: String,
-            limit: Int,
-        ): Result<List<MediaItem>> = Result.success(emptyList())
+        override suspend fun fetchSeasonalAnime(year: Int, season: String, limit: Int): Result<List<MediaItem>> =
+            Result.success(emptyList())
 
         override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = Result.success(emptyList())
 
-        override suspend fun fetchRankings(
-            type: MediaType,
-            rankingType: String,
-            limit: Int,
-        ): Result<List<MediaItem>> = Result.success(emptyList())
+        override suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int): Result<List<MediaItem>> =
+            Result.success(emptyList())
 
-        override suspend fun fetchMediaDetail(
-            mediaKey: MediaKey,
-            externalIds: ExternalIds,
-            type: MediaType,
-        ): Result<MediaDetail> = Result.failure(UnsupportedOperationException())
+        override suspend fun fetchMediaDetail(mediaKey: MediaKey, externalIds: ExternalIds, type: MediaType): Result<MediaDetail> =
+            Result.failure(UnsupportedOperationException())
     }
 }

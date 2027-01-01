@@ -83,11 +83,7 @@ import java.util.Locale
 
 internal const val INITIAL_REVIEWS_PREVIEW = 4
 
-private data class ReactionChipItem(
-    val labelRes: Int,
-    val icon: ImageVector,
-    val count: Int,
-)
+private data class ReactionChipItem(val labelRes: Int, val icon: ImageVector, val count: Int)
 
 internal fun computeFilteredReviews(
     reviews: List<MediaReview>,
@@ -140,12 +136,7 @@ internal fun reviewsSectionItemCount(
 }
 
 @Composable
-internal fun DetailSectionHeading(
-    title: String,
-    modifier: Modifier = Modifier,
-    count: Int? = null,
-    showTopDivider: Boolean = true,
-) {
+internal fun DetailSectionHeading(title: String, modifier: Modifier = Modifier, count: Int? = null, showTopDivider: Boolean = true) {
     Column(modifier = modifier.fillMaxWidth()) {
         if (showTopDivider) {
             HorizontalDivider(
@@ -518,12 +509,7 @@ private fun ReviewsFilterRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ReviewsSummaryStrip(
-    count: Int,
-    averageScore: Float?,
-    recommendedPercent: Int?,
-    modifier: Modifier = Modifier,
-) {
+private fun ReviewsSummaryStrip(count: Int, averageScore: Float?, recommendedPercent: Int?, modifier: Modifier = Modifier) {
     Surface(
         shape = AniArcShapeTokens.PosterCard,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -607,12 +593,7 @@ private fun ReviewsSummaryStrip(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ReviewCard(
-    review: MediaReview,
-    onOpenUrl: (String) -> Unit,
-    onReadFull: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun ReviewCard(review: MediaReview, onOpenUrl: (String) -> Unit, onReadFull: () -> Unit, modifier: Modifier = Modifier) {
     var spoilerRevealed by remember(review.malId) { mutableStateOf(!review.isSpoiler) }
     var hasOverflow by remember(review.malId, review.reviewText) { mutableStateOf(false) }
 
@@ -943,12 +924,7 @@ private fun extractTopReactions(reactions: ReviewReactions): List<ReactionChipIt
 }
 
 @Composable
-internal fun TabErrorStateCard(
-    title: String,
-    message: String,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun TabErrorStateCard(title: String, message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),

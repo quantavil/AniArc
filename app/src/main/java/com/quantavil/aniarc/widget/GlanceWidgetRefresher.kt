@@ -19,9 +19,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class GlanceWidgetRefresher @Inject constructor(
-    @ApplicationContext private val context: Context,
-) : WidgetRefresher {
+class GlanceWidgetRefresher @Inject constructor(@ApplicationContext private val context: Context) : WidgetRefresher {
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         Timber.w(throwable, "Uncaught error refreshing ContinueTrackingWidget")
     }

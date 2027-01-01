@@ -100,11 +100,7 @@ private const val SECTION_KEY_PREFIX = "section_"
 private const val HIDDEN_SECTION_KEY_PREFIX = "hidden_section_"
 
 @Composable
-fun HomeFeedSettingsScreen(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    viewModel: SettingsViewModel = hiltViewModel(),
-) {
+fun HomeFeedSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, viewModel: SettingsViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -450,11 +446,7 @@ internal fun HomeFeedSettingsContent(
     }
 }
 
-private data class HomeSectionMeta(
-    val icon: ImageVector,
-    val titleRes: Int,
-    val subtitleRes: Int,
-)
+private data class HomeSectionMeta(val icon: ImageVector, val titleRes: Int, val subtitleRes: Int)
 
 private val HOME_SECTION_META: Map<HomeSection, HomeSectionMeta> = buildMap {
     fun add(s: HomeSection, icon: ImageVector, title: Int, sub: Int) {
@@ -740,11 +732,7 @@ private fun HomeSectionOrderRow(
 }
 
 @Composable
-private fun SectionGroupHeader(
-    title: String,
-    count: Int,
-    modifier: Modifier = Modifier,
-) {
+private fun SectionGroupHeader(title: String, count: Int, modifier: Modifier = Modifier) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

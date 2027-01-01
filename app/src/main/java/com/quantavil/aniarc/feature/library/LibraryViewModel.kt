@@ -66,14 +66,9 @@ data class LibraryUiState(
 )
 
 sealed interface LibraryUiEvent {
-    data class ShowUndoAutoComplete(
-        val title: String,
-        val previousEntry: UserEntry,
-    ) : LibraryUiEvent
+    data class ShowUndoAutoComplete(val title: String, val previousEntry: UserEntry) : LibraryUiEvent
 
-    data class ShowMessage(
-        val message: String,
-    ) : LibraryUiEvent
+    data class ShowMessage(val message: String) : LibraryUiEvent
 }
 
 @HiltViewModel

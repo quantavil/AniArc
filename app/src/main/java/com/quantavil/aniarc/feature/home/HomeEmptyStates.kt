@@ -29,10 +29,7 @@ import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 
 @Composable
-internal fun HomeAllHiddenState(
-    onCustomizeHome: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun HomeAllHiddenState(onCustomizeHome: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -81,10 +78,7 @@ internal fun HomeAllHiddenState(
 }
 
 @Composable
-internal fun HomeEmptyState(
-    onOpenExplore: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun HomeEmptyState(onOpenExplore: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),

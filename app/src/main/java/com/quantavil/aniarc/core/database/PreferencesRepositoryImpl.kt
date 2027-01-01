@@ -102,7 +102,8 @@ class PreferencesRepositoryImpl @Inject constructor(
                 dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
                 oledBlack = prefs[Keys.OLED_BLACK] ?: false,
                 perTitleAccent = prefs[Keys.PER_TITLE_ACCENT] ?: true,
-                titleLanguage = prefs[Keys.TITLE_LANGUAGE]?.let { runCatching { TitleLanguage.valueOf(it) }.getOrNull() } ?: TitleLanguage.ENGLISH,
+                titleLanguage =
+                prefs[Keys.TITLE_LANGUAGE]?.let { runCatching { TitleLanguage.valueOf(it) }.getOrNull() } ?: TitleLanguage.ENGLISH,
                 showDubBadge = prefs[Keys.SHOW_DUB_BADGE] ?: true,
                 dubLanguage = prefs[Keys.DUB_LANGUAGE]?.let { runCatching { DubLanguage.valueOf(it) }.getOrNull() } ?: DubLanguage.ENGLISH,
                 dubConfidence = when (val raw = prefs[Keys.DUB_CONFIDENCE]) {
@@ -114,7 +115,8 @@ class PreferencesRepositoryImpl @Inject constructor(
                 autoComplete = prefs[Keys.AUTO_COMPLETE] ?: true,
                 airingNotifications = prefs[Keys.AIRING_NOTIFICATIONS] ?: true,
                 allowNsfw = prefs[Keys.ALLOW_NSFW] ?: true,
-                lastLibraryMediaType = prefs[Keys.LAST_LIBRARY_MEDIA_TYPE]?.let { runCatching { MediaType.valueOf(it) }.getOrNull() } ?: MediaType.ANIME,
+                lastLibraryMediaType =
+                prefs[Keys.LAST_LIBRARY_MEDIA_TYPE]?.let { runCatching { MediaType.valueOf(it) }.getOrNull() } ?: MediaType.ANIME,
                 lastActiveTab = prefs[Keys.LAST_ACTIVE_TAB]?.let { runCatching { MainTab.valueOf(it) }.getOrNull() } ?: MainTab.HOME,
                 libraryGridMode = prefs[Keys.LIBRARY_GRID_MODE] ?: true,
                 libraryGridColumns = prefs[Keys.LIBRARY_GRID_COLUMNS]
@@ -330,6 +332,9 @@ class PreferencesRepositoryImpl @Inject constructor(
                 it[Keys.IS_SIGNED_IN] = false
                 it.remove(Keys.USERNAME)
                 it.remove(Keys.AVATAR_URL)
+                it[Keys.ANILIST_SIGNED_IN] = false
+                it.remove(Keys.ANILIST_USERNAME)
+                it.remove(Keys.ANILIST_AVATAR_URL)
                 it.remove(Keys.LAST_ACTIVE_TAB)
                 it.remove(Keys.RECENT_SEARCHES)
                 it[Keys.LAST_SYNCED_MS] = 0L
@@ -374,12 +379,14 @@ class PreferencesRepositoryImpl @Inject constructor(
     override suspend fun clearAuthSession() {
         context.aniArcPrefsDataStore.edit {
             it[Keys.IS_SIGNED_IN] = false
-            it[Keys.IS_GUEST_MODE] = false
             it.remove(Keys.USERNAME)
             it.remove(Keys.AVATAR_URL)
-            it.remove(Keys.LAST_ACTIVE_TAB)
-            it.remove(Keys.RECENT_SEARCHES)
-            it[Keys.LAST_SYNCED_MS] = 0L
+            if (it[Keys.ANILIST_SIGNED_IN] != true) {
+                it[Keys.IS_GUEST_MODE] = false
+                it.remove(Keys.LAST_ACTIVE_TAB)
+                it.remove(Keys.RECENT_SEARCHES)
+                it[Keys.LAST_SYNCED_MS] = 0L
+            }
         }
     }
 
@@ -387,11 +394,7 @@ class PreferencesRepositoryImpl @Inject constructor(
         context.aniArcPrefsDataStore.edit { it[Keys.ACTIVE_TRACKER] = provider.id }
     }
 
-    override suspend fun setAniListAuthSession(
-        username: String,
-        avatarUrl: String?,
-        scoreFormat: ScoreFormat,
-    ) {
+    override suspend fun setAniListAuthSession(username: String, avatarUrl: String?, scoreFormat: ScoreFormat) {
         context.aniArcPrefsDataStore.edit {
             it[Keys.ANILIST_SIGNED_IN] = true
             it[Keys.IS_GUEST_MODE] = false

@@ -17,23 +17,20 @@ internal class MediaChunkedStore(database: AppDatabase) {
     private val enrichmentDao = database.enrichmentDao()
     private val userEntryDao = database.userEntryDao()
 
-    suspend fun loadMediaMapByKeys(
-        keys: List<Pair<String, MediaType>>,
-    ): Map<Pair<String, MediaType>, MediaItem> = loadChunkedByKeys(
+    suspend fun loadMediaMapByKeys(keys: List<Pair<String, MediaType>>): Map<Pair<String, MediaType>, MediaItem> = loadChunkedByKeys(
         keys = keys,
         query = { mediaType, chunk -> mediaDao.getByKeys(mediaType, chunk) },
         keyOf = { it.mediaKey to it.mediaType },
         valueOf = { it.toDomain() },
     )
 
-    suspend fun loadEnrichmentMapByKeys(
-        keys: List<Pair<String, MediaType>>,
-    ): Map<Pair<String, MediaType>, AiringEnrichment> = loadChunkedByKeys(
-        keys = keys,
-        query = { mediaType, chunk -> enrichmentDao.getByKeys(mediaType, chunk) },
-        keyOf = { it.mediaKey to it.mediaType },
-        valueOf = { it.toDomain() },
-    )
+    suspend fun loadEnrichmentMapByKeys(keys: List<Pair<String, MediaType>>): Map<Pair<String, MediaType>, AiringEnrichment> =
+        loadChunkedByKeys(
+            keys = keys,
+            query = { mediaType, chunk -> enrichmentDao.getByKeys(mediaType, chunk) },
+            keyOf = { it.mediaKey to it.mediaType },
+            valueOf = { it.toDomain() },
+        )
 
     suspend fun loadUserEntryMapByKeys(
         provider: TrackerProvider,

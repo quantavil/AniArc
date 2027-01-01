@@ -51,11 +51,7 @@ internal class MediaDetailStore(
         return refs.mapNotNull { ref -> cached[ref] }
     }
 
-    fun resolveExternalIds(
-        mediaKey: String,
-        externalIds: ExternalIds,
-        existingMedia: MediaItem?,
-    ): ExternalIds {
+    fun resolveExternalIds(mediaKey: String, externalIds: ExternalIds, existingMedia: MediaItem?): ExternalIds {
         val parsedKey = MediaKey(mediaKey)
         return ExternalIds(
             malId = externalIds.malId ?: existingMedia?.malId?.takeIf { it > 0 } ?: parsedKey.malIdOrNull(),
@@ -63,14 +59,12 @@ internal class MediaDetailStore(
         )
     }
 
-    fun resolveProvider(
-        preferredProvider: TrackerProvider,
-        resolvedIds: ExternalIds,
-    ): TrackerProvider = if (preferredProvider == TrackerProvider.MAL && !resolvedIds.hasMalId() && resolvedIds.hasAniListId()) {
-        TrackerProvider.ANILIST
-    } else {
-        preferredProvider
-    }
+    fun resolveProvider(preferredProvider: TrackerProvider, resolvedIds: ExternalIds): TrackerProvider =
+        if (preferredProvider == TrackerProvider.MAL && !resolvedIds.hasMalId() && resolvedIds.hasAniListId()) {
+            TrackerProvider.ANILIST
+        } else {
+            preferredProvider
+        }
 
     suspend fun persistRemoteDetail(type: MediaType, detail: MediaDetail): MediaDetail {
         val effectiveMediaKey = resolveMediaKey(detail.media.mediaKey, detail.media.malId, detail.media.anilistId)

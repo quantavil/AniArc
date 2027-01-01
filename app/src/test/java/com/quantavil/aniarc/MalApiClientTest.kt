@@ -183,11 +183,7 @@ class MalApiClientTest {
             clockMs = { 1_000_000L },
         )
 
-        data class RecordedRequest(
-            val path: String,
-            val authorization: String?,
-            val clientIdHeader: String?,
-        )
+        data class RecordedRequest(val path: String, val authorization: String?, val clientIdHeader: String?)
 
         val recorded = mutableListOf<RecordedRequest>()
         val apiEngine = MockEngine { request ->

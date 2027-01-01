@@ -219,12 +219,7 @@ internal fun TitleLanguagePickerSheet(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun ReviewReaderSheet(
-    reviews: List<MediaReview>,
-    initialIndex: Int,
-    mediaTitle: String,
-    onDismiss: () -> Unit,
-) {
+internal fun ReviewReaderSheet(reviews: List<MediaReview>, initialIndex: Int, mediaTitle: String, onDismiss: () -> Unit) {
     if (reviews.isEmpty()) {
         LaunchedEffect(Unit) { onDismiss() }
         return

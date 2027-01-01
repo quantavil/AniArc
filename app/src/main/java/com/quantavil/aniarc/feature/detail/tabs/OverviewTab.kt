@@ -408,12 +408,7 @@ private fun ExpandableTextSection(
 }
 
 @Composable
-private fun DetailSynopsisSection(
-    synopsis: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun DetailSynopsisSection(synopsis: String, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     ExpandableTextSection(
         title = stringResource(R.string.detail_synopsis),
         text = synopsis,
@@ -896,12 +891,7 @@ private fun VideoPreviewCard(
 }
 
 @Composable
-private fun RelationCard(
-    relation: MediaRelation,
-    posterUrlOverride: String?,
-    coverAccentHex: Int?,
-    onClick: () -> Unit,
-) {
+private fun RelationCard(relation: MediaRelation, posterUrlOverride: String?, coverAccentHex: Int?, onClick: () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val relationLabel = remember(relation.relationType) {
         relation.relationType.replace('_', ' ').uppercase(Locale.US)
@@ -985,12 +975,7 @@ private fun RelationCard(
 }
 
 @Composable
-private fun DetailBackgroundSection(
-    background: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun DetailBackgroundSection(background: String, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     ExpandableTextSection(
         title = stringResource(R.string.detail_background),
         text = background,
@@ -1003,11 +988,7 @@ private fun DetailBackgroundSection(
 }
 
 @Composable
-private fun DetailGallerySection(
-    pictures: List<String>,
-    onPictureClick: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun DetailGallerySection(pictures: List<String>, onPictureClick: (Int) -> Unit, modifier: Modifier = Modifier) {
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier,

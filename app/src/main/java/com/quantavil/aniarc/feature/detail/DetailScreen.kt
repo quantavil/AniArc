@@ -859,10 +859,7 @@ fun DetailScreen(
 }
 
 @Composable
-private fun DetailErrorState(
-    message: String,
-    onRetry: () -> Unit,
-) {
+private fun DetailErrorState(message: String, onRetry: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

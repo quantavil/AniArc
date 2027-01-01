@@ -93,10 +93,7 @@ class AniListGraphQlClient internal constructor(
         )
     }
 
-    suspend fun fetchFullUserList(
-        type: MediaType,
-        onProgress: (Int) -> Unit = {},
-    ): List<Pair<MediaItem, AniListRemoteEntry>> {
+    suspend fun fetchFullUserList(type: MediaType, onProgress: (Int) -> Unit = {}): List<Pair<MediaItem, AniListRemoteEntry>> {
         val viewer = fetchCurrentUser()
         val variables = buildJsonObject {
             put("userId", viewer.userId)
@@ -162,12 +159,7 @@ class AniListGraphQlClient internal constructor(
         }
     }
 
-    suspend fun searchMedia(
-        query: String,
-        type: MediaType,
-        limit: Int = DEFAULT_SEARCH_LIMIT,
-        page: Int = 1,
-    ): List<MediaItem> {
+    suspend fun searchMedia(query: String, type: MediaType, limit: Int = DEFAULT_SEARCH_LIMIT, page: Int = 1): List<MediaItem> {
         val allowNsfw = allowNsfwProvider()
         val variables = buildJsonObject {
             put("search", query)
@@ -187,11 +179,7 @@ class AniListGraphQlClient internal constructor(
         }
     }
 
-    suspend fun fetchSeasonalAnime(
-        year: Int,
-        season: String,
-        limit: Int = MAX_PAGE_SIZE,
-    ): List<MediaItem> {
+    suspend fun fetchSeasonalAnime(year: Int, season: String, limit: Int = MAX_PAGE_SIZE): List<MediaItem> {
         val allowNsfw = allowNsfwProvider()
         val variables = buildJsonObject {
             put("season", season.trim().uppercase(Locale.ROOT))
@@ -211,11 +199,7 @@ class AniListGraphQlClient internal constructor(
         }
     }
 
-    suspend fun fetchRankings(
-        type: MediaType,
-        rankingType: String,
-        limit: Int = DEFAULT_RANKING_LIMIT,
-    ): List<MediaItem> {
+    suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int = DEFAULT_RANKING_LIMIT): List<MediaItem> {
         val variables = buildRankingVariables(type = type, rankingType = rankingType, limit = limit)
         val data = execute<AniListTrackerPageData>(
             query = RANKINGS_QUERY,
@@ -228,10 +212,7 @@ class AniListGraphQlClient internal constructor(
         }
     }
 
-    suspend fun fetchMediaDetail(
-        anilistMediaId: Int,
-        type: MediaType,
-    ): MediaDetail {
+    suspend fun fetchMediaDetail(anilistMediaId: Int, type: MediaType): MediaDetail {
         val variables = buildJsonObject {
             put("id", anilistMediaId)
             put("type", type.name)
@@ -250,54 +231,46 @@ class AniListGraphQlClient internal constructor(
         )
     }
 
-    private fun buildSaveVariables(
-        anilistMediaId: Int,
-        entry: UserEntry,
-        isRepeating: Boolean,
-        isPrivate: Boolean,
-    ): JsonObject = buildJsonObject {
-        put("mediaId", anilistMediaId)
-        put("status", AniListMappers.mapStatusToAniList(entry.status, isRepeating))
-        put("scoreRaw", AniListMappers.toScoreRaw100(entry))
-        put("progress", entry.progress.coerceAtLeast(0))
-        if (entry.mediaType == MediaType.MANGA) {
-            put("progressVolumes", entry.volumesProgress.coerceAtLeast(0))
-        }
-        put("repeat", entry.repeatCount.coerceAtLeast(0))
-        put("private", isPrivate)
-        val notes = entry.notes?.takeIf { it.isNotBlank() }
-        if (notes != null) {
-            put("notes", notes)
-        } else {
-            put("notes", JsonNull)
-        }
-        val start = AniListMappers.parseFuzzyDate(entry.startDate)
-        if (start != null) {
-            putJsonObject("startedAt") {
-                put("year", start.year)
-                put("month", start.month)
-                put("day", start.day)
+    private fun buildSaveVariables(anilistMediaId: Int, entry: UserEntry, isRepeating: Boolean, isPrivate: Boolean): JsonObject =
+        buildJsonObject {
+            put("mediaId", anilistMediaId)
+            put("status", AniListMappers.mapStatusToAniList(entry.status, isRepeating))
+            put("scoreRaw", AniListMappers.toScoreRaw100(entry))
+            put("progress", entry.progress.coerceAtLeast(0))
+            if (entry.mediaType == MediaType.MANGA) {
+                put("progressVolumes", entry.volumesProgress.coerceAtLeast(0))
             }
-        } else {
-            put("startedAt", JsonNull)
-        }
-        val finish = AniListMappers.parseFuzzyDate(entry.finishDate)
-        if (finish != null) {
-            putJsonObject("completedAt") {
-                put("year", finish.year)
-                put("month", finish.month)
-                put("day", finish.day)
+            put("repeat", entry.repeatCount.coerceAtLeast(0))
+            put("private", isPrivate)
+            val notes = entry.notes?.takeIf { it.isNotBlank() }
+            if (notes != null) {
+                put("notes", notes)
+            } else {
+                put("notes", JsonNull)
             }
-        } else {
-            put("completedAt", JsonNull)
+            val start = AniListMappers.parseFuzzyDate(entry.startDate)
+            if (start != null) {
+                putJsonObject("startedAt") {
+                    put("year", start.year)
+                    put("month", start.month)
+                    put("day", start.day)
+                }
+            } else {
+                put("startedAt", JsonNull)
+            }
+            val finish = AniListMappers.parseFuzzyDate(entry.finishDate)
+            if (finish != null) {
+                putJsonObject("completedAt") {
+                    put("year", finish.year)
+                    put("month", finish.month)
+                    put("day", finish.day)
+                }
+            } else {
+                put("completedAt", JsonNull)
+            }
         }
-    }
 
-    private suspend fun buildRankingVariables(
-        type: MediaType,
-        rankingType: String,
-        limit: Int,
-    ): JsonObject {
+    private suspend fun buildRankingVariables(type: MediaType, rankingType: String, limit: Int): JsonObject {
         val normalized = rankingType.trim().lowercase(Locale.ROOT)
         val sortKey = when (normalized) {
             "bypopularity" -> "POPULARITY_DESC"
@@ -332,12 +305,7 @@ class AniListGraphQlClient internal constructor(
         return token
     }
 
-    private suspend inline fun <reified T> execute(
-        query: String,
-        variables: JsonObject,
-        requireAuth: Boolean,
-        isMutation: Boolean,
-    ): T {
+    private suspend inline fun <reified T> execute(query: String, variables: JsonObject, requireAuth: Boolean, isMutation: Boolean): T {
         val token = resolveBearerToken(requireAuth)
         val payload = json.encodeToString(AniListTrackerRequest(query = query, variables = variables))
         var lastError: Throwable? = null
@@ -372,11 +340,7 @@ class AniListGraphQlClient internal constructor(
         )
     }
 
-    private suspend inline fun <reified T> handleResponse(
-        response: HttpResponse,
-        isMutation: Boolean,
-        attempt: Int,
-    ): T? {
+    private suspend inline fun <reified T> handleResponse(response: HttpResponse, isMutation: Boolean, attempt: Int): T? {
         val statusCode = response.status.value
         return when {
             statusCode == HttpStatusCode.Unauthorized.value -> {
@@ -424,11 +388,7 @@ class AniListGraphQlClient internal constructor(
 
     private fun failRequest(statusCode: Int): Nothing = throw IOException("AniList request failed (HTTP $statusCode)")
 
-    private suspend fun <T> retryOrThrow(
-        attempt: Int,
-        delayMs: Long,
-        errorMessage: String,
-    ): T? {
+    private suspend fun <T> retryOrThrow(attempt: Int, delayMs: Long, errorMessage: String): T? {
         if (attempt < MAX_RETRIES) {
             delayFn(delayMs)
             return null

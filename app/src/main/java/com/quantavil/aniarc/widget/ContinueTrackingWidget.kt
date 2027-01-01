@@ -108,11 +108,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
         }
     }
 
-    private suspend fun loadPosterBitmap(
-        context: Context,
-        imageLoader: ImageLoader,
-        url: String,
-    ): Bitmap? = runCatchingNonCancel {
+    private suspend fun loadPosterBitmap(context: Context, imageLoader: ImageLoader, url: String): Bitmap? = runCatchingNonCancel {
         val request = ImageRequest.Builder(context)
             .data(url)
             .size(96, 144)
@@ -216,12 +212,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun TrackingItemRow(
-        item: LibraryItem,
-        posterBitmap: Bitmap?,
-        titleLanguage: TitleLanguage,
-        plusOneLabel: String,
-    ) {
+    private fun TrackingItemRow(item: LibraryItem, posterBitmap: Bitmap?, titleLanguage: TitleLanguage, plusOneLabel: String) {
         val progressLabel = formatWidgetProgress(item)
 
         Row(

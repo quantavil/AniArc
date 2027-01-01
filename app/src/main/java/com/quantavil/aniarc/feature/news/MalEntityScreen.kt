@@ -357,13 +357,7 @@ fun MalEntityScreen(
 }
 
 @Composable
-private fun EntityHeaderSection(
-    kind: MalEntityKind,
-    name: String,
-    imageUrl: String?,
-    subtitle: String?,
-    modifier: Modifier = Modifier,
-) {
+private fun EntityHeaderSection(kind: MalEntityKind, name: String, imageUrl: String?, subtitle: String?, modifier: Modifier = Modifier) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -441,10 +435,7 @@ private fun EntityKindBadge(kind: MalEntityKind) {
 }
 
 @Composable
-private fun EntityAboutSection(
-    about: String,
-    modifier: Modifier = Modifier,
-) {
+private fun EntityAboutSection(about: String, modifier: Modifier = Modifier) {
     var expanded by remember(about) { mutableStateOf(false) }
     var canExpand by remember(about) { mutableStateOf(false) }
 
@@ -488,11 +479,7 @@ private fun EntityAboutSection(
 }
 
 @Composable
-private fun EntityWorkRow(
-    work: MalEntityWork,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun EntityWorkRow(work: MalEntityWork, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val isAnime = work.mediaType == MediaType.ANIME
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -571,9 +558,7 @@ private fun EntityWorkRow(
 }
 
 @Composable
-private fun EntityLoadingSkeleton(
-    modifier: Modifier = Modifier,
-) {
+private fun EntityLoadingSkeleton(modifier: Modifier = Modifier) {
     Column(
         verticalArrangement = Arrangement.spacedBy(18.dp),
         modifier = modifier,

@@ -191,10 +191,7 @@ private fun ScoreDistributionSection(
 }
 
 @Composable
-private fun ScoreHistogramCard(
-    stats: MediaScoreStats,
-    modifier: Modifier = Modifier,
-) {
+private fun ScoreHistogramCard(stats: MediaScoreStats, modifier: Modifier = Modifier) {
     val bucketsByScore = remember(stats.scores) {
         val map = stats.scores.associateBy { it.score }
         (1..10).map { s -> map[s] ?: ScoreDistributionBucket(score = s, votes = 0, percentage = 0f) }
@@ -362,11 +359,7 @@ private fun ScoreHistogramCard(
 }
 
 @Composable
-private fun StatusBreakdownCard(
-    stats: MediaScoreStats,
-    mediaType: MediaType,
-    modifier: Modifier = Modifier,
-) {
+private fun StatusBreakdownCard(stats: MediaScoreStats, mediaType: MediaType, modifier: Modifier = Modifier) {
     val isAnime = mediaType == MediaType.ANIME
     val segments = listOf(
         Triple(
@@ -537,12 +530,7 @@ internal fun ThemeSongsSection(
 }
 
 @Composable
-private fun ThemeSongGroup(
-    header: String,
-    songs: List<String>,
-    onSearchYouTube: (String) -> Unit,
-    onCopyTitle: (String) -> Unit,
-) {
+private fun ThemeSongGroup(header: String, songs: List<String>, onSearchYouTube: (String) -> Unit, onCopyTitle: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -585,7 +573,7 @@ private fun ThemeSongGroup(
                 )
                 IconButton(
                     onClick = { onCopyTitle(song) },
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ContentCopy,
@@ -600,11 +588,7 @@ private fun ThemeSongGroup(
 }
 
 @Composable
-internal fun InlineSectionErrorCard(
-    title: String,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun InlineSectionErrorCard(title: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         shape = AniArcShapeTokens.PosterCard,
         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f),

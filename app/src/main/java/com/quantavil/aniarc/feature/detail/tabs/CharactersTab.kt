@@ -76,14 +76,12 @@ import java.util.Locale
 
 internal const val INITIAL_CHARACTERS_PREVIEW = 8
 
-internal fun computeFilteredCharacters(
-    characters: List<MediaCharacter>,
-    roleFilter: CharacterRoleFilter,
-): List<MediaCharacter> = when (roleFilter) {
-    CharacterRoleFilter.ALL -> characters
-    CharacterRoleFilter.MAIN -> characters.filter { it.role.equals("Main", ignoreCase = true) }
-    CharacterRoleFilter.SUPPORTING -> characters.filter { !it.role.equals("Main", ignoreCase = true) }
-}
+internal fun computeFilteredCharacters(characters: List<MediaCharacter>, roleFilter: CharacterRoleFilter): List<MediaCharacter> =
+    when (roleFilter) {
+        CharacterRoleFilter.ALL -> characters
+        CharacterRoleFilter.MAIN -> characters.filter { it.role.equals("Main", ignoreCase = true) }
+        CharacterRoleFilter.SUPPORTING -> characters.filter { !it.role.equals("Main", ignoreCase = true) }
+    }
 
 internal fun charactersSectionItemCount(
     charactersCount: Int,
@@ -723,11 +721,7 @@ private fun CharacterGridCard(
 }
 
 @Composable
-private fun PortraitThumbnail(
-    imageUrl: String?,
-    name: String,
-    modifier: Modifier = Modifier,
-) {
+private fun PortraitThumbnail(imageUrl: String?, name: String, modifier: Modifier = Modifier) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -751,10 +745,7 @@ private fun PortraitThumbnail(
     }
 }
 
-private fun selectVoiceActors(
-    actors: List<VoiceActorCredit>,
-    filter: VaLanguageFilter,
-): List<VoiceActorCredit> {
+private fun selectVoiceActors(actors: List<VoiceActorCredit>, filter: VaLanguageFilter): List<VoiceActorCredit> {
     if (actors.isEmpty()) return emptyList()
     return when (filter) {
         VaLanguageFilter.JP -> actors.filter { it.language.equals("Japanese", ignoreCase = true) }

@@ -110,11 +110,7 @@ class JikanApiClient internal constructor(
         ),
     )
 
-    private data class CacheKey(
-        val endpoint: String,
-        val mediaType: MediaType,
-        val malId: Int,
-    )
+    private data class CacheKey(val endpoint: String, val mediaType: MediaType, val malId: Int)
 
     private sealed interface JikanCacheValue {
         data class Reviews(val items: List<MediaReview>) : JikanCacheValue
@@ -137,11 +133,7 @@ class JikanApiClient internal constructor(
     private val inFlightLock = Mutex()
     private val inFlight = mutableMapOf<CacheKey, CompletableDeferred<Result<JikanCacheValue>>>()
 
-    suspend fun fetchReviews(
-        malId: Int,
-        type: MediaType,
-        forceRefresh: Boolean = false,
-    ): Result<List<MediaReview>> = cachedCall(
+    suspend fun fetchReviews(malId: Int, type: MediaType, forceRefresh: Boolean = false): Result<List<MediaReview>> = cachedCall(
         key = CacheKey("reviews", type, malId),
         forceRefresh = forceRefresh,
         extract = { (it as? JikanCacheValue.Reviews)?.items },
@@ -154,11 +146,7 @@ class JikanApiClient internal constructor(
         mapReviewsResponse(dto)
     }
 
-    suspend fun fetchCharacters(
-        malId: Int,
-        type: MediaType,
-        forceRefresh: Boolean = false,
-    ): Result<List<MediaCharacter>> = cachedCall(
+    suspend fun fetchCharacters(malId: Int, type: MediaType, forceRefresh: Boolean = false): Result<List<MediaCharacter>> = cachedCall(
         key = CacheKey("characters", type, malId),
         forceRefresh = forceRefresh,
         extract = { (it as? JikanCacheValue.Characters)?.items },
@@ -170,11 +158,7 @@ class JikanApiClient internal constructor(
         mapCharactersResponse(dto, MAX_CHARACTERS)
     }
 
-    suspend fun fetchScoreStats(
-        malId: Int,
-        type: MediaType,
-        forceRefresh: Boolean = false,
-    ): Result<MediaScoreStats> = cachedCall(
+    suspend fun fetchScoreStats(malId: Int, type: MediaType, forceRefresh: Boolean = false): Result<MediaScoreStats> = cachedCall(
         key = CacheKey("statistics", type, malId),
         forceRefresh = forceRefresh,
         extract = { (it as? JikanCacheValue.ScoreStats)?.stats },
@@ -186,10 +170,7 @@ class JikanApiClient internal constructor(
         mapScoreStatsResponse(dto)
     }
 
-    suspend fun fetchVideos(
-        malId: Int,
-        forceRefresh: Boolean = false,
-    ): Result<List<MediaVideo>> = cachedCall(
+    suspend fun fetchVideos(malId: Int, forceRefresh: Boolean = false): Result<List<MediaVideo>> = cachedCall(
         key = CacheKey("videos", MediaType.ANIME, malId),
         forceRefresh = forceRefresh,
         extract = { (it as? JikanCacheValue.Videos)?.items },
@@ -201,10 +182,7 @@ class JikanApiClient internal constructor(
         mapVideosResponse(dto)
     }
 
-    suspend fun fetchThemes(
-        malId: Int,
-        forceRefresh: Boolean = false,
-    ): Result<MediaThemeSongs> = cachedCall(
+    suspend fun fetchThemes(malId: Int, forceRefresh: Boolean = false): Result<MediaThemeSongs> = cachedCall(
         key = CacheKey("themes", MediaType.ANIME, malId),
         forceRefresh = forceRefresh,
         extract = { (it as? JikanCacheValue.Themes)?.themes },
@@ -219,11 +197,7 @@ class JikanApiClient internal constructor(
         )
     }
 
-    suspend fun fetchTopOna(
-        limit: Int = 25,
-        allowNsfw: Boolean = true,
-        forceRefresh: Boolean = false,
-    ): Result<List<MediaItem>> {
+    suspend fun fetchTopOna(limit: Int = 25, allowNsfw: Boolean = true, forceRefresh: Boolean = false): Result<List<MediaItem>> {
         val safeLimit = limit.coerceIn(1, 25)
         val nsfwKey = if (allowNsfw) "nsfw" else "sfw"
         return cachedCall(
@@ -359,28 +333,19 @@ class JikanApiClient internal constructor(
         }
     }
 
-    private suspend fun fetchPersonDetail(
-        malId: Int,
-        fallbackName: String,
-    ): MalEntityDetail {
+    private suspend fun fetchPersonDetail(malId: Int, fallbackName: String): MalEntityDetail {
         val dto = getWithRetry<JikanPersonFullResponseDto>(path = "people/$malId/full").data
             ?: throw JikanApiException(HttpStatusCode.NotFound.value, "Person $malId not found")
         return mapPersonEntityDetail(dto, malId, fallbackName)
     }
 
-    private suspend fun fetchCharacterDetail(
-        malId: Int,
-        fallbackName: String,
-    ): MalEntityDetail {
+    private suspend fun fetchCharacterDetail(malId: Int, fallbackName: String): MalEntityDetail {
         val dto = getWithRetry<JikanCharacterFullResponseDto>(path = "characters/$malId/full").data
             ?: throw JikanApiException(HttpStatusCode.NotFound.value, "Character $malId not found")
         return mapCharacterEntityDetail(dto, malId, fallbackName)
     }
 
-    private suspend fun fetchProducerDetail(
-        malId: Int,
-        fallbackName: String,
-    ): MalEntityDetail {
+    private suspend fun fetchProducerDetail(malId: Int, fallbackName: String): MalEntityDetail {
         val infoResult = runCatchingNonCancel {
             getWithRetry<JikanProducerFullResponseDto>(path = "producers/$malId/full").data
         }
@@ -405,10 +370,7 @@ class JikanApiClient internal constructor(
         return mapProducerEntityDetail(info, animeList, malId, fallbackName)
     }
 
-    private suspend fun fetchMagazineDetail(
-        malId: Int,
-        fallbackName: String,
-    ): MalEntityDetail {
+    private suspend fun fetchMagazineDetail(malId: Int, fallbackName: String): MalEntityDetail {
         val mangaList = getWithRetry<JikanMangaListResponseDto>(
             path = "manga",
             queryParams = mapOf(
@@ -477,10 +439,7 @@ class JikanApiClient internal constructor(
         }
     }
 
-    private suspend inline fun <reified T> getWithRetry(
-        path: String,
-        queryParams: Map<String, String> = emptyMap(),
-    ): T {
+    private suspend inline fun <reified T> getWithRetry(path: String, queryParams: Map<String, String> = emptyMap()): T {
         val normalizedPrimary = baseUrl.trimEnd('/')
         val candidates = buildList {
             add(normalizedPrimary to rateLimiter)
@@ -549,10 +508,7 @@ class JikanApiClient internal constructor(
         }
     }
 
-    private suspend fun executeGet(
-        url: String,
-        queryParams: Map<String, String>,
-    ): HttpResponse = withContext(Dispatchers.IO) {
+    private suspend fun executeGet(url: String, queryParams: Map<String, String>): HttpResponse = withContext(Dispatchers.IO) {
         withTimeout(REQUEST_TIMEOUT_MS) {
             httpClient.get(url) {
                 queryParams.forEach { (key, value) ->
@@ -593,11 +549,7 @@ class JikanApiClient internal constructor(
             Regex("""[?&]v=([A-Za-z0-9_-]{6,20})""", RegexOption.IGNORE_CASE),
         )
 
-        fun extractYoutubeId(
-            youtubeId: String?,
-            url: String?,
-            embedUrl: String?,
-        ): String? {
+        fun extractYoutubeId(youtubeId: String?, url: String?, embedUrl: String?): String? {
             val direct = youtubeId?.trim()?.takeIf { YOUTUBE_ID_REGEX.matches(it) }
             if (direct != null) return direct
 
@@ -616,7 +568,4 @@ class JikanApiClient internal constructor(
     }
 }
 
-class JikanApiException(
-    val statusCode: Int,
-    override val message: String,
-) : Exception(message)
+class JikanApiException(val statusCode: Int, override val message: String) : Exception(message)

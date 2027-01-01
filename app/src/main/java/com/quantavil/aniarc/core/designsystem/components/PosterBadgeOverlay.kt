@@ -109,10 +109,7 @@ fun BoxScope.PosterBadgeOverlay(
 }
 
 @Composable
-fun DubBadgePill(
-    dubStatus: DubStatus,
-    modifier: Modifier = Modifier,
-) {
+fun DubBadgePill(dubStatus: DubStatus, modifier: Modifier = Modifier) {
     val isFullDub = dubStatus == DubStatus.DUBBED
     val contentDescription = stringResource(
         if (isFullDub) R.string.dub_badge else R.string.dub_badge_partial,

@@ -474,10 +474,7 @@ fun LibraryScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LibraryEmptySection(
-    hasActiveFilters: Boolean,
-    onClearFilters: () -> Unit,
-) {
+private fun LibraryEmptySection(hasActiveFilters: Boolean, onClearFilters: () -> Unit) {
     ExpressiveEmptyState(
         icon = if (hasActiveFilters) {
             Icons.Rounded.FilterListOff
