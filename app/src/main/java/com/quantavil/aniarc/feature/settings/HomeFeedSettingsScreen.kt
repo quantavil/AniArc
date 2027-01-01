@@ -175,14 +175,22 @@ internal fun HomeFeedSettingsContent(
     }
 
     val supportsNativeNews = preferences.activeTracker.capabilities.supportsNativeNews
-    val activeSections = remember(localOrder, localDisabled, supportsNativeNews) {
-        localOrder.filter { section ->
-            section.name !in localDisabled && (section != HomeSection.NEWS || supportsNativeNews)
+    val supportsSuggestions = preferences.activeTracker.capabilities.supportsSuggestions
+    val isSupportedSection: (HomeSection) -> Boolean = { section ->
+        when (section) {
+            HomeSection.NEWS -> supportsNativeNews
+            HomeSection.SUGGESTED_ANIME -> supportsSuggestions
+            else -> true
         }
     }
-    val hiddenSections = remember(localOrder, localDisabled, supportsNativeNews) {
+    val activeSections = remember(localOrder, localDisabled, supportsNativeNews, supportsSuggestions) {
         localOrder.filter { section ->
-            section.name in localDisabled && (section != HomeSection.NEWS || supportsNativeNews)
+            section.name !in localDisabled && isSupportedSection(section)
+        }
+    }
+    val hiddenSections = remember(localOrder, localDisabled, supportsNativeNews, supportsSuggestions) {
+        localOrder.filter { section ->
+            section.name in localDisabled && isSupportedSection(section)
         }
     }
 

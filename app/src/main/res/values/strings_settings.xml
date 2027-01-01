@@ -109,7 +109,7 @@
     <string name="settings_home_airing_this_week">Airing This Week</string>
     <string name="settings_home_airing_this_week_subtitle">Live airing countdowns</string>
     <string name="settings_home_suggested_anime">Suggested for You</string>
-    <string name="settings_home_suggested_anime_subtitle">Picks from your watch history</string>
+    <string name="settings_home_suggested_anime_subtitle">Picks from your MAL history</string>
     <string name="settings_home_upcoming_anime">Upcoming Anime</string>
     <string name="settings_home_upcoming_anime_subtitle">Titles premiering soon</string>
     <string name="settings_home_top_anime">Top Rated Anime</string>
