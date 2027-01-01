@@ -49,6 +49,7 @@ fun FullscreenImageViewerDialog(
     closeContentDescription: String,
     imageContentDescription: @Composable (index: Int, total: Int) -> String,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     if (imageUrls.isEmpty()) return
     val safeInitial = initialIndex.coerceIn(0, imageUrls.lastIndex)
@@ -62,7 +63,7 @@ fun FullscreenImageViewerDialog(
         ),
     ) {
         Box(
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.96f)),
         ) {

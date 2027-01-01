@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.quantavil.aniarc.BuildConfig
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
+import com.quantavil.aniarc.core.data.TrackerRegistry
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
@@ -72,6 +73,7 @@ class AuthViewModel @Inject constructor(
     private val malTrackerRepository: MalTrackerRepository,
     private val aniListAuthManager: AniListAuthManager,
     private val aniListGraphQlClient: AniListGraphQlClient,
+    private val trackerRegistry: TrackerRegistry,
     private val mediaRepository: MediaRepository,
     private val preferencesRepository: PreferencesRepository,
 ) : ViewModel() {
@@ -107,6 +109,20 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             malTrackerRepository.syncProgress.collect { progress ->
                 if (_uiState.value.phase == AuthPhase.SYNCING_MAL) {
+                    _uiState.update { state ->
+                        state.copy(
+                            syncStage = progress.activeType ?: state.syncStage,
+                            animeCount = progress.animeCount,
+                            mangaCount = progress.mangaCount,
+                        )
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            val aniListService = trackerRegistry.requireService(TrackerProvider.ANILIST)
+            aniListService.syncProgress.collect { progress ->
+                if (_uiState.value.phase == AuthPhase.SYNCING_ANILIST) {
                     _uiState.update { state ->
                         state.copy(
                             syncStage = progress.activeType ?: state.syncStage,
@@ -410,10 +426,14 @@ class AuthViewModel @Inject constructor(
     }
 
     private suspend fun completeAniListSignIn() {
+        val aniListService = trackerRegistry.requireService(TrackerProvider.ANILIST)
+        val previousActiveTracker = preferencesRepository.currentPreferences?.activeTracker
+            ?: TrackerProvider.MAL
+        aniListService.resetSyncProgress()
         _uiState.update {
             it.copy(
                 phase = AuthPhase.SYNCING_ANILIST,
-                syncStage = null,
+                syncStage = MediaType.ANIME,
                 animeCount = 0,
                 mangaCount = 0,
                 errorMessageRes = null,
@@ -422,23 +442,43 @@ class AuthViewModel @Inject constructor(
             )
         }
 
+        var switchedActiveTracker = false
         var navigated = false
         try {
             val result = aniListGraphQlClient.fetchCurrentUser()
+            if (previousActiveTracker != TrackerProvider.ANILIST) {
+                preferencesRepository.setActiveTracker(TrackerProvider.ANILIST)
+                switchedActiveTracker = true
+            }
+
+            val syncResult = mediaRepository.syncWithTracker()
+            if (syncResult.isFailure) {
+                if (switchedActiveTracker) {
+                    runCatchingNonCancel {
+                        preferencesRepository.setActiveTracker(previousActiveTracker)
+                    }
+                }
+                failInitialSync(R.string.auth_error_initial_sync)
+                return
+            }
+
             preferencesRepository.setAniListAuthSession(
                 username = result.profile.username,
                 avatarUrl = result.profile.avatarUrl,
                 scoreFormat = result.scoreFormat,
             )
-            preferencesRepository.setActiveTracker(TrackerProvider.ANILIST)
-            // Initial AniList list sync via mediaRepository.syncWithTracker() waits for Room v4 to
-            // wire MediaSyncEngine to TrackerRegistry.
+            preferencesRepository.setLastSyncedEpochMs(System.currentTimeMillis())
             navigated = true
             _events.send(AuthEvent.NavigateToHome)
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Exception) {
-            failInitialSync(R.string.auth_error_anilist_initial_sync)
+            if (switchedActiveTracker) {
+                runCatchingNonCancel {
+                    preferencesRepository.setActiveTracker(previousActiveTracker)
+                }
+            }
+            failInitialSync(R.string.auth_error_initial_sync)
         } finally {
             if (!navigated) {
                 _uiState.update { state ->

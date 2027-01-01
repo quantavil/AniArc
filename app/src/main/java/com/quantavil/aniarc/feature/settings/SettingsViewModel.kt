@@ -222,10 +222,25 @@ class SettingsViewModel @Inject constructor(
 
     fun disconnectAniList() {
         viewModelScope.launch {
-            runCatchingNonCancel { aniListAuthManager.signOut() }
-                .onFailure { Timber.w(it, "Failed to clear AniList tokens") }
-            runCatchingNonCancel { preferencesRepository.clearAniListAuthSession() }
-                .onFailure { Timber.w(it, "Failed to clear AniList session preferences") }
+            val prefs = preferencesRepository.preferences.first()
+            runCatchingNonCancel {
+                mediaRepository.clearProviderSession(TrackerProvider.ANILIST) {
+                    aniListAuthManager.signOut()
+                    preferencesRepository.clearAniListAuthSession()
+                    if (prefs.activeTracker == TrackerProvider.ANILIST && prefs.isSignedIn) {
+                        preferencesRepository.setActiveTracker(TrackerProvider.MAL)
+                    }
+                }
+            }.onFailure { error ->
+                Timber.w(error, "Database cleanup failed during AniList disconnect; clearing session prefs")
+                runCatchingNonCancel { aniListAuthManager.signOut() }
+                    .onFailure { Timber.w(it, "Failed to clear AniList tokens") }
+                runCatchingNonCancel { preferencesRepository.clearAniListAuthSession() }
+                    .onFailure { Timber.w(it, "Failed to clear AniList session preferences") }
+                if (prefs.activeTracker == TrackerProvider.ANILIST && prefs.isSignedIn) {
+                    runCatchingNonCancel { preferencesRepository.setActiveTracker(TrackerProvider.MAL) }
+                }
+            }
             transientState.update { it.copy(statusMessage = "Disconnected from AniList") }
         }
     }
@@ -333,19 +348,29 @@ class SettingsViewModel @Inject constructor(
     fun confirmSignOut() {
         viewModelScope.launch {
             transientState.update { it.copy(showSignOutDialog = false) }
+            val prefs = preferencesRepository.preferences.first()
+            val keepAniList = prefs.anilistSignedIn
             try {
-                mediaRepository.cancelAndClearSession {
+                mediaRepository.clearProviderSession(TrackerProvider.MAL) {
                     malAuthManager.clearSession()
                     preferencesRepository.clearAuthSession()
+                    if (keepAniList && prefs.activeTracker == TrackerProvider.MAL) {
+                        preferencesRepository.setActiveTracker(TrackerProvider.ANILIST)
+                    }
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
                 Timber.w(e, "Database cleanup failed during sign-out; clearing session prefs")
-                runCatching { malAuthManager.clearSession() }
-                runCatching { preferencesRepository.clearAuthSession() }
+                runCatchingNonCancel { malAuthManager.clearSession() }
+                runCatchingNonCancel { preferencesRepository.clearAuthSession() }
+                if (keepAniList && prefs.activeTracker == TrackerProvider.MAL) {
+                    runCatchingNonCancel { preferencesRepository.setActiveTracker(TrackerProvider.ANILIST) }
+                }
             } finally {
-                eventChannel.send(SettingsEvent.SignedOut)
+                if (!keepAniList) {
+                    eventChannel.send(SettingsEvent.SignedOut)
+                }
             }
         }
     }

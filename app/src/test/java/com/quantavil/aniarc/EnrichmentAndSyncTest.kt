@@ -376,6 +376,7 @@ class EnrichmentAndSyncTest {
         assertEquals(setOf("Slice of Life", "Mystery"), decodeStringSet(legacyJson))
 
         val entity = MediaEntity(
+            mediaKey = "mal:52991",
             malId = 52991,
             anilistId = 154587,
             mediaType = MediaType.ANIME,

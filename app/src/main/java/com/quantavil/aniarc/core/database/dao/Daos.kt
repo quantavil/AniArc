@@ -16,6 +16,7 @@ import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.SyncState
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import kotlinx.coroutines.flow.Flow
 
@@ -24,14 +25,19 @@ import kotlinx.coroutines.flow.Flow
  * Intentionally omits `synopsis` to keep list-view memory footprint bounded for large libraries.
  */
 data class LibraryJoinRow(
-    val malId: Int,
+    val mediaKey: String,
+    val malId: Int?,
     val mediaType: MediaType,
+    val provider: TrackerProvider,
+    val remoteEntryId: String?,
     val status: ListStatus,
     val progress: Int,
     val volumesProgress: Int,
     val score: Int,
     val scoreRaw: Float?,
     val repeatCount: Int,
+    val isRepeating: Boolean,
+    val isPrivate: Boolean,
     val startDate: String?,
     val finishDate: String?,
     val notes: String?,
@@ -60,6 +66,7 @@ data class LibraryJoinRow(
     val studiosOrAuthorsJson: String,
     val genresJson: String,
     val mediaUpdatedAtEpochMs: Long,
+    val enrichMediaKey: String?,
     val enrichMalId: Int?,
     val enrichAnilistId: Int?,
     val bannerUrl: String?,
@@ -70,8 +77,9 @@ data class LibraryJoinRow(
     val fetchedAtEpochMs: Long?,
 ) {
     fun toDomain(): LibraryItem {
+        val resolvedMalId = malId ?: 0
         val media = MediaItem(
-            malId = malId,
+            malId = resolvedMalId,
             anilistId = mediaAnilistId,
             mediaType = mediaType,
             titleRomaji = titleRomaji,
@@ -93,9 +101,10 @@ data class LibraryJoinRow(
             genres = decodeStringSet(genresJson),
             synopsis = null,
             updatedAtEpochMs = mediaUpdatedAtEpochMs,
+            mediaKey = mediaKey,
         )
         val entry = UserEntry(
-            malId = malId,
+            malId = resolvedMalId,
             mediaType = mediaType,
             status = status,
             progress = progress,
@@ -112,10 +121,15 @@ data class LibraryJoinRow(
             mutationVersion = mutationVersion,
             retryCount = retryCount,
             lastSyncError = lastSyncError,
+            provider = provider,
+            remoteEntryId = remoteEntryId,
+            isRepeating = isRepeating,
+            isPrivate = isPrivate,
+            mediaKey = mediaKey,
         )
-        val enrichment = if (enrichMalId != null && fetchedAtEpochMs != null) {
+        val enrichment = if (enrichMediaKey != null && fetchedAtEpochMs != null) {
             AiringEnrichment(
-                malId = enrichMalId,
+                malId = enrichMalId ?: 0,
                 mediaType = mediaType,
                 anilistId = enrichAnilistId,
                 bannerUrl = bannerUrl,
@@ -124,6 +138,7 @@ data class LibraryJoinRow(
                 nextEpisodeNumber = nextEpisodeNumber,
                 nextAiringAtEpochSec = nextAiringAtEpochSec,
                 fetchedAtEpochMs = fetchedAtEpochMs,
+                mediaKey = enrichMediaKey,
             )
         } else {
             null
@@ -138,14 +153,19 @@ data class LibraryJoinRow(
 
 private const val LIBRARY_JOIN_SELECT = """
     SELECT
+        u.mediaKey AS mediaKey,
         u.malId AS malId,
         u.mediaType AS mediaType,
+        u.provider AS provider,
+        u.remoteEntryId AS remoteEntryId,
         u.status AS status,
         u.progress AS progress,
         u.volumesProgress AS volumesProgress,
         u.score AS score,
         u.scoreRaw AS scoreRaw,
         u.repeatCount AS repeatCount,
+        u.isRepeating AS isRepeating,
+        u.isPrivate AS isPrivate,
         u.startDate AS startDate,
         u.finishDate AS finishDate,
         u.notes AS notes,
@@ -174,6 +194,7 @@ private const val LIBRARY_JOIN_SELECT = """
         m.studiosOrAuthorsJson AS studiosOrAuthorsJson,
         m.genresJson AS genresJson,
         m.updatedAtEpochMs AS mediaUpdatedAtEpochMs,
+        e.mediaKey AS enrichMediaKey,
         e.malId AS enrichMalId,
         e.anilistId AS enrichAnilistId,
         e.bannerUrl AS bannerUrl,
@@ -183,8 +204,8 @@ private const val LIBRARY_JOIN_SELECT = """
         e.nextAiringAtEpochSec AS nextAiringAtEpochSec,
         e.fetchedAtEpochMs AS fetchedAtEpochMs
     FROM user_entries u
-    INNER JOIN media_items m ON u.malId = m.malId AND u.mediaType = m.mediaType
-    LEFT JOIN airing_enrichment e ON u.malId = e.malId AND u.mediaType = e.mediaType
+    INNER JOIN media_items m ON u.mediaKey = m.mediaKey AND u.mediaType = m.mediaType
+    LEFT JOIN airing_enrichment e ON u.mediaKey = e.mediaKey AND u.mediaType = e.mediaType
 """
 
 @Dao
@@ -194,6 +215,15 @@ interface MediaDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: MediaEntity)
+
+    @Query("SELECT * FROM media_items WHERE mediaKey = :mediaKey AND mediaType = :mediaType LIMIT 1")
+    fun observeByKey(mediaKey: String, mediaType: MediaType): Flow<MediaEntity?>
+
+    @Query("SELECT * FROM media_items WHERE mediaKey = :mediaKey AND mediaType = :mediaType LIMIT 1")
+    suspend fun getByKey(mediaKey: String, mediaType: MediaType): MediaEntity?
+
+    @Query("SELECT * FROM media_items WHERE mediaType = :mediaType AND mediaKey IN (:mediaKeys)")
+    suspend fun getByKeys(mediaType: MediaType, mediaKeys: List<String>): List<MediaEntity>
 
     @Query("SELECT * FROM media_items WHERE malId = :malId AND mediaType = :mediaType LIMIT 1")
     fun observeById(malId: Int, mediaType: MediaType): Flow<MediaEntity?>
@@ -233,48 +263,101 @@ interface UserEntryDao {
 
     // Mandatory rule: every user-facing SELECT filters out PENDING_DELETE rows.
     @Query(
-        "$LIBRARY_JOIN_SELECT WHERE u.syncState != 'PENDING_DELETE' ORDER BY u.updatedAtEpochMs DESC",
+        "$LIBRARY_JOIN_SELECT WHERE u.provider = :provider AND u.syncState != 'PENDING_DELETE' ORDER BY u.updatedAtEpochMs DESC",
     )
-    fun observeLibraryJoinAll(): Flow<List<LibraryJoinRow>>
+    fun observeLibraryJoinAll(provider: TrackerProvider): Flow<List<LibraryJoinRow>>
 
     @Query(
-        "$LIBRARY_JOIN_SELECT WHERE u.mediaType = :mediaType AND u.syncState != 'PENDING_DELETE' ORDER BY u.updatedAtEpochMs DESC",
+        """
+        $LIBRARY_JOIN_SELECT
+        WHERE u.provider = :provider AND u.mediaType = :mediaType AND u.syncState != 'PENDING_DELETE'
+        ORDER BY u.updatedAtEpochMs DESC
+        """,
     )
-    fun observeLibraryJoinByType(mediaType: MediaType): Flow<List<LibraryJoinRow>>
+    fun observeLibraryJoinByType(provider: TrackerProvider, mediaType: MediaType): Flow<List<LibraryJoinRow>>
 
     @Query(
-        "$LIBRARY_JOIN_SELECT WHERE u.status = 'CURRENT' AND u.syncState != 'PENDING_DELETE' ORDER BY u.updatedAtEpochMs DESC LIMIT :limit",
+        """
+        $LIBRARY_JOIN_SELECT
+        WHERE u.provider = :provider AND u.status = 'CURRENT' AND u.syncState != 'PENDING_DELETE'
+        ORDER BY u.updatedAtEpochMs DESC
+        LIMIT :limit
+        """,
     )
-    fun observeContinueJoinAll(limit: Int): Flow<List<LibraryJoinRow>>
+    fun observeContinueJoinAll(provider: TrackerProvider, limit: Int): Flow<List<LibraryJoinRow>>
 
     @Query(
-        "$LIBRARY_JOIN_SELECT WHERE u.mediaType = :mediaType AND u.status = 'CURRENT' AND u.syncState != 'PENDING_DELETE' ORDER BY u.updatedAtEpochMs DESC LIMIT :limit",
+        """
+        $LIBRARY_JOIN_SELECT
+        WHERE u.provider = :provider AND u.mediaType = :mediaType AND u.status = 'CURRENT' AND u.syncState != 'PENDING_DELETE'
+        ORDER BY u.updatedAtEpochMs DESC
+        LIMIT :limit
+        """,
     )
-    fun observeContinueJoinByType(mediaType: MediaType, limit: Int): Flow<List<LibraryJoinRow>>
+    fun observeContinueJoinByType(provider: TrackerProvider, mediaType: MediaType, limit: Int): Flow<List<LibraryJoinRow>>
 
-    @Query("SELECT * FROM user_entries WHERE mediaType = :mediaType AND syncState != 'PENDING_DELETE' ORDER BY updatedAtEpochMs DESC")
-    fun observeVisibleByType(mediaType: MediaType): Flow<List<UserEntryEntity>>
+    @Query(
+        """
+        SELECT * FROM user_entries
+        WHERE provider = :provider AND mediaType = :mediaType AND syncState != 'PENDING_DELETE'
+        ORDER BY updatedAtEpochMs DESC
+        """,
+    )
+    fun observeVisibleByType(provider: TrackerProvider, mediaType: MediaType): Flow<List<UserEntryEntity>>
 
-    @Query("SELECT * FROM user_entries WHERE malId = :malId AND mediaType = :mediaType AND syncState != 'PENDING_DELETE' LIMIT 1")
-    fun observeVisibleById(malId: Int, mediaType: MediaType): Flow<UserEntryEntity?>
+    @Query(
+        """
+        SELECT * FROM user_entries
+        WHERE provider = :provider AND malId = :malId AND mediaType = :mediaType AND syncState != 'PENDING_DELETE'
+        LIMIT 1
+        """,
+    )
+    fun observeVisibleById(provider: TrackerProvider, malId: Int, mediaType: MediaType): Flow<UserEntryEntity?>
 
-    @Query("SELECT * FROM user_entries WHERE malId = :malId AND mediaType = :mediaType LIMIT 1")
-    suspend fun getByIdIncludingPending(malId: Int, mediaType: MediaType): UserEntryEntity?
+    @Query(
+        """
+        SELECT * FROM user_entries
+        WHERE provider = :provider AND mediaKey = :mediaKey AND mediaType = :mediaType AND syncState != 'PENDING_DELETE'
+        LIMIT 1
+        """,
+    )
+    fun observeVisibleByKey(provider: TrackerProvider, mediaKey: String, mediaType: MediaType): Flow<UserEntryEntity?>
 
-    @Query("SELECT * FROM user_entries WHERE mediaType = :mediaType AND malId IN (:malIds)")
-    suspend fun getByIdsIncludingPending(mediaType: MediaType, malIds: List<Int>): List<UserEntryEntity>
+    @Query("SELECT * FROM user_entries WHERE provider = :provider AND mediaKey = :mediaKey AND mediaType = :mediaType LIMIT 1")
+    suspend fun getByKeyIncludingPending(provider: TrackerProvider, mediaKey: String, mediaType: MediaType): UserEntryEntity?
 
-    @Query("SELECT * FROM user_entries WHERE syncState != 'PENDING_DELETE' ORDER BY updatedAtEpochMs DESC")
-    suspend fun getVisibleAllSnapshot(): List<UserEntryEntity>
+    @Query("SELECT * FROM user_entries WHERE provider = :provider AND mediaType = :mediaType AND mediaKey IN (:mediaKeys)")
+    suspend fun getByKeysIncludingPending(provider: TrackerProvider, mediaType: MediaType, mediaKeys: List<String>): List<UserEntryEntity>
 
-    @Query("SELECT * FROM user_entries WHERE mediaType = :mediaType AND syncState != 'PENDING_DELETE' ORDER BY updatedAtEpochMs DESC")
-    suspend fun getVisibleByTypeSnapshot(mediaType: MediaType): List<UserEntryEntity>
+    @Query("SELECT * FROM user_entries WHERE provider = :provider AND malId = :malId AND mediaType = :mediaType LIMIT 1")
+    suspend fun getByIdIncludingPending(provider: TrackerProvider, malId: Int, mediaType: MediaType): UserEntryEntity?
 
-    @Query("SELECT * FROM user_entries WHERE syncState IN ('PENDING_UPDATE', 'PENDING_DELETE') ORDER BY updatedAtEpochMs ASC")
-    suspend fun getPendingSyncEntries(): List<UserEntryEntity>
+    @Query("SELECT * FROM user_entries WHERE provider = :provider AND mediaType = :mediaType AND malId IN (:malIds)")
+    suspend fun getByIdsIncludingPending(provider: TrackerProvider, mediaType: MediaType, malIds: List<Int>): List<UserEntryEntity>
 
-    @Query("SELECT COUNT(*) FROM user_entries WHERE syncState != 'SYNCED'")
-    fun observePendingSyncCount(): Flow<Int>
+    @Query("SELECT * FROM user_entries WHERE provider = :provider AND syncState != 'PENDING_DELETE' ORDER BY updatedAtEpochMs DESC")
+    suspend fun getVisibleAllSnapshot(provider: TrackerProvider): List<UserEntryEntity>
+
+    @Query(
+        """
+        SELECT * FROM user_entries
+        WHERE provider = :provider AND mediaType = :mediaType AND syncState != 'PENDING_DELETE'
+        ORDER BY updatedAtEpochMs DESC
+        """,
+    )
+    suspend fun getVisibleByTypeSnapshot(provider: TrackerProvider, mediaType: MediaType): List<UserEntryEntity>
+
+    @Query(
+        """
+        SELECT * FROM user_entries
+        WHERE provider = :provider AND syncState IN ('PENDING_UPDATE', 'PENDING_DELETE')
+        ORDER BY updatedAtEpochMs ASC
+        """,
+    )
+    suspend fun getPendingSyncEntries(provider: TrackerProvider): List<UserEntryEntity>
+
+    @Query("SELECT COUNT(*) FROM user_entries WHERE provider = :provider AND syncState != 'SYNCED'")
+    fun observePendingSyncCount(provider: TrackerProvider): Flow<Int>
 
     @Query(
         """
@@ -284,10 +367,10 @@ interface UserEntryDao {
             mutationVersion = mutationVersion + 1,
             retryCount = 0,
             lastSyncError = NULL
-        WHERE malId = :malId AND mediaType = :mediaType
+        WHERE provider = :provider AND mediaKey = :mediaKey AND mediaType = :mediaType
         """,
     )
-    suspend fun markPendingDelete(malId: Int, mediaType: MediaType, updatedAtMs: Long)
+    suspend fun markPendingDeleteByKey(provider: TrackerProvider, mediaKey: String, mediaType: MediaType, updatedAtMs: Long)
 
     @Query(
         """
@@ -295,11 +378,12 @@ interface UserEntryDao {
         SET retryCount = :retryCount,
             lastSyncError = :error,
             syncState = :syncState
-        WHERE malId = :malId AND mediaType = :mediaType AND mutationVersion = :mutationVersion
+        WHERE provider = :provider AND mediaKey = :mediaKey AND mediaType = :mediaType AND mutationVersion = :mutationVersion
         """,
     )
-    suspend fun recordSyncFailure(
-        malId: Int,
+    suspend fun recordSyncFailureByKey(
+        provider: TrackerProvider,
+        mediaKey: String,
         mediaType: MediaType,
         mutationVersion: Long,
         retryCount: Int,
@@ -307,20 +391,29 @@ interface UserEntryDao {
         syncState: SyncState,
     )
 
-    @Query("DELETE FROM user_entries WHERE malId = :malId AND mediaType = :mediaType")
-    suspend fun hardDelete(malId: Int, mediaType: MediaType)
+    @Query("DELETE FROM user_entries WHERE provider = :provider AND mediaKey = :mediaKey AND mediaType = :mediaType")
+    suspend fun hardDeleteByKey(provider: TrackerProvider, mediaKey: String, mediaType: MediaType)
 
-    @Query("DELETE FROM user_entries WHERE mediaType = :mediaType AND syncState = 'SYNCED' AND syncGenerationId != :generationId")
-    suspend fun deleteSyncedNotInGeneration(mediaType: MediaType, generationId: Long)
+    @Query(
+        """
+        DELETE FROM user_entries
+        WHERE provider = :provider AND mediaType = :mediaType
+          AND syncState = 'SYNCED' AND syncGenerationId != :generationId
+        """,
+    )
+    suspend fun deleteSyncedNotInGeneration(provider: TrackerProvider, mediaType: MediaType, generationId: Long)
 
-    @Query("SELECT COUNT(*) FROM user_entries WHERE mediaType = :mediaType AND syncState = 'SYNCED'")
-    suspend fun countSyncedByType(mediaType: MediaType): Int
+    @Query("SELECT COUNT(*) FROM user_entries WHERE provider = :provider AND mediaType = :mediaType AND syncState = 'SYNCED'")
+    suspend fun countSyncedByType(provider: TrackerProvider, mediaType: MediaType): Int
 
-    @Query("DELETE FROM user_entries WHERE mediaType = :mediaType AND syncState = 'SYNCED'")
-    suspend fun deleteAllSyncedForType(mediaType: MediaType)
+    @Query("DELETE FROM user_entries WHERE provider = :provider AND mediaType = :mediaType AND syncState = 'SYNCED'")
+    suspend fun deleteAllSyncedForType(provider: TrackerProvider, mediaType: MediaType)
 
     @Query("SELECT COUNT(*) FROM user_entries")
     suspend fun countAll(): Int
+
+    @Query("DELETE FROM user_entries WHERE provider = :provider")
+    suspend fun clearByProvider(provider: TrackerProvider)
 
     @Query("DELETE FROM user_entries")
     suspend fun clearAll()
@@ -334,6 +427,15 @@ interface EnrichmentDao {
     @Query("SELECT * FROM airing_enrichment")
     fun observeAll(): Flow<List<EnrichmentEntity>>
 
+    @Query("SELECT * FROM airing_enrichment WHERE mediaKey = :mediaKey AND mediaType = :mediaType LIMIT 1")
+    fun observeByKey(mediaKey: String, mediaType: MediaType): Flow<EnrichmentEntity?>
+
+    @Query("SELECT * FROM airing_enrichment WHERE mediaKey = :mediaKey AND mediaType = :mediaType LIMIT 1")
+    suspend fun getByKey(mediaKey: String, mediaType: MediaType): EnrichmentEntity?
+
+    @Query("SELECT * FROM airing_enrichment WHERE mediaType = :mediaType AND mediaKey IN (:mediaKeys)")
+    suspend fun getByKeys(mediaType: MediaType, mediaKeys: List<String>): List<EnrichmentEntity>
+
     @Query("SELECT * FROM airing_enrichment WHERE malId = :malId AND mediaType = :mediaType LIMIT 1")
     fun observeById(malId: Int, mediaType: MediaType): Flow<EnrichmentEntity?>
 
@@ -346,8 +448,9 @@ interface EnrichmentDao {
     @Query(
         """
         SELECT m.malId FROM media_items m
-        LEFT JOIN airing_enrichment e ON m.malId = e.malId AND m.mediaType = e.mediaType
+        LEFT JOIN airing_enrichment e ON m.mediaKey = e.mediaKey AND m.mediaType = e.mediaType
         WHERE m.mediaType = :mediaType
+          AND m.malId IS NOT NULL
           AND (e.fetchedAtEpochMs IS NULL OR e.fetchedAtEpochMs < :staleBeforeMs)
         LIMIT :limit
         """,
@@ -357,8 +460,9 @@ interface EnrichmentDao {
     @Query(
         """
         SELECT m.malId FROM media_items m
-        LEFT JOIN airing_enrichment e ON m.malId = e.malId AND m.mediaType = e.mediaType
+        LEFT JOIN airing_enrichment e ON m.mediaKey = e.mediaKey AND m.mediaType = e.mediaType
         WHERE m.mediaType = 'ANIME'
+          AND m.malId IS NOT NULL
           AND m.airingStatus = 'currently_airing'
           AND (e.fetchedAtEpochMs IS NULL OR e.fetchedAtEpochMs < :staleBeforeMs)
         LIMIT :limit
@@ -368,10 +472,11 @@ interface EnrichmentDao {
 
     @Query(
         """
-        SELECT e.malId FROM user_entries u
-        INNER JOIN media_items m ON u.malId = m.malId AND u.mediaType = m.mediaType
-        INNER JOIN airing_enrichment e ON u.malId = e.malId AND u.mediaType = e.mediaType
-        WHERE u.mediaType = 'ANIME'
+        SELECT e.mediaKey FROM user_entries u
+        INNER JOIN media_items m ON u.mediaKey = m.mediaKey AND u.mediaType = m.mediaType
+        INNER JOIN airing_enrichment e ON u.mediaKey = e.mediaKey AND u.mediaType = e.mediaType
+        WHERE u.provider = :provider
+          AND u.mediaType = 'ANIME'
           AND u.status = 'CURRENT'
           AND u.syncState != 'PENDING_DELETE'
           AND m.airingStatus = 'currently_airing'
@@ -380,7 +485,12 @@ interface EnrichmentDao {
         LIMIT :limit
         """,
     )
-    fun observeUpcomingAiringIds(minEpochSec: Long, maxEpochSec: Long, limit: Int): Flow<List<Int>>
+    fun observeUpcomingAiringIds(
+        provider: TrackerProvider,
+        minEpochSec: Long,
+        maxEpochSec: Long,
+        limit: Int,
+    ): Flow<List<String>>
 
     @Query("DELETE FROM airing_enrichment")
     suspend fun clearAll()
@@ -390,6 +500,15 @@ interface EnrichmentDao {
 interface RelationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<RelationEntity>)
+
+    @Query("SELECT * FROM media_relations WHERE sourceMediaKey = :mediaKey AND sourceType = :mediaType")
+    fun observeForMediaKey(mediaKey: String, mediaType: MediaType): Flow<List<RelationEntity>>
+
+    @Query("SELECT * FROM media_relations WHERE sourceMediaKey = :mediaKey AND sourceType = :mediaType")
+    suspend fun getForMediaKey(mediaKey: String, mediaType: MediaType): List<RelationEntity>
+
+    @Query("DELETE FROM media_relations WHERE sourceMediaKey = :mediaKey AND sourceType = :mediaType")
+    suspend fun deleteForMediaKey(mediaKey: String, mediaType: MediaType)
 
     @Query("SELECT * FROM media_relations WHERE sourceMalId = :malId AND sourceType = :mediaType")
     fun observeForMedia(malId: Int, mediaType: MediaType): Flow<List<RelationEntity>>

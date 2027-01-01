@@ -128,7 +128,13 @@ data class MediaItem(
     val genres: Set<String> = emptySet(),
     val synopsis: String? = null,
     val updatedAtEpochMs: Long = 0L,
+    val mediaKey: String = defaultMediaKey(malId, anilistId),
 ) {
+    fun externalIds(): ExternalIds = ExternalIds(
+        malId = malId.takeIf { it > 0 },
+        anilistId = anilistId?.takeIf { it > 0 },
+    )
+
     fun displayTitle(language: TitleLanguage): String = when (language) {
         TitleLanguage.ROMAJI -> titleRomaji
         TitleLanguage.ENGLISH -> titleEnglish?.takeIf { it.isNotBlank() } ?: titleRomaji
@@ -155,6 +161,11 @@ data class UserEntry(
     val mutationVersion: Long = 0L,
     val retryCount: Int = 0,
     val lastSyncError: String? = null,
+    val provider: TrackerProvider = TrackerProvider.MAL,
+    val remoteEntryId: String? = null,
+    val isRepeating: Boolean = false,
+    val isPrivate: Boolean = false,
+    val mediaKey: String = defaultMediaKey(malId, null),
 )
 
 @Immutable
@@ -168,6 +179,7 @@ data class AiringEnrichment(
     val nextEpisodeNumber: Int? = null,
     val nextAiringAtEpochSec: Long? = null,
     val fetchedAtEpochMs: Long = 0L,
+    val mediaKey: String = defaultMediaKey(malId, anilistId),
 )
 
 @Immutable
@@ -180,6 +192,8 @@ data class MediaRelation(
     val targetTitle: String,
     val targetPosterUrl: String? = null,
     val meanScore: Float? = null,
+    val sourceMediaKey: String = defaultMediaKey(sourceMalId, null),
+    val targetMediaKey: String = defaultMediaKey(targetMalId, null),
 )
 
 @Immutable
@@ -398,7 +412,7 @@ data class ProgressUpdateResult(
 
 @Immutable
 data class BackupPayload(
-    val version: Int = 2,
+    val version: Int = 3,
     val exportedAtEpochMs: Long,
     val preferences: AppPreferences? = null,
     val media: List<MediaItem> = emptyList(),
@@ -430,3 +444,9 @@ class SyncPartialFailureException(
     override val message: String,
     cause: Throwable? = null,
 ) : Exception(message, cause)
+
+private fun defaultMediaKey(malId: Int, anilistId: Int?): String = when {
+    malId > 0 -> "${MediaKey.MAL_PREFIX}:$malId"
+    anilistId != null && anilistId > 0 -> "${MediaKey.ANILIST_PREFIX}:$anilistId"
+    else -> "${MediaKey.MAL_PREFIX}:0"
+}

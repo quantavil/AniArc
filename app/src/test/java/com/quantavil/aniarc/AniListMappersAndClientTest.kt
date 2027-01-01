@@ -5,6 +5,7 @@ import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.PermanentSyncException
 import com.quantavil.aniarc.core.domain.model.ScoreFormat
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.network.anilist.AniListFuzzyDateDto
 import com.quantavil.aniarc.core.network.anilist.AniListGraphQlClient
@@ -196,12 +197,18 @@ class AniListMappersAndClientTest {
         val (media, remoteEntry) = items.single()
         assertEquals(0, media.malId)
         assertEquals(500, media.anilistId)
+        assertEquals("al:500", media.mediaKey)
         assertEquals("Solo Manhwa", media.titleRomaji)
         assertEquals("1001", remoteEntry.remoteEntryId)
         assertEquals(500, remoteEntry.anilistMediaId)
+        assertEquals("al:500", remoteEntry.entry.mediaKey)
+        assertEquals(TrackerProvider.ANILIST, remoteEntry.entry.provider)
+        assertEquals("1001", remoteEntry.entry.remoteEntryId)
         assertEquals(ListStatus.CURRENT, remoteEntry.entry.status)
         assertTrue(remoteEntry.isRepeating)
+        assertTrue(remoteEntry.entry.isRepeating)
         assertFalse(remoteEntry.isPrivate)
+        assertFalse(remoteEntry.entry.isPrivate)
         assertEquals("standard-copy", remoteEntry.entry.notes)
         assertEquals(15, remoteEntry.entry.progress)
         assertEquals(3, remoteEntry.entry.volumesProgress)
@@ -248,6 +255,8 @@ class AniListMappersAndClientTest {
             notes = null,
             startDate = null,
             finishDate = null,
+            provider = TrackerProvider.ANILIST,
+            mediaKey = "mal:21",
         )
         val saved = createClient(engine).saveMediaListEntry(anilistMediaId = 21, entry = entry)
 
@@ -255,12 +264,71 @@ class AniListMappersAndClientTest {
         assertEquals("21", vars["mediaId"]?.jsonPrimitive?.content)
         assertEquals("85", vars["scoreRaw"]?.jsonPrimitive?.content)
         assertEquals("CURRENT", vars["status"]?.jsonPrimitive?.content)
+        assertEquals("false", vars["private"]?.jsonPrimitive?.content)
         assertNull(vars["notes"])
         assertNull(vars["startedAt"])
         assertNull(vars["completedAt"])
         assertEquals("999", saved.remoteEntryId)
+        assertEquals("999", saved.entry.remoteEntryId)
+        assertEquals(TrackerProvider.ANILIST, saved.entry.provider)
+        assertEquals("mal:21", saved.entry.mediaKey)
         assertEquals(21, saved.anilistMediaId)
         assertEquals(85f, saved.entry.scoreRaw)
+    }
+
+    @Test
+    fun `saveMediaListEntry sends REPEATING and private flags from UserEntry`() = runTest {
+        var capturedVariables: String? = null
+        val engine = MockEngine { request ->
+            val rawBody = request.body.toByteArray().decodeToString()
+            capturedVariables = json.parseToJsonElement(rawBody).jsonObject["variables"]?.toString()
+            respond(
+                content = """
+                    {
+                      "data": {
+                        "SaveMediaListEntry": {
+                          "id": 1002,
+                          "mediaId": 500,
+                          "status": "REPEATING",
+                          "score": 90,
+                          "progress": 4,
+                          "repeat": 1,
+                          "private": true,
+                          "updatedAt": 1700000600,
+                          "media": { "id": 500, "idMal": null }
+                        }
+                      }
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        val entry = UserEntry(
+            malId = 0,
+            mediaType = MediaType.ANIME,
+            status = ListStatus.CURRENT,
+            progress = 4,
+            score = 9,
+            scoreRaw = 90f,
+            repeatCount = 1,
+            provider = TrackerProvider.ANILIST,
+            remoteEntryId = "1002",
+            isRepeating = true,
+            isPrivate = true,
+            mediaKey = "al:500",
+        )
+        val saved = createClient(engine).saveMediaListEntry(anilistMediaId = 500, entry = entry)
+
+        val vars = json.parseToJsonElement(requireNotNull(capturedVariables)).jsonObject
+        assertEquals("REPEATING", vars["status"]?.jsonPrimitive?.content)
+        assertEquals("true", vars["private"]?.jsonPrimitive?.content)
+        assertEquals("al:500", saved.entry.mediaKey)
+        assertEquals(TrackerProvider.ANILIST, saved.entry.provider)
+        assertEquals("1002", saved.entry.remoteEntryId)
+        assertTrue(saved.entry.isRepeating)
+        assertTrue(saved.entry.isPrivate)
     }
 
     @Test
@@ -430,6 +498,7 @@ class AniListMappersAndClientTest {
         assertEquals(1, search.size)
         assertEquals(52991, search.single().malId)
         assertEquals(154587, search.single().anilistId)
+        assertEquals("mal:52991", search.single().mediaKey)
         assertEquals(9.1f, search.single().meanScore)
         assertEquals("tv", search.single().format)
         assertEquals("finished_airing", search.single().airingStatus)
@@ -472,6 +541,17 @@ class AniListMappersAndClientTest {
                                   "coverImage": { "large": "https://img.example/manga.jpg" },
                                   "averageScore": 88
                                 }
+                              },
+                              {
+                                "relationType": "SIDE_STORY",
+                                "node": {
+                                  "id": 200001,
+                                  "idMal": null,
+                                  "type": "MANGA",
+                                  "title": { "romaji": "AniList Only Spin-off" },
+                                  "coverImage": { "large": "https://img.example/spinoff.jpg" },
+                                  "averageScore": 75
+                                }
                               }
                             ]
                           },
@@ -500,16 +580,24 @@ class AniListMappersAndClientTest {
         val detail = createClient(engine).fetchMediaDetail(154587, MediaType.ANIME)
 
         assertEquals("Line one.\n\nLine two & more.", detail.media.synopsis)
+        assertEquals("mal:52991", detail.media.mediaKey)
         assertEquals("2023-09-29", detail.startDate)
         assertNotNull(detail.enrichment)
+        assertEquals("mal:52991", detail.enrichment?.mediaKey)
         assertEquals("https://img.example/banner.jpg", detail.enrichment?.bannerUrl)
         assertEquals(10, detail.enrichment?.nextEpisodeNumber)
         assertEquals(1, detail.studios.size)
         assertEquals("Madhouse", detail.studios.single().name)
-        assertEquals(1, detail.relations.size)
-        assertEquals("source", detail.relations.single().relationType)
+        assertEquals(2, detail.relations.size)
+        assertEquals("source", detail.relations[0].relationType)
+        assertEquals("mal:52991", detail.relations[0].sourceMediaKey)
+        assertEquals("mal:126287", detail.relations[0].targetMediaKey)
+        assertEquals("side_story", detail.relations[1].relationType)
+        assertEquals("mal:52991", detail.relations[1].sourceMediaKey)
+        assertEquals("al:200001", detail.relations[1].targetMediaKey)
         assertEquals(1, detail.recommendations.size)
         assertEquals("Cowboy Bebop", detail.recommendations.single().titleRomaji)
+        assertEquals("mal:1", detail.recommendations.single().mediaKey)
     }
 
     @Test

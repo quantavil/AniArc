@@ -16,6 +16,7 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -154,6 +155,7 @@ internal data class BackupMediaDto(
     val genres: Set<String> = emptySet(),
     val synopsis: String? = null,
     val updatedAtEpochMs: Long = 0L,
+    val mediaKey: String? = null,
 ) {
     fun toDomain(): MediaItem = MediaItem(
         malId = malId,
@@ -178,6 +180,7 @@ internal data class BackupMediaDto(
         genres = genres,
         synopsis = synopsis,
         updatedAtEpochMs = updatedAtEpochMs,
+        mediaKey = mediaKey?.takeIf { it.isNotBlank() } ?: defaultMediaKey(malId, anilistId),
     )
 
     companion object {
@@ -204,6 +207,7 @@ internal data class BackupMediaDto(
             genres = item.genres,
             synopsis = item.synopsis,
             updatedAtEpochMs = item.updatedAtEpochMs,
+            mediaKey = item.mediaKey,
         )
     }
 }
@@ -219,6 +223,7 @@ internal data class BackupEnrichmentDto(
     val nextEpisodeNumber: Int? = null,
     val nextAiringAtEpochSec: Long? = null,
     val fetchedAtEpochMs: Long = 0L,
+    val mediaKey: String? = null,
 ) {
     fun toDomain(): AiringEnrichment = AiringEnrichment(
         malId = malId,
@@ -230,6 +235,7 @@ internal data class BackupEnrichmentDto(
         nextEpisodeNumber = nextEpisodeNumber,
         nextAiringAtEpochSec = nextAiringAtEpochSec,
         fetchedAtEpochMs = fetchedAtEpochMs,
+        mediaKey = mediaKey?.takeIf { it.isNotBlank() } ?: defaultMediaKey(malId, anilistId),
     )
 
     companion object {
@@ -243,6 +249,7 @@ internal data class BackupEnrichmentDto(
             nextEpisodeNumber = item.nextEpisodeNumber,
             nextAiringAtEpochSec = item.nextAiringAtEpochSec,
             fetchedAtEpochMs = item.fetchedAtEpochMs,
+            mediaKey = item.mediaKey,
         )
     }
 }
@@ -263,6 +270,11 @@ internal data class BackupEntryDto(
     val isFavorite: Boolean = false,
     val updatedAtEpochMs: Long = 0L,
     val syncState: SyncState = SyncState.PENDING_UPDATE,
+    val provider: TrackerProvider = TrackerProvider.MAL,
+    val remoteEntryId: String? = null,
+    val isRepeating: Boolean = false,
+    val isPrivate: Boolean = false,
+    val mediaKey: String? = null,
 ) {
     fun toDomain(): UserEntry = UserEntry(
         malId = malId,
@@ -279,6 +291,11 @@ internal data class BackupEntryDto(
         isFavorite = isFavorite,
         updatedAtEpochMs = updatedAtEpochMs,
         syncState = syncState,
+        provider = provider,
+        remoteEntryId = remoteEntryId,
+        isRepeating = isRepeating,
+        isPrivate = isPrivate,
+        mediaKey = mediaKey?.takeIf { it.isNotBlank() } ?: "mal:$malId",
     )
 
     companion object {
@@ -297,8 +314,19 @@ internal data class BackupEntryDto(
             isFavorite = entry.isFavorite,
             updatedAtEpochMs = entry.updatedAtEpochMs,
             syncState = entry.syncState,
+            provider = entry.provider,
+            remoteEntryId = entry.remoteEntryId,
+            isRepeating = entry.isRepeating,
+            isPrivate = entry.isPrivate,
+            mediaKey = entry.mediaKey,
         )
     }
+}
+
+private fun defaultMediaKey(malId: Int, anilistId: Int?): String = when {
+    malId > 0 -> "mal:$malId"
+    anilistId != null && anilistId > 0 -> "al:$anilistId"
+    else -> "mal:$malId"
 }
 
 @Serializable
@@ -311,7 +339,7 @@ internal data class BackupDto(
     val entries: List<BackupEntryDto> = emptyList(),
 ) {
     companion object {
-        const val CURRENT_VERSION = 2
+        const val CURRENT_VERSION = 3
     }
 }
 

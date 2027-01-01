@@ -4,6 +4,7 @@ import androidx.room.TypeConverter
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.SyncState
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 
 class DatabaseConverters {
     @TypeConverter
@@ -23,4 +24,10 @@ class DatabaseConverters {
 
     @TypeConverter
     fun toSyncState(value: String): SyncState = SyncState.valueOf(value)
+
+    @TypeConverter
+    fun fromTrackerProvider(value: TrackerProvider): String = value.name
+
+    @TypeConverter
+    fun toTrackerProvider(value: String): TrackerProvider = runCatching { TrackerProvider.valueOf(value) }.getOrDefault(TrackerProvider.MAL)
 }

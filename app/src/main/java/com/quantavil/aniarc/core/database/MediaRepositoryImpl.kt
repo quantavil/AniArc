@@ -3,34 +3,40 @@ package com.quantavil.aniarc.core.database
 import androidx.room.withTransaction
 import com.quantavil.aniarc.core.common.DateFormatters
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
+import com.quantavil.aniarc.core.data.TrackerRegistry
 import com.quantavil.aniarc.core.database.entity.EnrichmentEntity
 import com.quantavil.aniarc.core.database.entity.MediaEntity
 import com.quantavil.aniarc.core.database.entity.RelationEntity
 import com.quantavil.aniarc.core.database.entity.UserEntryEntity
+import com.quantavil.aniarc.core.database.entity.resolveMediaKey
 import com.quantavil.aniarc.core.domain.StatsCalculator
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AuthRequiredException
 import com.quantavil.aniarc.core.domain.model.BackupRestoreSummary
+import com.quantavil.aniarc.core.domain.model.ExternalIds
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ProgressUpdateResult
 import com.quantavil.aniarc.core.domain.model.StatsSnapshot
 import com.quantavil.aniarc.core.domain.model.SyncState
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.domain.repository.SyncScheduler
-import com.quantavil.aniarc.core.domain.repository.TrackerRepository
 import com.quantavil.aniarc.core.domain.repository.WidgetRefresher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
@@ -38,9 +44,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
+@OptIn(ExperimentalCoroutinesApi::class)
 class MediaRepositoryImpl @Inject constructor(
     private val database: AppDatabase,
-    private val trackerRepository: TrackerRepository,
+    private val trackerRegistry: TrackerRegistry,
     private val preferencesRepository: PreferencesRepository,
     private val syncScheduler: SyncScheduler,
     private val widgetRefresher: WidgetRefresher,
@@ -53,35 +60,42 @@ class MediaRepositoryImpl @Inject constructor(
     private val syncEngine = MediaSyncEngine(
         database = database,
         chunkedStore = chunkedStore,
-        trackerRepository = trackerRepository,
+        trackerRegistry = trackerRegistry,
         preferencesRepository = preferencesRepository,
         syncScheduler = syncScheduler,
         widgetRefresher = widgetRefresher,
     )
 
-    override fun observeLibrary(type: MediaType?): Flow<List<LibraryItem>> {
-        val joinFlow = if (type != null) {
-            userEntryDao.observeLibraryJoinByType(type)
-        } else {
-            userEntryDao.observeLibraryJoinAll()
-        }
-        return joinFlow
-            .map { rows -> rows.map { it.toDomain() } }
-            .distinctUntilChanged()
-            .flowOn(Dispatchers.Default)
-    }
+    private fun activeProviderFlow(): Flow<TrackerProvider> = preferencesRepository.preferences
+        .map { it.activeTracker }
+        .distinctUntilChanged()
 
-    override fun observeContinueTracking(type: MediaType?, limit: Int): Flow<List<LibraryItem>> {
-        val joinFlow = if (type != null) {
-            userEntryDao.observeContinueJoinByType(type, limit)
-        } else {
-            userEntryDao.observeContinueJoinAll(limit)
+    private suspend fun activeProvider(): TrackerProvider = preferencesRepository.currentPreferences?.activeTracker
+        ?: preferencesRepository.preferences.first().activeTracker
+
+    override fun observeLibrary(type: MediaType?): Flow<List<LibraryItem>> = activeProviderFlow()
+        .flatMapLatest { provider ->
+            if (type != null) {
+                userEntryDao.observeLibraryJoinByType(provider, type)
+            } else {
+                userEntryDao.observeLibraryJoinAll(provider)
+            }
         }
-        return joinFlow
-            .map { rows -> rows.map { it.toDomain() } }
-            .distinctUntilChanged()
-            .flowOn(Dispatchers.Default)
-    }
+        .map { rows -> rows.map { it.toDomain() } }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+
+    override fun observeContinueTracking(type: MediaType?, limit: Int): Flow<List<LibraryItem>> = activeProviderFlow()
+        .flatMapLatest { provider ->
+            if (type != null) {
+                userEntryDao.observeContinueJoinByType(provider, type, limit)
+            } else {
+                userEntryDao.observeContinueJoinAll(provider, limit)
+            }
+        }
+        .map { rows -> rows.map { it.toDomain() } }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
 
     override fun observeAiringThisWeek(limit: Int): Flow<List<LibraryItem>> = observeLibrary(MediaType.ANIME).map { items ->
         val nowSec = System.currentTimeMillis() / 1_000L
@@ -109,23 +123,30 @@ class MediaRepositoryImpl @Inject constructor(
         nowEpochSec: Long,
         horizonEpochSec: Long,
         limit: Int,
-    ): Flow<List<LibraryItem>> = combine(
-        enrichmentDao.observeUpcomingAiringIds(nowEpochSec + 1L, horizonEpochSec, limit),
-        observeLibrary(MediaType.ANIME),
-    ) { upcomingIds, libraryItems ->
-        if (upcomingIds.isEmpty()) return@combine emptyList()
-        val itemMap = libraryItems.associateBy { it.media.malId }
-        upcomingIds.mapNotNull { id -> itemMap[id] }
+    ): Flow<List<LibraryItem>> = activeProviderFlow().flatMapLatest { provider ->
+        combine(
+            enrichmentDao.observeUpcomingAiringIds(provider, nowEpochSec + 1L, horizonEpochSec, limit),
+            userEntryDao.observeLibraryJoinByType(provider, MediaType.ANIME).map { rows -> rows.map { it.toDomain() } },
+        ) { upcomingKeys, libraryItems ->
+            if (upcomingKeys.isEmpty()) return@combine emptyList()
+            val itemMap = libraryItems.associateBy { it.media.mediaKey }
+            upcomingKeys.mapNotNull { key -> itemMap[key] }
+        }
     }
 
-    override fun observeEntry(malId: Int, type: MediaType): Flow<UserEntry?> = userEntryDao.observeVisibleById(malId, type).map { it?.toDomain() }
+    override fun observeEntry(malId: Int, type: MediaType): Flow<UserEntry?> = activeProviderFlow()
+        .flatMapLatest { provider -> userEntryDao.observeVisibleById(provider, malId, type) }
+        .map { it?.toDomain() }
 
     override fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?> = mediaDao.observeById(malId, type).map { it?.toDomain() }
 
     override fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?> = enrichmentDao.observeById(malId, type).map { it?.toDomain() }
 
     override fun observeAllEnrichmentsMap(): Flow<Map<Pair<Int, MediaType>, AiringEnrichment>> = enrichmentDao.observeAll().map { rows ->
-        rows.associate { (it.malId to it.mediaType) to it.toDomain() }
+        rows.mapNotNull { row ->
+            val malId = row.malId ?: return@mapNotNull null
+            (malId to row.mediaType) to row.toDomain()
+        }.toMap()
     }.distinctUntilChanged()
 
     override fun observeCachedArtworkPool(type: MediaType, limit: Int): Flow<List<MediaItem>> = mediaDao
@@ -136,30 +157,44 @@ class MediaRepositoryImpl @Inject constructor(
 
     override fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>> = relationDao.observeForMedia(malId, type).map { list -> list.map { it.toDomain() } }
 
-    override fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>> = userEntryDao.observeVisibleByType(type).map { list ->
-        list.associate { it.malId to it.toDomain() }
-    }
+    override fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>> = activeProviderFlow()
+        .flatMapLatest { provider -> userEntryDao.observeVisibleByType(provider, type) }
+        .map { list ->
+            list.associate { (it.malId ?: 0) to it.toDomain() }
+        }
 
-    override fun observePendingSyncCount(): Flow<Int> = userEntryDao.observePendingSyncCount()
+    override fun observePendingSyncCount(): Flow<Int> = activeProviderFlow()
+        .flatMapLatest { provider -> userEntryDao.observePendingSyncCount(provider) }
 
     override fun observeStats(type: MediaType?): Flow<StatsSnapshot> = observeLibrary(type)
         .map { StatsCalculator.compute(it) }
         .flowOn(Dispatchers.Default)
 
     override suspend fun getMediaDetail(malId: Int, type: MediaType): Result<MediaDetail> {
-        val remote = trackerRepository.fetchMediaDetail(malId, type)
+        val provider = activeProvider()
+        val existingMediaForIds = mediaDao.getById(malId, type)?.toDomain()
+        val mediaKey = MediaKey.forMal(malId)
+        val externalIds = ExternalIds(
+            malId = malId,
+            anilistId = existingMediaForIds?.anilistId,
+        )
+        val remote = trackerRegistry.requireService(provider).fetchMediaDetail(mediaKey, externalIds, type)
         if (remote.isSuccess) {
             val detail = remote.getOrThrow()
-            val existingEnrich = enrichmentDao.getById(malId, type)?.toDomain()
+            val effectiveMediaKey = resolveMediaKey(detail.media.mediaKey, detail.media.malId, detail.media.anilistId)
+            val existingEnrich = enrichmentDao.getByKey(effectiveMediaKey, type)?.toDomain()
             val effectiveEnrich = MediaMergePolicy.pickFresherEnrichment(existingEnrich, detail.enrichment)
             val mergedMedia = database.withTransaction {
-                val existingMedia = mediaDao.getById(malId, type)?.toDomain()
+                val existingMedia = mediaDao.getByKey(effectiveMediaKey, type)?.toDomain()
                 val merged = MediaMergePolicy.mergeMediaPreservingRichFields(existingMedia, detail.media)
+                    .copy(mediaKey = effectiveMediaKey)
                 mediaDao.upsert(MediaEntity.fromDomain(merged))
                 if (effectiveEnrich != null && effectiveEnrich !== existingEnrich) {
-                    enrichmentDao.upsertAll(listOf(EnrichmentEntity.fromDomain(effectiveEnrich)))
+                    enrichmentDao.upsertAll(
+                        listOf(EnrichmentEntity.fromDomain(effectiveEnrich.copy(mediaKey = effectiveMediaKey))),
+                    )
                 }
-                relationDao.deleteForMedia(malId, type)
+                relationDao.deleteForMediaKey(effectiveMediaKey, type)
                 if (detail.relations.isNotEmpty()) {
                     relationDao.upsertAll(detail.relations.map { RelationEntity.fromDomain(it) })
                 }
@@ -186,23 +221,26 @@ class MediaRepositoryImpl @Inject constructor(
     override suspend fun incrementProgress(malId: Int, type: MediaType): Result<ProgressUpdateResult> {
         val capturedEpoch = syncEngine.currentSessionEpoch()
         val prefs = preferencesRepository.preferences.first()
+        val provider = prefs.activeTracker
         if (syncEngine.currentSessionEpoch() != capturedEpoch) {
             return Result.failure(AuthRequiredException("Session changed"))
         }
+        val mediaKey = userEntryDao.getByIdIncludingPending(provider, malId, type)?.mediaKey
+            ?: MediaKey.forMal(malId).value
         val today = LocalDate.now().format(DateFormatters.STRICT_ISO_DATE)
-        val result = syncEngine.withEntryLock(malId, type) {
+        val result = syncEngine.withEntryLock(provider, mediaKey, type) {
             database.withTransaction {
                 if (syncEngine.currentSessionEpoch() != capturedEpoch) {
                     return@withTransaction null
                 }
-                syncEngine.recordMutatedKeyDuringSync(malId, type)
-                val existingEntity = userEntryDao.getByIdIncludingPending(malId, type)
+                syncEngine.recordMutatedKeyDuringSync(provider, mediaKey, type)
+                val existingEntity = userEntryDao.getByIdIncludingPending(provider, malId, type)
                     ?: return@withTransaction null
                 if (existingEntity.syncState == SyncState.PENDING_DELETE) {
                     return@withTransaction null
                 }
                 val previous = existingEntity.toDomain()
-                val media = mediaDao.getById(malId, type)
+                val media = mediaDao.getByKey(existingEntity.mediaKey, type)
                 val totalUnits = media?.totalUnits?.takeIf { it > 0 }
                 val nextProgressRaw = previous.progress + 1
                 val nextProgress = if (totalUnits != null) nextProgressRaw.coerceAtMost(totalUnits) else nextProgressRaw
@@ -238,6 +276,11 @@ class MediaRepositoryImpl @Inject constructor(
                     mutationVersion = existingEntity.mutationVersion + 1L,
                     retryCount = 0,
                     lastSyncError = null,
+                    provider = provider,
+                    remoteEntryId = previous.remoteEntryId,
+                    isRepeating = previous.isRepeating,
+                    isPrivate = previous.isPrivate,
+                    mediaKey = existingEntity.mediaKey,
                 )
                 userEntryDao.upsert(UserEntryEntity.fromDomain(updated))
                 ProgressUpdateResult(
@@ -256,12 +299,17 @@ class MediaRepositoryImpl @Inject constructor(
 
     override suspend fun restoreEntry(entry: UserEntry): Result<Unit> {
         val capturedEpoch = syncEngine.currentSessionEpoch()
-        val restored = syncEngine.withEntryLock(entry.malId, entry.mediaType) {
+        val provider = entry.provider
+        val mediaKey = resolveMediaKey(entry.mediaKey, entry.malId, null)
+        val restored = syncEngine.withEntryLock(provider, mediaKey, entry.mediaType) {
             database.withTransaction {
                 if (syncEngine.currentSessionEpoch() != capturedEpoch) return@withTransaction null
-                syncEngine.recordMutatedKeyDuringSync(entry.malId, entry.mediaType)
-                val existing = userEntryDao.getByIdIncludingPending(entry.malId, entry.mediaType)
+                syncEngine.recordMutatedKeyDuringSync(provider, mediaKey, entry.mediaType)
+                val existing = userEntryDao.getByKeyIncludingPending(provider, mediaKey, entry.mediaType)
                 val updated = entry.copy(
+                    provider = provider,
+                    mediaKey = mediaKey,
+                    remoteEntryId = entry.remoteEntryId ?: existing?.remoteEntryId,
                     updatedAtEpochMs = System.currentTimeMillis(),
                     syncState = SyncState.PENDING_UPDATE,
                     mutationVersion = (existing?.mutationVersion ?: entry.mutationVersion) + 1L,
@@ -282,12 +330,17 @@ class MediaRepositoryImpl @Inject constructor(
 
     override suspend fun saveEntry(entry: UserEntry): Result<UserEntry> {
         val capturedEpoch = syncEngine.currentSessionEpoch()
-        val pending = syncEngine.withEntryLock(entry.malId, entry.mediaType) {
+        val provider = entry.provider
+        val mediaKey = resolveMediaKey(entry.mediaKey, entry.malId, null)
+        val pending = syncEngine.withEntryLock(provider, mediaKey, entry.mediaType) {
             database.withTransaction {
                 if (syncEngine.currentSessionEpoch() != capturedEpoch) return@withTransaction null
-                syncEngine.recordMutatedKeyDuringSync(entry.malId, entry.mediaType)
-                val existing = userEntryDao.getByIdIncludingPending(entry.malId, entry.mediaType)
+                syncEngine.recordMutatedKeyDuringSync(provider, mediaKey, entry.mediaType)
+                val existing = userEntryDao.getByKeyIncludingPending(provider, mediaKey, entry.mediaType)
                 val updated = entry.copy(
+                    provider = provider,
+                    mediaKey = mediaKey,
+                    remoteEntryId = entry.remoteEntryId ?: existing?.remoteEntryId,
                     updatedAtEpochMs = System.currentTimeMillis(),
                     syncState = SyncState.PENDING_UPDATE,
                     mutationVersion = (existing?.mutationVersion ?: entry.mutationVersion) + 1L,
@@ -307,25 +360,30 @@ class MediaRepositoryImpl @Inject constructor(
         val capturedEpoch = syncEngine.currentSessionEpoch()
         val today = LocalDate.now().format(DateFormatters.STRICT_ISO_DATE)
         val prefs = preferencesRepository.preferences.first()
+        val provider = prefs.activeTracker
+        val mediaKey = resolveMediaKey(media.mediaKey, media.malId, media.anilistId)
         if (syncEngine.currentSessionEpoch() != capturedEpoch) {
             return Result.failure(AuthRequiredException("Session changed"))
         }
         var insertedNew = false
-        val resultingEntry = syncEngine.withEntryLock(media.malId, media.mediaType) {
+        val resultingEntry = syncEngine.withEntryLock(provider, mediaKey, media.mediaType) {
             database.withTransaction {
                 if (syncEngine.currentSessionEpoch() != capturedEpoch) return@withTransaction null
-                val existingMedia = mediaDao.getById(media.malId, media.mediaType)?.toDomain()
+                val existingMedia = mediaDao.getByKey(mediaKey, media.mediaType)?.toDomain()
                 mediaDao.upsert(
-                    MediaEntity.fromDomain(MediaMergePolicy.mergeMediaPreservingRichFields(existingMedia, media)),
+                    MediaEntity.fromDomain(
+                        MediaMergePolicy.mergeMediaPreservingRichFields(existingMedia, media)
+                            .copy(mediaKey = mediaKey),
+                    ),
                 )
 
-                val existing = userEntryDao.getByIdIncludingPending(media.malId, media.mediaType)
+                val existing = userEntryDao.getByKeyIncludingPending(provider, mediaKey, media.mediaType)
                 if (existing != null && existing.syncState != SyncState.PENDING_DELETE) {
                     return@withTransaction existing.toDomain()
                 }
 
                 insertedNew = true
-                syncEngine.recordMutatedKeyDuringSync(media.malId, media.mediaType)
+                syncEngine.recordMutatedKeyDuringSync(provider, mediaKey, media.mediaType)
                 val entry = UserEntry(
                     malId = media.malId,
                     mediaType = media.mediaType,
@@ -339,6 +397,9 @@ class MediaRepositoryImpl @Inject constructor(
                     mutationVersion = (existing?.mutationVersion ?: 0L) + 1L,
                     retryCount = 0,
                     lastSyncError = null,
+                    provider = provider,
+                    remoteEntryId = existing?.remoteEntryId,
+                    mediaKey = mediaKey,
                 )
                 userEntryDao.upsert(UserEntryEntity.fromDomain(entry))
                 entry
@@ -355,20 +416,25 @@ class MediaRepositoryImpl @Inject constructor(
 
     override suspend fun markForDeletion(malId: Int, type: MediaType): Result<Unit> {
         val capturedEpoch = syncEngine.currentSessionEpoch()
-        val deletedVersion = syncEngine.withEntryLock(malId, type) {
+        val provider = activeProvider()
+        val preExisting = userEntryDao.getByIdIncludingPending(provider, malId, type)
+            ?: return Result.success(Unit)
+        val mediaKey = preExisting.mediaKey
+        val deletedVersion = syncEngine.withEntryLock(provider, mediaKey, type) {
             if (syncEngine.currentSessionEpoch() != capturedEpoch) return@withEntryLock null
-            syncEngine.recordDeletedKeyDuringSync(malId, type)
+            syncEngine.recordDeletedKeyDuringSync(provider, mediaKey, type)
             val deletedAtMs = System.currentTimeMillis()
             database.withTransaction {
                 if (syncEngine.currentSessionEpoch() != capturedEpoch) return@withTransaction null
-                val existing = userEntryDao.getByIdIncludingPending(malId, type) ?: return@withTransaction null
-                userEntryDao.markPendingDelete(malId, type, deletedAtMs)
+                val existing = userEntryDao.getByKeyIncludingPending(provider, mediaKey, type)
+                    ?: return@withTransaction null
+                userEntryDao.markPendingDeleteByKey(provider, mediaKey, type, deletedAtMs)
                 existing.mutationVersion + 1L
             }
         }
         if (deletedVersion != null) {
             widgetRefresher.refreshContinueWidget()
-            syncEngine.deleteEntryImmediate(malId, type, deletedVersion, capturedEpoch)
+            syncEngine.deleteEntryImmediate(provider, mediaKey, malId, type, deletedVersion, capturedEpoch)
         }
         return Result.success(Unit)
     }
@@ -387,20 +453,27 @@ class MediaRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun getEntriesSnapshot(type: MediaType?): List<UserEntry> = if (type != null) {
-        userEntryDao.getVisibleByTypeSnapshot(type).map { it.toDomain() }
-    } else {
-        userEntryDao.getVisibleAllSnapshot().map { it.toDomain() }
+    override suspend fun getEntriesSnapshot(type: MediaType?): List<UserEntry> {
+        val provider = activeProvider()
+        return if (type != null) {
+            userEntryDao.getVisibleByTypeSnapshot(provider, type).map { it.toDomain() }
+        } else {
+            userEntryDao.getVisibleAllSnapshot(provider).map { it.toDomain() }
+        }
     }
 
     override suspend fun getMediaSnapshot(entries: List<UserEntry>): List<MediaItem> {
         if (entries.isEmpty()) return emptyList()
-        return chunkedStore.loadMediaMapByKeys(entries.map { it.malId to it.mediaType }).values.toList()
+        return chunkedStore.loadMediaMapByKeys(
+            entries.map { resolveMediaKey(it.mediaKey, it.malId, null) to it.mediaType },
+        ).values.toList()
     }
 
     override suspend fun getEnrichmentsSnapshot(entries: List<UserEntry>): List<AiringEnrichment> {
         if (entries.isEmpty()) return emptyList()
-        return chunkedStore.loadEnrichmentMapByKeys(entries.map { it.malId to it.mediaType }).values.toList()
+        return chunkedStore.loadEnrichmentMapByKeys(
+            entries.map { resolveMediaKey(it.mediaKey, it.malId, null) to it.mediaType },
+        ).values.toList()
     }
 
     override suspend fun restoreBackupAtomic(
@@ -414,21 +487,32 @@ class MediaRepositoryImpl @Inject constructor(
             val summary = database.withTransaction {
                 chunkedStore.mergeAndUpsertMedia(media)
                 chunkedStore.mergeAndUpsertEnrichments(enrichments)
-                val validEntries = entries.filter { it.malId > 0 }
-                val existingEntries = chunkedStore.loadUserEntryMapByKeys(
-                    validEntries.map { it.malId to it.mediaType },
-                ).toMutableMap()
+                val validEntries = entries.filter { it.mediaKey.isNotBlank() || it.malId > 0 }
+                val existingEntries = HashMap<Triple<TrackerProvider, String, MediaType>, UserEntryEntity>(validEntries.size)
+                validEntries.groupBy { it.provider }.forEach { (provider, providerEntries) ->
+                    val loaded = chunkedStore.loadUserEntryMapByKeys(
+                        provider = provider,
+                        keys = providerEntries.map { resolveMediaKey(it.mediaKey, it.malId, null) to it.mediaType },
+                    )
+                    loaded.forEach { (pairKey, entity) ->
+                        existingEntries[Triple(provider, pairKey.first, pairKey.second)] = entity
+                    }
+                }
                 val toUpsert = ArrayList<UserEntryEntity>(validEntries.size)
                 var restoredCount = 0
                 val failed = mutableListOf<String>()
                 for (entry in entries) {
-                    if (entry.malId <= 0) {
+                    if (entry.mediaKey.isBlank() && entry.malId <= 0) {
                         failed.add("invalid:${entry.mediaType}:${entry.malId}")
                         continue
                     }
-                    val key = entry.malId to entry.mediaType
+                    val mediaKey = resolveMediaKey(entry.mediaKey, entry.malId, null)
+                    val key = Triple(entry.provider, mediaKey, entry.mediaType)
                     val existing = existingEntries[key]
                     val normalized = entry.copy(
+                        mediaKey = mediaKey,
+                        provider = entry.provider,
+                        remoteEntryId = entry.remoteEntryId ?: existing?.remoteEntryId,
                         progress = entry.progress.coerceAtLeast(0),
                         volumesProgress = if (entry.mediaType == MediaType.MANGA) entry.volumesProgress.coerceAtLeast(0) else 0,
                         score = entry.score.coerceIn(0, 10),
@@ -477,39 +561,46 @@ class MediaRepositoryImpl @Inject constructor(
     ): List<Int> = enrichmentDao.getStaleReleasingAnimeIds(staleBeforeMs, limit)
 
     override suspend fun cancelAndClearSession(clearAuthPrefs: suspend () -> Unit) {
+        clearProviderSession(TrackerProvider.MAL, clearAuthPrefs)
+    }
+
+    override suspend fun clearProviderSession(
+        provider: TrackerProvider,
+        clearAuthPrefs: suspend () -> Unit,
+    ) {
         syncEngine.nextSessionEpoch()
         syncScheduler.cancelAllSyncWork()
         syncEngine.withSyncLock {
             database.withTransaction {
-                userEntryDao.clearAll()
+                userEntryDao.clearByProvider(provider)
             }
             clearAuthPrefs()
         }
         widgetRefresher.refreshContinueWidget()
     }
 
-    override suspend fun syncWithTracker(): Result<Unit> = syncEngine.syncWithTracker()
+    override suspend fun syncWithTracker(): Result<Unit> = syncEngine.syncWithTracker(activeProvider())
 
     override suspend fun searchMedia(query: String, type: MediaType): Result<List<MediaItem>> = fetchAndCacheMedia {
-        trackerRepository.searchMedia(query, type)
+        trackerRegistry.requireService(activeProvider()).searchMedia(query, type)
     }
 
     override suspend fun fetchSeasonalAnime(year: Int, season: String): Result<List<MediaItem>> = fetchAndCacheMedia {
-        trackerRepository.fetchSeasonalAnime(year, season)
+        trackerRegistry.requireService(activeProvider()).fetchSeasonalAnime(year, season)
     }
 
     override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = fetchAndCacheMedia {
-        trackerRepository.fetchSuggestions(limit)
+        trackerRegistry.requireService(activeProvider()).fetchSuggestions(limit)
     }
 
     override suspend fun fetchRankings(type: MediaType, rankingType: String): Result<List<MediaItem>> = fetchAndCacheMedia {
-        trackerRepository.fetchRankings(type, rankingType)
+        trackerRegistry.requireService(activeProvider()).fetchRankings(type, rankingType)
     }
 
     private suspend fun fetchAndCacheMedia(
         fetch: suspend () -> Result<List<MediaItem>>,
     ): Result<List<MediaItem>> = fetch()
-        .map { items -> items.distinctBy { it.malId } }
+        .map { items -> items.distinctBy { resolveMediaKey(it.mediaKey, it.malId, it.anilistId) } }
         .onSuccess { items -> upsertMediaItems(items) }
 
     companion object {

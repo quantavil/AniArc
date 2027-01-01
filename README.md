@@ -4,7 +4,7 @@
 
 # AniArc
 
-**Anime and manga tracking on MyAnimeList, built for Android.**
+**Anime and manga tracking on MyAnimeList and AniList, built for Android.**
 
 Browse what's airing and upcoming, explore rankings and genres with no account required,
 and sync your list live with dynamic artwork, countdowns, and personal stats.
@@ -39,8 +39,10 @@ and sync your list live with dynamic artwork, countdowns, and personal stats.
 - Browse **Home**, **Explore**, **Rankings**, **Seasonal Charts**, **Genres**, **Detail pages**, and **News** right away in **Guest mode** — tap **Skip for now** on launch
 
 **Track**
-- Live MyAnimeList OAuth2 PKCE sync with encrypted on-device tokens via Android Keystore-backed Tink
-- Optimistic updates that save immediately and retry in the background with WorkManager when your connection drops
+- Dual tracker support for **MyAnimeList** (OAuth2 PKCE) and **AniList** (Implicit Grant OAuth) with encrypted on-device tokens via Android Keystore-backed Tink
+- Independent connect/disconnect and an active tracker switcher in **Settings > Connected Trackers**
+- Support for all 5 AniList score display formats (`100-Point`, `10-Point Decimal`, `10-Point`, `5-Star`, `3-Point Smiley`) plus `anilist.co` and `myanimelist.net` deep links
+- Online-first optimistic updates that save immediately and retry in the background with WorkManager when your connection drops
 - Switch between **3-Col Grid**, **2-Col Grid**, and **List** views with instant `- / +` episode, chapter, and volume steppers
 - Color-coded personal ratings, MAL score badges, and configurable dub availability badges
 - A **Continue tracking** home-screen widget with one-tap `+1` progress updates
@@ -62,23 +64,25 @@ and sync your list live with dynamic artwork, countdowns, and personal stats.
 AniArc connects directly to public and authenticated APIs with no ads, AniArc accounts, or analytics trackers:
 
 - **MyAnimeList API v2** for live list sync, mutations, suggestions, search, rankings, and seasonal charts (public catalog calls use `X-MAL-CLIENT-ID` in Guest mode)
-- **AniList GraphQL** for batched 16:9 banners, high-res covers, accent colors, and next airing episode countdowns
+- **AniList GraphQL** for optional live list tracking, plus batched 16:9 banners, high-res covers, accent colors, and next airing episode countdowns
 - **Tenrai / Jikan API v4** for reviews, characters and voice cast, score stats, trailers, theme songs, Top ONAs, genres, and entity profiles
 - **MyAnimeList News RSS** for native news reading
 - **MyDubList** for English/multi-language dub availability badges
 
 ## Build from source
 
-You need Android Studio (or JDK 17 and the Android SDK) and a free [MyAnimeList API Client ID](https://myanimelist.net/apiconfig) with redirect URI `aniarc://auth/callback`.
+You need Android Studio (or JDK 17 and the Android SDK) and a free [MyAnimeList API Client ID](https://myanimelist.net/apiconfig) with redirect URI `aniarc://auth/callback`. Optionally, create an [AniList API client](https://anilist.co/settings/developer) with redirect URI `aniarc://auth/anilist` to enable AniList tracking (Implicit Grant — no client secret is needed or should be placed in the app).
 
 ```bash
 git clone https://github.com/quantavil/AniArc.git
 cd AniArc
 echo "MAL_CLIENT_ID=your_client_id_here" >> local.properties
+# Optional: enable AniList tracking
+echo "ANILIST_CLIENT_ID=your_anilist_client_id_here" >> local.properties
 ./gradlew assembleDebug
 ```
 
-Without a Client ID, the app still builds and supports News and Genres browsing via MAL News RSS and Tenrai/Jikan; MAL catalog search, rankings, seasonal charts, and list sync require `MAL_CLIENT_ID`.
+Without a Client ID, the app still builds and supports News and Genres browsing via MAL News RSS and Tenrai/Jikan; MAL catalog search, rankings, seasonal charts, and list sync require `MAL_CLIENT_ID`, and AniList sign-in requires `ANILIST_CLIENT_ID`.
 
 ## Tech stack
 
@@ -86,9 +90,9 @@ Without a Client ID, the app still builds and supports News and Genres browsing 
 | --- | --- |
 | UI & Motion | Jetpack Compose, Material 3 Expressive (`1.5.0`), Navigation 3, Telephoto, `reorderable` |
 | Language & Build | Kotlin `2.4.21`, AGP `9.5.3`, KSP `2.3.16`, Gradle version catalog |
-| Architecture | Single-module UDF (`Room Flow -> Repository -> StateFlow -> Compose`), Hilt |
+| Architecture | Single-module UDF (`Room Flow -> Repository -> StateFlow -> Compose`), Hilt, online-first live sync |
 | Networking & Cache | Ktor Client `3.6.3` (OkHttp), `kotlinx.serialization`, Jsoup, `cache4k`, Coil 3 |
-| Storage & Security | Room `2.8.5`, DataStore, Google Tink AEAD (Android Keystore) |
+| Storage & Security | Room `2.8.5` (v4 multi-tracker schema), DataStore, Google Tink AEAD (Android Keystore) |
 | Background & Widget | WorkManager `2.12.0`, Jetpack Glance `1.2.0` |
 
 Architecture notes, signing setup, and engineering rules live in [AGENTS.md](AGENTS.md) and [DESIGN.md](DESIGN.md).

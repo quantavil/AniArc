@@ -70,6 +70,8 @@ class AniListTrackerService @Inject constructor(
         graphQlClient.saveMediaListEntry(
             anilistMediaId = anilistId,
             entry = entry,
+            isRepeating = entry.isRepeating,
+            isPrivate = entry.isPrivate,
         ).entry
     }
 

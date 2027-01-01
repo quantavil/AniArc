@@ -1,5 +1,6 @@
 package com.quantavil.aniarc
 
+import com.quantavil.aniarc.core.data.TrackerRegistry
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.BackupRestoreSummary
 import com.quantavil.aniarc.core.domain.model.LibraryItem
@@ -10,10 +11,12 @@ import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ProgressUpdateResult
 import com.quantavil.aniarc.core.domain.model.StatsSnapshot
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.network.anilist.AniListAuthManager
 import com.quantavil.aniarc.core.network.anilist.AniListGraphQlClient
+import com.quantavil.aniarc.core.network.anilist.AniListTrackerService
 import com.quantavil.aniarc.core.network.anilist.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.network.mal.MalApiClient
 import com.quantavil.aniarc.core.network.mal.MalAuthManager
@@ -192,11 +195,18 @@ class AuthViewModelTest {
         val trackerRepo = MalTrackerRepository(
             apiClient = MalApiClient.createForTesting(mockHttpClient(trackerEngine)),
         )
+        val trackerRegistry = TrackerRegistry(
+            services = mapOf(
+                TrackerProvider.ANILIST to AniListTrackerService(aniListGraphQlClient),
+            ),
+            tokenStore = tokenStore,
+        )
         val vm = AuthViewModel(
             malAuthManager = authManager,
             malTrackerRepository = trackerRepo,
             aniListAuthManager = aniListAuthManager,
             aniListGraphQlClient = aniListGraphQlClient,
+            trackerRegistry = trackerRegistry,
             mediaRepository = FakeAuthMediaRepository(),
             preferencesRepository = prefs,
         )

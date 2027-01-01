@@ -2,16 +2,20 @@ package com.quantavil.aniarc.core.database
 
 import androidx.room.withTransaction
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
+import com.quantavil.aniarc.core.data.TrackerRegistry
 import com.quantavil.aniarc.core.database.entity.UserEntryEntity
+import com.quantavil.aniarc.core.database.entity.resolveMediaKey
 import com.quantavil.aniarc.core.domain.model.AuthRequiredException
+import com.quantavil.aniarc.core.domain.model.ExternalIds
 import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.SyncPartialFailureException
 import com.quantavil.aniarc.core.domain.model.SyncState
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.domain.repository.SyncScheduler
-import com.quantavil.aniarc.core.domain.repository.TrackerRepository
 import com.quantavil.aniarc.core.domain.repository.WidgetRefresher
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -25,11 +29,12 @@ import java.util.concurrent.atomic.AtomicLong
 internal class MediaSyncEngine(
     private val database: AppDatabase,
     private val chunkedStore: MediaChunkedStore,
-    private val trackerRepository: TrackerRepository,
+    private val trackerRegistry: TrackerRegistry,
     private val preferencesRepository: PreferencesRepository,
     private val syncScheduler: SyncScheduler,
     private val widgetRefresher: WidgetRefresher,
 ) {
+    private val mediaDao = database.mediaDao()
     private val userEntryDao = database.userEntryDao()
     private val syncMutex = Mutex()
     private val entryMutexes = Array(ENTRY_MUTEX_STRIPES) { Mutex() }
@@ -37,70 +42,93 @@ internal class MediaSyncEngine(
     private val syncGenerationSeq = AtomicLong(System.currentTimeMillis())
 
     @Volatile
-    private var deletedKeysDuringSync: MutableSet<Pair<Int, MediaType>>? = null
+    private var deletedKeysDuringSync: MutableSet<Triple<TrackerProvider, String, MediaType>>? = null
 
     @Volatile
-    private var mutatedKeysDuringSync: MutableSet<Pair<Int, MediaType>>? = null
+    private var mutatedKeysDuringSync: MutableSet<Triple<TrackerProvider, String, MediaType>>? = null
 
     fun currentSessionEpoch(): Long = sessionEpoch.get()
 
     fun nextSessionEpoch(): Long = sessionEpoch.incrementAndGet()
 
-    fun recordDeletedKeyDuringSync(malId: Int, type: MediaType) {
-        deletedKeysDuringSync?.add(malId to type)
+    fun recordDeletedKeyDuringSync(
+        provider: TrackerProvider,
+        mediaKey: String,
+        type: MediaType,
+    ) {
+        deletedKeysDuringSync?.add(Triple(provider, mediaKey, type))
     }
 
-    fun recordMutatedKeyDuringSync(malId: Int, type: MediaType) {
-        mutatedKeysDuringSync?.add(malId to type)
+    fun recordMutatedKeyDuringSync(
+        provider: TrackerProvider,
+        mediaKey: String,
+        type: MediaType,
+    ) {
+        mutatedKeysDuringSync?.add(Triple(provider, mediaKey, type))
     }
 
     suspend fun <T> withSyncLock(block: suspend () -> T): T = syncMutex.withLock { block() }
 
     suspend fun <T> withEntryLock(
-        malId: Int,
+        provider: TrackerProvider,
+        mediaKey: String,
         type: MediaType,
         block: suspend () -> T,
     ): T {
-        val index = ((malId * 31) + type.ordinal).and(Int.MAX_VALUE) % ENTRY_MUTEX_STRIPES
+        val index = (((provider.ordinal * 31) + mediaKey.hashCode()) * 31 + type.ordinal)
+            .and(Int.MAX_VALUE) % ENTRY_MUTEX_STRIPES
         return entryMutexes[index].withLock { block() }
     }
 
-    suspend fun pushEntryImmediate(pending: UserEntry, capturedEpoch: Long): UserEntry = withEntryLock(pending.malId, pending.mediaType) {
-        when (val outcome = pushUpdateInternal(pending, capturedEpoch)) {
-            is EntryDrainOutcome.Updated -> outcome.entry
+    suspend fun pushEntryImmediate(
+        pending: UserEntry,
+        capturedEpoch: Long,
+    ): UserEntry {
+        val provider = pending.provider
+        val mediaKey = resolveMediaKey(pending.mediaKey, pending.malId, null)
+        val normalized = pending.copy(mediaKey = mediaKey)
+        return withEntryLock(provider, mediaKey, normalized.mediaType) {
+            when (val outcome = pushUpdateInternal(provider, normalized, capturedEpoch)) {
+                is EntryDrainOutcome.Updated -> outcome.entry
 
-            EntryDrainOutcome.Skipped, is EntryDrainOutcome.AuthRequired -> pending
+                EntryDrainOutcome.Skipped, is EntryDrainOutcome.AuthRequired -> normalized
 
-            EntryDrainOutcome.DeadLettered -> pending.copy(
-                retryCount = pending.retryCount + 1,
-                syncState = SyncState.SYNC_FAILED,
-            )
-
-            is EntryDrainOutcome.RetryableFailure -> {
-                syncScheduler.enqueuePendingSync()
-                pending.copy(
-                    retryCount = pending.retryCount + 1,
-                    lastSyncError = outcome.error?.message?.take(MediaMergePolicy.MAX_SYNC_ERROR_LEN),
-                    syncState = SyncState.PENDING_UPDATE,
+                EntryDrainOutcome.DeadLettered -> normalized.copy(
+                    retryCount = normalized.retryCount + 1,
+                    syncState = SyncState.SYNC_FAILED,
                 )
-            }
 
-            EntryDrainOutcome.Succeeded -> pending
+                is EntryDrainOutcome.RetryableFailure -> {
+                    syncScheduler.enqueuePendingSync()
+                    normalized.copy(
+                        retryCount = normalized.retryCount + 1,
+                        lastSyncError = outcome.error?.message?.take(MediaMergePolicy.MAX_SYNC_ERROR_LEN),
+                        syncState = SyncState.PENDING_UPDATE,
+                    )
+                }
+
+                EntryDrainOutcome.Succeeded -> normalized
+            }
         }
     }
 
     suspend fun deleteEntryImmediate(
+        provider: TrackerProvider,
+        mediaKey: String,
         malId: Int,
         type: MediaType,
         deletedVersion: Long,
         capturedEpoch: Long,
-    ) = withEntryLock(malId, type) {
-        val currentRetryCount = userEntryDao.getByIdIncludingPending(malId, type)?.retryCount ?: 0
+    ) = withEntryLock(provider, mediaKey, type) {
+        val current = userEntryDao.getByKeyIncludingPending(provider, mediaKey, type)
         val outcome = pushDeleteInternal(
+            provider = provider,
+            mediaKey = mediaKey,
             malId = malId,
             type = type,
+            remoteEntryId = current?.remoteEntryId,
             mutationVersion = deletedVersion,
-            previousRetryCount = currentRetryCount,
+            previousRetryCount = current?.retryCount ?: 0,
             capturedEpoch = capturedEpoch,
         )
         if (outcome is EntryDrainOutcome.RetryableFailure) {
@@ -108,15 +136,21 @@ internal class MediaSyncEngine(
         }
     }
 
-    suspend fun syncWithTracker(): Result<Unit> = syncMutex.withLock {
+    suspend fun syncWithTracker(provider: TrackerProvider): Result<Unit> = syncMutex.withLock {
         val capturedEpoch = sessionEpoch.get()
-        val deletedKeys = ConcurrentHashMap.newKeySet<Pair<Int, MediaType>>()
-        val mutatedKeys = ConcurrentHashMap.newKeySet<Pair<Int, MediaType>>()
+        if (!trackerRegistry.isAuthenticated(provider)) {
+            return@withLock Result.failure(
+                AuthRequiredException("Please sign in to ${provider.displayName} to sync."),
+            )
+        }
+        val service = trackerRegistry.requireService(provider)
+        val deletedKeys = ConcurrentHashMap.newKeySet<Triple<TrackerProvider, String, MediaType>>()
+        val mutatedKeys = ConcurrentHashMap.newKeySet<Triple<TrackerProvider, String, MediaType>>()
         deletedKeysDuringSync = deletedKeys
         mutatedKeysDuringSync = mutatedKeys
         try {
             // 1. Drain outgoing queue before pulling remote lists so local edits are never overwritten.
-            val drain = drainPendingQueue(capturedEpoch)
+            val drain = drainPendingQueue(provider, capturedEpoch)
             drain.authError?.let { return@withLock Result.failure(it) }
 
             if (sessionEpoch.get() != capturedEpoch) {
@@ -124,13 +158,13 @@ internal class MediaSyncEngine(
             }
 
             // 2. Pull full remote lists.
-            val animePull = trackerRepository.syncFullUserList(MediaType.ANIME)
+            val animePull = service.syncFullUserList(MediaType.ANIME)
             if (animePull.isFailure) {
                 return@withLock Result.failure(
                     animePull.exceptionOrNull() ?: IllegalStateException("Anime sync failed"),
                 )
             }
-            val mangaPull = trackerRepository.syncFullUserList(MediaType.MANGA)
+            val mangaPull = service.syncFullUserList(MediaType.MANGA)
             if (mangaPull.isFailure) {
                 return@withLock Result.failure(
                     mangaPull.exceptionOrNull() ?: IllegalStateException("Manga sync failed"),
@@ -144,6 +178,7 @@ internal class MediaSyncEngine(
             // 3. Reconcile inside one transaction: preserve pending/failed rows, never resurrect in-flight deletes
             //    or overwrite entries mutated while the remote pull was in flight.
             reconcileRemoteLists(
+                provider = provider,
                 animePairs = animePull.getOrThrow(),
                 mangaPairs = mangaPull.getOrThrow(),
                 deletedKeys = deletedKeys,
@@ -172,23 +207,26 @@ internal class MediaSyncEngine(
         }
     }
 
-    private suspend fun drainPendingQueue(capturedEpoch: Long): DrainResult {
+    private suspend fun drainPendingQueue(
+        provider: TrackerProvider,
+        capturedEpoch: Long,
+    ): DrainResult {
         var failedPushCount = 0
         var failedDeleteCount = 0
         var lastDrainError: Throwable? = null
 
-        val pending = userEntryDao.getPendingSyncEntries()
+        val pending = userEntryDao.getPendingSyncEntries(provider)
         for (entity in pending) {
             if (sessionEpoch.get() != capturedEpoch) {
                 return DrainResult(failedPushCount, failedDeleteCount, lastDrainError, AuthRequiredException("Session changed"))
             }
             var authError: AuthRequiredException? = null
-            withEntryLock(entity.malId, entity.mediaType) {
-                val fresh = userEntryDao.getByIdIncludingPending(entity.malId, entity.mediaType)
+            withEntryLock(provider, entity.mediaKey, entity.mediaType) {
+                val fresh = userEntryDao.getByKeyIncludingPending(provider, entity.mediaKey, entity.mediaType)
                     ?: return@withEntryLock
                 when (fresh.syncState) {
                     SyncState.PENDING_UPDATE -> {
-                        val result = pushUpdateInternal(fresh.toDomain(), capturedEpoch)
+                        val result = pushUpdateInternal(provider, fresh.toDomain(), capturedEpoch)
                         if (result is EntryDrainOutcome.AuthRequired) {
                             authError = result.error
                         } else if (result is EntryDrainOutcome.RetryableFailure) {
@@ -199,8 +237,11 @@ internal class MediaSyncEngine(
 
                     SyncState.PENDING_DELETE -> {
                         val result = pushDeleteInternal(
-                            malId = fresh.malId,
+                            provider = provider,
+                            mediaKey = fresh.mediaKey,
+                            malId = fresh.malId ?: 0,
                             type = fresh.mediaType,
+                            remoteEntryId = fresh.remoteEntryId,
                             mutationVersion = fresh.mutationVersion,
                             previousRetryCount = fresh.retryCount,
                             capturedEpoch = capturedEpoch,
@@ -224,43 +265,38 @@ internal class MediaSyncEngine(
     }
 
     private suspend fun pushUpdateInternal(
+        provider: TrackerProvider,
         pending: UserEntry,
         capturedEpoch: Long,
     ): EntryDrainOutcome {
         if (sessionEpoch.get() != capturedEpoch) return EntryDrainOutcome.Skipped
-        recordMutatedKeyDuringSync(pending.malId, pending.mediaType)
-        val push = runCatchingNonCancel { trackerRepository.pushEntryUpdate(pending) }
-            .getOrElse { Result.failure(it) }
+        val mediaKey = resolveMediaKey(pending.mediaKey, pending.malId, null)
+        recordMutatedKeyDuringSync(provider, mediaKey, pending.mediaType)
+        if (!trackerRegistry.isAuthenticated(provider)) {
+            return EntryDrainOutcome.AuthRequired(
+                AuthRequiredException("Please sign in to ${provider.displayName} to sync."),
+            )
+        }
+        val service = trackerRegistry.requireService(provider)
+        val media = mediaDao.getByKey(mediaKey, pending.mediaType)
+        val externalIds = ExternalIds(
+            malId = media?.malId ?: pending.malId.takeIf { it > 0 },
+            anilistId = media?.anilistId,
+        )
+        val push = runCatchingNonCancel {
+            service.pushEntryUpdate(MediaKey(mediaKey), externalIds, pending.copy(provider = provider, mediaKey = mediaKey))
+        }.getOrElse { Result.failure(it) }
         if (sessionEpoch.get() != capturedEpoch) return EntryDrainOutcome.Skipped
         if (push.isSuccess) {
-            val remoteRaw = push.getOrThrow()
-            val resolved = database.withTransaction {
-                val current = userEntryDao.getByIdIncludingPending(pending.malId, pending.mediaType)
-                // Only mark SYNCED if the user hasn't made a newer edit while the push was in flight.
-                if (current != null &&
-                    current.syncState == SyncState.PENDING_UPDATE &&
-                    current.mutationVersion == pending.mutationVersion
-                ) {
-                    val merged = remoteRaw.copy(
-                        isFavorite = current.isFavorite,
-                        scoreRaw = remoteRaw.scoreRaw ?: current.scoreRaw,
-                        syncState = SyncState.SYNCED,
-                        mutationVersion = pending.mutationVersion,
-                        retryCount = 0,
-                        lastSyncError = null,
-                    )
-                    userEntryDao.upsert(UserEntryEntity.fromDomain(merged))
-                    merged
-                } else {
-                    current?.toDomain() ?: pending
-                }
-            }
-            return EntryDrainOutcome.Updated(resolved)
+            return EntryDrainOutcome.Updated(
+                persistSyncedPushResult(provider, mediaKey, pending, push.getOrThrow()),
+            )
         }
         val err = push.exceptionOrNull()
         if (err is AuthRequiredException) return EntryDrainOutcome.AuthRequired(err)
         val deadLettered = recordEntrySyncFailure(
-            malId = pending.malId,
+            provider = provider,
+            mediaKey = mediaKey,
             type = pending.mediaType,
             mutationVersion = pending.mutationVersion,
             previousRetryCount = pending.retryCount,
@@ -270,25 +306,74 @@ internal class MediaSyncEngine(
         return if (deadLettered) EntryDrainOutcome.DeadLettered else EntryDrainOutcome.RetryableFailure(err)
     }
 
+    private suspend fun persistSyncedPushResult(
+        provider: TrackerProvider,
+        mediaKey: String,
+        pending: UserEntry,
+        remoteRaw: UserEntry,
+    ): UserEntry = database.withTransaction {
+        val current = userEntryDao.getByKeyIncludingPending(provider, mediaKey, pending.mediaType)
+        // Only mark SYNCED if the user hasn't made a newer edit while the push was in flight.
+        if (current != null &&
+            current.syncState == SyncState.PENDING_UPDATE &&
+            current.mutationVersion == pending.mutationVersion
+        ) {
+            val isAniList = provider == TrackerProvider.ANILIST
+            val merged = remoteRaw.copy(
+                malId = remoteRaw.malId.takeIf { it > 0 } ?: (current.malId ?: 0),
+                mediaKey = current.mediaKey,
+                provider = provider,
+                isFavorite = current.isFavorite,
+                scoreRaw = remoteRaw.scoreRaw ?: current.scoreRaw,
+                remoteEntryId = remoteRaw.remoteEntryId ?: current.remoteEntryId,
+                isRepeating = if (isAniList) remoteRaw.isRepeating else current.isRepeating,
+                isPrivate = if (isAniList) remoteRaw.isPrivate else current.isPrivate,
+                syncState = SyncState.SYNCED,
+                mutationVersion = pending.mutationVersion,
+                retryCount = 0,
+                lastSyncError = null,
+            )
+            userEntryDao.upsert(UserEntryEntity.fromDomain(merged))
+            merged
+        } else {
+            current?.toDomain() ?: pending
+        }
+    }
+
     private suspend fun pushDeleteInternal(
+        provider: TrackerProvider,
+        mediaKey: String,
         malId: Int,
         type: MediaType,
+        remoteEntryId: String?,
         mutationVersion: Long,
         previousRetryCount: Int,
         capturedEpoch: Long,
     ): EntryDrainOutcome {
         if (sessionEpoch.get() != capturedEpoch) return EntryDrainOutcome.Skipped
-        val del = runCatchingNonCancel { trackerRepository.deleteEntry(malId, type) }
-            .getOrElse { Result.failure(it) }
+        if (!trackerRegistry.isAuthenticated(provider)) {
+            return EntryDrainOutcome.AuthRequired(
+                AuthRequiredException("Please sign in to ${provider.displayName} to sync."),
+            )
+        }
+        val service = trackerRegistry.requireService(provider)
+        val media = mediaDao.getByKey(mediaKey, type)
+        val externalIds = ExternalIds(
+            malId = media?.malId ?: malId.takeIf { it > 0 },
+            anilistId = media?.anilistId,
+        )
+        val del = runCatchingNonCancel {
+            service.deleteEntry(MediaKey(mediaKey), externalIds, remoteEntryId, type)
+        }.getOrElse { Result.failure(it) }
         if (sessionEpoch.get() != capturedEpoch) return EntryDrainOutcome.Skipped
         if (del.isSuccess) {
             database.withTransaction {
-                val current = userEntryDao.getByIdIncludingPending(malId, type)
+                val current = userEntryDao.getByKeyIncludingPending(provider, mediaKey, type)
                 if (current != null &&
                     current.syncState == SyncState.PENDING_DELETE &&
                     current.mutationVersion == mutationVersion
                 ) {
-                    userEntryDao.hardDelete(malId, type)
+                    userEntryDao.hardDeleteByKey(provider, mediaKey, type)
                 }
             }
             return EntryDrainOutcome.Succeeded
@@ -296,7 +381,8 @@ internal class MediaSyncEngine(
         val err = del.exceptionOrNull()
         if (err is AuthRequiredException) return EntryDrainOutcome.AuthRequired(err)
         val deadLettered = recordEntrySyncFailure(
-            malId = malId,
+            provider = provider,
+            mediaKey = mediaKey,
             type = type,
             mutationVersion = mutationVersion,
             previousRetryCount = previousRetryCount,
@@ -307,10 +393,11 @@ internal class MediaSyncEngine(
     }
 
     private suspend fun reconcileRemoteLists(
+        provider: TrackerProvider,
         animePairs: List<Pair<MediaItem, UserEntry>>,
         mangaPairs: List<Pair<MediaItem, UserEntry>>,
-        deletedKeys: Set<Pair<Int, MediaType>>,
-        mutatedKeys: Set<Pair<Int, MediaType>>,
+        deletedKeys: Set<Triple<TrackerProvider, String, MediaType>>,
+        mutatedKeys: Set<Triple<TrackerProvider, String, MediaType>>,
         capturedEpoch: Long,
     ) {
         val allPairs = animePairs + mangaPairs
@@ -318,15 +405,22 @@ internal class MediaSyncEngine(
         database.withTransaction {
             if (sessionEpoch.get() != capturedEpoch) return@withTransaction
             chunkedStore.mergeAndUpsertMedia(allPairs.map { it.first })
+            val keyedPairs = allPairs.map { (media, remoteEntry) ->
+                val mediaKey = resolveMediaKey(remoteEntry.mediaKey, remoteEntry.malId, media.anilistId)
+                mediaKey to remoteEntry.copy(provider = provider, mediaKey = mediaKey)
+            }
             val existingEntries = chunkedStore.loadUserEntryMapByKeys(
-                allPairs.map { (_, remoteEntry) -> remoteEntry.malId to remoteEntry.mediaType },
+                provider = provider,
+                keys = keyedPairs.map { (mediaKey, remoteEntry) -> mediaKey to remoteEntry.mediaType },
             )
-            val entriesToUpsert = ArrayList<UserEntryEntity>(allPairs.size)
-            for ((_, remoteEntry) in allPairs) {
-                val key = remoteEntry.malId to remoteEntry.mediaType
-                val local = existingEntries[key]
+            val entriesToUpsert = ArrayList<UserEntryEntity>(keyedPairs.size)
+            for ((mediaKey, remoteEntry) in keyedPairs) {
+                val pairKey = mediaKey to remoteEntry.mediaType
+                val tripleKey = Triple(provider, mediaKey, remoteEntry.mediaType)
+                val local = existingEntries[pairKey]
                 resolveReconciledEntry(
-                    key = key,
+                    provider = provider,
+                    key = tripleKey,
                     local = local,
                     remoteEntry = remoteEntry,
                     deletedKeys = deletedKeys,
@@ -334,9 +428,11 @@ internal class MediaSyncEngine(
                     generationId = generationId,
                 )?.let(entriesToUpsert::add)
             }
-            val missingMutatedKeys = mutatedKeys.filter { it !in existingEntries && it !in deletedKeys }
+            val missingMutatedKeys = mutatedKeys
+                .filter { it.first == provider && (it.second to it.third) !in existingEntries && it !in deletedKeys }
+                .map { it.second to it.third }
             if (missingMutatedKeys.isNotEmpty()) {
-                val missingEntries = chunkedStore.loadUserEntryMapByKeys(missingMutatedKeys)
+                val missingEntries = chunkedStore.loadUserEntryMapByKeys(provider, missingMutatedKeys)
                 for (local in missingEntries.values) {
                     if (local.syncState == SyncState.SYNCED) {
                         entriesToUpsert.add(local.copy(syncGenerationId = generationId))
@@ -347,17 +443,18 @@ internal class MediaSyncEngine(
                 userEntryDao.upsertAll(entriesToUpsert)
             }
 
-            reconcileDeletedRemoteEntries(MediaType.ANIME, animePairs.isEmpty(), generationId)
-            reconcileDeletedRemoteEntries(MediaType.MANGA, mangaPairs.isEmpty(), generationId)
+            reconcileDeletedRemoteEntries(provider, MediaType.ANIME, animePairs.isEmpty(), generationId)
+            reconcileDeletedRemoteEntries(provider, MediaType.MANGA, mangaPairs.isEmpty(), generationId)
         }
     }
 
     private fun resolveReconciledEntry(
-        key: Pair<Int, MediaType>,
+        provider: TrackerProvider,
+        key: Triple<TrackerProvider, String, MediaType>,
         local: UserEntryEntity?,
         remoteEntry: UserEntry,
-        deletedKeys: Set<Pair<Int, MediaType>>,
-        mutatedKeys: Set<Pair<Int, MediaType>>,
+        deletedKeys: Set<Triple<TrackerProvider, String, MediaType>>,
+        mutatedKeys: Set<Triple<TrackerProvider, String, MediaType>>,
         generationId: Long,
     ): UserEntryEntity? = when {
         key in deletedKeys -> null
@@ -367,8 +464,13 @@ internal class MediaSyncEngine(
 
         local == null || local.syncState == SyncState.SYNCED -> UserEntryEntity.fromDomain(
             remoteEntry.copy(
+                provider = provider,
+                mediaKey = key.second,
                 isFavorite = local?.isFavorite ?: remoteEntry.isFavorite,
                 scoreRaw = remoteEntry.scoreRaw ?: local?.scoreRaw,
+                remoteEntryId = remoteEntry.remoteEntryId ?: local?.remoteEntryId,
+                isRepeating = resolveRemoteFlag(provider, remoteEntry.isRepeating, local?.isRepeating),
+                isPrivate = resolveRemoteFlag(provider, remoteEntry.isPrivate, local?.isPrivate),
                 syncState = SyncState.SYNCED,
                 mutationVersion = local?.mutationVersion ?: 0L,
                 retryCount = 0,
@@ -380,23 +482,31 @@ internal class MediaSyncEngine(
         else -> null
     }
 
+    private fun resolveRemoteFlag(
+        provider: TrackerProvider,
+        remoteValue: Boolean,
+        localValue: Boolean?,
+    ): Boolean = if (provider == TrackerProvider.ANILIST) remoteValue else (localValue ?: remoteValue)
+
     private suspend fun reconcileDeletedRemoteEntries(
+        provider: TrackerProvider,
         type: MediaType,
         remoteIsEmpty: Boolean,
         generationId: Long,
     ) {
         if (remoteIsEmpty) {
-            val localSyncedCount = userEntryDao.countSyncedByType(type)
+            val localSyncedCount = userEntryDao.countSyncedByType(provider, type)
             if (MediaMergePolicy.shouldDeleteAllSyncedOnEmptyRemote(localSyncedCount)) {
-                userEntryDao.deleteAllSyncedForType(type)
+                userEntryDao.deleteAllSyncedForType(provider, type)
             }
             return
         }
-        userEntryDao.deleteSyncedNotInGeneration(type, generationId)
+        userEntryDao.deleteSyncedNotInGeneration(provider, type, generationId)
     }
 
     private suspend fun recordEntrySyncFailure(
-        malId: Int,
+        provider: TrackerProvider,
+        mediaKey: String,
         type: MediaType,
         mutationVersion: Long,
         previousRetryCount: Int,
@@ -408,8 +518,9 @@ internal class MediaSyncEngine(
             pendingState = pendingState,
             error = error,
         )
-        userEntryDao.recordSyncFailure(
-            malId = malId,
+        userEntryDao.recordSyncFailureByKey(
+            provider = provider,
+            mediaKey = mediaKey,
             mediaType = type,
             mutationVersion = mutationVersion,
             retryCount = nextRetry,

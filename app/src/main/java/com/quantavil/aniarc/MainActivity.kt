@@ -21,6 +21,7 @@ import com.quantavil.aniarc.core.designsystem.theme.AniArcTheme
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.NewsLinkTarget
 import com.quantavil.aniarc.core.domain.model.ThemeMode
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.network.anilist.AniListAuthManager
@@ -80,30 +81,11 @@ class MainActivity : ComponentActivity() {
             val prefs = prefsOrNull
 
             LaunchedEffect(malAuthManager) {
-                malAuthManager.sessionExpired.collect {
-                    mediaRepository.cancelAndClearSession {
-                        preferencesRepository.clearAuthSession()
-                    }
-                    Toast.makeText(
-                        this@MainActivity,
-                        getString(R.string.auth_session_expired),
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
+                handleMalSessionExpiry()
             }
 
             LaunchedEffect(aniListAuthManager, aniListGraphQlClient) {
-                merge(
-                    aniListAuthManager.sessionExpired,
-                    aniListGraphQlClient.sessionExpired,
-                ).collect {
-                    preferencesRepository.clearAniListAuthSession()
-                    Toast.makeText(
-                        this@MainActivity,
-                        getString(R.string.auth_error_anilist_sign_in),
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
+                handleAniListSessionExpiry()
             }
 
             val darkTheme = when (prefs?.themeMode ?: ThemeMode.DARK) {
@@ -143,6 +125,45 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         consumeDeepLinkIntent(intent)
+    }
+
+    private suspend fun handleMalSessionExpiry() {
+        malAuthManager.sessionExpired.collect {
+            mediaRepository.clearProviderSession(TrackerProvider.MAL) {
+                val currentPrefs = preferencesRepository.currentPreferences
+                malAuthManager.clearSession()
+                preferencesRepository.clearAuthSession()
+                if (currentPrefs?.activeTracker == TrackerProvider.MAL && currentPrefs.anilistSignedIn) {
+                    preferencesRepository.setActiveTracker(TrackerProvider.ANILIST)
+                }
+            }
+            Toast.makeText(
+                this@MainActivity,
+                getString(R.string.auth_session_expired),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    private suspend fun handleAniListSessionExpiry() {
+        merge(
+            aniListAuthManager.sessionExpired,
+            aniListGraphQlClient.sessionExpired,
+        ).collect {
+            mediaRepository.clearProviderSession(TrackerProvider.ANILIST) {
+                val currentPrefs = preferencesRepository.currentPreferences
+                aniListAuthManager.signOut()
+                preferencesRepository.clearAniListAuthSession()
+                if (currentPrefs?.activeTracker == TrackerProvider.ANILIST && currentPrefs.isSignedIn) {
+                    preferencesRepository.setActiveTracker(TrackerProvider.MAL)
+                }
+            }
+            Toast.makeText(
+                this@MainActivity,
+                getString(R.string.auth_error_anilist_sign_in),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
     }
 
     private fun consumeDeepLinkIntent(intent: Intent?) {

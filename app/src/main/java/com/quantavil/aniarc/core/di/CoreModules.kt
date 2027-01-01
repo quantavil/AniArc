@@ -10,7 +10,6 @@ import coil3.network.ktor3.KtorNetworkFetcherFactory
 import com.quantavil.aniarc.core.data.DefaultDetailExtrasRepository
 import com.quantavil.aniarc.core.data.DefaultDubRepository
 import com.quantavil.aniarc.core.data.DefaultNewsRepository
-import com.quantavil.aniarc.core.data.SwitchingTrackerRepository
 import com.quantavil.aniarc.core.database.AppDatabase
 import com.quantavil.aniarc.core.database.MediaRepositoryImpl
 import com.quantavil.aniarc.core.database.PreferencesRepositoryImpl
@@ -20,7 +19,6 @@ import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.NewsRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.domain.repository.SyncScheduler
-import com.quantavil.aniarc.core.domain.repository.TrackerRepository
 import com.quantavil.aniarc.core.domain.repository.WidgetRefresher
 import com.quantavil.aniarc.core.sync.WorkManagerSyncScheduler
 import com.quantavil.aniarc.widget.GlanceWidgetRefresher
@@ -53,7 +51,7 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "aniarc.db")
-        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
         .build()
 }
 
@@ -127,10 +125,6 @@ abstract class RepositoryBindingsModule {
     @Binds
     @Singleton
     abstract fun bindPreferencesRepository(impl: PreferencesRepositoryImpl): PreferencesRepository
-
-    @Binds
-    @Singleton
-    abstract fun bindTrackerRepository(impl: SwitchingTrackerRepository): TrackerRepository
 
     @Binds
     @Singleton

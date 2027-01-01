@@ -3,6 +3,7 @@ package com.quantavil.aniarc
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.quantavil.aniarc.core.data.TrackerRegistry
 import com.quantavil.aniarc.core.database.AppDatabase
 import com.quantavil.aniarc.core.database.MediaRepositoryImpl
 import com.quantavil.aniarc.core.database.entity.MediaEntity
@@ -10,33 +11,42 @@ import com.quantavil.aniarc.core.database.entity.UserEntryEntity
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
+import com.quantavil.aniarc.core.domain.model.ExternalIds
 import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MainTab
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.SyncPartialFailureException
 import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerCapabilities
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
+import com.quantavil.aniarc.core.domain.model.capabilities
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.domain.repository.SyncScheduler
-import com.quantavil.aniarc.core.domain.repository.TrackerRepository
+import com.quantavil.aniarc.core.domain.repository.TrackerService
+import com.quantavil.aniarc.core.domain.repository.TrackerSyncProgress
 import com.quantavil.aniarc.core.domain.repository.WidgetRefresher
+import com.quantavil.aniarc.core.security.TokenPair
+import com.quantavil.aniarc.core.security.TokenReadResult
+import com.quantavil.aniarc.core.security.TokenStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -68,7 +78,7 @@ class MediaRepositorySyncTest {
 
     @Test
     fun addToLibrary_preservesExistingTrackedEntry() = runTest {
-        val repo = repoWith(FakeTracker())
+        val repo = repoWith(FakeTrackerService())
         val media = sampleMedia(42, MediaType.ANIME)
         val existing = UserEntry(
             malId = 42,
@@ -86,7 +96,7 @@ class MediaRepositorySyncTest {
 
         val result = repo.addToLibrary(media, ListStatus.PLANNING)
         assertTrue(result.isSuccess)
-        val stored = db.userEntryDao().getByIdIncludingPending(42, MediaType.ANIME)!!
+        val stored = checkNotNull(db.userEntryDao().getByIdIncludingPending(TrackerProvider.MAL, 42, MediaType.ANIME))
         assertEquals(ListStatus.CURRENT, stored.status)
         assertEquals(9, stored.progress)
         assertEquals(8, stored.score)
@@ -96,12 +106,12 @@ class MediaRepositorySyncTest {
 
     @Test
     fun syncWithTracker_reconcilesRemoteDeletionsAndReportsPartialFailures() = runTest {
-        val tracker = FakeTracker(
-            onPush = { entry ->
+        val tracker = FakeTrackerService(
+            onPush = { _, _, entry ->
                 if (entry.malId == 1) Result.success(entry) else Result.failure(RuntimeException("Offline"))
             },
-            onDelete = { malId, _ ->
-                if (malId == 3) Result.success(Unit) else Result.failure(RuntimeException("Offline"))
+            onDelete = { mediaKey, _, _, _ ->
+                if (mediaKey.malIdOrNull() == 3) Result.success(Unit) else Result.failure(RuntimeException("Offline"))
             },
             remoteAnime = listOf(
                 sampleMedia(1, MediaType.ANIME) to UserEntry(1, MediaType.ANIME, ListStatus.CURRENT, progress = 7, syncState = SyncState.SYNCED),
@@ -131,19 +141,28 @@ class MediaRepositorySyncTest {
         assertEquals(1, failure.failedPushCount)
         assertEquals(1, failure.failedDeleteCount)
 
-        assertEquals(SyncState.SYNCED, db.userEntryDao().getByIdIncludingPending(1, MediaType.ANIME)?.syncState)
-        assertEquals(11, db.userEntryDao().getByIdIncludingPending(2, MediaType.ANIME)?.progress)
-        assertEquals(SyncState.PENDING_UPDATE, db.userEntryDao().getByIdIncludingPending(2, MediaType.ANIME)?.syncState)
-        assertNull(db.userEntryDao().getByIdIncludingPending(3, MediaType.MANGA))
-        assertEquals(SyncState.PENDING_DELETE, db.userEntryDao().getByIdIncludingPending(4, MediaType.MANGA)?.syncState)
-        assertEquals(2, db.userEntryDao().getByIdIncludingPending(5, MediaType.ANIME)?.progress)
-        assertNull("Remotely deleted SYNCED row should be removed", db.userEntryDao().getByIdIncludingPending(99, MediaType.ANIME))
+        assertEquals(SyncState.SYNCED, db.userEntryDao().getByIdIncludingPending(TrackerProvider.MAL, 1, MediaType.ANIME)?.syncState)
+        assertEquals(11, db.userEntryDao().getByIdIncludingPending(TrackerProvider.MAL, 2, MediaType.ANIME)?.progress)
+        assertEquals(
+            SyncState.PENDING_UPDATE,
+            db.userEntryDao().getByIdIncludingPending(TrackerProvider.MAL, 2, MediaType.ANIME)?.syncState,
+        )
+        assertNull(db.userEntryDao().getByIdIncludingPending(TrackerProvider.MAL, 3, MediaType.MANGA))
+        assertEquals(
+            SyncState.PENDING_DELETE,
+            db.userEntryDao().getByIdIncludingPending(TrackerProvider.MAL, 4, MediaType.MANGA)?.syncState,
+        )
+        assertEquals(2, db.userEntryDao().getByIdIncludingPending(TrackerProvider.MAL, 5, MediaType.ANIME)?.progress)
+        assertNull(
+            "Remotely deleted SYNCED row should be removed",
+            db.userEntryDao().getByIdIncludingPending(TrackerProvider.MAL, 99, MediaType.ANIME),
+        )
         assertTrue(widgetRefresher.refreshCount > 0)
     }
 
     @Test
     fun restoreBackupAtomic_persistsMediaAndEnqueuesSingleSync() = runTest {
-        val repo = repoWith(FakeTracker())
+        val repo = repoWith(FakeTrackerService())
         var prefsApplied = false
         val summary = repo.restoreBackupAtomic(
             media = listOf(sampleMedia(10, MediaType.ANIME), sampleMedia(11, MediaType.MANGA)),
@@ -166,7 +185,7 @@ class MediaRepositorySyncTest {
     @Test
     fun cancelAndClearSession_clearsEntriesAndPreservesMediaCache() = runTest {
         val repo = repoWith(
-            FakeTracker(
+            FakeTrackerService(
                 remoteAnime = listOf(sampleMedia(1, MediaType.ANIME) to sampleEntry(1, MediaType.ANIME)),
             ),
         )
@@ -187,8 +206,8 @@ class MediaRepositorySyncTest {
         val firstPushStarted = CompletableDeferred<Unit>()
         val releaseFirstPush = CompletableDeferred<Unit>()
         var pushCount = 0
-        val tracker = FakeTracker(
-            onPush = { entry ->
+        val tracker = FakeTrackerService(
+            onPush = { _, _, entry ->
                 pushCount += 1
                 if (pushCount == 1) {
                     firstPushStarted.complete(Unit)
@@ -219,7 +238,7 @@ class MediaRepositorySyncTest {
 
         // Simulate a second local edit arriving while the first push (mutationVersion=2) is in flight,
         // even with an identical wall-clock updatedAtEpochMs.
-        val firstStored = db.userEntryDao().getByIdIncludingPending(77, MediaType.ANIME)!!
+        val firstStored = checkNotNull(db.userEntryDao().getByIdIncludingPending(TrackerProvider.MAL, 77, MediaType.ANIME))
         assertEquals(2L, firstStored.mutationVersion)
         db.userEntryDao().upsert(
             firstStored.copy(
@@ -232,19 +251,104 @@ class MediaRepositorySyncTest {
         releaseFirstPush.complete(Unit)
         firstTap.await().getOrThrow()
 
-        val afterStalePush = db.userEntryDao().getByIdIncludingPending(77, MediaType.ANIME)!!
+        val afterStalePush = checkNotNull(db.userEntryDao().getByIdIncludingPending(TrackerProvider.MAL, 77, MediaType.ANIME))
         assertEquals(7, afterStalePush.progress)
         assertEquals(3L, afterStalePush.mutationVersion)
         assertEquals(SyncState.PENDING_UPDATE, afterStalePush.syncState)
     }
 
-    private fun repoWith(tracker: TrackerRepository): MediaRepositoryImpl = MediaRepositoryImpl(
-        database = db,
-        trackerRepository = tracker,
-        preferencesRepository = prefs,
-        syncScheduler = scheduler,
-        widgetRefresher = widgetRefresher,
-    )
+    @Test
+    fun multiTracker_isolatesEntriesAndClearProviderSession() = runTest {
+        val repo = repoWith(
+            tracker = FakeTrackerService(provider = TrackerProvider.MAL),
+            provider = TrackerProvider.MAL,
+            extraServices = mapOf(
+                TrackerProvider.ANILIST to FakeTrackerService(provider = TrackerProvider.ANILIST),
+            ),
+        )
+        val media = sampleMedia(100, MediaType.ANIME)
+        db.mediaDao().upsert(MediaEntity.fromDomain(media))
+        val sharedMediaKey = "mal:100"
+        val malEntry = UserEntry(
+            malId = 100,
+            mediaType = MediaType.ANIME,
+            status = ListStatus.CURRENT,
+            progress = 3,
+            score = 8,
+            updatedAtEpochMs = 1_000L,
+            syncState = SyncState.SYNCED,
+            provider = TrackerProvider.MAL,
+            mediaKey = sharedMediaKey,
+        )
+        val anilistEntry = UserEntry(
+            malId = 100,
+            mediaType = MediaType.ANIME,
+            status = ListStatus.CURRENT,
+            progress = 9,
+            score = 9,
+            scoreRaw = 85f,
+            updatedAtEpochMs = 2_000L,
+            syncState = SyncState.SYNCED,
+            provider = TrackerProvider.ANILIST,
+            remoteEntryId = "al-entry-100",
+            mediaKey = sharedMediaKey,
+        )
+        db.userEntryDao().upsertAll(listOf(UserEntryEntity.fromDomain(malEntry), UserEntryEntity.fromDomain(anilistEntry)))
+
+        assertEquals(2, db.userEntryDao().countAll())
+        val storedMal = checkNotNull(
+            db.userEntryDao().getByKeyIncludingPending(TrackerProvider.MAL, sharedMediaKey, MediaType.ANIME),
+        )
+        val storedAniList = checkNotNull(
+            db.userEntryDao().getByKeyIncludingPending(TrackerProvider.ANILIST, sharedMediaKey, MediaType.ANIME),
+        )
+        assertEquals(3, storedMal.progress)
+        assertEquals(9, storedAniList.progress)
+        assertEquals("al-entry-100", storedAniList.remoteEntryId)
+
+        prefs.setActiveTracker(TrackerProvider.MAL)
+        val malLibrary = repo.observeLibrary(null).first()
+        assertEquals(1, malLibrary.size)
+        assertEquals(TrackerProvider.MAL, malLibrary.first().entry.provider)
+        assertEquals(3, malLibrary.first().entry.progress)
+
+        prefs.setActiveTracker(TrackerProvider.ANILIST)
+        val anilistLibrary = repo.observeLibrary(null).first()
+        assertEquals(1, anilistLibrary.size)
+        assertEquals(TrackerProvider.ANILIST, anilistLibrary.first().entry.provider)
+        assertEquals(9, anilistLibrary.first().entry.progress)
+
+        var anilistAuthCleared = false
+        repo.clearProviderSession(TrackerProvider.ANILIST) { anilistAuthCleared = true }
+        assertTrue(anilistAuthCleared)
+        assertNull(db.userEntryDao().getByKeyIncludingPending(TrackerProvider.ANILIST, sharedMediaKey, MediaType.ANIME))
+        val survivingMal = checkNotNull(db.userEntryDao().getByKeyIncludingPending(TrackerProvider.MAL, sharedMediaKey, MediaType.ANIME))
+        assertEquals(3, survivingMal.progress)
+        assertTrue(db.mediaDao().count() > 0)
+    }
+
+    private fun repoWith(
+        tracker: TrackerService,
+        provider: TrackerProvider = TrackerProvider.MAL,
+        extraServices: Map<TrackerProvider, TrackerService> = emptyMap(),
+        authenticatedProviders: Set<TrackerProvider> = setOf(provider) + extraServices.keys,
+    ): MediaRepositoryImpl {
+        val services = buildMap {
+            put(provider, tracker)
+            putAll(extraServices)
+        }
+        val registry = TrackerRegistry(
+            services = services,
+            tokenStore = FakeTokenStore(authenticatedProviders),
+        )
+        return MediaRepositoryImpl(
+            database = db,
+            trackerRegistry = registry,
+            preferencesRepository = prefs,
+            syncScheduler = scheduler,
+            widgetRefresher = widgetRefresher,
+        )
+    }
 
     private fun sampleMedia(malId: Int, type: MediaType) = MediaItem(
         malId = malId,
@@ -415,21 +519,87 @@ class MediaRepositorySyncTest {
         }
     }
 
-    private class FakeTracker(
-        private val onPush: suspend (UserEntry) -> Result<UserEntry> = { Result.success(it) },
-        private val onDelete: (Int, MediaType) -> Result<Unit> = { _, _ -> Result.success(Unit) },
+    private class FakeTokenStore(
+        private val authenticatedProviders: Set<TrackerProvider>,
+    ) : TokenStore {
+        override suspend fun readTokens(providerId: String): TokenPair? {
+            val provider = TrackerProvider.fromId(providerId) ?: return null
+            if (provider !in authenticatedProviders) return null
+            return TokenPair(
+                accessToken = "fake-token-$providerId",
+                refreshToken = if (provider.capabilities.supportsRefreshToken) "fake-refresh-$providerId" else null,
+                expiresAtEpochMs = Long.MAX_VALUE,
+            )
+        }
+
+        override suspend fun readTokenResult(providerId: String): TokenReadResult = readTokens(providerId)
+            ?.let { TokenReadResult.Valid(it) }
+            ?: TokenReadResult.Missing
+
+        override fun observeHasTokens(providerId: String): Flow<Boolean> {
+            val provider = TrackerProvider.fromId(providerId)
+            return flowOf(provider != null && provider in authenticatedProviders)
+        }
+    }
+
+    private class FakeTrackerService(
+        override val provider: TrackerProvider = TrackerProvider.MAL,
+        override val capabilities: TrackerCapabilities = provider.capabilities,
+        private val onPush: suspend (MediaKey, ExternalIds, UserEntry) -> Result<UserEntry> = { _, _, entry -> Result.success(entry) },
+        private val onDelete: suspend (MediaKey, ExternalIds, String?, MediaType) -> Result<Unit> = { _, _, _, _ -> Result.success(Unit) },
         private val remoteAnime: List<Pair<MediaItem, UserEntry>> = emptyList(),
         private val remoteManga: List<Pair<MediaItem, UserEntry>> = emptyList(),
-    ) : TrackerRepository {
-        override val providerId: String = "fake"
+    ) : TrackerService {
+        override val syncProgress: Flow<TrackerSyncProgress> = emptyFlow()
+
+        override fun resetSyncProgress() {
+            // No-op in fake tracker service.
+        }
+
         override suspend fun fetchCurrentUser(): Result<UserProfile> = Result.success(UserProfile(1, "tester"))
-        override suspend fun syncFullUserList(type: MediaType): Result<List<Pair<MediaItem, UserEntry>>> = Result.success(if (type == MediaType.ANIME) remoteAnime else remoteManga)
-        override suspend fun pushEntryUpdate(entry: UserEntry): Result<UserEntry> = onPush(entry)
-        override suspend fun deleteEntry(malId: Int, type: MediaType): Result<Unit> = onDelete(malId, type)
-        override suspend fun searchMedia(query: String, type: MediaType, limit: Int, offset: Int): Result<List<MediaItem>> = Result.success(emptyList())
-        override suspend fun fetchSeasonalAnime(year: Int, season: String, limit: Int): Result<List<MediaItem>> = Result.success(emptyList())
+
+        override suspend fun syncFullUserList(type: MediaType): Result<List<Pair<MediaItem, UserEntry>>> = Result.success(
+            if (type == MediaType.ANIME) remoteAnime else remoteManga,
+        )
+
+        override suspend fun pushEntryUpdate(
+            mediaKey: MediaKey,
+            externalIds: ExternalIds,
+            entry: UserEntry,
+        ): Result<UserEntry> = onPush(mediaKey, externalIds, entry)
+
+        override suspend fun deleteEntry(
+            mediaKey: MediaKey,
+            externalIds: ExternalIds,
+            remoteEntryId: String?,
+            type: MediaType,
+        ): Result<Unit> = onDelete(mediaKey, externalIds, remoteEntryId, type)
+
+        override suspend fun searchMedia(
+            query: String,
+            type: MediaType,
+            limit: Int,
+            offset: Int,
+        ): Result<List<MediaItem>> = Result.success(emptyList())
+
+        override suspend fun fetchSeasonalAnime(
+            year: Int,
+            season: String,
+            limit: Int,
+        ): Result<List<MediaItem>> = Result.success(emptyList())
+
         override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = Result.success(emptyList())
-        override suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int): Result<List<MediaItem>> = Result.success(emptyList())
-        override suspend fun fetchMediaDetail(malId: Int, type: MediaType): Result<MediaDetail> = Result.failure(UnsupportedOperationException())
+
+        override suspend fun fetchRankings(
+            type: MediaType,
+            rankingType: String,
+            limit: Int,
+        ): Result<List<MediaItem>> = Result.success(emptyList())
+
+        override suspend fun fetchMediaDetail(
+            mediaKey: MediaKey,
+            externalIds: ExternalIds,
+            type: MediaType,
+        ): Result<MediaDetail> = Result.failure(UnsupportedOperationException())
     }
 }

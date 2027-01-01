@@ -359,6 +359,10 @@ Every anime/manga card reuses the shared components in `core/designsystem/compon
   - **Dates & Notes (all expanded):** Side-by-side inline `Start`/`Finish` date cards (`YYYY-MM-DD`, `Today` toggle, clear button, Material 3 `DatePickerDialog` trigger), compact `−  0  +` rewatch/reread stepper, and compact Personal Notes field (`minLines = 1, maxLines = 4`).
   - **Sticky Footer:** `48dp` error-tinted circular Trash button beside the wide primary `Save` pill.
 
+### Multi-Tracker & Auth
+- **Auth Screen:** Primary `Connect MyAnimeList` button paired with a tonal `Connect AniList` button and `Skip for now` guest entry.
+- **Settings > Connected Trackers:** Independent connect/disconnect rows for MyAnimeList and AniList, an active tracker switcher, and a **Score Display Format** picker supporting AniList's 5 formats (`100-Point`, `10-Point Decimal`, `10-Point`, `5-Star`, `3-Point Smiley`).
+
 ### Navigation Dock (`AppFloatingDock`)
 - Pill-shaped (`32dp`) floating bar (`54dp` height, folding to `46dp` on scroll when TalkBack touch exploration is off) with a spring-animated active pill and horizontal drag scrubbing. Inactive tabs stay `>= 48dp` wide even at large font scales.
 
@@ -395,4 +399,4 @@ Every anime/manga card reuses the shared components in `core/designsystem/compon
 - **Don't** dump every preference switch onto the top-level Settings screen; route multi-row editors (like Home Feed) to dedicated sub-screens.
 - **Don't** use modal popup walls or tell users to "restart to see changes" — preferences react live via `StateFlow`.
 - **Don't** display permanently visible recent-search chip clutter on the idle Explore screen.
-- **Don't** describe AniArc as "offline-first" in user-facing copy; it is online-first with live MyAnimeList sync and local Room caching.
+- **Don't** describe AniArc as "offline-first" in user-facing copy; it is online-first with live MyAnimeList / AniList sync and local Room caching.

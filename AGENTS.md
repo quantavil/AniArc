@@ -35,17 +35,21 @@ On low-memory machines, run Gradle with the daemon disabled and a bounded heap, 
 ./gradlew :app:spotlessCheck :app:detekt --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 ./gradlew :app:spotlessApply --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 
+# CI verification (.github/workflows/ci.yml runs on pushes to main and PRs)
+./gradlew :app:spotlessCheck :app:detekt lintDebug testDebugUnitTest compileDebugAndroidTestKotlin --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
+
 # Release APK (CI ONLY — run via GitHub Actions `.github/workflows/release.yml`, not on user laptop)
 ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 ```
 
-Required local secret for live MAL auth (gitignored):
+Required/optional local secrets for live tracker auth (gitignored):
 
 ```properties
 MAL_CLIENT_ID=<your-myanimelist-client-id>
+ANILIST_CLIENT_ID=<your-anilist-client-id>
 ```
 
-Without `MAL_CLIENT_ID`, the app still builds and supports News and Genres browsing via Tenrai/Jikan and MAL News RSS; MAL catalog endpoints (search, rankings, seasonal charts, list sync) require `MAL_CLIENT_ID`.
+Without `MAL_CLIENT_ID`, the app still builds and supports News and Genres browsing via Tenrai/Jikan and MAL News RSS; MAL catalog endpoints (search, rankings, seasonal charts, list sync) require `MAL_CLIENT_ID`. `ANILIST_CLIENT_ID` is optional and enables AniList OAuth2 Implicit Grant (`response_type=token`) with redirect URI `aniarc://auth/anilist` — never add or ship `ANILIST_CLIENT_SECRET` in `local.properties` or the APK.
 
 Optional local secrets for **signed release APK** builds (gitignored; env vars with the same names are also supported):
 
@@ -78,7 +82,7 @@ See [gradle/libs.versions.toml](gradle/libs.versions.toml) for the exact version
 
 - **MyAnimeList API v2** — user lists, suggestions, search, rankings, seasonal charts, member counts, and mutations.
 - **MyAnimeList News RSS** — native article feed and in-app HTML reader (`MalNewsArticleParser`).
-- **AniList GraphQL** — batched `idMal_in` enrichment for 16:9 banners, high-res covers, accent colors, and next airing episode countdowns (rate-limited with TTL caching).
+- **AniList GraphQL** — batched `idMal_in` enrichment (16:9 banners, high-res covers, accent colors, next airing countdowns) AND optional tracker (Implicit Grant OAuth, `scoreRaw` 0..100, `REPEATING` status, private entries, `remoteEntryId` deletes, header-aware rate limiting via `TokenBucketRateLimiter` with TTL caching).
 - **Tenrai / Jikan API v4** — Tenrai primary with automatic Jikan v4 failover for reviews (`spoiler=true&preliminary=true`), characters and voice actors, score statistics, promotional videos, OP/ED theme songs, Top ONAs, genres/browse, and entity profiles (rate-limited with 15-minute TTL cache and `Retry-After` 429 retry clamped to 5s).
 - **MyDubList** — dub availability index (`Joelis57/MyDubList`) with 6-hour disk caching and configurable language/confidence thresholds.
 
@@ -90,22 +94,22 @@ Feature-packaged Unidirectional Data Flow (UDF): `Room Flow -> Repository -> Vie
 app/src/main/java/com/quantavil/aniarc/
 ├── core/
 │   ├── common/            # runCatchingNonCancel, DateFormatters, compact count formatter, ExternalLinks, TimeSources
-│   ├── data/              # SwitchingTrackerRepository, DefaultDetailExtrasRepository, DefaultNewsRepository, DefaultDubRepository
-│   ├── database/          # Room 2.8.5 AppDatabase (v3 + MIGRATION_1_2, MIGRATION_2_3), DAOs, entities, MediaRepositoryImpl, MediaSyncEngine, MediaMergePolicy, MediaChunkedStore, PreferencesRepositoryImpl
+│   ├── data/              # TrackerRegistry, SwitchingTrackerRepository, DefaultSupplementalRepositories
+│   ├── database/          # Room 2.8.5 AppDatabase (multi-tracker v4: MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4; (mediaKey, mediaType, provider) keys), DAOs, entities, MediaRepositoryImpl, MediaSyncEngine, MediaMergePolicy, MediaChunkedStore, PreferencesRepositoryImpl
 │   ├── designsystem/
 │   │   ├── components/    # M3 Expressive cards, MediaOmnibox, RankNumeral, FullscreenImageViewer (Telephoto), badges, format labels, sliders, shimmer
 │   │   └── theme/         # Dynamic color, OLED dark scheme, artwork schemes, shapes, typography
-│   ├── di/                # Hilt bindings (CoreModules, debug/release HttpLoggingInstaller)
+│   ├── di/                # Hilt bindings (CoreModules, TrackerModule, debug/release HttpLoggingInstaller)
 │   ├── domain/
-│   │   ├── model/         # Tracker-agnostic models, AnimeSeason, DetailExtras, HomeSection
-│   │   ├── repository/    # TrackerRepository, MediaRepository, PreferencesRepository, DetailExtrasRepository, NewsRepository, DubRepository
+│   │   ├── model/         # Tracker-agnostic models, TrackerModels (TrackerProvider, MediaKey, ExternalIds, ScoreFormat, TrackerCapabilities), AnimeSeason, DetailExtras, HomeSection
+│   │   ├── repository/    # TrackerServices (TrackerAuthService, TrackerListService, TrackerCatalogService, TrackerService), MediaRepository, PreferencesRepository, DetailExtrasRepository, NewsRepository, DubRepository
 │   │   └── StatsCalculator.kt
 │   ├── network/
-│   │   ├── anilist/       # AniList GraphQL enrichment (idMal_in batching) + TokenBucketRateLimiter
+│   │   ├── anilist/       # AniListAuthManager, AniListGraphQlClient, AniListEnrichmentClient, AniListMappers, AniListTrackerService, AniListLinkParser, DTOs, header-aware TokenBucketRateLimiter
 │   │   ├── dub/           # MyDubList JSON client (6h disk cache, O(1) lookup)
 │   │   ├── github/        # GitHub Releases update checker
 │   │   ├── jikan/         # Tenrai primary / Jikan v4 fallback (reviews, chars/VAs, stats, videos, themes, links, top ONAs, entity profiles via JikanEntityMappers)
-│   │   └── mal/           # MAL API v2 OAuth2 PKCE (plain), DTOs, mappers, news RSS/HTML reader (MalNewsArticleParser), MalTrackerRepository
+│   │   └── mal/           # MAL API v2 OAuth2 PKCE (plain), DTOs, mappers, news RSS/HTML reader (MalNewsArticleParser), MalTrackerRepository, MalTrackerService
 │   ├── security/          # Tink AEAD (self-healing, IO dispatcher) + DataStore encrypted token storage
 │   └── sync/              # WorkManager retry sync (KEEP, retry cap, SYNC_FAILED) & airing notification workers
 ├── feature/
@@ -123,13 +127,13 @@ app/src/main/java/com/quantavil/aniarc/
 
 ## Non-Negotiable Engineering Rules
 
-1. **Sync posture:** AniArc is online-first with live MyAnimeList sync and local Room caching. Direct mutations write to Room immediately, push to `TrackerRepository` right away, and enqueue WorkManager (`SyncWorker`) only as retry fallback on failure. Never describe the app as "offline-first" in user-facing copy.
-2. **Tracker-agnostic core:** ViewModels, UI components, and Room entities must not import MAL DTOs. Keep provider-specific mapping inside `core/network/`.
-3. **Delete visibility:** Room `SELECT` queries for Library, Home, Stats, and Widget must exclude `syncState = 'PENDING_DELETE'`. Hard-delete only after the remote API confirms deletion (`200`/`404`).
-4. **MAL API rules:**
-   - Follow `paging.next` until null during full list sync; format `start_date`/`finish_date` strictly as `YYYY-MM-DD` (`DateFormatters.STRICT_ISO_DATE`); omit null/blank optional fields on `PATCH`.
-   - `ona` is **not** a valid MAL API v2 `ranking_type`. Route `RANKING_ONA` through `JikanApiClient.fetchTopOna(...)` (Tenrai primary, Jikan v4 fallback).
-   - `SUGGESTED_ANIME` uses `GET /v2/anime/suggestions` and hides gracefully when empty (e.g., Guest Mode or unauthenticated).
+1. **Sync posture:** AniArc is online-first with live MyAnimeList and AniList sync and local Room caching. Direct mutations write to Room immediately, push to the active `TrackerService` (via `TrackerRegistry`) right away, and enqueue WorkManager (`SyncWorker`) only as retry fallback on failure. Never describe the app as "offline-first" in user-facing copy.
+2. **Tracker-agnostic core:** ViewModels, UI components, and Room entities must not import MAL or AniList DTOs. Keep provider-specific mapping inside `core/network/` and resolve services/auth state through `TrackerRegistry`.
+3. **Delete visibility & provider scoping:** Room `SELECT` queries for Library, Home, Stats, and Widget must be scoped to the active `provider` (`(mediaKey, mediaType, provider)` keys in Room v4) and exclude `syncState = 'PENDING_DELETE'`. Hard-delete only after the remote API confirms deletion (`200`/`404`). AniList deletes require `remoteEntryId`.
+4. **Provider API & Auth rules:**
+   - **MAL:** Follow `paging.next` until null during full list sync; format `start_date`/`finish_date` strictly as `YYYY-MM-DD` (`DateFormatters.STRICT_ISO_DATE`); omit null/blank optional fields on `PATCH`. `ona` is **not** a valid MAL API v2 `ranking_type` — route `RANKING_ONA` through `JikanApiClient.fetchTopOna(...)` (Tenrai primary, Jikan v4 fallback). `SUGGESTED_ANIME` uses `GET /v2/anime/suggestions` and hides gracefully when empty (e.g., Guest Mode or unauthenticated).
+   - **AniList:** Use Implicit Grant OAuth (`response_type=token`, redirect `aniarc://auth/anilist`) with `ANILIST_CLIENT_ID` only — never ship `ANILIST_CLIENT_SECRET`. Tokens use nullable `refreshToken` (`requireRefreshToken = false`). Keep scores in `scoreRaw` (`0..100`) and render via `ScoreFormat`; preserve `REPEATING` status and `remoteEntryId` for deletes.
+   - **CI:** `.github/workflows/ci.yml` runs `:app:spotlessCheck :app:detekt lintDebug testDebugUnitTest compileDebugAndroidTestKotlin` on pushes to `main` and PRs.
 5. **Material 3 Expressive first:** Follow [DESIGN.md](DESIGN.md). Prefer M3 Expressive components and theme tokens before writing custom equivalents. Do not hardcode hex colors outside `core/designsystem/theme/` and drawable XMLs. Use flat `LinearProgressIndicator` (not wavy/squiggly indicators) on media cards.
 6. **Code hygiene & debuggability:**
    - No `!!` force-unwraps, no `GlobalScope`, no `TODO()` stubs in merged code.

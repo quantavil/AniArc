@@ -5,9 +5,11 @@ import androidx.room.Index
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.SyncState
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import kotlinx.serialization.json.Json
 
@@ -36,16 +38,33 @@ internal fun decodeStringList(raw: String): List<String> {
 
 internal fun decodeStringSet(raw: String): Set<String> = decodeStringList(raw).toCollection(LinkedHashSet())
 
+internal fun resolveMediaKey(
+    mediaKey: String,
+    malId: Int,
+    anilistId: Int?,
+): String {
+    if (mediaKey.isNotBlank()) return mediaKey
+    return when {
+        malId > 0 -> "${MediaKey.MAL_PREFIX}:$malId"
+        anilistId != null && anilistId > 0 -> "${MediaKey.ANILIST_PREFIX}:$anilistId"
+        else -> "${MediaKey.MAL_PREFIX}:0"
+    }
+}
+
 @Entity(
     tableName = "media_items",
-    primaryKeys = ["malId", "mediaType"],
+    primaryKeys = ["mediaKey", "mediaType"],
     indices = [
         Index(value = ["mediaType", "meanScore"]),
         Index(value = ["mediaType", "releaseYear"]),
+        Index(value = ["mediaType", "airingStatus"]),
+        Index(value = ["malId", "mediaType"]),
+        Index(value = ["anilistId", "mediaType"]),
     ],
 )
 data class MediaEntity(
-    val malId: Int,
+    val mediaKey: String,
+    val malId: Int?,
     val anilistId: Int?,
     val mediaType: MediaType,
     val titleRomaji: String,
@@ -69,7 +88,7 @@ data class MediaEntity(
     val updatedAtEpochMs: Long,
 ) {
     fun toDomain(): MediaItem = MediaItem(
-        malId = malId,
+        malId = malId ?: 0,
         anilistId = anilistId,
         mediaType = mediaType,
         titleRomaji = titleRomaji,
@@ -91,11 +110,13 @@ data class MediaEntity(
         genres = decodeStringSet(genresJson),
         synopsis = synopsis,
         updatedAtEpochMs = updatedAtEpochMs,
+        mediaKey = mediaKey,
     )
 
     companion object {
         fun fromDomain(item: MediaItem): MediaEntity = MediaEntity(
-            malId = item.malId,
+            mediaKey = resolveMediaKey(item.mediaKey, item.malId, item.anilistId),
+            malId = item.malId.takeIf { it > 0 },
             anilistId = item.anilistId,
             mediaType = item.mediaType,
             titleRomaji = item.titleRomaji,
@@ -123,21 +144,27 @@ data class MediaEntity(
 
 @Entity(
     tableName = "user_entries",
-    primaryKeys = ["malId", "mediaType"],
+    primaryKeys = ["mediaKey", "mediaType", "provider"],
     indices = [
-        Index(value = ["mediaType", "status", "updatedAtEpochMs"]),
-        Index(value = ["syncState"]),
+        Index(value = ["provider", "mediaType", "status", "updatedAtEpochMs"]),
+        Index(value = ["provider", "syncState"]),
+        Index(value = ["malId", "mediaType"]),
     ],
 )
 data class UserEntryEntity(
-    val malId: Int,
+    val mediaKey: String,
+    val malId: Int?,
     val mediaType: MediaType,
+    val provider: TrackerProvider,
+    val remoteEntryId: String? = null,
     val status: ListStatus,
     val progress: Int,
     val volumesProgress: Int,
     val score: Int,
     val scoreRaw: Float?,
     val repeatCount: Int,
+    val isRepeating: Boolean = false,
+    val isPrivate: Boolean = false,
     val startDate: String?,
     val finishDate: String?,
     val notes: String?,
@@ -150,7 +177,7 @@ data class UserEntryEntity(
     val syncGenerationId: Long = 0L,
 ) {
     fun toDomain(): UserEntry = UserEntry(
-        malId = malId,
+        malId = malId ?: 0,
         mediaType = mediaType,
         status = status,
         progress = progress,
@@ -167,6 +194,11 @@ data class UserEntryEntity(
         mutationVersion = mutationVersion,
         retryCount = retryCount,
         lastSyncError = lastSyncError,
+        provider = provider,
+        remoteEntryId = remoteEntryId,
+        isRepeating = isRepeating,
+        isPrivate = isPrivate,
+        mediaKey = mediaKey,
     )
 
     companion object {
@@ -174,14 +206,19 @@ data class UserEntryEntity(
             entry: UserEntry,
             syncGenerationId: Long = 0L,
         ): UserEntryEntity = UserEntryEntity(
-            malId = entry.malId,
+            mediaKey = resolveMediaKey(entry.mediaKey, entry.malId, null),
+            malId = entry.malId.takeIf { it > 0 },
             mediaType = entry.mediaType,
+            provider = entry.provider,
+            remoteEntryId = entry.remoteEntryId,
             status = entry.status,
             progress = entry.progress,
             volumesProgress = entry.volumesProgress,
             score = entry.score,
             scoreRaw = entry.scoreRaw,
             repeatCount = entry.repeatCount,
+            isRepeating = entry.isRepeating,
+            isPrivate = entry.isPrivate,
             startDate = entry.startDate,
             finishDate = entry.finishDate,
             notes = entry.notes,
@@ -198,10 +235,14 @@ data class UserEntryEntity(
 
 @Entity(
     tableName = "airing_enrichment",
-    primaryKeys = ["malId", "mediaType"],
+    primaryKeys = ["mediaKey", "mediaType"],
+    indices = [
+        Index(value = ["malId", "mediaType"]),
+    ],
 )
 data class EnrichmentEntity(
-    val malId: Int,
+    val mediaKey: String,
+    val malId: Int?,
     val mediaType: MediaType,
     val anilistId: Int?,
     val bannerUrl: String?,
@@ -212,7 +253,7 @@ data class EnrichmentEntity(
     val fetchedAtEpochMs: Long,
 ) {
     fun toDomain(): AiringEnrichment = AiringEnrichment(
-        malId = malId,
+        malId = malId ?: 0,
         mediaType = mediaType,
         anilistId = anilistId,
         bannerUrl = bannerUrl,
@@ -221,11 +262,13 @@ data class EnrichmentEntity(
         nextEpisodeNumber = nextEpisodeNumber,
         nextAiringAtEpochSec = nextAiringAtEpochSec,
         fetchedAtEpochMs = fetchedAtEpochMs,
+        mediaKey = mediaKey,
     )
 
     companion object {
         fun fromDomain(item: AiringEnrichment): EnrichmentEntity = EnrichmentEntity(
-            malId = item.malId,
+            mediaKey = resolveMediaKey(item.mediaKey, item.malId, item.anilistId),
+            malId = item.malId.takeIf { it > 0 },
             mediaType = item.mediaType,
             anilistId = item.anilistId,
             bannerUrl = item.bannerUrl,
@@ -240,12 +283,17 @@ data class EnrichmentEntity(
 
 @Entity(
     tableName = "media_relations",
-    primaryKeys = ["sourceMalId", "sourceType", "targetMalId", "targetType"],
+    primaryKeys = ["sourceMediaKey", "sourceType", "targetMediaKey", "targetType"],
+    indices = [
+        Index(value = ["sourceMalId", "sourceType"]),
+    ],
 )
 data class RelationEntity(
-    val sourceMalId: Int,
+    val sourceMediaKey: String,
+    val sourceMalId: Int?,
     val sourceType: MediaType,
-    val targetMalId: Int,
+    val targetMediaKey: String,
+    val targetMalId: Int?,
     val targetType: MediaType,
     val relationType: String,
     val targetTitle: String,
@@ -253,21 +301,25 @@ data class RelationEntity(
     val meanScore: Float? = null,
 ) {
     fun toDomain(): MediaRelation = MediaRelation(
-        sourceMalId = sourceMalId,
+        sourceMalId = sourceMalId ?: 0,
         sourceType = sourceType,
-        targetMalId = targetMalId,
+        targetMalId = targetMalId ?: 0,
         targetType = targetType,
         relationType = relationType,
         targetTitle = targetTitle,
         targetPosterUrl = targetPosterUrl,
         meanScore = meanScore,
+        sourceMediaKey = sourceMediaKey,
+        targetMediaKey = targetMediaKey,
     )
 
     companion object {
         fun fromDomain(item: MediaRelation): RelationEntity = RelationEntity(
-            sourceMalId = item.sourceMalId,
+            sourceMediaKey = resolveMediaKey(item.sourceMediaKey, item.sourceMalId, null),
+            sourceMalId = item.sourceMalId.takeIf { it > 0 },
             sourceType = item.sourceType,
-            targetMalId = item.targetMalId,
+            targetMediaKey = resolveMediaKey(item.targetMediaKey, item.targetMalId, null),
+            targetMalId = item.targetMalId.takeIf { it > 0 },
             targetType = item.targetType,
             relationType = item.relationType,
             targetTitle = item.targetTitle,

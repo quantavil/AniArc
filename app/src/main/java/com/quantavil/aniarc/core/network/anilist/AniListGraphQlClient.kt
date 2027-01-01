@@ -121,8 +121,8 @@ class AniListGraphQlClient internal constructor(
     suspend fun saveMediaListEntry(
         anilistMediaId: Int,
         entry: UserEntry,
-        isRepeating: Boolean = false,
-        isPrivate: Boolean = false,
+        isRepeating: Boolean = entry.isRepeating,
+        isPrivate: Boolean = entry.isPrivate,
     ): AniListRemoteEntry {
         val variables = buildSaveVariables(
             anilistMediaId = anilistMediaId,

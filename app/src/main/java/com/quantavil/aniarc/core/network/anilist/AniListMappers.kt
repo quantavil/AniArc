@@ -5,11 +5,13 @@ import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.StudioRef
 import com.quantavil.aniarc.core.domain.model.SyncState
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
 import org.jsoup.Jsoup
@@ -21,9 +23,6 @@ import kotlin.math.roundToInt
 
 /**
  * Pure mapping helpers between AniList GraphQL DTOs and AniArc domain models.
- *
- * Until Room v4 migrates [MediaItem] to `MediaKey` + `ExternalIds`, [mapMediaItem] populates
- * `anilistId = dto.id` and `malId = dto.idMal ?: 0`.
  */
 object AniListMappers {
     private const val SCORE_SCALE_MAX = 100
@@ -112,9 +111,6 @@ object AniListMappers {
 
     /**
      * Maps an AniList media node to [MediaItem].
-     *
-     * Note: populates `anilistId = dto.id` and `malId = dto.idMal ?: 0` until Room v4 migrates
-     * `MediaItem.malId` to nullable / `MediaKey` + `ExternalIds`.
      */
     fun mapMediaItem(
         dto: AniListTrackerMediaDto,
@@ -133,6 +129,7 @@ object AniListMappers {
         }
         val totalVolumes = if (resolvedType == MediaType.MANGA) dto.volumes?.takeIf { it > 0 } else null
         val duration = if (resolvedType == MediaType.ANIME) dto.duration?.takeIf { it > 0 } else null
+        val mediaKey = MediaKey.forIds(malId = dto.idMal?.takeIf { it > 0 }, anilistId = dto.id).value
 
         return MediaItem(
             malId = dto.idMal ?: 0,
@@ -162,6 +159,7 @@ object AniListMappers {
                 .mapNotNull { it.trim().takeIf(String::isNotEmpty) }
                 .toSet(),
             synopsis = stripHtmlDescription(dto.description),
+            mediaKey = mediaKey,
         )
     }
 
@@ -180,6 +178,7 @@ object AniListMappers {
         if (!hasArt && !hasAiring) {
             return null
         }
+        val mediaKey = MediaKey.forIds(malId = dto.idMal?.takeIf { it > 0 }, anilistId = dto.id).value
         return AiringEnrichment(
             malId = dto.idMal ?: 0,
             mediaType = mediaType,
@@ -190,6 +189,7 @@ object AniListMappers {
             nextEpisodeNumber = nextEp,
             nextAiringAtEpochSec = nextAt,
             fetchedAtEpochMs = fetchedAtMs,
+            mediaKey = mediaKey,
         )
     }
 
@@ -200,6 +200,9 @@ object AniListMappers {
         val (status, isRepeating) = mapStatusFromAniList(dto.status)
         val scoreRaw = dto.score?.takeIf { it > 0f }?.coerceIn(0f, SCORE_SCALE_MAX.toFloat())
         val scoreInt10 = scoreRaw?.div(10f)?.roundToInt()?.coerceIn(0, 10) ?: 0
+        val mediaKey = MediaKey.forIds(malId = dto.media?.idMal?.takeIf { it > 0 }, anilistId = dto.mediaId).value
+        val remoteEntryId = dto.id.toString()
+        val isPrivate = dto.private == true
         val entry = UserEntry(
             malId = dto.media?.idMal ?: 0,
             mediaType = mediaType,
@@ -214,12 +217,17 @@ object AniListMappers {
             notes = dto.notes?.takeIf { it.isNotBlank() },
             updatedAtEpochMs = (dto.updatedAt ?: 0L).coerceAtLeast(0L) * MS_PER_SECOND,
             syncState = SyncState.SYNCED,
+            provider = TrackerProvider.ANILIST,
+            remoteEntryId = remoteEntryId,
+            isRepeating = isRepeating,
+            isPrivate = isPrivate,
+            mediaKey = mediaKey,
         )
         return AniListRemoteEntry(
             entry = entry,
-            remoteEntryId = dto.id.toString(),
+            remoteEntryId = remoteEntryId,
             isRepeating = isRepeating,
-            isPrivate = dto.private == true,
+            isPrivate = isPrivate,
             anilistMediaId = dto.mediaId,
         )
     }
@@ -251,10 +259,12 @@ object AniListMappers {
     ): MediaDetail {
         val media = mapMediaItem(dto, fallbackType = fallbackType)
         val sourceMalId = dto.idMal ?: 0
+        val sourceMediaKey = MediaKey.forIds(malId = dto.idMal?.takeIf { it > 0 }, anilistId = dto.id).value
         val enrichment = mapAiringEnrichment(dto, media.mediaType, fetchedAtMs)
         val relations = dto.relations?.edges.orEmpty().mapNotNull { edge ->
             val target = edge.node ?: return@mapNotNull null
             val targetType = parseMediaType(target.type, media.mediaType)
+            val targetMediaKey = MediaKey.forIds(malId = target.idMal?.takeIf { it > 0 }, anilistId = target.id).value
             MediaRelation(
                 sourceMalId = sourceMalId,
                 sourceType = media.mediaType,
@@ -268,6 +278,8 @@ object AniListMappers {
                 targetPosterUrl = target.coverImage?.extraLarge?.takeIf { it.isNotBlank() }
                     ?: target.coverImage?.large?.takeIf { it.isNotBlank() },
                 meanScore = target.averageScore?.takeIf { it > 0 }?.div(10f),
+                sourceMediaKey = sourceMediaKey,
+                targetMediaKey = targetMediaKey,
             )
         }
         val recommendations = dto.recommendations?.nodes.orEmpty().mapNotNull { rec ->
