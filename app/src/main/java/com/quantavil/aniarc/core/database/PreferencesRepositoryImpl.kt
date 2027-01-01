@@ -2,9 +2,11 @@ package com.quantavil.aniarc.core.database
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -20,22 +22,29 @@ import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private val Context.aniArcPrefsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "aniarc_preferences",
+    corruptionHandler = ReplaceFileCorruptionHandler { e ->
+        Timber.w(e, "Preferences DataStore corrupted; resetting to empty preferences")
+        emptyPreferences()
+    },
 )
 
 @Singleton
@@ -43,7 +52,10 @@ class PreferencesRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : PreferencesRepository {
     private val json = Json { ignoreUnknownKeys = true }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        Timber.w(throwable, "Uncaught error in PreferencesRepositoryImpl scope")
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -78,6 +90,10 @@ class PreferencesRepositoryImpl @Inject constructor(
     }
 
     private val prefsState: StateFlow<AppPreferences?> = context.aniArcPrefsDataStore.data
+        .catch { e ->
+            Timber.w(e, "Failed to read preferences DataStore; emitting defaults")
+            emit(emptyPreferences())
+        }
         .map { prefs ->
             AppPreferences(
                 themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,

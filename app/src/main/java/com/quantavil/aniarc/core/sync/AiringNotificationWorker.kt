@@ -126,6 +126,7 @@ class AiringNotificationWorker @AssistedInject constructor(
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
             description = CHANNEL_DESCRIPTION
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         }
         manager.createNotificationChannel(channel)
     }
@@ -182,6 +183,7 @@ class AiringNotificationWorker @AssistedInject constructor(
                     .setGroup(GROUP_KEY)
                     .setAutoCancel(true)
                     .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .apply { itemContentIntent?.let(::setContentIntent) }
                     .build()
 
@@ -203,6 +205,7 @@ class AiringNotificationWorker @AssistedInject constructor(
                     .setGroup(GROUP_KEY)
                     .setGroupSummary(true)
                     .setAutoCancel(true)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .apply { summaryContentIntent?.let(::setContentIntent) }
                     .build()
 

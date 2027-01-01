@@ -103,9 +103,6 @@
     <string name="genres_all_btn">All genres</string>
     <string name="genres_back_cd">Back</string>
     <string name="genres_subtitle_loading">Loading categories…</string>
-    <string name="genres_filter_placeholder_anime">Filter anime genres and themes</string>
-    <string name="genres_filter_placeholder_manga">Filter manga genres and themes</string>
-    <string name="genres_filter_clear_cd">Clear filter</string>
     <string name="genres_cat_genres">Genres</string>
     <string name="genres_cat_themes">Themes</string>
     <string name="genres_cat_demographics">Demo</string>
@@ -117,12 +114,9 @@
     <string name="genres_empty_title">No titles found</string>
     <string name="genres_empty_body">Try another genre or sort order.</string>
     <string name="genres_empty_nsfw_body">Explicit titles are currently hidden in your Content settings. Enable NSFW content to browse them.</string>
-    <string name="genres_filter_empty_title">No matching categories</string>
-    <string name="genres_filter_empty_body">Nothing matched \"%1$s\". Try a different keyword or category.</string>
     <string name="genres_error_title">Could not load genres</string>
-    <string name="genres_error_body">Unable to load genres from MyAnimeList. Check your connection and try again.</string>
+    <string name="genres_error_body">Unable to load genres right now. Check your connection and try again.</string>
     <string name="genres_browse_subtitle_loading">Loading titles…</string>
-    <string name="genres_title_count">%1$s titles</string>
     <plurals name="genres_count">
         <item quantity="one">%1$s • %2$d category</item>
         <item quantity="other">%1$s • %2$d categories</item>

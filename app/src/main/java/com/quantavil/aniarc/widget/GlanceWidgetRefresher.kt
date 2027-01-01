@@ -5,6 +5,13 @@ import androidx.glance.appwidget.updateAll
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.repository.WidgetRefresher
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -13,12 +20,28 @@ import javax.inject.Singleton
 class GlanceWidgetRefresher @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : WidgetRefresher {
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        Timber.w(throwable, "Uncaught error refreshing ContinueTrackingWidget")
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
+
+    @Volatile
+    private var pendingRefresh: Job? = null
+
     override suspend fun refreshContinueWidget() {
-        runCatchingNonCancel {
-            ContinueTrackingWidget().updateAll(context)
-        }.onFailure { e ->
-            Timber.w(e, "Failed to refresh ContinueTrackingWidget")
-            // Widget refresh is best-effort and must never break database mutations.
+        // Debounce and run off the caller's critical path so mutations never await bitmap fetches.
+        pendingRefresh?.cancel()
+        pendingRefresh = scope.launch {
+            delay(DEBOUNCE_MS)
+            runCatchingNonCancel {
+                ContinueTrackingWidget().updateAll(context)
+            }.onFailure { e ->
+                Timber.w(e, "Failed to refresh ContinueTrackingWidget")
+            }
         }
+    }
+
+    private companion object {
+        const val DEBOUNCE_MS = 150L
     }
 }

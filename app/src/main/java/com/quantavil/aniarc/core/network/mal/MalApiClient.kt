@@ -1,5 +1,6 @@
 package com.quantavil.aniarc.core.network.mal
 
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.di.BaseHttpClient
 import com.quantavil.aniarc.core.domain.model.AuthRequiredException
 import com.quantavil.aniarc.core.domain.model.MediaDetail
@@ -169,7 +170,7 @@ class MalApiClient internal constructor(
         if (response.status == HttpStatusCode.Unauthorized) {
             throw AuthRequiredException("MyAnimeList authentication expired (401)")
         }
-        val body = runCatching { response.bodyAsText() }.getOrDefault("")
+        val body = runCatchingNonCancel { response.bodyAsText() }.getOrDefault("")
         throw MalApiException(response.status.value, body.ifBlank { response.status.description })
     }
 
@@ -255,7 +256,7 @@ class MalApiClient internal constructor(
 
     private suspend fun ensureSuccess(response: HttpResponse) {
         if (!response.status.isSuccess()) {
-            val body = runCatching { response.bodyAsText() }.getOrDefault("")
+            val body = runCatchingNonCancel { response.bodyAsText() }.getOrDefault("")
             val message = body.ifBlank { response.status.description }
             if (response.status == HttpStatusCode.Unauthorized) {
                 throw AuthRequiredException(
@@ -307,8 +308,13 @@ class MalApiClient internal constructor(
 
         internal fun isPinnedMalApiUrl(rawUrl: String): Boolean {
             val parsed = runCatching { Url(rawUrl.trim()) }.getOrNull() ?: return false
+            val validPort = parsed.specifiedPort == 0 || parsed.specifiedPort == URLProtocol.HTTPS.defaultPort
+            val hasUserInfo = !parsed.user.isNullOrEmpty() || !parsed.password.isNullOrEmpty()
             return parsed.protocol == URLProtocol.HTTPS &&
-                parsed.host.equals(MAL_API_HOST, ignoreCase = true)
+                parsed.host.equals(MAL_API_HOST, ignoreCase = true) &&
+                validPort &&
+                !hasUserInfo &&
+                parsed.encodedPath.startsWith("/v2/")
         }
 
         internal fun createForTesting(

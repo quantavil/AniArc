@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -585,6 +587,7 @@ internal fun DonutBreakdownChart(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(
                             if (isSelected) {
@@ -593,7 +596,11 @@ internal fun DonutBreakdownChart(
                                 Color.Transparent
                             },
                         )
-                        .clickable { selectedIndex = if (isSelected) null else idx }
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.Button,
+                            onClick = { selectedIndex = if (isSelected) null else idx },
+                        )
                         .padding(horizontal = 6.dp, vertical = 6.dp)
                         .semantics(mergeDescendants = true) {},
                 ) {

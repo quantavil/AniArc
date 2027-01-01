@@ -117,7 +117,7 @@ fun AppNavDisplay(
     initialTab: MainTab = MainTab.HOME,
     onTabChanged: (MainTab) -> Unit = {},
     sessionExpired: Flow<Unit> = emptyFlow(),
-    deepLinkDetail: Pair<Int, MediaType>? = null,
+    deepLinkRoute: AppRoute? = null,
     onConsumeDeepLink: () -> Unit = {},
 ) {
     val startRoute: AppRoute = if (startSignedIn) AppRoute.MainTabs else AppRoute.Auth
@@ -197,9 +197,8 @@ fun AppNavDisplay(
         }
     }
 
-    LaunchedEffect(deepLinkDetail) {
-        val target = deepLinkDetail ?: return@LaunchedEffect
-        val route = AppRoute.Detail(malId = target.first, mediaType = target.second)
+    LaunchedEffect(deepLinkRoute) {
+        val route = deepLinkRoute ?: return@LaunchedEffect
         if (backStack.lastOrNull() != route) {
             backStack.add(route)
         }
@@ -341,6 +340,7 @@ fun AppNavDisplay(
                                         StatsScreen(
                                             onOpenSettings = { backStack.add(AppRoute.Settings) },
                                             onOpenDetail = ::openDetail,
+                                            isActive = tabKey == activeTabName,
                                         )
                                     }
 
@@ -507,7 +507,7 @@ fun AppNavDisplay(
                             icon = {
                                 Icon(
                                     imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = label,
+                                    contentDescription = null,
                                 )
                             },
                             label = { Text(label) },

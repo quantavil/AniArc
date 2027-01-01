@@ -41,7 +41,7 @@ class WorkManagerSyncScheduler @Inject constructor(
 
         workManager.enqueueUniqueWork(
             SYNC_WORK_NAME,
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request,
         )
     }
@@ -61,12 +61,12 @@ class WorkManagerSyncScheduler @Inject constructor(
             TimeUnit.HOURS,
         )
             .setConstraints(constraints)
-            .addTag(SYNC_WORK_TAG)
+            .addTag(AIRING_WORK_TAG)
             .build()
 
         workManager.enqueueUniquePeriodicWork(
             AIRING_NOTIFICATION_WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             request,
         )
     }
@@ -96,7 +96,7 @@ class WorkManagerSyncScheduler @Inject constructor(
 
         workManager.enqueueUniquePeriodicWork(
             PERIODIC_SYNC_WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             request,
         )
     }
@@ -113,6 +113,7 @@ class WorkManagerSyncScheduler @Inject constructor(
         const val PERIODIC_SYNC_WORK_NAME = "aniarc_periodic_sync"
         const val AIRING_NOTIFICATION_WORK_NAME = "aniarc_airing_notifications"
         const val SYNC_WORK_TAG = "aniarc_sync"
+        const val AIRING_WORK_TAG = "aniarc_airing"
         const val PERIODIC_SYNC_INTERVAL_HOURS = 12L
         const val AIRING_NOTIFICATION_INTERVAL_HOURS = 6L
     }

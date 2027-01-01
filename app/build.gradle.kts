@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 
 plugins {
@@ -18,45 +19,35 @@ val localProperties =
         }
     }
 
-val malClientId: String =
+fun secret(name: String): String? =
     listOfNotNull(
-        localProperties.getProperty("MAL_CLIENT_ID"),
-        providers.environmentVariable("MAL_CLIENT_ID").orNull,
+        localProperties.getProperty(name),
+        providers.environmentVariable(name).orNull,
     ).firstOrNull { it.isNotBlank() }
+
+val malClientId: String =
+    secret("MAL_CLIENT_ID")
         .orEmpty()
         .replace("\\", "\\\\")
         .replace("\"", "\\\"")
 
-val releaseStoreFile: String? =
-    listOfNotNull(
-        localProperties.getProperty("RELEASE_STORE_FILE"),
-        providers.environmentVariable("RELEASE_STORE_FILE").orNull,
-    ).firstOrNull { it.isNotBlank() }
+val releaseStoreFile: String? = secret("RELEASE_STORE_FILE")
+val releaseStorePassword: String? = secret("RELEASE_STORE_PASSWORD")
+val releaseKeyAlias: String? = secret("RELEASE_KEY_ALIAS")
+val releaseKeyPassword: String? = secret("RELEASE_KEY_PASSWORD")
 
-val releaseStorePassword: String? =
-    listOfNotNull(
-        localProperties.getProperty("RELEASE_STORE_PASSWORD"),
-        providers.environmentVariable("RELEASE_STORE_PASSWORD").orNull,
-    ).firstOrNull { it.isNotBlank() }
-
-val releaseKeyAlias: String? =
-    listOfNotNull(
-        localProperties.getProperty("RELEASE_KEY_ALIAS"),
-        providers.environmentVariable("RELEASE_KEY_ALIAS").orNull,
-    ).firstOrNull { it.isNotBlank() }
-
-val releaseKeyPassword: String? =
-    listOfNotNull(
-        localProperties.getProperty("RELEASE_KEY_PASSWORD"),
-        providers.environmentVariable("RELEASE_KEY_PASSWORD").orNull,
-    ).firstOrNull { it.isNotBlank() }
+val resolvedReleaseStoreFile =
+    releaseStoreFile?.let { path ->
+        val candidate = File(path)
+        if (candidate.isAbsolute) candidate else rootProject.file(path)
+    }
 
 val hasReleaseSigning: Boolean =
-    !releaseStoreFile.isNullOrBlank() &&
+    resolvedReleaseStoreFile != null &&
         !releaseStorePassword.isNullOrBlank() &&
         !releaseKeyAlias.isNullOrBlank() &&
         !releaseKeyPassword.isNullOrBlank() &&
-        file(releaseStoreFile).exists()
+        resolvedReleaseStoreFile.exists()
 
 android {
     namespace = "com.quantavil.aniarc"
@@ -76,15 +67,12 @@ android {
         buildConfigField("String", "GITHUB_REPO", "\"quantavil/AniArc\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        vectorDrawables {
-            useSupportLibrary = true
-        }
     }
 
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
-                storeFile = file(checkNotNull(releaseStoreFile))
+                storeFile = checkNotNull(resolvedReleaseStoreFile)
                 storePassword = checkNotNull(releaseStorePassword)
                 keyAlias = checkNotNull(releaseKeyAlias)
                 keyPassword = checkNotNull(releaseKeyPassword)
@@ -166,11 +154,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material3.windowsizeclass)
     implementation(libs.androidx.compose.material3.adaptive)
-    implementation(libs.androidx.compose.material3.adaptive.navigation3)
     implementation(libs.androidx.compose.material.icons.extended)
-    implementation(libs.androidx.graphics.shapes)
     implementation(libs.material)
 
     implementation(libs.androidx.navigation3.runtime)
@@ -205,7 +190,6 @@ dependencies {
     implementation(libs.google.tink.android)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.glance.appwidget)
-    implementation(libs.androidx.glance.material3)
     implementation(libs.androidx.browser)
     implementation(libs.jsoup)
     implementation(libs.cache4k)

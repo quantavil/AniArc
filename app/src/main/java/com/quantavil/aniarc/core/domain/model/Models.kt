@@ -242,13 +242,11 @@ data class FilterState(
     val ascending: Boolean = false,
 ) {
     val activeFilterCount: Int
-        get() = listOf(
-            scoreRange != null,
-            yearRange != null,
-            formats.isNotEmpty(),
-            genres.isNotEmpty(),
-            sortField != SortField.LAST_UPDATED || ascending,
-        ).count { it }
+        get() = (if (scoreRange != null) 1 else 0) +
+            (if (yearRange != null) 1 else 0) +
+            (if (formats.isNotEmpty()) 1 else 0) +
+            (if (genres.isNotEmpty()) 1 else 0) +
+            (if (sortField != SortField.LAST_UPDATED || ascending) 1 else 0)
 }
 
 @Immutable

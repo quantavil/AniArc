@@ -1,7 +1,6 @@
 package com.quantavil.aniarc.feature.detail.components
 
 import android.content.Context
-import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
 import com.quantavil.aniarc.core.domain.model.MediaType
 import java.net.URLEncoder
 import java.time.OffsetDateTime
@@ -18,12 +17,6 @@ import com.quantavil.aniarc.core.common.openYoutubeVideo as commonOpenYoutubeVid
 import com.quantavil.aniarc.core.common.sanitizeYoutubeId as commonSanitizeYoutubeId
 import com.quantavil.aniarc.core.common.shareMedia as commonShareMedia
 import com.quantavil.aniarc.core.common.shareText as commonShareText
-
-internal enum class ExternalLinkCategory {
-    STREAMING,
-    OFFICIAL,
-    COMMUNITY,
-}
 
 internal fun openUrlSafely(context: Context, url: String) = commonOpenUrlSafely(context, url)
 
@@ -71,55 +64,6 @@ internal fun formatShortDate(raw: String?): String? {
         OffsetDateTime.parse(raw).format(shortDateFormatter)
     } catch (_: Exception) {
         raw.take(10).takeIf { it.length == 10 }
-    }
-}
-
-private val streamingKeywords = listOf(
-    "crunchyroll",
-    "netflix",
-    "hidive",
-    "hulu",
-    "disney",
-    "prime video",
-    "amazon",
-    "funimation",
-    "bilibili",
-    "muse asia",
-    "ani-one",
-    "apple tv",
-    "tubi",
-    "plex",
-    "viu",
-    "iqiyi",
-    "wetv",
-    "kodansha",
-    "viz",
-    "manga plus",
-    "mangaplus",
-    "k manga",
-    "bookwalker",
-    "comixology",
-    "azuki",
-    "webtoon",
-)
-
-private val officialKeywords = listOf(
-    "official",
-    "twitter",
-    "x.com",
-    "youtube",
-    "instagram",
-    "tiktok",
-    "facebook",
-    "website",
-)
-
-internal fun categorizeExternalLink(link: ExternalMediaLink): ExternalLinkCategory {
-    val combined = "${link.name} ${link.url}".lowercase(Locale.US)
-    return when {
-        streamingKeywords.any { it in combined } -> ExternalLinkCategory.STREAMING
-        officialKeywords.any { it in combined } -> ExternalLinkCategory.OFFICIAL
-        else -> ExternalLinkCategory.COMMUNITY
     }
 }
 

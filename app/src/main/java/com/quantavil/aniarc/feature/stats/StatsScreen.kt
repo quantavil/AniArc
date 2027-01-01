@@ -18,7 +18,11 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -38,9 +42,17 @@ fun StatsScreen(
     onOpenSettings: () -> Unit,
     onOpenDetail: (Int, MediaType) -> Unit,
     modifier: Modifier = Modifier,
+    isActive: Boolean = true,
     viewModel: StatsViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var cachedState by remember { mutableStateOf(viewModel.uiState.value) }
+    val uiState = if (isActive) {
+        val liveState by viewModel.uiState.collectAsStateWithLifecycle()
+        LaunchedEffect(liveState) { cachedState = liveState }
+        liveState
+    } else {
+        cachedState
+    }
     StatsContent(
         uiState = uiState,
         onSelectScope = viewModel::selectScope,

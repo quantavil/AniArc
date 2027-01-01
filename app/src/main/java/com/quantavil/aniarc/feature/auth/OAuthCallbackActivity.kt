@@ -27,13 +27,13 @@ class OAuthCallbackActivity : ComponentActivity() {
 
     private fun handleCallbackIntent(intent: Intent?) {
         val data = intent?.data
-        if (data != null && isMatchingCallback(data)) {
+        if (intent?.action == Intent.ACTION_VIEW && data != null && isMatchingCallback(data)) {
             malAuthManager.onRedirectUriReceived(data)
+            val resumeMainIntent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            startActivity(resumeMainIntent)
         }
-        val resumeMainIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        startActivity(resumeMainIntent)
         finish()
     }
 

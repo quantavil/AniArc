@@ -8,7 +8,9 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.sync.WorkManagerSyncScheduler
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,7 +30,7 @@ class AniArcApp :
     lateinit var workerFactory: HiltWorkerFactory
 
     @Inject
-    lateinit var imageLoader: ImageLoader
+    lateinit var imageLoader: Lazy<ImageLoader>
 
     @Inject
     lateinit var preferencesRepository: PreferencesRepository
@@ -36,7 +38,10 @@ class AniArcApp :
     @Inject
     lateinit var workManagerSyncScheduler: WorkManagerSyncScheduler
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        Timber.w(throwable, "Uncaught error in AniArcApp scope")
+    }
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + exceptionHandler)
 
     override fun onCreate() {
         super.onCreate()
@@ -59,5 +64,5 @@ class AniArcApp :
             .setWorkerFactory(workerFactory)
             .build()
 
-    override fun newImageLoader(context: PlatformContext): ImageLoader = imageLoader
+    override fun newImageLoader(context: PlatformContext): ImageLoader = imageLoader.get()
 }

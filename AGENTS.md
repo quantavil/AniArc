@@ -30,6 +30,7 @@ On low-memory machines, run Gradle with the daemon disabled and a bounded heap, 
 ./gradlew lintDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 
 # Formatting & static analysis (auto-run locally via .githooks/pre-commit on .kt/.kts commits)
+# Enable local hook once: git config core.hooksPath .githooks
 # Run separately from :app:updateDebugScreenshotTestDefaultTestSuite (Gradle flags implicit deps if combined)
 ./gradlew :app:spotlessCheck :app:detekt --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 ./gradlew :app:spotlessApply --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
@@ -44,7 +45,7 @@ Required local secret for live MAL auth (gitignored):
 MAL_CLIENT_ID=<your-myanimelist-client-id>
 ```
 
-Without `MAL_CLIENT_ID`, the app still builds and supports Guest Mode (public browsing via Tenrai/Jikan, AniList, MAL News RSS, and MyDubList).
+Without `MAL_CLIENT_ID`, the app still builds and supports News and Genres browsing via Tenrai/Jikan and MAL News RSS; MAL catalog endpoints (search, rankings, seasonal charts, list sync) require `MAL_CLIENT_ID`.
 
 Optional local secrets for **signed release APK** builds (gitignored; env vars with the same names are also supported):
 
@@ -148,7 +149,7 @@ app/src/main/java/com/quantavil/aniarc/
    - Library grid cards use the Fill-Meter bottom pill (`− | 9/12 | +`), switchable between `3-Col` and `2-Col` via **Settings > Library Cards** (which also customizes `MAL Score`, color-coded `My Rating`, and `Dub Badge` visibility & corners using shared `PosterBadgeOverlay`). Library list rows use a vertical stacked `-`/`+` pill (supporting chapters & volumes) with prominent `ScoreBadge` + color-coded `UserScoreBadge` pills below the title. Library search uses an Omnibox pill with inline `Anime | Manga` toggle that hides while focused/typing.
    - Discovery poster cards (Home, Seasonal, Recommendations) stay consistent with `ScoreBadge` top-left, quiet `libraryStatusDot` top-right (if in library), and no top-right `+` button or bottom status label.
    - Detail & Entry Editor keep `testTag`s `detail_fab_plus_one`, `detail_fab_edit`, `editor_delete_btn`, and `editor_save_btn`; follow the hero/action-bar/editor anatomy in [DESIGN.md](DESIGN.md).
-   - Home Feed exposes 24 reorderable/toggleable sections (including `CHOOSE_FOR_ME` — "Can't decide?" & "Short on time?" — enabled by default, and 13 ranking subsections disabled by default and lazy-fetched when enabled). Ordering uses `sh.calvin.reorderable` with a far-left `DragIndicator` handle, optimistic pending-order/disabled guards, and TalkBack `customActions` for accessibility.
+   - Home Feed exposes 24 reorderable/toggleable sections (including `CHOOSE_FOR_ME` — "Can't decide?" & "Short on time?" — enabled by default, and 15 ranking subsections disabled by default and lazy-fetched when enabled). Ordering uses `sh.calvin.reorderable` with a far-left `DragIndicator` handle, optimistic pending-order/disabled guards, and TalkBack `customActions` for accessibility.
    - Home Hero interleaves top current-season and upcoming anime (TV and Movie only — no `ONA`/`OVA`/`Special`), strictly requiring a non-blank AniList HD `bannerUrl`. Airing This Week places currently airing `CURRENT` (Watching) library entries first, ordered by soonest `nextAiringAtEpochSec`, followed by the rest of MAL's airing catalog.
    - Detail refreshes AniList enrichment for the opened media itself when missing, stale past `AIRING_TTL_MS`, or carrying an expired `nextAiringAtEpochSec` on a `currently_airing`/`not_yet_aired` anime. `SeasonalChartViewModel` tracks `initializedRoute` (like `RankingsViewModel`) so navigating back from Detail preserves the user's selected season/year.
    - Explore Rankings and Genre browse lists share `BannerFadeMediaRow` / `BannerFadeSkeletonRow` (`ExploreRowComponents.kt`); `#2+` rank numerals render at `28dp` (`6dp` stroke) inside adaptive slots (`84dp`/`94dp`/`108dp`). All Genres directory uses `Anime | Manga` + category toggles (no search bar), dotless `artworkColorScheme` tinted bento tiles (`140dp`/`118dp`, `headlineMedium`/`titleLarge`), and automatically prefetches missing genre artwork across all categories with bounded concurrency. Inside-genre browse uses an OpenStream-inspired melting `GenreHeroBanner` with oversized tinted title and subtitle (no featured-title pill button).

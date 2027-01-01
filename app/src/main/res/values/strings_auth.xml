@@ -16,7 +16,7 @@
         <item quantity="other">%1$d manga</item>
     </plurals>
     <string name="auth_error_title">Could not complete sign-in</string>
-    <string name="auth_error_missing_client_id">MyAnimeList Client ID is not configured in this build. You can still skip and browse Explore, News, and Genres.</string>
+    <string name="auth_error_missing_client_id">MyAnimeList Client ID is not configured in this build. You can still skip and browse News and Genres.</string>
     <string name="auth_error_state_mismatch">Sign-in verification failed. Please try connecting again.</string>
     <string name="auth_error_token_exchange">Unable to connect to MyAnimeList right now. Check your connection and try again.</string>
     <string name="auth_error_initial_sync">Connected to MyAnimeList, but initial list sync failed. Tap retry to finish syncing.</string>

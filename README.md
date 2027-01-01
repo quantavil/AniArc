@@ -59,7 +59,7 @@ and sync your list live with dynamic artwork, countdowns, and personal stats.
 
 ## How data works
 
-AniArc connects directly to public and authenticated APIs with no ads, accounts, or analytics trackers:
+AniArc connects directly to public and authenticated APIs with no ads, AniArc accounts, or analytics trackers:
 
 - **MyAnimeList API v2** for live list sync, mutations, suggestions, search, rankings, and seasonal charts (public catalog calls use `X-MAL-CLIENT-ID` in Guest mode)
 - **AniList GraphQL** for batched 16:9 banners, high-res covers, accent colors, and next airing episode countdowns
@@ -78,7 +78,7 @@ echo "MAL_CLIENT_ID=your_client_id_here" >> local.properties
 ./gradlew assembleDebug
 ```
 
-Without a Client ID, the app still builds and runs in Guest mode using Tenrai/Jikan, AniList, MAL News RSS, and MyDubList.
+Without a Client ID, the app still builds and supports News and Genres browsing via MAL News RSS and Tenrai/Jikan; MAL catalog search, rankings, seasonal charts, and list sync require `MAL_CLIENT_ID`.
 
 ## Tech stack
 

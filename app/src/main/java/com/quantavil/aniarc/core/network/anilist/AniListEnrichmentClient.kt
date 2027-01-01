@@ -177,7 +177,7 @@ class AniListEnrichmentClient internal constructor(
                         val parsed = json.decodeFromString<AniListGraphQlResponse>(body)
                         val fetchedAt = clockMs()
                         val mediaList = parsed.data?.page?.media.orEmpty()
-                        if (mediaList.isEmpty() && !parsed.errors.isNullOrEmpty()) {
+                        if (!parsed.errors.isNullOrEmpty()) {
                             val message = parsed.errors.firstNotNullOfOrNull { it.message }
                                 ?: "Unknown GraphQL error"
                             return Result.failure(IOException("AniList GraphQL error: $message"))

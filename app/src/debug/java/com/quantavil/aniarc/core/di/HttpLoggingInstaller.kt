@@ -22,7 +22,8 @@ internal fun HttpClientConfig<*>.installDebugHttpLogging() {
         sanitizeHeader { header ->
             header.equals(HttpHeaders.Authorization, ignoreCase = true) ||
                 header.equals("Cookie", ignoreCase = true) ||
-                header.equals("Set-Cookie", ignoreCase = true)
+                header.equals("Set-Cookie", ignoreCase = true) ||
+                header.equals("X-MAL-CLIENT-ID", ignoreCase = true)
         }
     }
 }

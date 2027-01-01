@@ -94,7 +94,7 @@ class DubInfoClient internal constructor(
             }
 
             if (!force) {
-                val cached = readFromDiskCache(language, confidence)
+                val cached = readFromDiskCache(language, confidence, allowStale = false)
                 if (cached != null) {
                     _dubIndex.value = cached
                     return
@@ -111,19 +111,39 @@ class DubInfoClient internal constructor(
                         }
                         response.bodyAsText()
                     }
-                } ?: return
+                }
+                if (raw == null) {
+                    applyStaleFallback(language, confidence)
+                    return
+                }
                 val parsed = parsePayload(raw, language, confidence)
                 _dubIndex.value = parsed
                 writeToDiskCache(language, confidence, raw)
             } catch (timeout: TimeoutCancellationException) {
                 if (!coroutineContext.isActive) throw timeout
                 Timber.w(timeout, "Timed out refreshing dub info list for %s (%s)", language, confidence)
+                applyStaleFallback(language, confidence)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
                 Timber.w(e, "Failed to refresh dub info list for %s (%s)", language, confidence)
-                // Keep existing in-memory state if network or parsing fails.
+                applyStaleFallback(language, confidence)
             }
+        }
+    }
+
+    private suspend fun applyStaleFallback(
+        language: DubLanguage,
+        confidence: DubConfidence,
+    ) {
+        val stale = readFromDiskCache(language, confidence, allowStale = true)
+        if (stale != null) {
+            _dubIndex.value = stale
+            return
+        }
+        val current = _dubIndex.value
+        if (current.language != language || current.confidence != confidence) {
+            _dubIndex.value = DubIndex(language = language, confidence = confidence)
         }
     }
 
@@ -145,6 +165,7 @@ class DubInfoClient internal constructor(
     private suspend fun readFromDiskCache(
         language: DubLanguage,
         confidence: DubConfidence,
+        allowStale: Boolean,
     ): DubIndex? {
         val dir = cacheDir ?: return null
         return withContext(Dispatchers.IO) {
@@ -152,7 +173,7 @@ class DubInfoClient internal constructor(
                 val file = cacheFile(dir, language, confidence)
                 if (!file.exists()) return@runCatchingNonCancel null
                 val ageMs = clockMs() - file.lastModified()
-                if (ageMs < 0L || ageMs > CACHE_TTL_MS) return@runCatchingNonCancel null
+                if (!allowStale && (ageMs < 0L || ageMs > CACHE_TTL_MS)) return@runCatchingNonCancel null
                 val raw = file.readText()
                 parsePayload(raw, language, confidence)
             }.onFailure { e ->

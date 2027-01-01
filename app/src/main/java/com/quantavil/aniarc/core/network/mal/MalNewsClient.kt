@@ -18,8 +18,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
-import org.xml.sax.InputSource
-import java.io.StringReader
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
@@ -28,12 +26,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
-import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.time.Duration.Companion.milliseconds
 import com.quantavil.aniarc.core.common.normalizeArticleUrl as normalizeCommonArticleUrl
 import com.quantavil.aniarc.core.network.mal.parseMalLinkTarget as parseLinkTarget
-import org.w3c.dom.Element as XmlElement
-import org.w3c.dom.Node as XmlNode
+import org.jsoup.nodes.Element as JsoupElement
 
 /**
  * Fetches and parses the MyAnimeList news RSS feed (`https://myanimelist.net/rss/news.xml`)
@@ -145,28 +141,18 @@ class MalNewsClient internal constructor(
         val cleanedXml = xml.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
         if (cleanedXml.isEmpty()) return emptyList()
 
-        val factory = DocumentBuilderFactory.newInstance().apply {
-            isNamespaceAware = false
-            isExpandEntityReferences = false
-            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
-            runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
-            runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
-        }
+        val document = Jsoup.parse(cleanedXml, "", Parser.xmlParser())
+        val items = document.getElementsByTag("item")
+        val results = ArrayList<NewsArticle>(items.size)
 
-        val document = factory.newDocumentBuilder().parse(InputSource(StringReader(cleanedXml)))
-        val items = document.getElementsByTagName("item")
-        val results = ArrayList<NewsArticle>(items.length)
-
-        for (index in 0 until items.length) {
-            val element = items.item(index) as? XmlElement ?: continue
-            val rawTitle = element.firstChildText("title") ?: continue
+        items.forEachIndexed { index, element ->
+            val rawTitle = element.firstChildText("title") ?: return@forEachIndexed
             val title = cleanText(rawTitle)
-            if (title.isEmpty()) continue
+            if (title.isEmpty()) return@forEachIndexed
 
             val link = element.firstChildText("link")?.trim()?.takeIf { it.isNotEmpty() }
             val guid = element.firstChildText("guid")?.trim()?.takeIf { it.isNotEmpty() }
-            val url = link ?: guid?.takeIf { it.startsWith("http", ignoreCase = true) } ?: continue
+            val url = link ?: guid?.takeIf { it.startsWith("http", ignoreCase = true) } ?: return@forEachIndexed
             val id = guid ?: link ?: "mal-news-$index"
 
             val summary = cleanSummaryText(element.firstChildText("description").orEmpty())
@@ -191,36 +177,21 @@ class MalNewsClient internal constructor(
         return results
     }
 
-    private fun XmlElement.firstChildText(tagName: String): String? {
-        val children = childNodes
-        for (i in 0 until children.length) {
-            val node = children.item(i)
-            if (node.nodeType == XmlNode.ELEMENT_NODE && node.nodeName.equals(tagName, ignoreCase = true)) {
-                return node.textContent
-            }
-        }
-        return null
-    }
+    private fun JsoupElement.firstChildText(tagName: String): String? = children()
+        .firstOrNull { it.tagName().equals(tagName, ignoreCase = true) }
+        ?.text()
 
-    private fun XmlElement.findThumbnailUrl(): String? {
-        val children = childNodes
-        for (i in 0 until children.length) {
-            val node = children.item(i)
-            if (node.nodeType != XmlNode.ELEMENT_NODE) continue
-            val name = node.nodeName
-            if (name.equals("media:thumbnail", ignoreCase = true) ||
+    private fun JsoupElement.findThumbnailUrl(): String? = children()
+        .firstOrNull { child ->
+            val name = child.tagName()
+            name.equals("media:thumbnail", ignoreCase = true) ||
                 name.endsWith(":thumbnail", ignoreCase = true) ||
                 name.equals("thumbnail", ignoreCase = true)
-            ) {
-                val elem = node as? XmlElement ?: continue
-                val attrUrl = elem.getAttribute("url").trim()
-                if (attrUrl.isNotEmpty()) return attrUrl
-                val textUrl = elem.textContent?.trim().orEmpty()
-                if (textUrl.isNotEmpty()) return textUrl
-            }
         }
-        return null
-    }
+        ?.let { elem ->
+            elem.attr("url").trim().takeIf { it.isNotEmpty() }
+                ?: elem.text().trim().takeIf { it.isNotEmpty() }
+        }
 
     companion object {
         const val DEFAULT_FEED_URL = "https://myanimelist.net/rss/news.xml"

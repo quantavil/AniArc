@@ -18,12 +18,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.quantavil.aniarc.core.designsystem.theme.AniArcTheme
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.NewsLinkTarget
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.network.mal.MalAuthManager
+import com.quantavil.aniarc.core.network.mal.parseMalLinkTarget
 import com.quantavil.aniarc.core.sync.AiringNotificationWorker
 import com.quantavil.aniarc.navigation.AppNavDisplay
+import com.quantavil.aniarc.navigation.AppRoute
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -41,7 +44,7 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var malAuthManager: MalAuthManager
 
-    private val pendingDeepLink = MutableStateFlow<Pair<Int, MediaType>?>(null)
+    private val pendingDeepLink = MutableStateFlow<AppRoute?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -99,7 +102,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             sessionExpired = malAuthManager.sessionExpired,
-                            deepLinkDetail = if (canEnterApp) deepLink else null,
+                            deepLinkRoute = if (canEnterApp) deepLink else null,
                             onConsumeDeepLink = { pendingDeepLink.value = null },
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -118,13 +121,42 @@ class MainActivity : ComponentActivity() {
     private fun consumeDeepLinkIntent(intent: Intent?) {
         if (intent == null) return
         val malId = intent.getIntExtra(AiringNotificationWorker.EXTRA_MAL_ID, -1)
-        if (malId <= 0) return
-        val mediaTypeRaw = intent.getStringExtra(AiringNotificationWorker.EXTRA_MEDIA_TYPE)
-        val mediaType = mediaTypeRaw?.let { runCatching { MediaType.valueOf(it) }.getOrNull() }
-            ?: MediaType.ANIME
-        pendingDeepLink.value = malId to mediaType
-        intent.removeExtra(AiringNotificationWorker.EXTRA_MAL_ID)
-        intent.removeExtra(AiringNotificationWorker.EXTRA_MEDIA_TYPE)
+        if (malId > 0) {
+            val mediaTypeRaw = intent.getStringExtra(AiringNotificationWorker.EXTRA_MEDIA_TYPE)
+            val mediaType = mediaTypeRaw?.let { runCatching { MediaType.valueOf(it) }.getOrNull() }
+                ?: MediaType.ANIME
+            pendingDeepLink.value = AppRoute.Detail(malId = malId, mediaType = mediaType)
+            intent.removeExtra(AiringNotificationWorker.EXTRA_MAL_ID)
+            intent.removeExtra(AiringNotificationWorker.EXTRA_MEDIA_TYPE)
+            return
+        }
+        if (intent.action == Intent.ACTION_VIEW) {
+            val url = intent.data?.toString() ?: return
+            val route = mapMalUrlToRoute(url) ?: return
+            pendingDeepLink.value = route
+            intent.data = null
+        }
+    }
+
+    private fun mapMalUrlToRoute(url: String): AppRoute? = when (val target = parseMalLinkTarget(url, "")) {
+        is NewsLinkTarget.Anime -> AppRoute.Detail(malId = target.malId, mediaType = MediaType.ANIME)
+
+        is NewsLinkTarget.Manga -> AppRoute.Detail(malId = target.malId, mediaType = MediaType.MANGA)
+
+        is NewsLinkTarget.Entity -> AppRoute.MalEntity(
+            kind = target.kind,
+            malId = target.malId,
+            name = target.name,
+            url = url,
+        )
+
+        is NewsLinkTarget.News -> AppRoute.NewsArticle(
+            url = target.url,
+            title = "",
+            summary = "",
+        )
+
+        is NewsLinkTarget.External -> null
     }
 
     private companion object {

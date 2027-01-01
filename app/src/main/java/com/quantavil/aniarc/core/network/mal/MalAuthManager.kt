@@ -3,6 +3,7 @@ package com.quantavil.aniarc.core.network.mal
 import android.net.Uri
 import androidx.core.net.toUri
 import com.quantavil.aniarc.BuildConfig
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.di.BaseHttpClient
 import com.quantavil.aniarc.core.domain.model.AuthRequiredException
 import com.quantavil.aniarc.core.security.TokenPair
@@ -166,7 +167,7 @@ class MalAuthManager internal constructor(
                 },
             )
             if (!response.status.isSuccess()) {
-                val body = runCatching { response.bodyAsText() }.getOrDefault("")
+                val body = runCatchingNonCancel { response.bodyAsText() }.getOrDefault("")
                 return@withLock Result.failure(MalApiException(response.status.value, body.ifBlank { response.status.description }))
             }
             val tokenDto: MalTokenResponse = response.body()
@@ -209,7 +210,7 @@ class MalAuthManager internal constructor(
                 },
             )
             if (!response.status.isSuccess()) {
-                val body = runCatching { response.bodyAsText() }.getOrDefault("")
+                val body = runCatchingNonCancel { response.bodyAsText() }.getOrDefault("")
                 val statusCode = response.status.value
                 val errorMsg = body.ifBlank { response.status.description }
                 val isTerminalAuthFailure = statusCode == 401 ||

@@ -113,7 +113,7 @@ internal fun parseMalArticleHtml(url: String, html: String): NewsArticleDetail {
     )
 }
 
-internal fun parseMalLinkTarget(href: String, label: String): NewsLinkTarget {
+fun parseMalLinkTarget(href: String, label: String): NewsLinkTarget {
     val producerId = MAL_PRODUCER_URL_REGEX.find(href)?.groupValues?.getOrNull(1)?.toIntOrNull()
     val magazineId = MAL_MAGAZINE_URL_REGEX.find(href)?.groupValues?.getOrNull(1)?.toIntOrNull()
     val personId = MAL_PERSON_URL_REGEX.find(href)?.groupValues?.getOrNull(1)?.toIntOrNull()

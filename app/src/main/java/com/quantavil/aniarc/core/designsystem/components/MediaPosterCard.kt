@@ -5,7 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -86,7 +86,7 @@ fun MediaPosterCard(
                 scaleX = scale
                 scaleY = scale
             }
-            .combinedClickable(
+            .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
@@ -247,7 +247,7 @@ fun LandscapeBannerCard(
             }
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .combinedClickable(
+            .clickable(
                 interactionSource = interaction,
                 indication = null,
                 onClick = onClick,
@@ -256,7 +256,7 @@ fun LandscapeBannerCard(
         MediaArtwork(
             malId = malId,
             imageUrl = imageUrl,
-            contentDescription = title,
+            contentDescription = null,
             coverAccentHex = coverAccentHex,
             isHero = true,
             crossfadeMs = 0,

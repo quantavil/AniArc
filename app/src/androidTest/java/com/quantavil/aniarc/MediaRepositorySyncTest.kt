@@ -163,7 +163,11 @@ class MediaRepositorySyncTest {
 
     @Test
     fun cancelAndClearSession_clearsEntriesAndPreservesMediaCache() = runTest {
-        val repo = repoWith(FakeTracker(remoteAnime = listOf(sampleMedia(1) to sampleEntry(1))))
+        val repo = repoWith(
+            FakeTracker(
+                remoteAnime = listOf(sampleMedia(1, MediaType.ANIME) to sampleEntry(1, MediaType.ANIME)),
+            ),
+        )
         repo.syncWithTracker().getOrThrow()
         assertTrue(db.userEntryDao().countAll() > 0)
         assertTrue(db.mediaDao().count() > 0)
@@ -246,6 +250,14 @@ class MediaRepositorySyncTest {
         titleRomaji = "Sample $malId",
     )
 
+    private fun sampleEntry(malId: Int, type: MediaType) = UserEntry(
+        malId = malId,
+        mediaType = type,
+        status = ListStatus.CURRENT,
+        progress = 1,
+        updatedAtEpochMs = 1_000L,
+    )
+
     private class FakeSyncScheduler : SyncScheduler {
         var enqueuedCount = 0
         var cancelledCount = 0
@@ -300,6 +312,9 @@ class MediaRepositorySyncTest {
         }
         override suspend fun setAiringNotifications(enabled: Boolean) {
             flow.value = flow.value.copy(airingNotifications = enabled)
+        }
+        override suspend fun setAllowNsfw(enabled: Boolean) {
+            flow.value = flow.value.copy(allowNsfw = enabled)
         }
         override suspend fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean) {
             val updated = if (enabled) flow.value.disabledHomeSections - section.name else flow.value.disabledHomeSections + section.name

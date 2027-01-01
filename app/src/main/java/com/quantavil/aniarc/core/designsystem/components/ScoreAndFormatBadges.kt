@@ -258,50 +258,6 @@ fun UserScoreBadge(
 }
 
 @Composable
-fun StatusBadge(
-    status: ListStatus,
-    mediaType: MediaType,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false,
-    onScrim: Boolean = false,
-) {
-    val accent = statusColor(status)
-    val container = if (onScrim) {
-        HeroScrimEnd.copy(alpha = 0.80f)
-    } else {
-        accent.copy(alpha = 0.16f)
-    }
-    val textColor = if (onScrim) OnScrimColor else MaterialTheme.colorScheme.onSurface
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        modifier = modifier
-            .clip(AniArcShapeTokens.Pill)
-            .background(container)
-            .padding(
-                horizontal = if (compact) 7.dp else 10.dp,
-                vertical = if (compact) 3.dp else 4.dp,
-            ),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(if (compact) 6.dp else 7.dp)
-                .clip(CircleShape)
-                .background(accent),
-        )
-        Text(
-            text = formatStatusLabel(status, mediaType),
-            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
 fun AiringCountdownPill(
     nextEpisodeNumber: Int?,
     nextAiringAtEpochSec: Long?,

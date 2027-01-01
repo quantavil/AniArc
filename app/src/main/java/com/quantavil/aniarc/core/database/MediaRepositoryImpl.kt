@@ -190,61 +190,63 @@ class MediaRepositoryImpl @Inject constructor(
             return Result.failure(AuthRequiredException("Session changed"))
         }
         val today = LocalDate.now().format(DateFormatters.STRICT_ISO_DATE)
-        val result = database.withTransaction {
-            if (syncEngine.currentSessionEpoch() != capturedEpoch) {
-                return@withTransaction null
-            }
-            syncEngine.recordMutatedKeyDuringSync(malId, type)
-            val existingEntity = userEntryDao.getByIdIncludingPending(malId, type)
-                ?: return@withTransaction null
-            if (existingEntity.syncState == SyncState.PENDING_DELETE) {
-                return@withTransaction null
-            }
-            val previous = existingEntity.toDomain()
-            val media = mediaDao.getById(malId, type)
-            val totalUnits = media?.totalUnits?.takeIf { it > 0 }
-            val nextProgressRaw = previous.progress + 1
-            val nextProgress = if (totalUnits != null) nextProgressRaw.coerceAtMost(totalUnits) else nextProgressRaw
-
-            var nextStatus = previous.status
-            var startDate = previous.startDate
-            var finishDate = previous.finishDate
-            var movedToCurrent = false
-            var autoCompleted = false
-
-            if (previous.status == ListStatus.PLANNING && nextProgress == 1) {
-                nextStatus = ListStatus.CURRENT
-                movedToCurrent = true
-                if (prefs.autoStartDate && startDate.isNullOrBlank()) {
-                    startDate = today
+        val result = syncEngine.withEntryLock(malId, type) {
+            database.withTransaction {
+                if (syncEngine.currentSessionEpoch() != capturedEpoch) {
+                    return@withTransaction null
                 }
-            }
-            if (prefs.autoComplete && totalUnits != null && nextProgress >= totalUnits && previous.status != ListStatus.COMPLETED) {
-                nextStatus = ListStatus.COMPLETED
-                autoCompleted = true
-                if (finishDate.isNullOrBlank()) {
-                    finishDate = today
+                syncEngine.recordMutatedKeyDuringSync(malId, type)
+                val existingEntity = userEntryDao.getByIdIncludingPending(malId, type)
+                    ?: return@withTransaction null
+                if (existingEntity.syncState == SyncState.PENDING_DELETE) {
+                    return@withTransaction null
                 }
-            }
+                val previous = existingEntity.toDomain()
+                val media = mediaDao.getById(malId, type)
+                val totalUnits = media?.totalUnits?.takeIf { it > 0 }
+                val nextProgressRaw = previous.progress + 1
+                val nextProgress = if (totalUnits != null) nextProgressRaw.coerceAtMost(totalUnits) else nextProgressRaw
 
-            val updated = previous.copy(
-                status = nextStatus,
-                progress = nextProgress,
-                startDate = startDate,
-                finishDate = finishDate,
-                updatedAtEpochMs = System.currentTimeMillis(),
-                syncState = SyncState.PENDING_UPDATE,
-                mutationVersion = existingEntity.mutationVersion + 1L,
-                retryCount = 0,
-                lastSyncError = null,
-            )
-            userEntryDao.upsert(UserEntryEntity.fromDomain(updated))
-            ProgressUpdateResult(
-                updatedEntry = updated,
-                previousEntry = previous,
-                autoCompleted = autoCompleted,
-                movedToCurrent = movedToCurrent,
-            )
+                var nextStatus = previous.status
+                var startDate = previous.startDate
+                var finishDate = previous.finishDate
+                var movedToCurrent = false
+                var autoCompleted = false
+
+                if (previous.status == ListStatus.PLANNING && nextProgress == 1) {
+                    nextStatus = ListStatus.CURRENT
+                    movedToCurrent = true
+                    if (prefs.autoStartDate && startDate.isNullOrBlank()) {
+                        startDate = today
+                    }
+                }
+                if (prefs.autoComplete && totalUnits != null && nextProgress >= totalUnits && previous.status != ListStatus.COMPLETED) {
+                    nextStatus = ListStatus.COMPLETED
+                    autoCompleted = true
+                    if (finishDate.isNullOrBlank()) {
+                        finishDate = today
+                    }
+                }
+
+                val updated = previous.copy(
+                    status = nextStatus,
+                    progress = nextProgress,
+                    startDate = startDate,
+                    finishDate = finishDate,
+                    updatedAtEpochMs = System.currentTimeMillis(),
+                    syncState = SyncState.PENDING_UPDATE,
+                    mutationVersion = existingEntity.mutationVersion + 1L,
+                    retryCount = 0,
+                    lastSyncError = null,
+                )
+                userEntryDao.upsert(UserEntryEntity.fromDomain(updated))
+                ProgressUpdateResult(
+                    updatedEntry = updated,
+                    previousEntry = previous,
+                    autoCompleted = autoCompleted,
+                    movedToCurrent = movedToCurrent,
+                )
+            }
         } ?: return Result.failure(NoSuchElementException("Entry ($type, $malId) not found"))
 
         widgetRefresher.refreshContinueWidget()
@@ -254,40 +256,47 @@ class MediaRepositoryImpl @Inject constructor(
 
     override suspend fun restoreEntry(entry: UserEntry): Result<Unit> {
         val capturedEpoch = syncEngine.currentSessionEpoch()
-        val restored = database.withTransaction {
-            if (syncEngine.currentSessionEpoch() != capturedEpoch) return@withTransaction null
-            syncEngine.recordMutatedKeyDuringSync(entry.malId, entry.mediaType)
-            val existing = userEntryDao.getByIdIncludingPending(entry.malId, entry.mediaType)
-            val updated = entry.copy(
-                updatedAtEpochMs = System.currentTimeMillis(),
-                syncState = SyncState.PENDING_UPDATE,
-                mutationVersion = (existing?.mutationVersion ?: entry.mutationVersion) + 1L,
-                retryCount = 0,
-                lastSyncError = null,
-            )
-            userEntryDao.upsert(UserEntryEntity.fromDomain(updated))
-            updated
+        val restored = syncEngine.withEntryLock(entry.malId, entry.mediaType) {
+            database.withTransaction {
+                if (syncEngine.currentSessionEpoch() != capturedEpoch) return@withTransaction null
+                syncEngine.recordMutatedKeyDuringSync(entry.malId, entry.mediaType)
+                val existing = userEntryDao.getByIdIncludingPending(entry.malId, entry.mediaType)
+                val updated = entry.copy(
+                    updatedAtEpochMs = System.currentTimeMillis(),
+                    syncState = SyncState.PENDING_UPDATE,
+                    mutationVersion = (existing?.mutationVersion ?: entry.mutationVersion) + 1L,
+                    retryCount = 0,
+                    lastSyncError = null,
+                )
+                userEntryDao.upsert(UserEntryEntity.fromDomain(updated))
+                updated
+            }
         } ?: return Result.failure(AuthRequiredException("Session changed"))
         widgetRefresher.refreshContinueWidget()
-        syncEngine.pushEntryImmediate(restored, capturedEpoch)
+        val synced = syncEngine.pushEntryImmediate(restored, capturedEpoch)
+        if (synced.syncState == SyncState.SYNC_FAILED) {
+            return Result.failure(java.io.IOException(synced.lastSyncError ?: "Failed to restore entry"))
+        }
         return Result.success(Unit)
     }
 
     override suspend fun saveEntry(entry: UserEntry): Result<UserEntry> {
         val capturedEpoch = syncEngine.currentSessionEpoch()
-        val pending = database.withTransaction {
-            if (syncEngine.currentSessionEpoch() != capturedEpoch) return@withTransaction null
-            syncEngine.recordMutatedKeyDuringSync(entry.malId, entry.mediaType)
-            val existing = userEntryDao.getByIdIncludingPending(entry.malId, entry.mediaType)
-            val updated = entry.copy(
-                updatedAtEpochMs = System.currentTimeMillis(),
-                syncState = SyncState.PENDING_UPDATE,
-                mutationVersion = (existing?.mutationVersion ?: entry.mutationVersion) + 1L,
-                retryCount = 0,
-                lastSyncError = null,
-            )
-            userEntryDao.upsert(UserEntryEntity.fromDomain(updated))
-            updated
+        val pending = syncEngine.withEntryLock(entry.malId, entry.mediaType) {
+            database.withTransaction {
+                if (syncEngine.currentSessionEpoch() != capturedEpoch) return@withTransaction null
+                syncEngine.recordMutatedKeyDuringSync(entry.malId, entry.mediaType)
+                val existing = userEntryDao.getByIdIncludingPending(entry.malId, entry.mediaType)
+                val updated = entry.copy(
+                    updatedAtEpochMs = System.currentTimeMillis(),
+                    syncState = SyncState.PENDING_UPDATE,
+                    mutationVersion = (existing?.mutationVersion ?: entry.mutationVersion) + 1L,
+                    retryCount = 0,
+                    lastSyncError = null,
+                )
+                userEntryDao.upsert(UserEntryEntity.fromDomain(updated))
+                updated
+            }
         } ?: return Result.failure(AuthRequiredException("Session changed"))
         widgetRefresher.refreshContinueWidget()
         val syncedEntry = syncEngine.pushEntryImmediate(pending, capturedEpoch)
@@ -302,36 +311,38 @@ class MediaRepositoryImpl @Inject constructor(
             return Result.failure(AuthRequiredException("Session changed"))
         }
         var insertedNew = false
-        val resultingEntry = database.withTransaction {
-            if (syncEngine.currentSessionEpoch() != capturedEpoch) return@withTransaction null
-            val existingMedia = mediaDao.getById(media.malId, media.mediaType)?.toDomain()
-            mediaDao.upsert(
-                MediaEntity.fromDomain(MediaMergePolicy.mergeMediaPreservingRichFields(existingMedia, media)),
-            )
+        val resultingEntry = syncEngine.withEntryLock(media.malId, media.mediaType) {
+            database.withTransaction {
+                if (syncEngine.currentSessionEpoch() != capturedEpoch) return@withTransaction null
+                val existingMedia = mediaDao.getById(media.malId, media.mediaType)?.toDomain()
+                mediaDao.upsert(
+                    MediaEntity.fromDomain(MediaMergePolicy.mergeMediaPreservingRichFields(existingMedia, media)),
+                )
 
-            val existing = userEntryDao.getByIdIncludingPending(media.malId, media.mediaType)
-            if (existing != null && existing.syncState != SyncState.PENDING_DELETE) {
-                return@withTransaction existing.toDomain()
+                val existing = userEntryDao.getByIdIncludingPending(media.malId, media.mediaType)
+                if (existing != null && existing.syncState != SyncState.PENDING_DELETE) {
+                    return@withTransaction existing.toDomain()
+                }
+
+                insertedNew = true
+                syncEngine.recordMutatedKeyDuringSync(media.malId, media.mediaType)
+                val entry = UserEntry(
+                    malId = media.malId,
+                    mediaType = media.mediaType,
+                    status = status,
+                    progress = 0,
+                    volumesProgress = 0,
+                    score = 0,
+                    startDate = if (status == ListStatus.CURRENT && prefs.autoStartDate) today else null,
+                    updatedAtEpochMs = System.currentTimeMillis(),
+                    syncState = SyncState.PENDING_UPDATE,
+                    mutationVersion = (existing?.mutationVersion ?: 0L) + 1L,
+                    retryCount = 0,
+                    lastSyncError = null,
+                )
+                userEntryDao.upsert(UserEntryEntity.fromDomain(entry))
+                entry
             }
-
-            insertedNew = true
-            syncEngine.recordMutatedKeyDuringSync(media.malId, media.mediaType)
-            val entry = UserEntry(
-                malId = media.malId,
-                mediaType = media.mediaType,
-                status = status,
-                progress = 0,
-                volumesProgress = 0,
-                score = 0,
-                startDate = if (status == ListStatus.CURRENT && prefs.autoStartDate) today else null,
-                updatedAtEpochMs = System.currentTimeMillis(),
-                syncState = SyncState.PENDING_UPDATE,
-                mutationVersion = (existing?.mutationVersion ?: 0L) + 1L,
-                retryCount = 0,
-                lastSyncError = null,
-            )
-            userEntryDao.upsert(UserEntryEntity.fromDomain(entry))
-            entry
         } ?: return Result.failure(AuthRequiredException("Session changed"))
         val finalEntry = if (insertedNew) {
             widgetRefresher.refreshContinueWidget()
