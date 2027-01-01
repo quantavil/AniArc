@@ -90,11 +90,11 @@ import com.quantavil.aniarc.core.designsystem.theme.HeroScrimStart
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.AppPreferences
-import com.quantavil.aniarc.core.domain.model.shortName
 import com.quantavil.aniarc.core.domain.model.BadgeCorner
 import com.quantavil.aniarc.core.domain.model.CardBadgeConfig
 import com.quantavil.aniarc.core.domain.model.DubStatus
 import com.quantavil.aniarc.core.domain.model.ListStatus
+import com.quantavil.aniarc.core.domain.model.shortName
 
 private val ALL_CORNERS = listOf(
     BadgeCorner.TOP_START,

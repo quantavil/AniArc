@@ -82,13 +82,7 @@ data class MediaReview(
 )
 
 @Immutable
-data class VoiceActorCredit(
-    val malId: Int,
-    val name: String,
-    val imageUrl: String?,
-    val language: String,
-    val url: String? = null,
-)
+data class VoiceActorCredit(val malId: Int, val name: String, val imageUrl: String?, val language: String, val url: String? = null)
 
 @Immutable
 data class MediaCharacter(

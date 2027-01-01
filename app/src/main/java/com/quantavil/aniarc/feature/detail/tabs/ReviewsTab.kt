@@ -77,11 +77,11 @@ import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.ReviewReactions
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.displayName
-import com.quantavil.aniarc.feature.detail.components.resolveReviewSourceLabelRes
 import com.quantavil.aniarc.feature.detail.ReviewSort
 import com.quantavil.aniarc.feature.detail.components.ReviewCardSkeleton
 import com.quantavil.aniarc.feature.detail.components.formatCompactCount
 import com.quantavil.aniarc.feature.detail.components.formatShortDate
+import com.quantavil.aniarc.feature.detail.components.resolveReviewSourceLabelRes
 import java.util.Locale
 
 internal const val INITIAL_REVIEWS_PREVIEW = 4
