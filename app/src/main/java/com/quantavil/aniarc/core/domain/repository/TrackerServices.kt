@@ -47,12 +47,8 @@ interface TrackerCatalogService {
 
     suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int = 30): Result<List<MediaItem>>
 
-    suspend fun fetchHomeCatalogBatch(
-        groups: Set<HomeCatalogKey>,
-        year: Int,
-        season: String,
-        limit: Int = 20,
-    ): HomeCatalogBatchResponse? = null
+    suspend fun fetchHomeCatalogBatch(groups: Set<HomeCatalogKey>, year: Int, season: String, limit: Int = 20): HomeCatalogBatchResponse? =
+        null
 
     suspend fun fetchMediaDetail(mediaKey: MediaKey, externalIds: ExternalIds, type: MediaType): Result<MediaDetail>
 }

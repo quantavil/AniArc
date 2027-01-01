@@ -151,10 +151,7 @@ data class AniListDeleteMediaListEntryData(
 data class AniListPageInfoDto(val currentPage: Int? = null, val hasNextPage: Boolean? = null)
 
 @Serializable
-data class AniListTrackerPageDto(
-    val pageInfo: AniListPageInfoDto? = null,
-    val media: List<AniListTrackerMediaDto> = emptyList(),
-)
+data class AniListTrackerPageDto(val pageInfo: AniListPageInfoDto? = null, val media: List<AniListTrackerMediaDto> = emptyList())
 
 @Serializable
 data class AniListTrackerPageData(

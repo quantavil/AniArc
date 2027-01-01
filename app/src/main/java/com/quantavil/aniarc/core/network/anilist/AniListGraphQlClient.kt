@@ -52,10 +52,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.milliseconds
 
-data class AniListHomeBatchResult(
-    val results: Map<HomeCatalogKey, Result<List<MediaItem>>>,
-    val enrichments: List<AiringEnrichment>,
-)
+data class AniListHomeBatchResult(val results: Map<HomeCatalogKey, Result<List<MediaItem>>>, val enrichments: List<AiringEnrichment>)
 
 /**
  * Full-featured AniList GraphQL client for authenticated user list sync, mutations,
@@ -416,10 +413,7 @@ class AniListGraphQlClient internal constructor(
         }
     }
 
-    suspend fun fetchGenres(
-        category: GenreCategory = GenreCategory.GENRES,
-        forceRefresh: Boolean = false,
-    ): Result<List<MediaGenre>> {
+    suspend fun fetchGenres(category: GenreCategory = GenreCategory.GENRES, forceRefresh: Boolean = false): Result<List<MediaGenre>> {
         val allowNsfw = allowNsfwProvider()
         if (category == GenreCategory.THEMES || category == GenreCategory.DEMOGRAPHICS) {
             return Result.success(emptyList())
@@ -757,13 +751,7 @@ class AniListGraphQlClient internal constructor(
 
     private fun failGraphQl(message: String): Nothing = throw IOException(message)
 
-    private fun buildHomeCatalogBatchQuery(
-        groups: Set<HomeCatalogKey>,
-        year: Int,
-        season: String,
-        limit: Int,
-        allowNsfw: Boolean,
-    ): String {
+    private fun buildHomeCatalogBatchQuery(groups: Set<HomeCatalogKey>, year: Int, season: String, limit: Int, allowNsfw: Boolean): String {
         val header = if (allowNsfw) "query" else "query (${'$'}isAdult: Boolean)"
         val adultArg = if (allowNsfw) "" else ", isAdult: ${'$'}isAdult"
         val body = buildString {

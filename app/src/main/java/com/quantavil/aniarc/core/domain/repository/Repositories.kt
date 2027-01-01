@@ -115,12 +115,8 @@ interface MediaRepository {
     suspend fun fetchSeasonalAnime(year: Int, season: String): Result<List<MediaItem>>
     suspend fun fetchSuggestions(limit: Int = 20): Result<List<MediaItem>>
     suspend fun fetchRankings(type: MediaType, rankingType: String): Result<List<MediaItem>>
-    suspend fun fetchHomeCatalogBatch(
-        groups: Set<HomeCatalogKey>,
-        year: Int,
-        season: String,
-        limit: Int = 20,
-    ): HomeCatalogBatchResponse? = null
+    suspend fun fetchHomeCatalogBatch(groups: Set<HomeCatalogKey>, year: Int, season: String, limit: Int = 20): HomeCatalogBatchResponse? =
+        null
     suspend fun loadHomeFeedCache(provider: TrackerProvider): Map<HomeCatalogKey, CachedHomeRail> = emptyMap()
     suspend fun saveHomeFeedCache(
         provider: TrackerProvider,

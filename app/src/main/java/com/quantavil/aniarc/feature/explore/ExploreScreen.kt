@@ -116,12 +116,7 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 
 @Immutable
-private data class ExploreGenreTileData(
-    val matchName: String,
-    val labelRes: Int,
-    val icon: ImageVector,
-    val seedColor: Color,
-)
+private data class ExploreGenreTileData(val matchName: String, val labelRes: Int, val icon: ImageVector, val seedColor: Color)
 
 private val EXPLORE_GENRE_TILES: List<ExploreGenreTileData> = listOf(
     ExploreGenreTileData("Action", R.string.explore_category_action, Icons.Rounded.LocalFireDepartment, GenreSeedAction),
