@@ -8,6 +8,8 @@ import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
 
 class AnimeSeasonAndBroadcastTest {
 
@@ -25,14 +27,16 @@ class AnimeSeasonAndBroadcastTest {
     @Test
     fun formatBroadcastLocal_convertsJstToTargetTimeZoneWithDayRollover() {
         val ref = Instant.parse("2026-12-30T00:00:00Z")
+        val kolkataZone = ZoneId.of("Asia/Kolkata")
+        val expectedIstZone = kolkataZone.getDisplayName(TextStyle.SHORT, Locale.getDefault())
 
         val ist = MalMappers.formatBroadcastLocal(
             dayOfTheWeek = "friday",
             startTime = "23:00",
-            targetZone = ZoneId.of("Asia/Kolkata"),
+            targetZone = kolkataZone,
             referenceInstant = ref,
         )
-        assertEquals("Friday at 19:30 IST", ist)
+        assertEquals("Friday at 19:30 $expectedIstZone", ist)
 
         val utc = MalMappers.formatBroadcastLocal(
             dayOfTheWeek = "monday",
