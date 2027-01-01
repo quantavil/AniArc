@@ -18,7 +18,7 @@ internal object HomeFeedCacheStore {
     suspend fun persistBatch(
         batch: HomeCatalogBatchResponse,
         database: AppDatabase,
-        chunkedStore: ChunkedMediaStore,
+        chunkedStore: MediaChunkedStore,
     ): HomeCatalogBatchResponse {
         val dedupedResults = batch.results.mapValues { (_, result) ->
             result.map { items -> items.distinctBy { resolveMediaKey(it.mediaKey, it.malId, it.anilistId) } }
@@ -40,7 +40,7 @@ internal object HomeFeedCacheStore {
     suspend fun load(
         provider: TrackerProvider,
         homeFeedCacheDao: HomeFeedCacheDao,
-        chunkedStore: ChunkedMediaStore,
+        chunkedStore: MediaChunkedStore,
     ): Map<HomeCatalogKey, CachedHomeRail> {
         val rows = homeFeedCacheDao.getByProvider(provider.name)
         if (rows.isEmpty()) return emptyMap()

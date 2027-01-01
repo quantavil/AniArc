@@ -240,7 +240,7 @@ class HomeViewModel @Inject constructor(
                     val provider = prefs.activeTracker
                     val enabledSections = computeEnabledSections(prefs)
                     val syncResult = syncCoordinator.drainAndSync()
-                    if (providerGeneration.get() != gen) return@launch
+                    if (providerGeneration.get() != gen) return@runCatchingNonCancel
                     val allowCatalogRefresh = syncResult.isSuccess || syncResult.exceptionOrNull() is AuthRequiredException
                     if (allowCatalogRefresh) {
                         remoteState.update { it.copy(isOffline = false) }

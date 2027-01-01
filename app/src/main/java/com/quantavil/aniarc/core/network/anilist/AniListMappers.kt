@@ -407,7 +407,7 @@ object AniListMappers {
         val total: Int get() = watching + completed + onHold + dropped + planToWatch
     }
 
-    private fun mapStatusCounts(distribution: List<AniListStatusDistributionDto>): StatusCounts {
+    private fun mapStatusCounts(distribution: List<AniListStatusDistDto>): StatusCounts {
         var watching = 0
         var completed = 0
         var onHold = 0
@@ -426,7 +426,7 @@ object AniListMappers {
         return StatusCounts(watching, completed, onHold, dropped, planToWatch)
     }
 
-    private fun mapScoreBuckets(distribution: List<AniListScoreDistributionDto>): Pair<List<ScoreDistributionBucket>, Int> {
+    private fun mapScoreBuckets(distribution: List<AniListScoreDistDto>): Pair<List<ScoreDistributionBucket>, Int> {
         val bucketAmounts = LinkedHashMap<Int, Int>()
         distribution.forEach { dist ->
             val rawScore = dist.score ?: return@forEach

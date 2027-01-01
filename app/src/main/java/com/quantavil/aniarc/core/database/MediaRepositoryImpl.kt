@@ -648,7 +648,7 @@ class MediaRepositoryImpl @Inject constructor(
 private suspend fun restoreBackupEntries(
     entries: List<UserEntry>,
     now: Long,
-    chunkedStore: ChunkedMediaStore,
+    chunkedStore: MediaChunkedStore,
     userEntryDao: com.quantavil.aniarc.core.database.dao.UserEntryDao,
 ): BackupRestoreSummary {
     val validEntries = entries.filter { it.mediaKey.isNotBlank() || it.malId > 0 }

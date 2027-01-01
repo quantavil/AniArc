@@ -373,7 +373,7 @@ class AniListGraphQlClient internal constructor(
         }
         if (!forceRefresh) {
             val extrasKey = "extras:${type.name}:${validAniListId ?: 0}:${validMalId ?: 0}"
-            val cachedExtras = (cache.get(extrasKey) as? AniListCacheValue.DetailExtras)?.bundle
+            val cachedExtras = responseCache.peekDetailExtras(extrasKey)
             if (cachedExtras != null) {
                 return Result.success(cachedExtras.videos)
             }
@@ -678,6 +678,8 @@ private class AniListInFlightCache(clockMs: () -> Long, ttlMs: Long, maxEntries:
 
     private val inFlightLock = Mutex()
     private val inFlight = mutableMapOf<String, CompletableDeferred<Result<AniListCacheValue>>>()
+
+    fun peekDetailExtras(key: String): DetailExtrasBundle? = (cache.get(key) as? AniListCacheValue.DetailExtras)?.bundle
 
     suspend fun <T> getOrLoad(
         key: String,
