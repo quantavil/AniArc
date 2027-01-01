@@ -138,6 +138,18 @@ data class TrackerCapabilities(
     val supportsNativeNews: Boolean,
 )
 
+val TrackerProvider.displayName: String
+    get() = when (this) {
+        TrackerProvider.MAL -> "MyAnimeList"
+        TrackerProvider.ANILIST -> "AniList"
+    }
+
+val TrackerProvider.shortName: String
+    get() = when (this) {
+        TrackerProvider.MAL -> "MAL"
+        TrackerProvider.ANILIST -> "AniList"
+    }
+
 val TrackerProvider.capabilities: TrackerCapabilities
     get() = when (this) {
         TrackerProvider.MAL -> TrackerCapabilities(

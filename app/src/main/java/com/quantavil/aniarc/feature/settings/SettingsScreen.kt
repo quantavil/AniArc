@@ -134,6 +134,7 @@ import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
+import com.quantavil.aniarc.core.domain.model.shortName
 import com.quantavil.aniarc.core.network.github.ReleaseUpdaterClient
 import timber.log.Timber
 
@@ -494,7 +495,9 @@ fun SettingsScreen(
             item(key = "group_content") {
                 val contentRowCount = if (prefs.showDubBadge) 7 else 5
                 val badgeLabels = buildList {
-                    if (prefs.showMalScoreBadge) add(stringResource(R.string.settings_library_cards_badge_short_mal))
+                    if (prefs.showMalScoreBadge) {
+                        add(stringResource(R.string.settings_library_cards_badge_short_mal, prefs.activeTracker.shortName))
+                    }
                     if (prefs.showUserScoreBadge) add(stringResource(R.string.settings_library_cards_badge_short_user))
                     if (prefs.showDubBadge) add(stringResource(R.string.settings_library_cards_badge_short_dub))
                 }

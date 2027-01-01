@@ -16,6 +16,7 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.model.StudioRef
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
@@ -94,6 +95,7 @@ data class DetailUiState(
     val activeTitleOverride: TitleLanguage? = null,
     val perTitleAccentEnabled: Boolean = true,
     val showDubBadge: Boolean = true,
+    val activeTracker: TrackerProvider = TrackerProvider.MAL,
     val selectedTab: DetailTab = DetailTab.OVERVIEW,
     val dubStatus: DubStatus = DubStatus.UNKNOWN,
     // Reviews

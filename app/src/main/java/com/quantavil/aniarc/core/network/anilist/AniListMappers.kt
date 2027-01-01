@@ -368,6 +368,7 @@ object AniListMappers {
                 imageUrl = staff.image?.large?.takeIf { it.isNotBlank() }
                     ?: staff.image?.medium?.takeIf { it.isNotBlank() },
                 language = staff.languageV2?.takeIf { it.isNotBlank() } ?: "Japanese",
+                url = staff.siteUrl?.takeIf { it.isNotBlank() } ?: "https://anilist.co/staff/${staff.id}",
             )
         }
         return MediaCharacter(
@@ -378,6 +379,7 @@ object AniListMappers {
             role = role,
             favorites = (node.favourites ?: 0).coerceAtLeast(0),
             voiceActors = voiceActors,
+            url = node.siteUrl?.takeIf { it.isNotBlank() } ?: "https://anilist.co/character/${node.id}",
         )
     }
 

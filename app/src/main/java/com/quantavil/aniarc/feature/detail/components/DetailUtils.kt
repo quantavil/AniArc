@@ -1,7 +1,13 @@
 package com.quantavil.aniarc.feature.detail.components
 
 import android.content.Context
+import androidx.annotation.StringRes
+import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.domain.model.MediaCharacter
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
+import com.quantavil.aniarc.core.domain.model.VoiceActorCredit
+import java.net.URI
 import java.net.URLEncoder
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
@@ -80,9 +86,58 @@ internal fun buildMalCastUrl(mediaType: MediaType, malId: Int): String {
     return "https://myanimelist.net/$segment/$malId/characters"
 }
 
+internal fun buildAniListCastUrl(mediaType: MediaType, anilistId: Int): String {
+    val segment = if (mediaType == MediaType.ANIME) "anime" else "manga"
+    return "https://anilist.co/$segment/$anilistId/characters"
+}
+
 internal fun buildMalCharacterUrl(malId: Int): String = "https://myanimelist.net/character/$malId"
 
 internal fun buildMalPersonUrl(malId: Int): String = "https://myanimelist.net/people/$malId"
+
+internal fun resolveCharacterUrl(character: MediaCharacter, activeTracker: TrackerProvider): String? {
+    character.url?.takeIf { it.isNotBlank() }?.let { return it }
+    return if (activeTracker == TrackerProvider.MAL && character.malId > 0) {
+        buildMalCharacterUrl(character.malId)
+    } else if (activeTracker == TrackerProvider.ANILIST && character.malId > 0) {
+        "https://anilist.co/character/${character.malId}"
+    } else {
+        null
+    }
+}
+
+internal fun resolveVoiceActorUrl(actor: VoiceActorCredit, activeTracker: TrackerProvider): String? {
+    actor.url?.takeIf { it.isNotBlank() }?.let { return it }
+    return if (activeTracker == TrackerProvider.MAL && actor.malId > 0) {
+        buildMalPersonUrl(actor.malId)
+    } else if (activeTracker == TrackerProvider.ANILIST && actor.malId > 0) {
+        "https://anilist.co/staff/${actor.malId}"
+    } else {
+        null
+    }
+}
+
+@StringRes
+internal fun resolveReviewSourceLabelRes(url: String?, fallbackProvider: TrackerProvider): Int {
+    val host = url?.let { runCatching { URI(it).host?.lowercase(Locale.US) }.getOrNull() }.orEmpty()
+    return when {
+        host.endsWith("anilist.co") -> R.string.detail_reviews_view_on_anilist
+        host.endsWith("myanimelist.net") -> R.string.detail_reviews_view_on_mal
+        fallbackProvider == TrackerProvider.ANILIST -> R.string.detail_reviews_view_on_anilist
+        else -> R.string.detail_reviews_view_on_mal
+    }
+}
+
+@StringRes
+internal fun resolveReviewOpenLabelRes(url: String?, fallbackProvider: TrackerProvider): Int {
+    val host = url?.let { runCatching { URI(it).host?.lowercase(Locale.US) }.getOrNull() }.orEmpty()
+    return when {
+        host.endsWith("anilist.co") -> R.string.detail_open_in_anilist
+        host.endsWith("myanimelist.net") -> R.string.detail_open_in_mal
+        fallbackProvider == TrackerProvider.ANILIST -> R.string.detail_open_in_anilist
+        else -> R.string.detail_open_in_mal
+    }
+}
 
 internal fun buildYouTubeSearchUrl(query: String): String {
     val encoded = URLEncoder.encode(query, Charsets.UTF_8.name())

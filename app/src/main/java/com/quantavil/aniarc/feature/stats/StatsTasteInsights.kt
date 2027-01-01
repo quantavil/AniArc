@@ -55,6 +55,7 @@ internal fun TasteInsightsSection(
     titleLanguage: TitleLanguage,
     onModeChange: (TasteInsightMode) -> Unit,
     onOpenDetail: OpenDetailCallback,
+    providerLabel: String = "MAL",
 ) {
     val activeMode = when {
         mode == TasteInsightMode.LIKED_MORE && stats.likedMoreThanMal.isEmpty() -> TasteInsightMode.RATED_LOWER
@@ -76,7 +77,7 @@ internal fun TasteInsightsSection(
                 .padding(horizontal = 20.dp),
         ) {
             Text(
-                text = stringResource(R.string.stats_section_taste),
+                text = stringResource(R.string.stats_section_taste, providerLabel),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier
@@ -105,6 +106,7 @@ internal fun TasteInsightsSection(
                 TasteDeltaCard(
                     deltaItem = entry,
                     titleLanguage = titleLanguage,
+                    providerLabel = providerLabel,
                     onClick = {
                         onOpenDetail(
                             entry.item.media.malId,
@@ -121,7 +123,12 @@ internal fun TasteInsightsSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TasteDeltaCard(deltaItem: RatingDeltaItem, titleLanguage: TitleLanguage, onClick: () -> Unit) {
+private fun TasteDeltaCard(
+    deltaItem: RatingDeltaItem,
+    titleLanguage: TitleLanguage,
+    providerLabel: String,
+    onClick: () -> Unit,
+) {
     val item = deltaItem.item
     val title = item.media.displayTitle(titleLanguage)
     val isPositive = deltaItem.delta >= 0f
@@ -198,7 +205,7 @@ private fun TasteDeltaCard(deltaItem: RatingDeltaItem, titleLanguage: TitleLangu
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = stringResource(R.string.stats_taste_mal_score, formatScore(deltaItem.communityScore)),
+                        text = stringResource(R.string.stats_taste_mal_score, providerLabel, formatScore(deltaItem.communityScore)),
                         style = MaterialTheme.typography.labelSmall.tabular(),
                         fontWeight = FontWeight.Medium,
                         color = OnScrimColor.copy(alpha = 0.9f),

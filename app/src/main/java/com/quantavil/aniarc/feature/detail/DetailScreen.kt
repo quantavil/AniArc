@@ -75,6 +75,7 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import com.quantavil.aniarc.core.domain.model.StudioRef
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.feature.detail.components.DetailLoadingSkeleton
 import com.quantavil.aniarc.feature.detail.components.DetailTopOverlayBar
 import com.quantavil.aniarc.feature.detail.components.FloatingQuickTrackPill
@@ -516,11 +517,30 @@ fun DetailScreen(
             val displayTitle = media?.displayTitle(state.effectiveTitleLanguage).orEmpty()
             val effectiveMalId = media?.malId?.takeIf { it > 0 } ?: malId.takeIf { it > 0 }
             val effectiveAniListId = media?.anilistId?.takeIf { it > 0 } ?: anilistId?.takeIf { it > 0 }
-            val externalUrl = remember(effectiveMalId, effectiveAniListId, mediaType) {
-                when {
-                    effectiveMalId != null -> buildMalMediaUrl(mediaType, effectiveMalId)
-                    effectiveAniListId != null -> buildAniListMediaUrl(mediaType, effectiveAniListId)
-                    else -> null
+            val externalUrl = remember(state.activeTracker, effectiveMalId, effectiveAniListId, mediaType) {
+                when (state.activeTracker) {
+                    TrackerProvider.ANILIST -> when {
+                        effectiveAniListId != null -> buildAniListMediaUrl(mediaType, effectiveAniListId)
+                        effectiveMalId != null -> buildMalMediaUrl(mediaType, effectiveMalId)
+                        else -> null
+                    }
+
+                    TrackerProvider.MAL -> when {
+                        effectiveMalId != null -> buildMalMediaUrl(mediaType, effectiveMalId)
+                        effectiveAniListId != null -> buildAniListMediaUrl(mediaType, effectiveAniListId)
+                        else -> null
+                    }
+                }
+            }
+            val openInAniList = externalUrl?.contains("anilist.co") == true
+            val onStudioClick: (StudioRef) -> Unit = { studio ->
+                if (studio.malId > 0) {
+                    onOpenEntity(
+                        MalEntityKind.PRODUCER,
+                        studio.malId,
+                        studio.name,
+                        "https://myanimelist.net/anime/producer/${studio.malId}",
+                    )
                 }
             }
 
@@ -555,16 +575,6 @@ fun DetailScreen(
                         }
 
                         media != null && wide -> {
-                            val onStudioClick: (StudioRef) -> Unit = { studio ->
-                                if (studio.malId > 0) {
-                                    onOpenEntity(
-                                        MalEntityKind.PRODUCER,
-                                        studio.malId,
-                                        studio.name,
-                                        "https://myanimelist.net/anime/producer/${studio.malId}",
-                                    )
-                                }
-                            }
                             WideDetailLayout(
                                 state = state,
                                 media = media,
@@ -624,16 +634,6 @@ fun DetailScreen(
                         }
 
                         media != null -> {
-                            val onStudioClick: (StudioRef) -> Unit = { studio ->
-                                if (studio.malId > 0) {
-                                    onOpenEntity(
-                                        MalEntityKind.PRODUCER,
-                                        studio.malId,
-                                        studio.name,
-                                        "https://myanimelist.net/anime/producer/${studio.malId}",
-                                    )
-                                }
-                            }
                             CompactDetailLayout(
                                 state = state,
                                 media = media,
@@ -708,7 +708,7 @@ fun DetailScreen(
                             onBack = onBack,
                             onShare = { externalUrl?.let { shareMedia(context, displayTitle, it) } },
                             onOpenInMal = { externalUrl?.let { openUrlSafely(context, it) } },
-                            openInAniList = effectiveMalId == null,
+                            openInAniList = openInAniList,
                             modifier = Modifier.onGloballyPositioned { coords ->
                                 topOverlayHeightPx = coords.size.height
                             },
@@ -815,6 +815,7 @@ fun DetailScreen(
                     reviews = activeReaderReviews,
                     initialIndex = readerInitialIndex,
                     mediaTitle = displayTitle,
+                    activeTracker = state.activeTracker,
                     onDismiss = { readerReviews = null },
                 )
             }

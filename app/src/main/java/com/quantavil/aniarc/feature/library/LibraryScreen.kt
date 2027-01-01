@@ -68,6 +68,8 @@ import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
+import com.quantavil.aniarc.core.domain.model.displayName
+import com.quantavil.aniarc.core.domain.model.shortName
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -258,6 +260,7 @@ fun LibraryScreen(
                                 ) {
                                     LibraryEmptySection(
                                         hasActiveFilters = hasActiveQueryOrFilters,
+                                        providerName = uiState.activeTracker.displayName,
                                         onClearFilters = {
                                             dismissSearch(clearQuery = true)
                                             viewModel.clearAllFilters()
@@ -357,6 +360,7 @@ fun LibraryScreen(
                                 item(key = "empty", contentType = "empty") {
                                     LibraryEmptySection(
                                         hasActiveFilters = hasActiveQueryOrFilters,
+                                        providerName = uiState.activeTracker.displayName,
                                         onClearFilters = {
                                             dismissSearch(clearQuery = true)
                                             viewModel.clearAllFilters()
@@ -423,6 +427,7 @@ fun LibraryScreen(
             matchCount = uiState.draftMatchCount,
             availableFormats = uiState.availableFormats,
             availableGenres = uiState.availableGenres,
+            providerLabel = uiState.activeTracker.shortName,
             onSortFieldSelect = viewModel::setDraftSortField,
             onToggleSortDirection = viewModel::toggleDraftSortDirection,
             onUseMalScoreChange = viewModel::setDraftUseMalScore,
@@ -474,7 +479,7 @@ fun LibraryScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LibraryEmptySection(hasActiveFilters: Boolean, onClearFilters: () -> Unit) {
+private fun LibraryEmptySection(hasActiveFilters: Boolean, providerName: String, onClearFilters: () -> Unit) {
     ExpressiveEmptyState(
         icon = if (hasActiveFilters) {
             Icons.Rounded.FilterListOff
@@ -484,9 +489,11 @@ private fun LibraryEmptySection(hasActiveFilters: Boolean, onClearFilters: () ->
         title = stringResource(
             if (hasActiveFilters) R.string.library_empty_filter_title else R.string.library_empty_status_title,
         ),
-        body = stringResource(
-            if (hasActiveFilters) R.string.library_empty_filter_body else R.string.library_empty_status_body,
-        ),
+        body = if (hasActiveFilters) {
+            stringResource(R.string.library_empty_filter_body)
+        } else {
+            stringResource(R.string.library_empty_status_body, providerName)
+        },
         action = {
             if (hasActiveFilters) {
                 FilledTonalButton(

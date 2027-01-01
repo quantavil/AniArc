@@ -86,6 +86,8 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
+import com.quantavil.aniarc.core.domain.model.shortName
 import com.quantavil.aniarc.feature.detail.components.buildYouTubeSearchUrl
 import com.quantavil.aniarc.feature.detail.components.formatCompactNumber
 import com.quantavil.aniarc.feature.detail.components.formatIsoDuration
@@ -124,6 +126,7 @@ internal fun OverviewTabContent(
     onOpenUrl: (String) -> Unit = {},
     onCopyText: (String) -> Unit = {},
     onPlayVideo: (MediaVideo) -> Unit = {},
+    activeTracker: TrackerProvider = TrackerProvider.MAL,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         if (!media.synopsis.isNullOrBlank()) {
@@ -221,6 +224,7 @@ internal fun OverviewTabContent(
                 endDate = endDate,
                 numScoringUsers = numScoringUsers,
                 ageRating = ageRating,
+                activeTracker = activeTracker,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
@@ -432,6 +436,7 @@ internal fun DetailMetadataSection(
     endDate: String? = null,
     numScoringUsers: Int? = null,
     ageRating: String? = null,
+    activeTracker: TrackerProvider = TrackerProvider.MAL,
 ) {
     val seasonYearValue = remember(media.season, media.releaseYear) {
         buildString {
@@ -477,7 +482,7 @@ internal fun DetailMetadataSection(
             add(media.totalVolumes.toString() to stringResource(R.string.detail_meta_volumes))
         } else if (size < 4) {
             media.meanScore?.takeIf { it > 0f }?.let {
-                add(formatScore(it) to stringResource(R.string.detail_meta_score))
+                add(formatScore(it) to stringResource(R.string.detail_meta_score, activeTracker.shortName))
             }
         }
     }

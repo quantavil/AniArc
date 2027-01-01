@@ -67,7 +67,7 @@
     <string name="detail_meta_per_ep_value">%1$dm</string>
     <string name="detail_meta_volumes">Volumes</string>
     <string name="detail_meta_status">Status</string>
-    <string name="detail_meta_score">MAL Score</string>
+    <string name="detail_meta_score">%1$s Score</string>
     <string name="detail_meta_rank">Rank</string>
     <string name="detail_meta_popular_short">Popular</string>
     <string name="detail_meta_members">Members</string>
@@ -81,7 +81,7 @@
 
     <!-- Reviews tab -->
     <string name="detail_reviews_empty_title">No reviews yet</string>
-    <string name="detail_reviews_empty_body">Community reviews from MyAnimeList will appear here once available.</string>
+    <string name="detail_reviews_empty_body">Community reviews from %1$s will appear here once available.</string>
     <string name="detail_reviews_filtered_empty_title">No matching reviews</string>
     <string name="detail_reviews_filtered_empty_body">Try clearing your score or tag filters to see more reviews.</string>
     <string name="detail_reviews_error_title">Could not load reviews</string>
@@ -90,6 +90,7 @@
     <string name="detail_reviews_score">%1$d/10</string>
     <string name="detail_reviews_ep_watched">Ep %1$d</string>
     <string name="detail_reviews_view_on_mal">View on MAL</string>
+    <string name="detail_reviews_view_on_anilist">View on AniList</string>
     <string name="detail_reviews_read_full">Read full review</string>
     <string name="detail_reviews_tag_preliminary">Preliminary</string>
     <string name="detail_reviews_tag_spoiler">Spoiler</string>
@@ -127,6 +128,7 @@
     <string name="detail_characters_view_list">Switch to list view</string>
     <string name="detail_characters_more_va">+%1$d VA</string>
     <string name="detail_characters_view_full_cast">View full cast on MAL</string>
+    <string name="detail_characters_view_full_cast_anilist">View full cast on AniList</string>
     <string name="detail_va_lang_jp">JP</string>
     <string name="detail_va_lang_en">EN</string>
     <string name="detail_va_lang_both">Both</string>

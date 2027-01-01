@@ -191,7 +191,13 @@ internal fun StatusBreakdownCard(
 }
 
 @Composable
-internal fun ScoreDistributionCard(stats: StatsSnapshot, selectedScore: Int?, onBarClick: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun ScoreDistributionCard(
+    stats: StatsSnapshot,
+    selectedScore: Int?,
+    onBarClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    providerLabel: String = "MAL",
+) {
     val totalRated = stats.scoreDistribution.values.sum()
     Surface(
         shape = RoundedCornerShape(28.dp),
@@ -214,6 +220,7 @@ internal fun ScoreDistributionCard(stats: StatsSnapshot, selectedScore: Int?, on
                         stringResource(
                             R.string.stats_score_summary,
                             formatScore(stats.meanScore),
+                            providerLabel,
                             formatScore(stats.communityMeanScore),
                             stats.unratedCount,
                         )

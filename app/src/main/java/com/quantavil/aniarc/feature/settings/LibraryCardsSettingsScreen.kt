@@ -90,6 +90,7 @@ import com.quantavil.aniarc.core.designsystem.theme.HeroScrimStart
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.shortName
 import com.quantavil.aniarc.core.domain.model.BadgeCorner
 import com.quantavil.aniarc.core.domain.model.CardBadgeConfig
 import com.quantavil.aniarc.core.domain.model.DubStatus
@@ -290,7 +291,10 @@ internal fun LibraryCardsSettingsContent(
                         index = 0,
                         count = 3,
                         icon = Icons.Rounded.Star,
-                        title = stringResource(R.string.settings_library_cards_badge_mal),
+                        title = stringResource(
+                            R.string.settings_library_cards_badge_mal,
+                            preferences.activeTracker.shortName,
+                        ),
                         subtitle = cornerRowSubtitle(
                             enabled = preferences.showMalScoreBadge,
                             corner = preferences.malScoreBadgeCorner,

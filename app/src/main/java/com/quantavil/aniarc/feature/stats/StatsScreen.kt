@@ -37,6 +37,7 @@ import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
+import com.quantavil.aniarc.core.domain.model.shortName
 
 @Composable
 fun StatsScreen(
@@ -174,12 +175,14 @@ internal fun StatsContent(
                     )
                 }
             } else {
+                val providerShort = uiState.activeTracker.shortName
                 // 2x2 KPI Summary Bento Grid (DailyAL-inspired compact overview)
                 item(key = "kpi_grid", contentType = "kpi_grid") {
                     StatsKpiGrid(
                         scope = uiState.selectedScope,
                         stats = stats,
                         totalTitles = totalTitles,
+                        providerLabel = providerShort,
                         modifier = Modifier.padding(horizontal = AniArcSpacing.ScreenHorizontal),
                     )
                 }
@@ -195,23 +198,25 @@ internal fun StatsContent(
                     )
                 }
 
-                // Score Distribution Card (with Your Mean vs MAL & unrated summary)
+                // Score Distribution Card (with Your Mean vs Provider & unrated summary)
                 item(key = "score_card", contentType = "score_card") {
                     ScoreDistributionCard(
                         stats = stats,
                         selectedScore = uiState.selectedScoreBar,
                         onBarClick = onToggleScoreBar,
+                        providerLabel = providerShort,
                         modifier = Modifier.padding(horizontal = AniArcSpacing.ScreenHorizontal),
                     )
                 }
 
-                // DailyAL-inspired "You vs MAL" Taste Insights (Liked More / Rated Lower)
+                // DailyAL-inspired "You vs Provider" Taste Insights (Liked More / Rated Lower)
                 if (stats.likedMoreThanMal.isNotEmpty() || stats.likedLessThanMal.isNotEmpty()) {
                     item(key = "taste_insights", contentType = "taste_insights") {
                         TasteInsightsSection(
                             stats = stats,
                             mode = uiState.tasteMode,
                             titleLanguage = uiState.titleLanguage,
+                            providerLabel = providerShort,
                             onModeChange = onSelectTasteMode,
                             onOpenDetail = onOpenDetail,
                         )

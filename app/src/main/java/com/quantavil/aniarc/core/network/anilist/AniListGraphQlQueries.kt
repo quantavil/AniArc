@@ -371,6 +371,7 @@ internal object AniListGraphQlQueries {
                     medium
                   }
                   favourites
+                  siteUrl
                 }
                 voiceActors(language: JAPANESE) {
                   id
@@ -382,6 +383,7 @@ internal object AniListGraphQlQueries {
                     medium
                   }
                   languageV2
+                  siteUrl
                 }
               }
             }

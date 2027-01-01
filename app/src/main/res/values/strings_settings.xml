@@ -74,10 +74,10 @@
     <string name="settings_library_cards_grid_columns">Grid Columns</string>
     <string name="settings_library_cards_cols_option">%1$d Col</string>
     <string name="settings_library_cards_section_badges">Card Badges</string>
-    <string name="settings_library_cards_badge_mal">MAL Score</string>
+    <string name="settings_library_cards_badge_mal">%1$s Score</string>
     <string name="settings_library_cards_badge_user">My Rating</string>
     <string name="settings_library_cards_badge_dub">Dub Badge</string>
-    <string name="settings_library_cards_badge_short_mal">MAL</string>
+    <string name="settings_library_cards_badge_short_mal">%1$s</string>
     <string name="settings_library_cards_badge_short_user">Rating</string>
     <string name="settings_library_cards_badge_short_dub">Dub</string>
     <string name="settings_library_cards_hidden">Hidden</string>
@@ -109,7 +109,7 @@
     <string name="settings_home_airing_this_week">Airing This Week</string>
     <string name="settings_home_airing_this_week_subtitle">Live airing countdowns</string>
     <string name="settings_home_suggested_anime">Suggested for You</string>
-    <string name="settings_home_suggested_anime_subtitle">Picks from your MAL history</string>
+    <string name="settings_home_suggested_anime_subtitle">Picks from your watch history</string>
     <string name="settings_home_upcoming_anime">Upcoming Anime</string>
     <string name="settings_home_upcoming_anime_subtitle">Titles premiering soon</string>
     <string name="settings_home_top_anime">Top Rated Anime</string>

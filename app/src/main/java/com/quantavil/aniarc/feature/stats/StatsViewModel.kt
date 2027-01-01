@@ -8,6 +8,7 @@ import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.StatsSnapshot
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -40,6 +41,7 @@ data class StatsUiState(
     val tasteMode: TasteInsightMode = TasteInsightMode.LIKED_MORE,
     val topRatedItems: ImmutableList<LibraryItem> = persistentListOf(),
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
+    val activeTracker: TrackerProvider = TrackerProvider.MAL,
 )
 
 private data class ComputedScopeStats(val stats: StatsSnapshot, val topRatedItems: List<LibraryItem>)
@@ -89,8 +91,8 @@ class StatsViewModel @Inject constructor(
         }
         .flowOn(Dispatchers.Default)
 
-    private val titleLangFlow = preferencesRepository.preferences
-        .map { it.titleLanguage }
+    private val displayPrefsFlow = preferencesRepository.preferences
+        .map { it.titleLanguage to it.activeTracker }
         .distinctUntilChanged()
 
     private val modesFlow = combine(
@@ -103,13 +105,14 @@ class StatsViewModel @Inject constructor(
     }
 
     private val initialTitleLanguage = preferencesRepository.currentPreferences?.titleLanguage ?: TitleLanguage.ENGLISH
+    private val initialTracker = preferencesRepository.currentPreferences?.activeTracker ?: TrackerProvider.MAL
 
     val uiState: StateFlow<StatsUiState> = combine(
         selectedScope,
         computedAllFlow,
         modesFlow,
-        titleLangFlow,
-    ) { scope, computedAll, modes, titleLang ->
+        displayPrefsFlow,
+    ) { scope, computedAll, modes, (titleLang, tracker) ->
         val computed = computedAll.byScope[scope] ?: ComputedScopeStats(StatsSnapshot(), emptyList())
         StatsUiState(
             isLoading = false,
@@ -121,6 +124,7 @@ class StatsViewModel @Inject constructor(
             tasteMode = modes.tasteMode,
             topRatedItems = computed.topRatedItems.toImmutableList(),
             titleLanguage = titleLang,
+            activeTracker = tracker,
         )
     }.flowOn(Dispatchers.Default)
         .stateIn(
@@ -129,6 +133,7 @@ class StatsViewModel @Inject constructor(
             initialValue = StatsUiState(
                 isLoading = true,
                 titleLanguage = initialTitleLanguage,
+                activeTracker = initialTracker,
             ),
         )
 

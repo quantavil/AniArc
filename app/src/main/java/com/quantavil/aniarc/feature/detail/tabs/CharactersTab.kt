@@ -64,14 +64,16 @@ import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.VoiceActorCredit
 import com.quantavil.aniarc.feature.detail.CharacterRoleFilter
 import com.quantavil.aniarc.feature.detail.VaLanguageFilter
 import com.quantavil.aniarc.feature.detail.components.CharacterCardSkeleton
+import com.quantavil.aniarc.feature.detail.components.buildAniListCastUrl
 import com.quantavil.aniarc.feature.detail.components.buildMalCastUrl
-import com.quantavil.aniarc.feature.detail.components.buildMalCharacterUrl
-import com.quantavil.aniarc.feature.detail.components.buildMalPersonUrl
 import com.quantavil.aniarc.feature.detail.components.formatCompactCount
+import com.quantavil.aniarc.feature.detail.components.resolveCharacterUrl
+import com.quantavil.aniarc.feature.detail.components.resolveVoiceActorUrl
 import java.util.Locale
 
 internal const val INITIAL_CHARACTERS_PREVIEW = 8
@@ -113,6 +115,8 @@ internal fun charactersSectionItemCount(
 
 internal fun LazyListScope.charactersSectionItems(
     malId: Int,
+    anilistId: Int? = null,
+    activeTracker: TrackerProvider = TrackerProvider.MAL,
     mediaType: MediaType,
     characters: List<MediaCharacter>,
     filteredCharacters: List<MediaCharacter>,
@@ -283,7 +287,9 @@ internal fun LazyListScope.charactersSectionItems(
                                 character = character,
                                 showVoiceActors = showVoiceActors,
                                 vaFilter = vaFilter,
-                                onCharacterClick = { onOpenUrl(buildMalCharacterUrl(character.malId)) },
+                                onCharacterClick = {
+                                    resolveCharacterUrl(character, activeTracker)?.let(onOpenUrl)
+                                },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -301,8 +307,12 @@ internal fun LazyListScope.charactersSectionItems(
                         character = character,
                         showVoiceActors = showVoiceActors,
                         vaFilter = vaFilter,
-                        onCharacterClick = { onOpenUrl(buildMalCharacterUrl(character.malId)) },
-                        onPersonClick = { personId -> onOpenUrl(buildMalPersonUrl(personId)) },
+                        onCharacterClick = {
+                            resolveCharacterUrl(character, activeTracker)?.let(onOpenUrl)
+                        },
+                        onPersonClick = { actor ->
+                            resolveVoiceActorUrl(actor, activeTracker)?.let(onOpenUrl)
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)
@@ -347,7 +357,19 @@ internal fun LazyListScope.charactersSectionItems(
                 }
             }
 
-            if (characters.size >= 40 && (showAll || filteredCharacters.size <= INITIAL_CHARACTERS_PREVIEW)) {
+            val fullCastAction = when {
+                activeTracker == TrackerProvider.ANILIST && anilistId != null && anilistId > 0 ->
+                    buildAniListCastUrl(mediaType, anilistId) to R.string.detail_characters_view_full_cast_anilist
+
+                malId > 0 ->
+                    buildMalCastUrl(mediaType, malId) to R.string.detail_characters_view_full_cast
+
+                anilistId != null && anilistId > 0 ->
+                    buildAniListCastUrl(mediaType, anilistId) to R.string.detail_characters_view_full_cast_anilist
+
+                else -> null
+            }
+            if (fullCastAction != null && characters.size >= 40 && (showAll || filteredCharacters.size <= INITIAL_CHARACTERS_PREVIEW)) {
                 item(key = "characters_mal_footer") {
                     Box(
                         contentAlignment = Alignment.Center,
@@ -356,10 +378,10 @@ internal fun LazyListScope.charactersSectionItems(
                             .padding(top = 4.dp, bottom = 8.dp),
                     ) {
                         FilledTonalButton(
-                            onClick = { onOpenUrl(buildMalCastUrl(mediaType, malId)) },
+                            onClick = { onOpenUrl(fullCastAction.first) },
                             shape = AniArcShapeTokens.Pill,
                         ) {
-                            Text(stringResource(R.string.detail_characters_view_full_cast))
+                            Text(stringResource(fullCastAction.second))
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
@@ -381,7 +403,7 @@ private fun CharacterVaCard(
     showVoiceActors: Boolean,
     vaFilter: VaLanguageFilter,
     onCharacterClick: () -> Unit,
-    onPersonClick: (Int) -> Unit,
+    onPersonClick: (VoiceActorCredit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val matchingVas = remember(character.voiceActors, vaFilter) {
@@ -493,7 +515,7 @@ private fun CharacterVaCard(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { onPersonClick(primaryVa.malId) }
+                                .clickable { onPersonClick(primaryVa) }
                                 .padding(2.dp),
                         ) {
                             Column(
@@ -571,7 +593,7 @@ private fun CharacterVaCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { onPersonClick(actor.malId) }
+                                .clickable { onPersonClick(actor) }
                                 .padding(horizontal = 4.dp, vertical = 2.dp),
                         ) {
                             Column(

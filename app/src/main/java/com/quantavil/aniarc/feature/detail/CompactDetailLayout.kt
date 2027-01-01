@@ -183,6 +183,7 @@ internal fun CompactDetailLayout(
                 onOpenUrl = onOpenUrl,
                 onCopyText = onCopyText,
                 onPlayVideo = onPlayVideo,
+                activeTracker = state.activeTracker,
             )
         }
 
@@ -197,6 +198,7 @@ internal fun CompactDetailLayout(
             selectedTag = selectedReviewTag,
             expanded = reviewsExpanded,
             preliminaryTag = preliminaryTag,
+            activeTracker = state.activeTracker,
             onSortChange = onReviewSortChange,
             onScoreChange = onReviewScoreChange,
             onTagChange = onReviewTagChange,
@@ -210,6 +212,8 @@ internal fun CompactDetailLayout(
         // Characters section (anchor + bounded preview + expand toggle)
         charactersSectionItems(
             malId = media.malId,
+            anilistId = media.anilistId,
+            activeTracker = state.activeTracker,
             mediaType = media.mediaType,
             characters = state.characters,
             filteredCharacters = filteredCharacters,

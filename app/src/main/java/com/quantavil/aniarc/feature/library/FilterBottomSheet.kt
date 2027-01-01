@@ -93,6 +93,7 @@ fun FilterBottomSheet(
     onApply: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    providerLabel: String = "MAL",
 ) {
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
@@ -191,7 +192,7 @@ fun FilterBottomSheet(
                             ) {
                                 pair.forEach { field ->
                                     SortOptionPill(
-                                        label = sortFieldLabel(field),
+                                        label = sortFieldLabel(field, providerLabel),
                                         selected = draftFilter.sortField == field,
                                         onClick = { onSortFieldSelect(field) },
                                         modifier = Modifier.weight(1f),
@@ -226,20 +227,18 @@ fun FilterBottomSheet(
                         SectionHeading(text = stringResource(R.string.library_filter_score_range))
                         CompactSegmentedToggle(
                             leftLabel = stringResource(R.string.library_filter_my_score),
-                            rightLabel = stringResource(R.string.library_filter_mal_score),
+                            rightLabel = stringResource(R.string.library_filter_mal_score, providerLabel),
                             isLeftSelected = !draftFilter.useMalScoreForRange,
                             onSelectLeft = { onUseMalScoreChange(false) },
                             onSelectRight = { onUseMalScoreChange(true) },
                         )
                     }
                     RangeFilterSlider(
-                        label = stringResource(
-                            if (draftFilter.useMalScoreForRange) {
-                                R.string.library_filter_mal_score
-                            } else {
-                                R.string.library_filter_my_score
-                            },
-                        ),
+                        label = if (draftFilter.useMalScoreForRange) {
+                            stringResource(R.string.library_filter_mal_score, providerLabel)
+                        } else {
+                            stringResource(R.string.library_filter_my_score)
+                        },
                         value = activeScore.first.toFloat()..activeScore.last.toFloat(),
                         onValueChange = { floatRange ->
                             val start = floatRange.start.roundToInt().coerceIn(defaultScore.first, defaultScore.last)
@@ -537,10 +536,10 @@ private fun CompactFilterChip(label: String, selected: Boolean, onClick: () -> U
 }
 
 @Composable
-private fun sortFieldLabel(field: SortField): String = when (field) {
+private fun sortFieldLabel(field: SortField, providerLabel: String): String = when (field) {
     SortField.LAST_UPDATED -> stringResource(R.string.library_sort_last_updated)
     SortField.MY_SCORE -> stringResource(R.string.library_sort_my_score)
-    SortField.MAL_SCORE -> stringResource(R.string.library_sort_mal_score)
+    SortField.MAL_SCORE -> stringResource(R.string.library_sort_mal_score, providerLabel)
     SortField.TITLE -> stringResource(R.string.library_sort_title)
     SortField.PROGRESS_PERCENT -> stringResource(R.string.library_sort_progress_percent)
     SortField.RELEASE_YEAR -> stringResource(R.string.library_sort_release_year)

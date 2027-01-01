@@ -12,7 +12,7 @@
     <string name="stats_kpi_reading">Reading Progress</string>
     <string name="stats_kpi_volumes_sub">%1$s volumes</string>
     <string name="stats_kpi_mean_score">Mean Score</string>
-    <string name="stats_kpi_vs_mal">%1$s vs MAL</string>
+    <string name="stats_kpi_vs_mal">%1$s vs %2$s</string>
     <string name="stats_kpi_no_scores">No scores yet</string>
     <string name="stats_kpi_rated">Rated</string>
     <string name="stats_kpi_unrated_sub">%1$d unrated</string>
@@ -36,7 +36,7 @@
     <string name="stats_days_value">%1$.1fd</string>
 
     <string name="stats_section_scores">Score Distribution</string>
-    <string name="stats_score_summary">Mean %1$s • MAL %2$s • %3$d unrated</string>
+    <string name="stats_score_summary">Mean %1$s • %2$s %3$s • %4$d unrated</string>
     <string name="stats_score_summary_basic">Mean %1$s • %2$d unrated</string>
     <string name="stats_section_genres">Genres</string>
     <string name="stats_section_formats">Formats</string>
@@ -44,11 +44,11 @@
     <string name="stats_section_authors">Top Authors</string>
     <string name="stats_section_creators">Studios &amp; Authors</string>
     <string name="stats_section_eras">Release Eras</string>
-    <string name="stats_section_taste">You vs MAL</string>
+    <string name="stats_section_taste">You vs %1$s</string>
     <string name="stats_taste_liked_more">Liked More</string>
     <string name="stats_taste_rated_lower">Rated Lower</string>
     <string name="stats_taste_your_score">You %1$d</string>
-    <string name="stats_taste_mal_score">MAL %1$s</string>
+    <string name="stats_taste_mal_score">%1$s %2$s</string>
     <string name="stats_section_top_titles">Top Rated</string>
     <string name="stats_genre_avg_format">Avg %1$s</string>
 

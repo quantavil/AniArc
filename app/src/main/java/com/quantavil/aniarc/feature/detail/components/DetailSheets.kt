@@ -66,6 +66,7 @@ import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -219,7 +220,13 @@ internal fun TitleLanguagePickerSheet(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun ReviewReaderSheet(reviews: List<MediaReview>, initialIndex: Int, mediaTitle: String, onDismiss: () -> Unit) {
+internal fun ReviewReaderSheet(
+    reviews: List<MediaReview>,
+    initialIndex: Int,
+    mediaTitle: String,
+    activeTracker: TrackerProvider = TrackerProvider.MAL,
+    onDismiss: () -> Unit,
+) {
     if (reviews.isEmpty()) {
         LaunchedEffect(Unit) { onDismiss() }
         return
@@ -291,7 +298,7 @@ internal fun ReviewReaderSheet(reviews: List<MediaReview>, initialIndex: Int, me
                     IconButton(onClick = { openUrlSafely(context, reviewUrl) }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = stringResource(R.string.detail_open_in_mal),
+                            contentDescription = stringResource(resolveReviewOpenLabelRes(reviewUrl, activeTracker)),
                         )
                     }
                 }
@@ -517,7 +524,7 @@ internal fun ReviewReaderSheet(reviews: List<MediaReview>, initialIndex: Int, me
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 Text(
-                                    text = stringResource(R.string.detail_reviews_view_on_mal),
+                                    text = stringResource(resolveReviewSourceLabelRes(review.url, activeTracker)),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                 )

@@ -142,6 +142,7 @@ internal fun WideDetailLayout(
                 endDate = state.endDate,
                 numScoringUsers = state.numScoringUsers,
                 ageRating = state.ageRating,
+                activeTracker = state.activeTracker,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
@@ -208,6 +209,7 @@ internal fun WideDetailLayout(
                         onOpenUrl = onOpenUrl,
                         onCopyText = onCopyText,
                         onPlayVideo = onPlayVideo,
+                        activeTracker = state.activeTracker,
                     )
                 }
 
@@ -222,6 +224,7 @@ internal fun WideDetailLayout(
                     selectedTag = selectedReviewTag,
                     expanded = reviewsExpanded,
                     preliminaryTag = preliminaryTag,
+                    activeTracker = state.activeTracker,
                     onSortChange = onReviewSortChange,
                     onScoreChange = onReviewScoreChange,
                     onTagChange = onReviewTagChange,
@@ -235,6 +238,8 @@ internal fun WideDetailLayout(
                 // Characters section
                 charactersSectionItems(
                     malId = media.malId,
+                    anilistId = media.anilistId,
+                    activeTracker = state.activeTracker,
                     mediaType = media.mediaType,
                     characters = state.characters,
                     filteredCharacters = filteredCharacters,

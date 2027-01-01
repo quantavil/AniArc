@@ -15,6 +15,7 @@ import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.SortField
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.repository.DubRepository
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
@@ -63,6 +64,7 @@ data class LibraryUiState(
     val isFilterSheetOpen: Boolean = false,
     val draftFilter: FilterState = FilterState(status = ListStatus.CURRENT),
     val draftMatchCount: Int = 0,
+    val activeTracker: TrackerProvider = TrackerProvider.MAL,
 )
 
 sealed interface LibraryUiEvent {
@@ -105,6 +107,7 @@ class LibraryViewModel @Inject constructor(
                     ),
                     dubLanguage = prefs.dubLanguage,
                     dubConfidence = prefs.dubConfidence,
+                    activeTracker = prefs.activeTracker,
                 )
             }
             .distinctUntilChanged(),
@@ -210,6 +213,7 @@ class LibraryViewModel @Inject constructor(
             isFilterSheetOpen = isSheetOpen,
             draftFilter = effectiveDraft,
             draftMatchCount = draftCount,
+            activeTracker = prefs.activeTracker,
         )
     }.flowOn(Dispatchers.Default)
         .stateIn(
@@ -230,6 +234,7 @@ class LibraryViewModel @Inject constructor(
                     showDubBadge = initialPrefs?.showDubBadge ?: true,
                     dubBadgeCorner = initialPrefs?.dubBadgeCorner ?: BadgeCorner.BOTTOM_START,
                 ),
+                activeTracker = initialPrefs?.activeTracker ?: TrackerProvider.MAL,
             ),
         )
 
@@ -471,6 +476,7 @@ class LibraryViewModel @Inject constructor(
         val badgeConfig: CardBadgeConfig,
         val dubLanguage: DubLanguage,
         val dubConfidence: DubConfidence,
+        val activeTracker: TrackerProvider,
     )
 
     companion object {

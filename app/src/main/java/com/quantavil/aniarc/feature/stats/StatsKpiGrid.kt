@@ -38,14 +38,20 @@ import com.quantavil.aniarc.core.domain.model.StatsSnapshot
 import kotlin.math.roundToInt
 
 @Composable
-internal fun StatsKpiGrid(scope: MediaType?, stats: StatsSnapshot, totalTitles: Int, modifier: Modifier = Modifier) {
+internal fun StatsKpiGrid(
+    scope: MediaType?,
+    stats: StatsSnapshot,
+    totalTitles: Int,
+    modifier: Modifier = Modifier,
+    providerLabel: String = "MAL",
+) {
     val completed = stats.statusCounts[ListStatus.COMPLETED] ?: 0
     val completedPct = if (totalTitles > 0) ((completed * 100f) / totalTitles).roundToInt() else 0
     val ratedCount = (totalTitles - stats.unratedCount).coerceAtLeast(0)
     val ratedPct = if (totalTitles > 0) ((ratedCount * 100f) / totalTitles).roundToInt() else 0
     val meanText = if (stats.meanScore > 0f) formatScore(stats.meanScore) else "—"
     val biasText = if (stats.communityMeanScore > 0f && stats.meanScore > 0f) {
-        stringResource(R.string.stats_kpi_vs_mal, formatSignedDelta(stats.scoreBias, decimals = 2))
+        stringResource(R.string.stats_kpi_vs_mal, formatSignedDelta(stats.scoreBias, decimals = 2), providerLabel)
     } else {
         stringResource(R.string.stats_kpi_no_scores)
     }

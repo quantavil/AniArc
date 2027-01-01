@@ -23,7 +23,7 @@
     <string name="library_sync_failed_cd">Sync failed</string>
 
     <string name="library_empty_status_title">No items in this status</string>
-    <string name="library_empty_status_body">Titles you add to this list will appear here and sync with MyAnimeList.</string>
+    <string name="library_empty_status_body">Titles you add to this list will appear here and sync with %1$s.</string>
     <string name="library_empty_filter_title">No matches for current filters</string>
     <string name="library_empty_filter_body">Try clearing your search query or adjusting the active filter ranges.</string>
     <string name="library_clear_filters">Clear Filters</string>
@@ -34,7 +34,7 @@
     <string name="library_filter_sort_desc">Descending</string>
     <string name="library_filter_score_range">Score Range</string>
     <string name="library_filter_my_score">My Score</string>
-    <string name="library_filter_mal_score">MAL Score</string>
+    <string name="library_filter_mal_score">%1$s Score</string>
     <string name="library_filter_year_range">Release Year</string>
     <string name="library_filter_formats">Formats</string>
     <string name="library_filter_genres">Genres</string>
@@ -48,7 +48,7 @@
 
     <string name="library_sort_last_updated">Last Updated</string>
     <string name="library_sort_my_score">My Score</string>
-    <string name="library_sort_mal_score">MAL Score</string>
+    <string name="library_sort_mal_score">%1$s Score</string>
     <string name="library_sort_title">Title</string>
     <string name="library_sort_progress_percent">Progress %</string>
     <string name="library_sort_release_year">Release Year</string>

@@ -202,6 +202,7 @@ data class AniListStaffNodeDto(
     val name: AniListNameDto? = null,
     val image: AniListImageDto? = null,
     val languageV2: String? = null,
+    val siteUrl: String? = null,
 )
 
 @Serializable
@@ -210,6 +211,7 @@ data class AniListCharacterNodeDto(
     val name: AniListNameDto? = null,
     val image: AniListImageDto? = null,
     val favourites: Int? = null,
+    val siteUrl: String? = null,
 )
 
 @Serializable

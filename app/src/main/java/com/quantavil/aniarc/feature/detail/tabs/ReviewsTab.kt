@@ -75,6 +75,9 @@ import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.ReviewReactions
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
+import com.quantavil.aniarc.core.domain.model.displayName
+import com.quantavil.aniarc.feature.detail.components.resolveReviewSourceLabelRes
 import com.quantavil.aniarc.feature.detail.ReviewSort
 import com.quantavil.aniarc.feature.detail.components.ReviewCardSkeleton
 import com.quantavil.aniarc.feature.detail.components.formatCompactCount
@@ -186,6 +189,7 @@ internal fun LazyListScope.reviewsSectionItems(
     selectedTag: String?,
     expanded: Boolean,
     preliminaryTag: String,
+    activeTracker: TrackerProvider = TrackerProvider.MAL,
     onSortChange: (ReviewSort) -> Unit,
     onScoreChange: (Int?) -> Unit,
     onTagChange: (String?) -> Unit,
@@ -286,7 +290,7 @@ internal fun LazyListScope.reviewsSectionItems(
                 ExpressiveEmptyState(
                     icon = Icons.Rounded.RateReview,
                     title = stringResource(R.string.detail_reviews_empty_title),
-                    body = stringResource(R.string.detail_reviews_empty_body),
+                    body = stringResource(R.string.detail_reviews_empty_body, activeTracker.displayName),
                 )
             }
         }
@@ -323,6 +327,7 @@ internal fun LazyListScope.reviewsSectionItems(
             ) { index, review ->
                 ReviewCard(
                     review = review,
+                    activeTracker = activeTracker,
                     onOpenUrl = onOpenUrl,
                     onReadFull = { onOpenReader(filteredReviews, index) },
                     modifier = Modifier
@@ -593,7 +598,13 @@ private fun ReviewsSummaryStrip(count: Int, averageScore: Float?, recommendedPer
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ReviewCard(review: MediaReview, onOpenUrl: (String) -> Unit, onReadFull: () -> Unit, modifier: Modifier = Modifier) {
+private fun ReviewCard(
+    review: MediaReview,
+    activeTracker: TrackerProvider,
+    onOpenUrl: (String) -> Unit,
+    onReadFull: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var spoilerRevealed by remember(review.malId) { mutableStateOf(!review.isSpoiler) }
     var hasOverflow by remember(review.malId, review.reviewText) { mutableStateOf(false) }
 
@@ -890,7 +901,7 @@ private fun ReviewCard(review: MediaReview, onOpenUrl: (String) -> Unit, onReadF
                         modifier = Modifier.heightIn(min = 32.dp),
                     ) {
                         Text(
-                            text = stringResource(R.string.detail_reviews_view_on_mal),
+                            text = stringResource(resolveReviewSourceLabelRes(url, activeTracker)),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
