@@ -138,9 +138,21 @@ class MediaRepositoryImpl @Inject constructor(
         .flatMapLatest { provider -> userEntryDao.observeVisibleById(provider, malId, type) }
         .map { it?.toDomain() }
 
+    override fun observeEntryByKey(mediaKey: String, type: MediaType): Flow<UserEntry?> = activeProviderFlow()
+        .flatMapLatest { provider -> userEntryDao.observeVisibleByKey(provider, mediaKey, type) }
+        .map { it?.toDomain() }
+
     override fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?> = mediaDao.observeById(malId, type).map { it?.toDomain() }
 
+    override fun observeMediaItemByKey(mediaKey: String, type: MediaType): Flow<MediaItem?> = mediaDao
+        .observeByKey(mediaKey, type)
+        .map { it?.toDomain() }
+
     override fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?> = enrichmentDao.observeById(malId, type).map { it?.toDomain() }
+
+    override fun observeEnrichmentByKey(mediaKey: String, type: MediaType): Flow<AiringEnrichment?> = enrichmentDao
+        .observeByKey(mediaKey, type)
+        .map { it?.toDomain() }
 
     override fun observeAllEnrichmentsMap(): Flow<Map<Pair<Int, MediaType>, AiringEnrichment>> = enrichmentDao.observeAll().map { rows ->
         rows.mapNotNull { row ->
@@ -157,6 +169,10 @@ class MediaRepositoryImpl @Inject constructor(
 
     override fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>> = relationDao.observeForMedia(malId, type).map { list -> list.map { it.toDomain() } }
 
+    override fun observeRelationsByKey(mediaKey: String, type: MediaType): Flow<List<MediaRelation>> = relationDao
+        .observeForMediaKey(mediaKey, type)
+        .map { list -> list.map { it.toDomain() } }
+
     override fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>> = activeProviderFlow()
         .flatMapLatest { provider -> userEntryDao.observeVisibleByType(provider, type) }
         .map { list ->
@@ -171,44 +187,35 @@ class MediaRepositoryImpl @Inject constructor(
         .flowOn(Dispatchers.Default)
 
     override suspend fun getMediaDetail(malId: Int, type: MediaType): Result<MediaDetail> {
-        val provider = activeProvider()
         val existingMediaForIds = mediaDao.getById(malId, type)?.toDomain()
-        val mediaKey = MediaKey.forMal(malId)
+        val mediaKey = MediaKey.forMal(malId).value
         val externalIds = ExternalIds(
             malId = malId,
             anilistId = existingMediaForIds?.anilistId,
         )
-        val remote = trackerRegistry.requireService(provider).fetchMediaDetail(mediaKey, externalIds, type)
+        return getMediaDetailByKey(mediaKey = mediaKey, externalIds = externalIds, type = type)
+    }
+
+    override suspend fun getMediaDetailByKey(
+        mediaKey: String,
+        externalIds: ExternalIds,
+        type: MediaType,
+    ): Result<MediaDetail> {
+        val existingMediaForIds = mediaDao.getByKey(mediaKey, type)?.toDomain()
+        val resolvedIds = resolveDetailExternalIds(mediaKey, externalIds, existingMediaForIds)
+        val provider = resolveDetailProvider(activeProvider(), resolvedIds)
+        val remote = trackerRegistry.requireService(provider).fetchMediaDetail(
+            mediaKey = MediaKey(mediaKey),
+            externalIds = resolvedIds,
+            type = type,
+        )
         if (remote.isSuccess) {
-            val detail = remote.getOrThrow()
-            val effectiveMediaKey = resolveMediaKey(detail.media.mediaKey, detail.media.malId, detail.media.anilistId)
-            val existingEnrich = enrichmentDao.getByKey(effectiveMediaKey, type)?.toDomain()
-            val effectiveEnrich = MediaMergePolicy.pickFresherEnrichment(existingEnrich, detail.enrichment)
-            val mergedMedia = database.withTransaction {
-                val existingMedia = mediaDao.getByKey(effectiveMediaKey, type)?.toDomain()
-                val merged = MediaMergePolicy.mergeMediaPreservingRichFields(existingMedia, detail.media)
-                    .copy(mediaKey = effectiveMediaKey)
-                mediaDao.upsert(MediaEntity.fromDomain(merged))
-                if (effectiveEnrich != null && effectiveEnrich !== existingEnrich) {
-                    enrichmentDao.upsertAll(
-                        listOf(EnrichmentEntity.fromDomain(effectiveEnrich.copy(mediaKey = effectiveMediaKey))),
-                    )
-                }
-                relationDao.deleteForMediaKey(effectiveMediaKey, type)
-                if (detail.relations.isNotEmpty()) {
-                    relationDao.upsertAll(detail.relations.map { RelationEntity.fromDomain(it) })
-                }
-                if (detail.recommendations.isNotEmpty()) {
-                    chunkedStore.mergeAndUpsertMedia(detail.recommendations)
-                }
-                merged
-            }
-            return Result.success(detail.copy(media = mergedMedia, enrichment = effectiveEnrich))
+            return Result.success(persistRemoteDetail(type, remote.getOrThrow()))
         }
-        val localMedia = mediaDao.getById(malId, type)?.toDomain()
+        val localMedia = mediaDao.getByKey(mediaKey, type)?.toDomain()
             ?: return Result.failure(remote.exceptionOrNull() ?: NoSuchElementException("Detail unavailable offline"))
-        val localEnrich = enrichmentDao.getById(malId, type)?.toDomain()
-        val localRelations = relationDao.getForMedia(malId, type).map { it.toDomain() }
+        val localEnrich = enrichmentDao.getByKey(mediaKey, type)?.toDomain()
+        val localRelations = relationDao.getForMediaKey(mediaKey, type).map { it.toDomain() }
         return Result.success(
             MediaDetail(
                 media = localMedia,
@@ -218,15 +225,67 @@ class MediaRepositoryImpl @Inject constructor(
         )
     }
 
+    private fun resolveDetailExternalIds(
+        mediaKey: String,
+        externalIds: ExternalIds,
+        existingMedia: MediaItem?,
+    ): ExternalIds {
+        val parsedKey = MediaKey(mediaKey)
+        return ExternalIds(
+            malId = externalIds.malId ?: existingMedia?.malId?.takeIf { it > 0 } ?: parsedKey.malIdOrNull(),
+            anilistId = externalIds.anilistId ?: existingMedia?.anilistId?.takeIf { it > 0 } ?: parsedKey.anilistIdOrNull(),
+        )
+    }
+
+    private fun resolveDetailProvider(
+        preferredProvider: TrackerProvider,
+        resolvedIds: ExternalIds,
+    ): TrackerProvider = if (preferredProvider == TrackerProvider.MAL && !resolvedIds.hasMalId() && resolvedIds.hasAniListId()) {
+        TrackerProvider.ANILIST
+    } else {
+        preferredProvider
+    }
+
+    private suspend fun persistRemoteDetail(type: MediaType, detail: MediaDetail): MediaDetail {
+        val effectiveMediaKey = resolveMediaKey(detail.media.mediaKey, detail.media.malId, detail.media.anilistId)
+        val existingEnrich = enrichmentDao.getByKey(effectiveMediaKey, type)?.toDomain()
+        val effectiveEnrich = MediaMergePolicy.pickFresherEnrichment(existingEnrich, detail.enrichment)
+        val mergedMedia = database.withTransaction {
+            val existingMedia = mediaDao.getByKey(effectiveMediaKey, type)?.toDomain()
+            val merged = MediaMergePolicy.mergeMediaPreservingRichFields(existingMedia, detail.media)
+                .copy(mediaKey = effectiveMediaKey)
+            mediaDao.upsert(MediaEntity.fromDomain(merged))
+            if (effectiveEnrich != null && effectiveEnrich !== existingEnrich) {
+                enrichmentDao.upsertAll(
+                    listOf(EnrichmentEntity.fromDomain(effectiveEnrich.copy(mediaKey = effectiveMediaKey))),
+                )
+            }
+            relationDao.deleteForMediaKey(effectiveMediaKey, type)
+            if (detail.relations.isNotEmpty()) {
+                relationDao.upsertAll(detail.relations.map { RelationEntity.fromDomain(it) })
+            }
+            if (detail.recommendations.isNotEmpty()) {
+                chunkedStore.mergeAndUpsertMedia(detail.recommendations)
+            }
+            merged
+        }
+        return detail.copy(media = mergedMedia, enrichment = effectiveEnrich)
+    }
+
     override suspend fun incrementProgress(malId: Int, type: MediaType): Result<ProgressUpdateResult> {
+        val provider = activeProvider()
+        val mediaKey = userEntryDao.getByIdIncludingPending(provider, malId, type)?.mediaKey
+            ?: MediaKey.forMal(malId).value
+        return incrementProgressByKey(mediaKey = mediaKey, type = type)
+    }
+
+    override suspend fun incrementProgressByKey(mediaKey: String, type: MediaType): Result<ProgressUpdateResult> {
         val capturedEpoch = syncEngine.currentSessionEpoch()
         val prefs = preferencesRepository.preferences.first()
         val provider = prefs.activeTracker
         if (syncEngine.currentSessionEpoch() != capturedEpoch) {
             return Result.failure(AuthRequiredException("Session changed"))
         }
-        val mediaKey = userEntryDao.getByIdIncludingPending(provider, malId, type)?.mediaKey
-            ?: MediaKey.forMal(malId).value
         val today = LocalDate.now().format(DateFormatters.STRICT_ISO_DATE)
         val result = syncEngine.withEntryLock(provider, mediaKey, type) {
             database.withTransaction {
@@ -234,67 +293,88 @@ class MediaRepositoryImpl @Inject constructor(
                     return@withTransaction null
                 }
                 syncEngine.recordMutatedKeyDuringSync(provider, mediaKey, type)
-                val existingEntity = userEntryDao.getByIdIncludingPending(provider, malId, type)
+                val existingEntity = userEntryDao.getByKeyIncludingPending(provider, mediaKey, type)
                     ?: return@withTransaction null
                 if (existingEntity.syncState == SyncState.PENDING_DELETE) {
                     return@withTransaction null
                 }
                 val previous = existingEntity.toDomain()
                 val media = mediaDao.getByKey(existingEntity.mediaKey, type)
-                val totalUnits = media?.totalUnits?.takeIf { it > 0 }
-                val nextProgressRaw = previous.progress + 1
-                val nextProgress = if (totalUnits != null) nextProgressRaw.coerceAtMost(totalUnits) else nextProgressRaw
-
-                var nextStatus = previous.status
-                var startDate = previous.startDate
-                var finishDate = previous.finishDate
-                var movedToCurrent = false
-                var autoCompleted = false
-
-                if (previous.status == ListStatus.PLANNING && nextProgress == 1) {
-                    nextStatus = ListStatus.CURRENT
-                    movedToCurrent = true
-                    if (prefs.autoStartDate && startDate.isNullOrBlank()) {
-                        startDate = today
-                    }
-                }
-                if (prefs.autoComplete && totalUnits != null && nextProgress >= totalUnits && previous.status != ListStatus.COMPLETED) {
-                    nextStatus = ListStatus.COMPLETED
-                    autoCompleted = true
-                    if (finishDate.isNullOrBlank()) {
-                        finishDate = today
-                    }
-                }
-
-                val updated = previous.copy(
-                    status = nextStatus,
-                    progress = nextProgress,
-                    startDate = startDate,
-                    finishDate = finishDate,
-                    updatedAtEpochMs = System.currentTimeMillis(),
-                    syncState = SyncState.PENDING_UPDATE,
-                    mutationVersion = existingEntity.mutationVersion + 1L,
-                    retryCount = 0,
-                    lastSyncError = null,
+                val progressResult = computeIncrementResult(
+                    previous = previous,
+                    existingEntity = existingEntity,
+                    totalUnits = media?.totalUnits?.takeIf { it > 0 },
                     provider = provider,
-                    remoteEntryId = previous.remoteEntryId,
-                    isRepeating = previous.isRepeating,
-                    isPrivate = previous.isPrivate,
-                    mediaKey = existingEntity.mediaKey,
+                    today = today,
+                    autoStartDate = prefs.autoStartDate,
+                    autoCompleteEnabled = prefs.autoComplete,
                 )
-                userEntryDao.upsert(UserEntryEntity.fromDomain(updated))
-                ProgressUpdateResult(
-                    updatedEntry = updated,
-                    previousEntry = previous,
-                    autoCompleted = autoCompleted,
-                    movedToCurrent = movedToCurrent,
-                )
+                userEntryDao.upsert(UserEntryEntity.fromDomain(progressResult.updatedEntry))
+                progressResult
             }
-        } ?: return Result.failure(NoSuchElementException("Entry ($type, $malId) not found"))
+        } ?: return Result.failure(NoSuchElementException("Entry ($type, $mediaKey) not found"))
 
         widgetRefresher.refreshContinueWidget()
         val syncedEntry = syncEngine.pushEntryImmediate(result.updatedEntry, capturedEpoch)
         return Result.success(result.copy(updatedEntry = syncedEntry))
+    }
+
+    private fun computeIncrementResult(
+        previous: UserEntry,
+        existingEntity: UserEntryEntity,
+        totalUnits: Int?,
+        provider: TrackerProvider,
+        today: String,
+        autoStartDate: Boolean,
+        autoCompleteEnabled: Boolean,
+    ): ProgressUpdateResult {
+        val nextProgressRaw = previous.progress + 1
+        val nextProgress = if (totalUnits != null) nextProgressRaw.coerceAtMost(totalUnits) else nextProgressRaw
+
+        var nextStatus = previous.status
+        var startDate = previous.startDate
+        var finishDate = previous.finishDate
+        var movedToCurrent = false
+        var autoCompleted = false
+
+        if (previous.status == ListStatus.PLANNING && nextProgress == 1) {
+            nextStatus = ListStatus.CURRENT
+            movedToCurrent = true
+            if (autoStartDate && startDate.isNullOrBlank()) {
+                startDate = today
+            }
+        }
+        val shouldAutoComplete = autoCompleteEnabled && totalUnits != null && nextProgress >= totalUnits
+        if (shouldAutoComplete && previous.status != ListStatus.COMPLETED) {
+            nextStatus = ListStatus.COMPLETED
+            autoCompleted = true
+            if (finishDate.isNullOrBlank()) {
+                finishDate = today
+            }
+        }
+
+        val updated = previous.copy(
+            status = nextStatus,
+            progress = nextProgress,
+            startDate = startDate,
+            finishDate = finishDate,
+            updatedAtEpochMs = System.currentTimeMillis(),
+            syncState = SyncState.PENDING_UPDATE,
+            mutationVersion = existingEntity.mutationVersion + 1L,
+            retryCount = 0,
+            lastSyncError = null,
+            provider = provider,
+            remoteEntryId = previous.remoteEntryId,
+            isRepeating = previous.isRepeating,
+            isPrivate = previous.isPrivate,
+            mediaKey = existingEntity.mediaKey,
+        )
+        return ProgressUpdateResult(
+            updatedEntry = updated,
+            previousEntry = previous,
+            autoCompleted = autoCompleted,
+            movedToCurrent = movedToCurrent,
+        )
     }
 
     override suspend fun restoreEntry(entry: UserEntry): Result<Unit> {
@@ -415,11 +495,18 @@ class MediaRepositoryImpl @Inject constructor(
     }
 
     override suspend fun markForDeletion(malId: Int, type: MediaType): Result<Unit> {
-        val capturedEpoch = syncEngine.currentSessionEpoch()
         val provider = activeProvider()
         val preExisting = userEntryDao.getByIdIncludingPending(provider, malId, type)
             ?: return Result.success(Unit)
-        val mediaKey = preExisting.mediaKey
+        return markForDeletionByKey(mediaKey = preExisting.mediaKey, type = type)
+    }
+
+    override suspend fun markForDeletionByKey(mediaKey: String, type: MediaType): Result<Unit> {
+        val capturedEpoch = syncEngine.currentSessionEpoch()
+        val provider = activeProvider()
+        val preExisting = userEntryDao.getByKeyIncludingPending(provider, mediaKey, type)
+            ?: return Result.success(Unit)
+        val malId = preExisting.malId ?: 0
         val deletedVersion = syncEngine.withEntryLock(provider, mediaKey, type) {
             if (syncEngine.currentSessionEpoch() != capturedEpoch) return@withEntryLock null
             syncEngine.recordDeletedKeyDuringSync(provider, mediaKey, type)

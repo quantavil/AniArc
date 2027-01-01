@@ -6,6 +6,7 @@ import com.quantavil.aniarc.core.domain.model.DubStatus
 import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
 import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
@@ -23,7 +24,16 @@ import kotlinx.collections.immutable.persistentMapOf
 data class DetailKey(
     val malId: Int,
     val mediaType: MediaType,
-)
+    val mediaKey: String = if (malId > 0) MediaKey.forMal(malId).value else "",
+    val anilistId: Int? = null,
+) {
+    val hasMalId: Boolean get() = malId > 0
+
+    val effectiveMediaKey: String
+        get() = mediaKey.ifBlank {
+            MediaKey.forIds(malId = malId.takeIf { it > 0 }, anilistId = anilistId).value
+        }
+}
 
 enum class DetailTab {
     OVERVIEW,

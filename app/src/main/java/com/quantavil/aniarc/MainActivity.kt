@@ -200,18 +200,12 @@ class MainActivity : ComponentActivity() {
             runCatchingNonCancel {
                 aniListGraphQlClient.fetchMediaDetail(anilistId, mediaType)
             }.onSuccess { detail ->
-                if (detail.media.malId > 0) {
-                    pendingDeepLink.value = AppRoute.Detail(
-                        malId = detail.media.malId,
-                        mediaType = mediaType,
-                    )
-                } else {
-                    Timber.w(
-                        "Skipping AniList deep link without MAL id: type=%s anilistId=%d",
-                        mediaType,
-                        anilistId,
-                    )
-                }
+                pendingDeepLink.value = AppRoute.Detail(
+                    malId = detail.media.malId,
+                    mediaType = mediaType,
+                    mediaKey = detail.media.mediaKey,
+                    anilistId = detail.media.anilistId ?: anilistId,
+                )
             }.onFailure { error ->
                 Timber.w(
                     error,

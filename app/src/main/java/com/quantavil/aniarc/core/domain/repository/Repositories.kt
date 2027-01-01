@@ -6,6 +6,7 @@ import com.quantavil.aniarc.core.domain.model.BackupRestoreSummary
 import com.quantavil.aniarc.core.domain.model.BadgeCorner
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
+import com.quantavil.aniarc.core.domain.model.ExternalIds
 import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
@@ -43,21 +44,50 @@ interface MediaRepository {
     fun observeAiringThisWeek(limit: Int = 20): Flow<List<LibraryItem>>
     fun observeUpcomingAiringCandidates(nowEpochSec: Long, horizonEpochSec: Long, limit: Int = 50): Flow<List<LibraryItem>>
     fun observeEntry(malId: Int, type: MediaType): Flow<UserEntry?>
+    fun observeEntryByKey(mediaKey: String, type: MediaType): Flow<UserEntry?> {
+        val malId = mediaKey.removePrefix("mal:").toIntOrNull() ?: 0
+        return observeEntry(malId, type)
+    }
     fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?>
+    fun observeMediaItemByKey(mediaKey: String, type: MediaType): Flow<MediaItem?> {
+        val malId = mediaKey.removePrefix("mal:").toIntOrNull() ?: 0
+        return observeMediaItem(malId, type)
+    }
     fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?>
+    fun observeEnrichmentByKey(mediaKey: String, type: MediaType): Flow<AiringEnrichment?> {
+        val malId = mediaKey.removePrefix("mal:").toIntOrNull() ?: 0
+        return observeEnrichment(malId, type)
+    }
     fun observeAllEnrichmentsMap(): Flow<Map<Pair<Int, MediaType>, AiringEnrichment>>
     fun observeCachedArtworkPool(type: MediaType, limit: Int = 800): Flow<List<MediaItem>>
     fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>>
+    fun observeRelationsByKey(mediaKey: String, type: MediaType): Flow<List<MediaRelation>> {
+        val malId = mediaKey.removePrefix("mal:").toIntOrNull() ?: 0
+        return observeRelations(malId, type)
+    }
     fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>>
     fun observePendingSyncCount(): Flow<Int>
     fun observeStats(type: MediaType?): Flow<StatsSnapshot>
 
     suspend fun getMediaDetail(malId: Int, type: MediaType): Result<MediaDetail>
+    suspend fun getMediaDetailByKey(
+        mediaKey: String,
+        externalIds: ExternalIds,
+        type: MediaType,
+    ): Result<MediaDetail> = getMediaDetail(externalIds.malId ?: 0, type)
     suspend fun incrementProgress(malId: Int, type: MediaType): Result<ProgressUpdateResult>
+    suspend fun incrementProgressByKey(mediaKey: String, type: MediaType): Result<ProgressUpdateResult> {
+        val malId = mediaKey.removePrefix("mal:").toIntOrNull() ?: 0
+        return incrementProgress(malId, type)
+    }
     suspend fun restoreEntry(entry: UserEntry): Result<Unit>
     suspend fun saveEntry(entry: UserEntry): Result<UserEntry>
     suspend fun addToLibrary(media: MediaItem, status: ListStatus = ListStatus.PLANNING): Result<UserEntry>
     suspend fun markForDeletion(malId: Int, type: MediaType): Result<Unit>
+    suspend fun markForDeletionByKey(mediaKey: String, type: MediaType): Result<Unit> {
+        val malId = mediaKey.removePrefix("mal:").toIntOrNull() ?: 0
+        return markForDeletion(malId, type)
+    }
     suspend fun upsertMediaItems(items: List<MediaItem>)
     suspend fun upsertEnrichments(enrichments: List<AiringEnrichment>)
     suspend fun getEntriesSnapshot(type: MediaType? = null): List<UserEntry>

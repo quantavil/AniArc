@@ -67,7 +67,7 @@ class DetailSupplementalLoader @Inject constructor(
         forceReload: Boolean,
         uiState: MutableStateFlow<DetailUiState>,
     ) {
-        if (!showDubBadge || key.mediaType != MediaType.ANIME) {
+        if (!showDubBadge || key.mediaType != MediaType.ANIME || !key.hasMalId) {
             dubJob?.cancel()
             dubRequestedKey = null
             return
@@ -98,6 +98,10 @@ class DetailSupplementalLoader @Inject constructor(
         key: DetailKey,
         uiState: MutableStateFlow<DetailUiState>,
     ) {
+        if (!key.hasMalId) {
+            markAllMalSupplementalLoaded(uiState)
+            return
+        }
         val snapshot = uiState.value
         val isAnime = key.mediaType == MediaType.ANIME
 
@@ -190,6 +194,7 @@ class DetailSupplementalLoader @Inject constructor(
         force: Boolean,
         uiState: MutableStateFlow<DetailUiState>,
     ) {
+        if (!key.hasMalId) return
         val snapshot = uiState.value
         if (!force && (snapshot.reviewsLoaded || snapshot.isReviewsLoading)) return
         reviewsJob?.cancel()
@@ -204,6 +209,7 @@ class DetailSupplementalLoader @Inject constructor(
         force: Boolean,
         uiState: MutableStateFlow<DetailUiState>,
     ) {
+        if (!key.hasMalId) return
         val snapshot = uiState.value
         if (!force && (snapshot.charactersLoaded || snapshot.isCharactersLoading)) return
         charactersJob?.cancel()
@@ -218,6 +224,7 @@ class DetailSupplementalLoader @Inject constructor(
         onlyFailed: Boolean,
         uiState: MutableStateFlow<DetailUiState>,
     ) {
+        if (!key.hasMalId) return
         val snapshot = uiState.value
         val isAnime = key.mediaType == MediaType.ANIME
 
@@ -264,7 +271,7 @@ class DetailSupplementalLoader @Inject constructor(
         key: DetailKey,
         uiState: MutableStateFlow<DetailUiState>,
     ) {
-        if (uiState.value.isScoreStatsLoading) return
+        if (!key.hasMalId || uiState.value.isScoreStatsLoading) return
         scoreStatsJob?.cancel()
         scoreStatsJob = scope.launch {
             fetchScoreStats(key, uiState, forceRefresh = true)
@@ -276,7 +283,7 @@ class DetailSupplementalLoader @Inject constructor(
         key: DetailKey,
         uiState: MutableStateFlow<DetailUiState>,
     ) {
-        if (key.mediaType != MediaType.ANIME || uiState.value.isVideosLoading) return
+        if (!key.hasMalId || key.mediaType != MediaType.ANIME || uiState.value.isVideosLoading) return
         videosJob?.cancel()
         videosJob = scope.launch {
             fetchVideos(key, uiState, forceRefresh = true)
@@ -288,7 +295,7 @@ class DetailSupplementalLoader @Inject constructor(
         key: DetailKey,
         uiState: MutableStateFlow<DetailUiState>,
     ) {
-        if (key.mediaType != MediaType.ANIME || uiState.value.isThemesLoading) return
+        if (!key.hasMalId || key.mediaType != MediaType.ANIME || uiState.value.isThemesLoading) return
         themesJob?.cancel()
         themesJob = scope.launch {
             fetchThemes(key, uiState, forceRefresh = true)
@@ -300,10 +307,40 @@ class DetailSupplementalLoader @Inject constructor(
         key: DetailKey,
         uiState: MutableStateFlow<DetailUiState>,
     ) {
-        if (uiState.value.isExternalLinksLoading) return
+        if (!key.hasMalId || uiState.value.isExternalLinksLoading) return
         externalLinksJob?.cancel()
         externalLinksJob = scope.launch {
             fetchExternalLinks(key, uiState, forceRefresh = true)
+        }
+    }
+
+    private fun markAllMalSupplementalLoaded(uiState: MutableStateFlow<DetailUiState>) {
+        uiState.update {
+            it.copy(
+                reviews = persistentListOf(),
+                isReviewsLoading = false,
+                reviewsError = null,
+                reviewsLoaded = true,
+                characters = persistentListOf(),
+                isCharactersLoading = false,
+                charactersError = null,
+                charactersLoaded = true,
+                isScoreStatsLoading = false,
+                scoreStatsError = null,
+                scoreStatsLoaded = true,
+                videos = persistentListOf(),
+                isVideosLoading = false,
+                videosError = null,
+                videosLoaded = true,
+                themes = null,
+                isThemesLoading = false,
+                themesError = null,
+                themesLoaded = true,
+                externalLinks = persistentListOf(),
+                isExternalLinksLoading = false,
+                externalLinksError = null,
+                externalLinksLoaded = true,
+            )
         }
     }
 

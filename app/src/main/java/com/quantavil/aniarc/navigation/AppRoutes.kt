@@ -2,6 +2,7 @@ package com.quantavil.aniarc.navigation
 
 import androidx.navigation3.runtime.NavKey
 import com.quantavil.aniarc.core.domain.model.MalEntityKind
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaType
 import kotlinx.serialization.Serializable
 
@@ -34,7 +35,15 @@ sealed interface AppRoute : NavKey {
     data object LibraryCardsSettings : AppRoute
 
     @Serializable
-    data class Detail(val malId: Int, val mediaType: MediaType) : AppRoute
+    data class Detail(
+        val malId: Int,
+        val mediaType: MediaType,
+        val mediaKey: String? = null,
+        val anilistId: Int? = null,
+    ) : AppRoute {
+        fun resolveMediaKey(): String = mediaKey?.takeIf { it.isNotBlank() }
+            ?: MediaKey.forIds(malId = malId.takeIf { it > 0 }, anilistId = anilistId).value
+    }
 
     @Serializable
     data class SeasonalChart(val year: Int, val season: String) : AppRoute

@@ -106,12 +106,14 @@ fun DetailScreen(
     onBack: () -> Unit,
     onOpenDetail: (Int, MediaType) -> Unit,
     modifier: Modifier = Modifier,
+    mediaKey: String? = null,
+    anilistId: Int? = null,
     onOpenEntity: (MalEntityKind, Int, String, String) -> Unit = { _, _, _, _ -> },
     onOpenGenre: (MediaType, String) -> Unit = { _, _ -> },
     viewModel: DetailViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(malId, mediaType) {
-        viewModel.load(malId, mediaType)
+    LaunchedEffect(malId, mediaType, mediaKey, anilistId) {
+        viewModel.load(malId, mediaType, mediaKey = mediaKey, anilistId = anilistId)
     }
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()

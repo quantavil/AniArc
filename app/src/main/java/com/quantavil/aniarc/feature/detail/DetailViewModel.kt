@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
+import com.quantavil.aniarc.core.domain.model.ExternalIds
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
@@ -60,8 +62,20 @@ class DetailViewModel @Inject constructor(
     private var observationJob: Job? = null
     private var detailFetchJob: Job? = null
 
-    fun load(malId: Int, mediaType: MediaType) {
-        val requestedKey = DetailKey(malId, mediaType)
+    fun load(
+        malId: Int,
+        mediaType: MediaType,
+        mediaKey: String? = null,
+        anilistId: Int? = null,
+    ) {
+        val resolvedKey = mediaKey?.takeIf { it.isNotBlank() }
+            ?: MediaKey.forIds(malId = malId.takeIf { it > 0 }, anilistId = anilistId).value
+        val requestedKey = DetailKey(
+            malId = malId,
+            mediaType = mediaType,
+            mediaKey = resolvedKey,
+            anilistId = anilistId,
+        )
         if (currentKey == requestedKey) return
         currentKey = requestedKey
         hasStartedInitialSupplemental = false
@@ -106,7 +120,7 @@ class DetailViewModel @Inject constructor(
                 }
             }
             launch {
-                mediaRepository.observeMediaItem(malId, mediaType).collect { media ->
+                mediaRepository.observeMediaItemByKey(resolvedKey, mediaType).collect { media ->
                     if (media != null) {
                         _uiState.update { state ->
                             state.copy(
@@ -119,19 +133,19 @@ class DetailViewModel @Inject constructor(
                 }
             }
             launch {
-                mediaRepository.observeEntry(malId, mediaType).collect { entry ->
+                mediaRepository.observeEntryByKey(resolvedKey, mediaType).collect { entry ->
                     _uiState.update { state -> state.copy(entry = entry) }
                 }
             }
             launch {
-                mediaRepository.observeEnrichment(malId, mediaType).collect { enrichment ->
+                mediaRepository.observeEnrichmentByKey(resolvedKey, mediaType).collect { enrichment ->
                     if (enrichment != null) {
                         _uiState.update { state -> state.copy(enrichment = enrichment) }
                     }
                 }
             }
             launch {
-                mediaRepository.observeRelations(malId, mediaType).collect { relations ->
+                mediaRepository.observeRelationsByKey(resolvedKey, mediaType).collect { relations ->
                     _uiState.update { state -> state.copy(relations = relations.toImmutableList()) }
                 }
             }
@@ -139,9 +153,9 @@ class DetailViewModel @Inject constructor(
                 val relevantKeysFlow = _uiState
                     .map { state ->
                         buildSet {
-                            add(malId to mediaType)
-                            state.relations.forEach { add(it.targetMalId to it.targetType) }
-                            state.recommendations.forEach { add(it.malId to it.mediaType) }
+                            if (malId > 0) add(malId to mediaType)
+                            state.relations.forEach { if (it.targetMalId > 0) add(it.targetMalId to it.targetType) }
+                            state.recommendations.forEach { if (it.malId > 0) add(it.malId to it.mediaType) }
                         }
                     }
                     .distinctUntilChanged()
@@ -216,7 +230,15 @@ class DetailViewModel @Inject constructor(
     private fun fetchRemoteDetail(key: DetailKey) {
         detailFetchJob?.cancel()
         detailFetchJob = viewModelScope.launch {
-            val result = mediaRepository.getMediaDetail(key.malId, key.mediaType)
+            val externalIds = ExternalIds(
+                malId = key.malId.takeIf { it > 0 },
+                anilistId = key.anilistId,
+            )
+            val result = mediaRepository.getMediaDetailByKey(
+                mediaKey = key.effectiveMediaKey,
+                externalIds = externalIds,
+                type = key.mediaType,
+            )
             result.onSuccess { detail ->
                 _uiState.update { state ->
                     state.copy(
@@ -322,6 +344,7 @@ class DetailViewModel @Inject constructor(
         media: MediaItem,
         known: Map<Pair<Int, MediaType>, AiringEnrichment>,
     ): Boolean {
+        if (media.malId <= 0) return false
         val existing = known[media.malId to media.mediaType] ?: return true
         val isAiringOrUpcoming = media.airingStatus == "currently_airing" ||
             media.airingStatus == "not_yet_aired"
@@ -343,9 +366,9 @@ class DetailViewModel @Inject constructor(
     ): List<Int> {
         val includeCurrent = currentMedia.mediaType == targetType && refreshCurrent
         return buildList {
-            if (includeCurrent) add(currentMedia.malId)
-            relations.filter { it.targetType == targetType }.forEach { add(it.targetMalId) }
-            recommendations.filter { it.mediaType == targetType }.forEach { add(it.malId) }
+            if (includeCurrent && currentMedia.malId > 0) add(currentMedia.malId)
+            relations.filter { it.targetType == targetType && it.targetMalId > 0 }.forEach { add(it.targetMalId) }
+            recommendations.filter { it.mediaType == targetType && it.malId > 0 }.forEach { add(it.malId) }
         }.filter { id ->
             (includeCurrent && id == currentMedia.malId) || (id to targetType) !in known
         }.distinct().take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
@@ -381,7 +404,7 @@ class DetailViewModel @Inject constructor(
     fun incrementProgress() {
         val key = currentKey ?: return
         viewModelScope.launch {
-            mediaRepository.incrementProgress(key.malId, key.mediaType)
+            mediaRepository.incrementProgressByKey(key.effectiveMediaKey, key.mediaType)
                 .onSuccess { result ->
                     if (result.movedToCurrent) {
                         _events.send(DetailEvent.MovedToCurrent(key.mediaType))
@@ -454,7 +477,7 @@ class DetailViewModel @Inject constructor(
         val previous = _uiState.value.entry
         _uiState.update { it.copy(isDeleteDialogOpen = false, isEditorOpen = false) }
         viewModelScope.launch {
-            mediaRepository.markForDeletion(key.malId, key.mediaType)
+            mediaRepository.markForDeletionByKey(key.effectiveMediaKey, key.mediaType)
                 .onSuccess {
                     if (previous != null) {
                         _events.send(DetailEvent.EntryDeleted(previous))

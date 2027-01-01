@@ -398,6 +398,8 @@ fun AppNavDisplay(
                         DetailScreen(
                             malId = key.malId,
                             mediaType = key.mediaType,
+                            mediaKey = key.mediaKey,
+                            anilistId = key.anilistId,
                             onBack = ::navigateUp,
                             onOpenDetail = ::openDetail,
                             onOpenEntity = { kind, malId, name, entityUrl ->
