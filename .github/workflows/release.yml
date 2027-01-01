@@ -43,6 +43,7 @@ jobs:
       - name: Validate release inputs
         env:
           MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
+          ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
@@ -50,6 +51,10 @@ jobs:
           set -euo pipefail
           if [ -z "$(printf '%s' "$MAL_CLIENT_ID" | tr -d '[:space:]')" ]; then
             echo "::error::MAL_CLIENT_ID secret is missing or blank" >&2
+            exit 1
+          fi
+          if [ -z "$(printf '%s' "$ANILIST_CLIENT_ID" | tr -d '[:space:]')" ]; then
+            echo "::error::ANILIST_CLIENT_ID secret is missing or blank" >&2
             exit 1
           fi
           for var_name in RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
@@ -89,6 +94,7 @@ jobs:
       - name: Build signed release APK
         env:
           MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
+          ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
           RELEASE_STORE_FILE: ${{ steps.keystore.outputs.path }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
