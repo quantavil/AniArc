@@ -369,7 +369,10 @@ internal fun LazyListScope.charactersSectionItems(
 
                 else -> null
             }
-            if (fullCastAction != null && characters.size >= 40 && (showAll || filteredCharacters.size <= INITIAL_CHARACTERS_PREVIEW)) {
+            val showFullCastFooter = characters.size >= 40 &&
+                (showAll || filteredCharacters.size <= INITIAL_CHARACTERS_PREVIEW)
+            if (fullCastAction != null && showFullCastFooter) {
+                val (fullCastUrl, fullCastLabelRes) = fullCastAction
                 item(key = "characters_mal_footer") {
                     Box(
                         contentAlignment = Alignment.Center,
@@ -378,10 +381,10 @@ internal fun LazyListScope.charactersSectionItems(
                             .padding(top = 4.dp, bottom = 8.dp),
                     ) {
                         FilledTonalButton(
-                            onClick = { onOpenUrl(fullCastAction.first) },
+                            onClick = { onOpenUrl(fullCastUrl) },
                             shape = AniArcShapeTokens.Pill,
                         ) {
-                            Text(stringResource(fullCastAction.second))
+                            Text(stringResource(fullCastLabelRes))
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
