@@ -370,49 +370,49 @@ class HomeViewModel @Inject constructor(
                 remoteState.update { current ->
                     HomeCatalogLoader.applyGroupResult(current, group, payload)
                 }
-                when (payload) {
-                    is HomeCatalogGroupResult.News -> {
-                        if (payload.articles.isNotEmpty()) {
-                            runCatchingNonCancel {
-                                mediaRepository.saveHomeFeedCache(
-                                    provider = provider,
-                                    group = group,
-                                    newsItems = payload.articles,
-                                )
-                            }
-                        }
-                    }
-
-                    is HomeCatalogGroupResult.Media -> {
-                        if (payload.items.isNotEmpty()) {
-                            runCatchingNonCancel {
-                                mediaRepository.saveHomeFeedCache(
-                                    provider = provider,
-                                    group = group,
-                                    items = payload.items,
-                                )
-                            }
-                            val mediaType = HomeCatalogLoader.mediaTypeForGroup(group)
-                            if (mediaType != null) {
-                                val known = mediaRepository.observeAllEnrichmentsMap().first()
-                                val missing = HomeCatalogLoader.missingEnrichmentIdsForItems(
-                                    items = payload.items,
-                                    knownEnrichments = known,
-                                    mediaType = mediaType,
-                                    limit = SyncCoordinator.MAX_EXPLORE_ENRICH_IDS,
-                                )
-                                if (missing.isNotEmpty()) {
-                                    launchBestEffortEnrichment(missing, mediaType, mediaType.name.lowercase())
-                                }
-                            }
-                        }
-                    }
-                }
+                persistAndEnrichGroupResult(provider, group, payload)
             }
         } finally {
             inFlightGroups.removeAll(targetGroups)
             if (providerGeneration.get() == generation && markOfflineOnFailure && !anySuccess.get()) {
                 remoteState.update { it.copy(isOffline = true) }
+            }
+        }
+    }
+
+    private suspend fun persistAndEnrichGroupResult(provider: TrackerProvider, group: HomeCatalogKey, payload: HomeCatalogGroupResult) {
+        when (payload) {
+            is HomeCatalogGroupResult.News -> {
+                if (payload.articles.isEmpty()) return
+                runCatchingNonCancel {
+                    mediaRepository.saveHomeFeedCache(
+                        provider = provider,
+                        group = group,
+                        newsItems = payload.articles,
+                    )
+                }
+            }
+
+            is HomeCatalogGroupResult.Media -> {
+                if (payload.items.isEmpty()) return
+                runCatchingNonCancel {
+                    mediaRepository.saveHomeFeedCache(
+                        provider = provider,
+                        group = group,
+                        items = payload.items,
+                    )
+                }
+                val mediaType = HomeCatalogLoader.mediaTypeForGroup(group) ?: return
+                val known = mediaRepository.observeAllEnrichmentsMap().first()
+                val missing = HomeCatalogLoader.missingEnrichmentIdsForItems(
+                    items = payload.items,
+                    knownEnrichments = known,
+                    mediaType = mediaType,
+                    limit = SyncCoordinator.MAX_EXPLORE_ENRICH_IDS,
+                )
+                if (missing.isNotEmpty()) {
+                    launchBestEffortEnrichment(missing, mediaType, mediaType.name.lowercase())
+                }
             }
         }
     }

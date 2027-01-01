@@ -18,6 +18,23 @@ import com.quantavil.aniarc.core.domain.model.PermanentSyncException
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.DELETE_MEDIA_LIST_ENTRY_MUTATION
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.DETAIL_EXTRAS_QUERY
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.GENRE_COLLECTION_QUERY
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.GENRE_MEDIA_QUERY
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.HOME_BATCH_SPECS
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.MEDIA_DETAIL_QUERY
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.MEDIA_LIST_COLLECTION_QUERY
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.MEDIA_TRAILER_QUERY
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.RANKINGS_QUERY
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.RANKING_COUNTRY_MAP
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.RANKING_FORMAT_MAP
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.SAVE_MEDIA_LIST_ENTRY_MUTATION
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.SEARCH_MEDIA_QUERY
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.SEASONAL_ANIME_QUERY
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.VALID_SEASONS
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.VIEWER_QUERY
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.buildHomeCatalogBatchQuery
 import io.github.reactivecircus.cache4k.Cache
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
@@ -96,21 +113,7 @@ class AniListGraphQlClient internal constructor(
         },
     )
 
-    private sealed interface AniListCacheValue {
-        data class DetailExtras(val bundle: DetailExtrasBundle) : AniListCacheValue
-        data class Trailer(val videos: List<MediaVideo>) : AniListCacheValue
-        data class Genres(val items: List<MediaGenre>) : AniListCacheValue
-        data class GenreMedia(val page: GenreMediaPage) : AniListCacheValue
-    }
-
-    private val cache = Cache.Builder<String, AniListCacheValue>()
-        .timeSource(clockMsToTimeSource(clockMs))
-        .expireAfterWrite(CACHE_TTL_MS.milliseconds)
-        .maximumCacheSize(MAX_CACHE_ENTRIES)
-        .build()
-
-    private val inFlightLock = Mutex()
-    private val inFlight = mutableMapOf<String, CompletableDeferred<Result<AniListCacheValue>>>()
+    private val responseCache = AniListInFlightCache(clockMs = clockMs, ttlMs = CACHE_TTL_MS, maxEntries = MAX_CACHE_ENTRIES)
 
     suspend fun fetchCurrentUser(): AniListViewerResult {
         val data = execute<AniListViewerData>(
@@ -234,7 +237,13 @@ class AniListGraphQlClient internal constructor(
     }
 
     suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int = DEFAULT_RANKING_LIMIT): List<MediaItem> {
-        val variables = buildRankingVariables(type = type, rankingType = rankingType, limit = limit)
+        val variables = buildAniListRankingVariables(
+            type = type,
+            rankingType = rankingType,
+            limit = limit,
+            allowNsfw = allowNsfwProvider(),
+            maxPageSize = MAX_PAGE_SIZE,
+        )
         val data = execute<AniListTrackerPageData>(
             query = RANKINGS_QUERY,
             variables = variables,
@@ -300,32 +309,13 @@ class AniListGraphQlClient internal constructor(
 
         for (group in requestableGroups) {
             val spec = HOME_BATCH_SPECS.getValue(group)
-            val pageJson = data[spec.alias]
-            if (pageJson == null || pageJson is JsonNull) {
-                results[group] = Result.success(emptyList())
-                continue
-            }
-            val pageDto = runCatching {
-                json.decodeFromJsonElement<AniListTrackerPageDto>(pageJson)
-            }.getOrElse { error ->
-                results[group] = Result.failure(IOException("Malformed AniList batch group ${spec.alias}", error))
-                continue
-            }
-            val items = pageDto.media.mapIndexed { index, dto ->
-                val item = AniListMappers.mapMediaItem(
-                    dto = dto,
-                    fallbackType = spec.mediaType,
-                    fallbackRank = if (spec.assignRank) index + 1 else null,
-                )
-                AniListMappers.mapAiringEnrichment(dto, item.mediaType, fetchedAtMs)?.let { enrich ->
-                    val key = enrich.mediaKey to enrich.mediaType
-                    if (key !in enrichments) {
-                        enrichments[key] = enrich
-                    }
-                }
-                item
-            }
-            results[group] = Result.success(items)
+            results[group] = decodeAniListHomeBatchGroup(
+                json = json,
+                spec = spec,
+                pageJson = data[spec.alias],
+                fetchedAtMs = fetchedAtMs,
+                enrichments = enrichments,
+            )
         }
         return AniListHomeBatchResult(
             results = results,
@@ -523,117 +513,17 @@ class AniListGraphQlClient internal constructor(
         wrap: (T) -> AniListCacheValue,
         shouldCache: (T) -> Boolean = { true },
         block: suspend () -> T,
-    ): Result<T> {
-        if (!forceRefresh) {
-            cache.get(key)?.let(extract)?.let { cached ->
-                return Result.success(cached)
-            }
-        }
-        while (true) {
-            var owner = false
-            val gate = inFlightLock.withLock {
-                inFlight[key]?.takeIf { !it.isCompleted } ?: CompletableDeferred<Result<AniListCacheValue>>().also {
-                    inFlight[key] = it
-                    owner = true
-                }
-            }
-            if (!owner) {
-                val shared = gate.await()
-                if (shared.exceptionOrNull() is CancellationException) {
-                    continue
-                }
-                return shared.map { value -> extract(value) ?: error("Cached value type mismatch for $key") }
-            }
-            try {
-                val result = runCatchingNonCancel {
-                    val value = block()
-                    if (shouldCache(value)) {
-                        cache.put(key, wrap(value))
-                    }
-                    value
-                }
-                gate.complete(result.map(wrap))
-                return result
-            } catch (ce: CancellationException) {
-                gate.complete(Result.failure(ce))
-                throw ce
-            } finally {
-                inFlightLock.withLock {
-                    if (inFlight[key] === gate) {
-                        inFlight.remove(key)
-                    }
-                }
-            }
-        }
-    }
+    ): Result<T> = responseCache.getOrLoad(
+        key = key,
+        forceRefresh = forceRefresh,
+        extract = extract,
+        wrap = wrap,
+        shouldCache = shouldCache,
+        block = block,
+    )
 
     private fun buildSaveVariables(anilistMediaId: Int, entry: UserEntry, isRepeating: Boolean, isPrivate: Boolean): JsonObject =
-        buildJsonObject {
-            put("mediaId", anilistMediaId)
-            put("status", AniListMappers.mapStatusToAniList(entry.status, isRepeating))
-            put("scoreRaw", AniListMappers.toScoreRaw100(entry))
-            put("progress", entry.progress.coerceAtLeast(0))
-            if (entry.mediaType == MediaType.MANGA) {
-                put("progressVolumes", entry.volumesProgress.coerceAtLeast(0))
-            }
-            put("repeat", entry.repeatCount.coerceAtLeast(0))
-            put("private", isPrivate)
-            val notes = entry.notes?.takeIf { it.isNotBlank() }
-            if (notes != null) {
-                put("notes", notes)
-            } else {
-                put("notes", JsonNull)
-            }
-            val start = AniListMappers.parseFuzzyDate(entry.startDate)
-            if (start != null) {
-                putJsonObject("startedAt") {
-                    put("year", start.year)
-                    put("month", start.month)
-                    put("day", start.day)
-                }
-            } else {
-                put("startedAt", JsonNull)
-            }
-            val finish = AniListMappers.parseFuzzyDate(entry.finishDate)
-            if (finish != null) {
-                putJsonObject("completedAt") {
-                    put("year", finish.year)
-                    put("month", finish.month)
-                    put("day", finish.day)
-                }
-            } else {
-                put("completedAt", JsonNull)
-            }
-        }
-
-    private suspend fun buildRankingVariables(type: MediaType, rankingType: String, limit: Int): JsonObject {
-        val normalized = rankingType.trim().lowercase(Locale.ROOT)
-        val sortKey = when (normalized) {
-            "bypopularity" -> "POPULARITY_DESC"
-            "favorite" -> "FAVOURITES_DESC"
-            "upcoming" -> "POPULARITY_DESC"
-            "airing" -> "SCORE_DESC"
-            else -> "SCORE_DESC"
-        }
-        val statusFilter = when (normalized) {
-            "upcoming" -> "NOT_YET_RELEASED"
-            "airing" -> "RELEASING"
-            else -> null
-        }
-        val formatFilter = RANKING_FORMAT_MAP[normalized]
-        val countryFilter = RANKING_COUNTRY_MAP[normalized]
-        val allowNsfw = allowNsfwProvider()
-        return buildJsonObject {
-            put("type", type.name)
-            if (!allowNsfw) put("isAdult", false)
-            put("page", 1)
-            put("perPage", limit.coerceIn(1, MAX_PAGE_SIZE))
-            putJsonArray("sort") { add(JsonPrimitive(sortKey)) }
-            statusFilter?.let { put("status", it) }
-            formatFilter?.let { put("format", it) }
-            countryFilter?.let { put("countryOfOrigin", it) }
-        }
-    }
+        buildAniListSaveVariables(anilistMediaId, entry, isRepeating, isPrivate)
 
     private suspend fun resolveBearerToken(requireAuth: Boolean): String? {
         val token = tokenProvider()?.takeIf { it.isNotBlank() }
@@ -751,47 +641,6 @@ class AniListGraphQlClient internal constructor(
 
     private fun failGraphQl(message: String): Nothing = throw IOException(message)
 
-    private fun buildHomeCatalogBatchQuery(groups: Set<HomeCatalogKey>, year: Int, season: String, limit: Int, allowNsfw: Boolean): String {
-        val header = if (allowNsfw) "query" else "query (${'$'}isAdult: Boolean)"
-        val adultArg = if (allowNsfw) "" else ", isAdult: ${'$'}isAdult"
-        val body = buildString {
-            groups.forEach { group ->
-                val spec = HOME_BATCH_SPECS.getValue(group)
-                val args = buildList {
-                    if (group == HomeCatalogKey.SEASONAL) {
-                        add("season: $season")
-                        add("seasonYear: $year")
-                    }
-                    add("type: ${spec.mediaType.name}")
-                    add("sort: [${spec.sort}]")
-                    spec.status?.let { add("status: $it") }
-                    spec.format?.let { add("format: $it") }
-                    spec.countryOfOrigin?.let { add("countryOfOrigin: $it") }
-                }.joinToString(", ")
-                appendLine(
-                    """
-                    ${spec.alias}: Page(page: 1, perPage: $limit) {
-                      media($args$adultArg) {
-                        $MEDIA_FIELDS
-                      }
-                    }
-                    """.trimIndent(),
-                )
-            }
-        }
-        return "$header {\n$body\n}"
-    }
-
-    private data class HomeBatchSpec(
-        val alias: String,
-        val mediaType: MediaType,
-        val sort: String,
-        val status: String? = null,
-        val format: String? = null,
-        val countryOfOrigin: String? = null,
-        val assignRank: Boolean = false,
-    )
-
     companion object {
         private const val MAX_RETRIES = 3
         private const val MAX_PAGE_SIZE = 50
@@ -810,442 +659,165 @@ class AniListGraphQlClient internal constructor(
 
         private val SERVER_ERROR_RANGE = 500..599
         private val PERMANENT_CLIENT_ERROR_CODES = setOf(400, 403, 404, 422)
-        private val VALID_SEASONS = setOf("WINTER", "SPRING", "SUMMER", "FALL")
+    }
+}
 
-        private val RANKING_FORMAT_MAP = mapOf(
-            "tv" to "TV",
-            "movie" to "MOVIE",
-            "ova" to "OVA",
-            "ona" to "ONA",
-            "special" to "SPECIAL",
-            "manga" to "MANGA",
-            "manhwa" to "MANGA",
-            "manhua" to "MANGA",
-            "novels" to "NOVEL",
-            "lightnovels" to "NOVEL",
-            "oneshots" to "ONE_SHOT",
+private sealed interface AniListCacheValue {
+    data class DetailExtras(val bundle: DetailExtrasBundle) : AniListCacheValue
+    data class Trailer(val videos: List<MediaVideo>) : AniListCacheValue
+    data class Genres(val items: List<MediaGenre>) : AniListCacheValue
+    data class GenreMedia(val page: GenreMediaPage) : AniListCacheValue
+}
+
+private class AniListInFlightCache(clockMs: () -> Long, ttlMs: Long, maxEntries: Long) {
+    private val cache = Cache.Builder<String, AniListCacheValue>()
+        .timeSource(clockMsToTimeSource(clockMs))
+        .expireAfterWrite(ttlMs.milliseconds)
+        .maximumCacheSize(maxEntries)
+        .build()
+
+    private val inFlightLock = Mutex()
+    private val inFlight = mutableMapOf<String, CompletableDeferred<Result<AniListCacheValue>>>()
+
+    suspend fun <T> getOrLoad(
+        key: String,
+        forceRefresh: Boolean,
+        extract: (AniListCacheValue) -> T?,
+        wrap: (T) -> AniListCacheValue,
+        shouldCache: (T) -> Boolean,
+        block: suspend () -> T,
+    ): Result<T> {
+        if (!forceRefresh) {
+            cache.get(key)?.let(extract)?.let { return Result.success(it) }
+        }
+        while (true) {
+            var owner = false
+            val gate = inFlightLock.withLock {
+                inFlight[key]?.takeIf { !it.isCompleted } ?: CompletableDeferred<Result<AniListCacheValue>>().also {
+                    inFlight[key] = it
+                    owner = true
+                }
+            }
+            if (!owner) {
+                val shared = gate.await()
+                if (shared.exceptionOrNull() is CancellationException) continue
+                return shared.map { value -> extract(value) ?: error("Cached value type mismatch for $key") }
+            }
+            try {
+                val result = runCatchingNonCancel {
+                    val value = block()
+                    if (shouldCache(value)) cache.put(key, wrap(value))
+                    value
+                }
+                gate.complete(result.map(wrap))
+                return result
+            } catch (ce: CancellationException) {
+                gate.complete(Result.failure(ce))
+                throw ce
+            } finally {
+                inFlightLock.withLock {
+                    if (inFlight[key] === gate) inFlight.remove(key)
+                }
+            }
+        }
+    }
+}
+
+private fun decodeAniListHomeBatchGroup(
+    json: Json,
+    spec: HomeBatchSpec,
+    pageJson: kotlinx.serialization.json.JsonElement?,
+    fetchedAtMs: Long,
+    enrichments: MutableMap<Pair<String, MediaType>, AiringEnrichment>,
+): Result<List<MediaItem>> {
+    if (pageJson == null || pageJson is JsonNull) {
+        return Result.success(emptyList())
+    }
+    val pageDto = runCatching {
+        json.decodeFromJsonElement<AniListTrackerPageDto>(pageJson)
+    }.getOrElse { error ->
+        return Result.failure(IOException("Malformed AniList batch group ${spec.alias}", error))
+    }
+    val items = pageDto.media.mapIndexed { index, dto ->
+        val item = AniListMappers.mapMediaItem(
+            dto = dto,
+            fallbackType = spec.mediaType,
+            fallbackRank = if (spec.assignRank) index + 1 else null,
         )
+        AniListMappers.mapAiringEnrichment(dto, item.mediaType, fetchedAtMs)?.let { enrich ->
+            val key = enrich.mediaKey to enrich.mediaType
+            if (key !in enrichments) {
+                enrichments[key] = enrich
+            }
+        }
+        item
+    }
+    return Result.success(items)
+}
 
-        private val RANKING_COUNTRY_MAP = mapOf(
-            "manhwa" to "KR",
-            "manhua" to "CN",
-        )
+private fun buildAniListSaveVariables(anilistMediaId: Int, entry: UserEntry, isRepeating: Boolean, isPrivate: Boolean): JsonObject =
+    buildJsonObject {
+        put("mediaId", anilistMediaId)
+        put("status", AniListMappers.mapStatusToAniList(entry.status, isRepeating))
+        put("scoreRaw", AniListMappers.toScoreRaw100(entry))
+        put("progress", entry.progress.coerceAtLeast(0))
+        if (entry.mediaType == MediaType.MANGA) {
+            put("progressVolumes", entry.volumesProgress.coerceAtLeast(0))
+        }
+        put("repeat", entry.repeatCount.coerceAtLeast(0))
+        put("private", isPrivate)
+        val notes = entry.notes?.takeIf { it.isNotBlank() }
+        if (notes != null) put("notes", notes) else put("notes", JsonNull)
+        val start = AniListMappers.parseFuzzyDate(entry.startDate)
+        if (start != null) {
+            putJsonObject("startedAt") {
+                put("year", start.year)
+                put("month", start.month)
+                put("day", start.day)
+            }
+        } else {
+            put("startedAt", JsonNull)
+        }
+        val finish = AniListMappers.parseFuzzyDate(entry.finishDate)
+        if (finish != null) {
+            putJsonObject("completedAt") {
+                put("year", finish.year)
+                put("month", finish.month)
+                put("day", finish.day)
+            }
+        } else {
+            put("completedAt", JsonNull)
+        }
+    }
 
-        private val HOME_BATCH_SPECS: Map<HomeCatalogKey, HomeBatchSpec> = mapOf(
-            HomeCatalogKey.SEASONAL to HomeBatchSpec("seasonal", MediaType.ANIME, "POPULARITY_DESC"),
-            HomeCatalogKey.UPCOMING to HomeBatchSpec("upcoming", MediaType.ANIME, "POPULARITY_DESC", status = "NOT_YET_RELEASED"),
-            HomeCatalogKey.AIRING to HomeBatchSpec("airing", MediaType.ANIME, "SCORE_DESC", status = "RELEASING"),
-            HomeCatalogKey.TOP_ANIME to HomeBatchSpec("topAnime", MediaType.ANIME, "SCORE_DESC", assignRank = true),
-            HomeCatalogKey.TOP_TV_SERIES to HomeBatchSpec("topTvSeries", MediaType.ANIME, "SCORE_DESC", format = "TV", assignRank = true),
-            HomeCatalogKey.TOP_MOVIES to HomeBatchSpec("topMovies", MediaType.ANIME, "SCORE_DESC", format = "MOVIE", assignRank = true),
-            HomeCatalogKey.TOP_OVAS to HomeBatchSpec("topOvas", MediaType.ANIME, "SCORE_DESC", format = "OVA", assignRank = true),
-            HomeCatalogKey.TOP_ONAS to HomeBatchSpec("topOnas", MediaType.ANIME, "SCORE_DESC", format = "ONA", assignRank = true),
-            HomeCatalogKey.TOP_SPECIALS to HomeBatchSpec(
-                "topSpecials",
-                MediaType.ANIME,
-                "SCORE_DESC",
-                format = "SPECIAL",
-                assignRank = true,
-            ),
-            HomeCatalogKey.POPULAR_ANIME to HomeBatchSpec("popularAnime", MediaType.ANIME, "POPULARITY_DESC"),
-            HomeCatalogKey.MOST_FAVORITED_ANIME to HomeBatchSpec("mostFavoritedAnime", MediaType.ANIME, "FAVOURITES_DESC"),
-            HomeCatalogKey.TOP_MANGA to HomeBatchSpec("topManga", MediaType.MANGA, "SCORE_DESC", assignRank = true),
-            HomeCatalogKey.TOP_ONESHOTS to HomeBatchSpec(
-                "topOneshots",
-                MediaType.MANGA,
-                "SCORE_DESC",
-                format = "ONE_SHOT",
-                assignRank = true,
-            ),
-            HomeCatalogKey.TOP_LIGHT_NOVELS to HomeBatchSpec(
-                "topLightNovels",
-                MediaType.MANGA,
-                "SCORE_DESC",
-                format = "NOVEL",
-                assignRank = true,
-            ),
-            HomeCatalogKey.TOP_NOVELS to HomeBatchSpec("topNovels", MediaType.MANGA, "SCORE_DESC", format = "NOVEL", assignRank = true),
-            HomeCatalogKey.TOP_MANHWA to HomeBatchSpec(
-                "topManhwa",
-                MediaType.MANGA,
-                "SCORE_DESC",
-                format = "MANGA",
-                countryOfOrigin = "KR",
-                assignRank = true,
-            ),
-            HomeCatalogKey.TOP_MANHUA to HomeBatchSpec(
-                "topManhua",
-                MediaType.MANGA,
-                "SCORE_DESC",
-                format = "MANGA",
-                countryOfOrigin = "CN",
-                assignRank = true,
-            ),
-            HomeCatalogKey.POPULAR_MANGA to HomeBatchSpec("popularManga", MediaType.MANGA, "POPULARITY_DESC"),
-            HomeCatalogKey.MOST_FAVORITED_MANGA to HomeBatchSpec("mostFavoritedManga", MediaType.MANGA, "FAVOURITES_DESC"),
-        )
-
-        private const val MEDIA_FIELDS = """
-            id
-            idMal
-            type
-            title {
-              romaji
-              english
-              native
-            }
-            coverImage {
-              extraLarge
-              large
-              medium
-              color
-            }
-            bannerImage
-            format
-            status
-            episodes
-            chapters
-            volumes
-            duration
-            averageScore
-            popularity
-            favourites
-            season
-            seasonYear
-            startDate {
-              year
-              month
-              day
-            }
-            endDate {
-              year
-              month
-              day
-            }
-            genres
-            description(asHtml: false)
-            source
-            isAdult
-            nextAiringEpisode {
-              episode
-              airingAt
-            }
-            studios(isMain: true) {
-              nodes {
-                id
-                name
-              }
-            }
-        """
-
-        private val VIEWER_QUERY = """
-            query {
-              Viewer {
-                id
-                name
-                avatar {
-                  large
-                  medium
-                }
-                mediaListOptions {
-                  scoreFormat
-                }
-              }
-            }
-        """.trimIndent()
-
-        private val MEDIA_LIST_COLLECTION_QUERY = """
-            query (${'$'}userId: Int, ${'$'}type: MediaType) {
-              MediaListCollection(userId: ${'$'}userId, type: ${'$'}type) {
-                lists {
-                  name
-                  isCustomList
-                  entries {
-                    id
-                    mediaId
-                    status
-                    score(format: POINT_100)
-                    progress
-                    progressVolumes
-                    repeat
-                    private
-                    notes
-                    startedAt { year month day }
-                    completedAt { year month day }
-                    updatedAt
-                    media {
-                      $MEDIA_FIELDS
-                    }
-                  }
-                }
-              }
-            }
-        """.trimIndent()
-
-        private val SAVE_MEDIA_LIST_ENTRY_MUTATION = """
-            mutation (
-              ${'$'}mediaId: Int,
-              ${'$'}status: MediaListStatus,
-              ${'$'}scoreRaw: Int,
-              ${'$'}progress: Int,
-              ${'$'}progressVolumes: Int,
-              ${'$'}repeat: Int,
-              ${'$'}private: Boolean,
-              ${'$'}notes: String,
-              ${'$'}startedAt: FuzzyDateInput,
-              ${'$'}completedAt: FuzzyDateInput
-            ) {
-              SaveMediaListEntry(
-                mediaId: ${'$'}mediaId,
-                status: ${'$'}status,
-                scoreRaw: ${'$'}scoreRaw,
-                progress: ${'$'}progress,
-                progressVolumes: ${'$'}progressVolumes,
-                repeat: ${'$'}repeat,
-                private: ${'$'}private,
-                notes: ${'$'}notes,
-                startedAt: ${'$'}startedAt,
-                completedAt: ${'$'}completedAt
-              ) {
-                id
-                mediaId
-                status
-                score(format: POINT_100)
-                progress
-                progressVolumes
-                repeat
-                private
-                notes
-                startedAt { year month day }
-                completedAt { year month day }
-                updatedAt
-                media {
-                  id
-                  idMal
-                }
-              }
-            }
-        """.trimIndent()
-
-        private val DELETE_MEDIA_LIST_ENTRY_MUTATION = """
-            mutation (${'$'}id: Int) {
-              DeleteMediaListEntry(id: ${'$'}id) {
-                deleted
-              }
-            }
-        """.trimIndent()
-
-        private val SEARCH_MEDIA_QUERY = """
-            query (
-              ${'$'}search: String,
-              ${'$'}type: MediaType,
-              ${'$'}isAdult: Boolean,
-              ${'$'}page: Int,
-              ${'$'}perPage: Int
-            ) {
-              Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                media(search: ${'$'}search, type: ${'$'}type, isAdult: ${'$'}isAdult) {
-                  $MEDIA_FIELDS
-                }
-              }
-            }
-        """.trimIndent()
-
-        private val SEASONAL_ANIME_QUERY = """
-            query (
-              ${'$'}season: MediaSeason,
-              ${'$'}seasonYear: Int,
-              ${'$'}isAdult: Boolean,
-              ${'$'}page: Int,
-              ${'$'}perPage: Int
-            ) {
-              Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                media(
-                  season: ${'$'}season,
-                  seasonYear: ${'$'}seasonYear,
-                  type: ANIME,
-                  isAdult: ${'$'}isAdult,
-                  sort: POPULARITY_DESC
-                ) {
-                  $MEDIA_FIELDS
-                }
-              }
-            }
-        """.trimIndent()
-
-        private val RANKINGS_QUERY = """
-            query (
-              ${'$'}type: MediaType,
-              ${'$'}isAdult: Boolean,
-              ${'$'}page: Int,
-              ${'$'}perPage: Int,
-              ${'$'}sort: [MediaSort],
-              ${'$'}status: MediaStatus,
-              ${'$'}format: MediaFormat,
-              ${'$'}countryOfOrigin: CountryCode
-            ) {
-              Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                media(
-                  type: ${'$'}type,
-                  isAdult: ${'$'}isAdult,
-                  sort: ${'$'}sort,
-                  status: ${'$'}status,
-                  format: ${'$'}format,
-                  countryOfOrigin: ${'$'}countryOfOrigin
-                ) {
-                  $MEDIA_FIELDS
-                }
-              }
-            }
-        """.trimIndent()
-
-        private val DETAIL_EXTRAS_QUERY = """
-            query (${'$'}id: Int, ${'$'}idMal: Int, ${'$'}type: MediaType) {
-              Media(id: ${'$'}id, idMal: ${'$'}idMal, type: ${'$'}type) {
-                id
-                idMal
-                reviews(sort: RATING_DESC, perPage: 20) {
-                  nodes {
-                    id
-                    summary
-                    body(asHtml: false)
-                    score
-                    rating
-                    ratingAmount
-                    createdAt
-                    siteUrl
-                    user {
-                      name
-                      avatar {
-                        large
-                        medium
-                      }
-                    }
-                  }
-                }
-                characters(sort: [ROLE, RELEVANCE], perPage: 25) {
-                  edges {
-                    role
-                    node {
-                      id
-                      name {
-                        full
-                      }
-                      image {
-                        large
-                        medium
-                      }
-                      favourites
-                    }
-                    voiceActors(language: JAPANESE) {
-                      id
-                      name {
-                        full
-                      }
-                      image {
-                        large
-                        medium
-                      }
-                      languageV2
-                    }
-                  }
-                }
-                stats {
-                  scoreDistribution {
-                    score
-                    amount
-                  }
-                  statusDistribution {
-                    status
-                    amount
-                  }
-                }
-                trailer {
-                  id
-                  site
-                  thumbnail
-                }
-              }
-            }
-        """.trimIndent()
-
-        private val MEDIA_TRAILER_QUERY = """
-            query (${'$'}id: Int, ${'$'}idMal: Int, ${'$'}type: MediaType) {
-              Media(id: ${'$'}id, idMal: ${'$'}idMal, type: ${'$'}type) {
-                trailer {
-                  id
-                  site
-                  thumbnail
-                }
-              }
-            }
-        """.trimIndent()
-
-        private val GENRE_COLLECTION_QUERY = """
-            query {
-              GenreCollection
-            }
-        """.trimIndent()
-
-        private val GENRE_MEDIA_QUERY = """
-            query (
-              ${'$'}type: MediaType,
-              ${'$'}genreIn: [String],
-              ${'$'}sort: [MediaSort],
-              ${'$'}isAdult: Boolean,
-              ${'$'}page: Int,
-              ${'$'}perPage: Int
-            ) {
-              Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                pageInfo {
-                  currentPage
-                  hasNextPage
-                }
-                media(
-                  type: ${'$'}type,
-                  genre_in: ${'$'}genreIn,
-                  sort: ${'$'}sort,
-                  isAdult: ${'$'}isAdult
-                ) {
-                  $MEDIA_FIELDS
-                }
-              }
-            }
-        """.trimIndent()
-
-        private val MEDIA_DETAIL_QUERY = """
-            query (${'$'}id: Int, ${'$'}type: MediaType) {
-              Media(id: ${'$'}id, type: ${'$'}type) {
-                $MEDIA_FIELDS
-                relations {
-                  edges {
-                    relationType
-                    node {
-                      id
-                      idMal
-                      type
-                      title {
-                        romaji
-                        english
-                        native
-                      }
-                      coverImage {
-                        extraLarge
-                        large
-                      }
-                      averageScore
-                    }
-                  }
-                }
-                recommendations(page: 1, perPage: 15, sort: RATING_DESC) {
-                  nodes {
-                    mediaRecommendation {
-                      $MEDIA_FIELDS
-                    }
-                  }
-                }
-              }
-            }
-        """.trimIndent()
+private fun buildAniListRankingVariables(
+    type: MediaType,
+    rankingType: String,
+    limit: Int,
+    allowNsfw: Boolean,
+    maxPageSize: Int,
+): JsonObject {
+    val normalized = rankingType.trim().lowercase(Locale.ROOT)
+    val sortKey = when (normalized) {
+        "bypopularity", "upcoming" -> "POPULARITY_DESC"
+        "favorite" -> "FAVOURITES_DESC"
+        else -> "SCORE_DESC"
+    }
+    val statusFilter = when (normalized) {
+        "upcoming" -> "NOT_YET_RELEASED"
+        "airing" -> "RELEASING"
+        else -> null
+    }
+    val formatFilter = RANKING_FORMAT_MAP[normalized]
+    val countryFilter = RANKING_COUNTRY_MAP[normalized]
+    return buildJsonObject {
+        put("type", type.name)
+        if (!allowNsfw) put("isAdult", false)
+        put("page", 1)
+        put("perPage", limit.coerceIn(1, maxPageSize))
+        putJsonArray("sort") { add(JsonPrimitive(sortKey)) }
+        statusFilter?.let { put("status", it) }
+        formatFilter?.let { put("format", it) }
+        countryFilter?.let { put("countryOfOrigin", it) }
     }
 }

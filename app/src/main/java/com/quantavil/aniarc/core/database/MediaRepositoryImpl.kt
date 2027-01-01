@@ -4,11 +4,9 @@ import androidx.room.withTransaction
 import com.quantavil.aniarc.core.common.DateFormatters
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.data.TrackerRegistry
-import com.quantavil.aniarc.core.database.entity.HomeFeedCacheEntity
 import com.quantavil.aniarc.core.database.entity.MediaEntity
 import com.quantavil.aniarc.core.database.entity.UserEntryEntity
 import com.quantavil.aniarc.core.database.entity.resolveMediaKey
-import com.quantavil.aniarc.core.database.entity.roomJson
 import com.quantavil.aniarc.core.domain.StatsCalculator
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AuthRequiredException
@@ -44,7 +42,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.encodeToString
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -551,54 +548,11 @@ class MediaRepositoryImpl @Inject constructor(
             val summary = database.withTransaction {
                 chunkedStore.mergeAndUpsertMedia(media)
                 chunkedStore.mergeAndUpsertEnrichments(enrichments)
-                val validEntries = entries.filter { it.mediaKey.isNotBlank() || it.malId > 0 }
-                val existingEntries = HashMap<Triple<TrackerProvider, String, MediaType>, UserEntryEntity>(validEntries.size)
-                validEntries.groupBy { it.provider }.forEach { (provider, providerEntries) ->
-                    val loaded = chunkedStore.loadUserEntryMapByKeys(
-                        provider = provider,
-                        keys = providerEntries.map { resolveMediaKey(it.mediaKey, it.malId, null) to it.mediaType },
-                    )
-                    loaded.forEach { (pairKey, entity) ->
-                        existingEntries[Triple(provider, pairKey.first, pairKey.second)] = entity
-                    }
-                }
-                val toUpsert = ArrayList<UserEntryEntity>(validEntries.size)
-                var restoredCount = 0
-                val failed = mutableListOf<String>()
-                for (entry in entries) {
-                    if (entry.mediaKey.isBlank() && entry.malId <= 0) {
-                        failed.add("invalid:${entry.mediaType}:${entry.malId}")
-                        continue
-                    }
-                    val mediaKey = resolveMediaKey(entry.mediaKey, entry.malId, null)
-                    val key = Triple(entry.provider, mediaKey, entry.mediaType)
-                    val existing = existingEntries[key]
-                    val normalized = entry.copy(
-                        mediaKey = mediaKey,
-                        provider = entry.provider,
-                        remoteEntryId = entry.remoteEntryId ?: existing?.remoteEntryId,
-                        progress = entry.progress.coerceAtLeast(0),
-                        volumesProgress = if (entry.mediaType == MediaType.MANGA) entry.volumesProgress.coerceAtLeast(0) else 0,
-                        score = entry.score.coerceIn(0, 10),
-                        repeatCount = entry.repeatCount.coerceAtLeast(0),
-                        updatedAtEpochMs = if (entry.updatedAtEpochMs > 0L) entry.updatedAtEpochMs else now,
-                        syncState = SyncState.SYNCED,
-                        mutationVersion = (existing?.mutationVersion ?: 0L) + 1L,
-                        retryCount = 0,
-                        lastSyncError = null,
-                    )
-                    val entity = UserEntryEntity.fromDomain(normalized)
-                    existingEntries[key] = entity
-                    toUpsert.add(entity)
-                    restoredCount += 1
-                }
-                if (toUpsert.isNotEmpty()) {
-                    userEntryDao.upsertAll(toUpsert)
-                }
-                BackupRestoreSummary(
-                    restoredCount = restoredCount,
-                    skippedCount = failed.size,
-                    failedEntries = failed,
+                restoreBackupEntries(
+                    entries = entries,
+                    now = now,
+                    chunkedStore = chunkedStore,
+                    userEntryDao = userEntryDao,
                 )
             }
 
@@ -665,57 +619,11 @@ class MediaRepositoryImpl @Inject constructor(
             season = season,
             limit = limit,
         ) ?: return null
-        val dedupedResults = batch.results.mapValues { (_, result) ->
-            result.map { items -> items.distinctBy { resolveMediaKey(it.mediaKey, it.malId, it.anilistId) } }
-        }
-        val allMedia = dedupedResults.values
-            .flatMap { it.getOrNull().orEmpty() }
-            .distinctBy { resolveMediaKey(it.mediaKey, it.malId, it.anilistId) to it.mediaType }
-        if (allMedia.isNotEmpty() || batch.enrichments.isNotEmpty()) {
-            database.withTransaction {
-                if (allMedia.isNotEmpty()) chunkedStore.mergeAndUpsertMedia(allMedia)
-                if (batch.enrichments.isNotEmpty()) chunkedStore.mergeAndUpsertEnrichments(batch.enrichments)
-            }
-        }
-        return HomeCatalogBatchResponse(
-            results = dedupedResults,
-            enrichments = batch.enrichments,
-        )
+        return HomeFeedCacheStore.persistBatch(batch = batch, database = database, chunkedStore = chunkedStore)
     }
 
-    override suspend fun loadHomeFeedCache(provider: TrackerProvider): Map<HomeCatalogKey, CachedHomeRail> {
-        val rows = homeFeedCacheDao.getByProvider(provider.name)
-        if (rows.isEmpty()) return emptyMap()
-        val parsedRefsByGroup = HashMap<HomeCatalogKey, List<Pair<String, MediaType>>>(rows.size)
-        val allRefs = mutableListOf<Pair<String, MediaType>>()
-        val result = LinkedHashMap<HomeCatalogKey, CachedHomeRail>(rows.size)
-
-        for (row in rows) {
-            val group = runCatching { HomeCatalogKey.valueOf(row.groupKey) }.getOrNull() ?: continue
-            if (group == HomeCatalogKey.NEWS) {
-                val articles = row.payloadJson
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { raw -> runCatching { roomJson.decodeFromString<List<NewsArticle>>(raw) }.getOrNull() }
-                    .orEmpty()
-                result[group] = CachedHomeRail(newsItems = articles, updatedAtEpochMs = row.updatedAtEpochMs)
-            } else {
-                val refs = decodeOrderedHomeRefs(row.orderedKeysJson)
-                parsedRefsByGroup[group] = refs
-                allRefs.addAll(refs)
-                result[group] = CachedHomeRail(updatedAtEpochMs = row.updatedAtEpochMs)
-            }
-        }
-
-        if (allRefs.isNotEmpty()) {
-            val mediaMap = chunkedStore.loadMediaMapByKeys(allRefs)
-            for ((group, refs) in parsedRefsByGroup) {
-                val items = refs.mapNotNull { ref -> mediaMap[ref] }
-                val existing = result[group] ?: continue
-                result[group] = existing.copy(items = items)
-            }
-        }
-        return result
-    }
+    override suspend fun loadHomeFeedCache(provider: TrackerProvider): Map<HomeCatalogKey, CachedHomeRail> =
+        HomeFeedCacheStore.load(provider = provider, homeFeedCacheDao = homeFeedCacheDao, chunkedStore = chunkedStore)
 
     override suspend fun saveHomeFeedCache(
         provider: TrackerProvider,
@@ -723,44 +631,73 @@ class MediaRepositoryImpl @Inject constructor(
         items: List<MediaItem>,
         newsItems: List<NewsArticle>,
         updatedAtEpochMs: Long,
-    ) {
-        val entity = if (group == HomeCatalogKey.NEWS) {
-            HomeFeedCacheEntity(
-                provider = provider.name,
-                groupKey = group.name,
-                orderedKeysJson = "[]",
-                payloadJson = roomJson.encodeToString(newsItems),
-                updatedAtEpochMs = updatedAtEpochMs,
-            )
-        } else {
-            val encodedKeys = items.map { item ->
-                "${resolveMediaKey(item.mediaKey, item.malId, item.anilistId)}|${item.mediaType.name}"
-            }
-            HomeFeedCacheEntity(
-                provider = provider.name,
-                groupKey = group.name,
-                orderedKeysJson = roomJson.encodeToString(encodedKeys),
-                payloadJson = null,
-                updatedAtEpochMs = updatedAtEpochMs,
-            )
-        }
-        homeFeedCacheDao.upsert(entity)
-    }
-
-    private fun decodeOrderedHomeRefs(raw: String): List<Pair<String, MediaType>> {
-        if (raw.isBlank()) return emptyList()
-        val entries = runCatching { roomJson.decodeFromString<List<String>>(raw) }.getOrNull() ?: return emptyList()
-        return entries.mapNotNull { token ->
-            val sep = token.lastIndexOf('|')
-            if (sep <= 0 || sep >= token.lastIndex) return@mapNotNull null
-            val key = token.substring(0, sep)
-            val mediaType = runCatching { MediaType.valueOf(token.substring(sep + 1)) }.getOrNull()
-                ?: return@mapNotNull null
-            key to mediaType
-        }
-    }
+    ) = HomeFeedCacheStore.save(
+        provider = provider,
+        group = group,
+        items = items,
+        newsItems = newsItems,
+        updatedAtEpochMs = updatedAtEpochMs,
+        homeFeedCacheDao = homeFeedCacheDao,
+    )
 
     private suspend fun fetchAndCacheMedia(fetch: suspend () -> Result<List<MediaItem>>): Result<List<MediaItem>> = fetch()
         .map { items -> items.distinctBy { resolveMediaKey(it.mediaKey, it.malId, it.anilistId) } }
         .onSuccess { items -> upsertMediaItems(items) }
+}
+
+private suspend fun restoreBackupEntries(
+    entries: List<UserEntry>,
+    now: Long,
+    chunkedStore: ChunkedMediaStore,
+    userEntryDao: com.quantavil.aniarc.core.database.dao.UserEntryDao,
+): BackupRestoreSummary {
+    val validEntries = entries.filter { it.mediaKey.isNotBlank() || it.malId > 0 }
+    val existingEntries = HashMap<Triple<TrackerProvider, String, MediaType>, UserEntryEntity>(validEntries.size)
+    validEntries.groupBy { it.provider }.forEach { (provider, providerEntries) ->
+        val loaded = chunkedStore.loadUserEntryMapByKeys(
+            provider = provider,
+            keys = providerEntries.map { resolveMediaKey(it.mediaKey, it.malId, null) to it.mediaType },
+        )
+        loaded.forEach { (pairKey, entity) ->
+            existingEntries[Triple(provider, pairKey.first, pairKey.second)] = entity
+        }
+    }
+    val toUpsert = ArrayList<UserEntryEntity>(validEntries.size)
+    var restoredCount = 0
+    val failed = mutableListOf<String>()
+    for (entry in entries) {
+        if (entry.mediaKey.isBlank() && entry.malId <= 0) {
+            failed.add("invalid:${entry.mediaType}:${entry.malId}")
+            continue
+        }
+        val mediaKey = resolveMediaKey(entry.mediaKey, entry.malId, null)
+        val key = Triple(entry.provider, mediaKey, entry.mediaType)
+        val existing = existingEntries[key]
+        val normalized = entry.copy(
+            mediaKey = mediaKey,
+            provider = entry.provider,
+            remoteEntryId = entry.remoteEntryId ?: existing?.remoteEntryId,
+            progress = entry.progress.coerceAtLeast(0),
+            volumesProgress = if (entry.mediaType == MediaType.MANGA) entry.volumesProgress.coerceAtLeast(0) else 0,
+            score = entry.score.coerceIn(0, 10),
+            repeatCount = entry.repeatCount.coerceAtLeast(0),
+            updatedAtEpochMs = if (entry.updatedAtEpochMs > 0L) entry.updatedAtEpochMs else now,
+            syncState = SyncState.SYNCED,
+            mutationVersion = (existing?.mutationVersion ?: 0L) + 1L,
+            retryCount = 0,
+            lastSyncError = null,
+        )
+        val entity = UserEntryEntity.fromDomain(normalized)
+        existingEntries[key] = entity
+        toUpsert.add(entity)
+        restoredCount += 1
+    }
+    if (toUpsert.isNotEmpty()) {
+        userEntryDao.upsertAll(toUpsert)
+    }
+    return BackupRestoreSummary(
+        restoredCount = restoredCount,
+        skippedCount = failed.size,
+        failedEntries = failed,
+    )
 }

@@ -383,12 +383,37 @@ object AniListMappers {
 
     private fun mapScoreStats(stats: AniListMediaStatsDto?): MediaScoreStats {
         if (stats == null) return MediaScoreStats()
+        val statusCounts = mapStatusCounts(stats.statusDistribution)
+        val (buckets, totalVotes) = mapScoreBuckets(stats.scoreDistribution)
+        val statusTotal = statusCounts.total
+        return MediaScoreStats(
+            watching = statusCounts.watching,
+            completed = statusCounts.completed,
+            onHold = statusCounts.onHold,
+            dropped = statusCounts.dropped,
+            planToWatch = statusCounts.planToWatch,
+            total = maxOf(statusTotal, totalVotes),
+            scores = buckets,
+        )
+    }
+
+    private data class StatusCounts(
+        val watching: Int = 0,
+        val completed: Int = 0,
+        val onHold: Int = 0,
+        val dropped: Int = 0,
+        val planToWatch: Int = 0,
+    ) {
+        val total: Int get() = watching + completed + onHold + dropped + planToWatch
+    }
+
+    private fun mapStatusCounts(distribution: List<AniListStatusDistributionDto>): StatusCounts {
         var watching = 0
         var completed = 0
         var onHold = 0
         var dropped = 0
         var planToWatch = 0
-        stats.statusDistribution.forEach { entry ->
+        distribution.forEach { entry ->
             val amount = (entry.amount ?: 0).coerceAtLeast(0)
             when (entry.status?.trim()?.uppercase(Locale.ROOT)) {
                 "CURRENT", "REPEATING" -> watching += amount
@@ -398,8 +423,12 @@ object AniListMappers {
                 "PLANNING" -> planToWatch += amount
             }
         }
+        return StatusCounts(watching, completed, onHold, dropped, planToWatch)
+    }
+
+    private fun mapScoreBuckets(distribution: List<AniListScoreDistributionDto>): Pair<List<ScoreDistributionBucket>, Int> {
         val bucketAmounts = LinkedHashMap<Int, Int>()
-        stats.scoreDistribution.forEach { dist ->
+        distribution.forEach { dist ->
             val rawScore = dist.score ?: return@forEach
             val score10 = (rawScore / 10f).roundToInt().coerceIn(1, 10)
             val amount = (dist.amount ?: 0).coerceAtLeast(0)
@@ -411,16 +440,7 @@ object AniListMappers {
             val pct = if (totalVotes > 0) (votes.toFloat() / totalVotes.toFloat()) * 100f else 0f
             ScoreDistributionBucket(score = score, votes = votes, percentage = pct.coerceIn(0f, 100f))
         }
-        val statusTotal = watching + completed + onHold + dropped + planToWatch
-        return MediaScoreStats(
-            watching = watching,
-            completed = completed,
-            onHold = onHold,
-            dropped = dropped,
-            planToWatch = planToWatch,
-            total = maxOf(statusTotal, totalVotes),
-            scores = buckets,
-        )
+        return buckets to totalVotes
     }
 
     private fun parseMediaType(raw: String?, fallback: MediaType): MediaType = when (raw?.trim()?.uppercase(Locale.ROOT)) {
