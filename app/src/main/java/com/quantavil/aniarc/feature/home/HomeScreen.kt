@@ -489,6 +489,7 @@ internal fun HomeScreenContent(
                                                 scrolled = if (isFirst) scrolled else ({ 0f }),
                                                 fadeWithArtworkGlow = isFirst,
                                                 loadingTrailerMalId = uiState.loadingTrailerMalId,
+                                                loadingTrailerKey = uiState.loadingTrailerKey,
                                                 onDetailsClick = { item ->
                                                     onOpenDetail(
                                                         item.malId,

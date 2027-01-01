@@ -48,7 +48,7 @@ data class GenresUiState(
     val allowNsfw: Boolean = true,
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
     val selectedCategory: GenreCategory = GenreCategory.GENRES,
-    val selectedGenreId: Int? = null,
+    val selectedGenreKey: String? = null,
     val selectedGenreName: String? = null,
     val isResolvingGenre: Boolean = false,
     val genres: ImmutableList<MediaGenre> = persistentListOf(),
@@ -106,8 +106,8 @@ class GenresViewModel @Inject constructor(
     private val artworkPoolsByTypeFlow = mediaRepository.observeArtworkPoolsByType(ARTWORK_POOL_LIMIT)
 
     // Keeps prefetched genre items (e.g. Manga Kids/Shoujo/Explicit that fall outside the top-800 Room cutoff) in the resolver pool.
-    private val prefetchedArtworkByKey = MutableStateFlow<Map<Pair<MediaType, Int>, List<MediaItem>>>(emptyMap())
-    private val prefetchingArtworkKeys = MutableStateFlow<Set<Pair<MediaType, Int>>>(emptySet())
+    private val prefetchedArtworkByKey = MutableStateFlow<Map<Pair<MediaType, String>, List<MediaItem>>>(emptyMap())
+    private val prefetchingArtworkKeys = MutableStateFlow<Set<Pair<MediaType, String>>>(emptySet())
     private val artworkPrefetchSemaphore = Semaphore(MAX_CONCURRENT_ARTWORK_PREFETCH)
 
     private val combinedArtworkFlow = combine(
@@ -141,7 +141,7 @@ class GenresViewModel @Inject constructor(
         )
 
     private val genreCache = mutableMapOf<Pair<MediaType, GenreCategory>, List<MediaGenre>>()
-    private val prefetchedGenres: MutableSet<Pair<MediaType, Int>> = ConcurrentHashMap.newKeySet()
+    private val prefetchedGenres: MutableSet<Pair<MediaType, String>> = ConcurrentHashMap.newKeySet()
     private var genresJob: Job? = null
     private var itemsJob: Job? = null
     private var loadMoreJob: Job? = null
@@ -150,8 +150,24 @@ class GenresViewModel @Inject constructor(
     private val loadMoreRequestSeq = AtomicLong(0L)
     private var initializedKey: Triple<MediaType, Int?, String?>? = null
     private var lastObservedAllowNsfw: Boolean = initialPrefs?.allowNsfw ?: true
+    private var lastObservedTracker = initialPrefs?.activeTracker
 
     init {
+        viewModelScope.launch {
+            preferencesRepository.preferences
+                .map { it.activeTracker }
+                .distinctUntilChanged()
+                .collect { tracker ->
+                    if (lastObservedTracker == null) {
+                        lastObservedTracker = tracker
+                        return@collect
+                    }
+                    if (lastObservedTracker == tracker) return@collect
+                    lastObservedTracker = tracker
+                    handleProviderSwitch()
+                }
+        }
+
         viewModelScope.launch {
             preferencesRepository.preferences
                 .map { it.allowNsfw }
@@ -165,22 +181,66 @@ class GenresViewModel @Inject constructor(
                     val current = _localState.value
                     if (!allowNsfw && current.selectedCategory == GenreCategory.EXPLICIT) {
                         _localState.update { it.copy(selectedCategory = GenreCategory.GENRES) }
-                        if (current.selectedGenreId == null) {
+                        if (current.selectedGenreKey == null) {
                             loadGenres(current.mediaType, GenreCategory.GENRES, forceRefresh = false)
                         }
                     }
 
-                    val genreId = current.selectedGenreId
-                    if (genreId != null) {
+                    val genreKey = current.selectedGenreKey
+                    if (genreKey != null) {
                         loadGenreItems(
                             type = current.mediaType,
-                            genreId = genreId,
+                            genreKey = genreKey,
                             orderBy = current.orderBy,
                             allowNsfw = allowNsfw,
                             forceRefresh = true,
                         )
                     }
                 }
+        }
+    }
+
+    private fun handleProviderSwitch() {
+        genresJob?.cancel()
+        itemsJob?.cancel()
+        loadMoreJob?.cancel()
+        genresRequestSeq.incrementAndGet()
+        itemsRequestSeq.incrementAndGet()
+        loadMoreRequestSeq.incrementAndGet()
+        genreCache.clear()
+        prefetchedGenres.clear()
+        prefetchedArtworkByKey.value = emptyMap()
+        prefetchingArtworkKeys.value = emptySet()
+
+        val current = _localState.value
+        val activeName = current.selectedGenreName?.takeIf { it.isNotBlank() }
+        if (current.selectedGenreKey != null && activeName != null) {
+            _localState.update {
+                it.copy(
+                    selectedGenreKey = null,
+                    genres = persistentListOf(),
+                    items = persistentListOf(),
+                    isResolvingGenre = true,
+                    isLoadingItems = true,
+                    hasItemsError = false,
+                    itemsError = null,
+                )
+            }
+            resolveGenreByName(current.mediaType, activeName, current.allowNsfw)
+        } else {
+            _localState.update {
+                it.copy(
+                    genres = persistentListOf(),
+                    items = persistentListOf(),
+                    selectedGenreKey = null,
+                    isLoadingGenres = false,
+                    hasGenresError = false,
+                    genresError = null,
+                )
+            }
+            if (initializedKey != null) {
+                loadGenres(current.mediaType, current.selectedCategory, forceRefresh = true)
+            }
         }
     }
 
@@ -192,17 +252,18 @@ class GenresViewModel @Inject constructor(
         val allowNsfw = _localState.value.allowNsfw
         val trimmedName = initialGenreName?.trim().orEmpty()
         if (initialGenreId != null) {
+            val initialKey = initialGenreId.toString()
             _localState.update {
                 it.copy(
                     mediaType = mediaType,
-                    selectedGenreId = initialGenreId,
+                    selectedGenreKey = initialKey,
                     selectedGenreName = initialGenreName,
                     isResolvingGenre = false,
                 )
             }
             loadGenreItems(
                 type = mediaType,
-                genreId = initialGenreId,
+                genreKey = initialKey,
                 orderBy = _localState.value.orderBy,
                 allowNsfw = allowNsfw,
                 forceRefresh = false,
@@ -211,7 +272,7 @@ class GenresViewModel @Inject constructor(
             _localState.update {
                 it.copy(
                     mediaType = mediaType,
-                    selectedGenreId = null,
+                    selectedGenreKey = null,
                     selectedGenreName = trimmedName,
                     isResolvingGenre = true,
                     isLoadingItems = true,
@@ -224,7 +285,7 @@ class GenresViewModel @Inject constructor(
             _localState.update {
                 it.copy(
                     mediaType = mediaType,
-                    selectedGenreId = null,
+                    selectedGenreKey = null,
                     selectedGenreName = null,
                     isResolvingGenre = false,
                 )
@@ -240,7 +301,7 @@ class GenresViewModel @Inject constructor(
     fun onMediaTypeChange(newType: MediaType) {
         val current = _localState.value
         // Anime and Manga genre IDs diverge across MAL (e.g. Suspense 41 vs 45, Seinen 42 vs 41, Memoir manga-only).
-        if (current.mediaType == newType || current.selectedGenreId != null || current.isResolvingGenre) return
+        if (current.mediaType == newType || current.selectedGenreKey != null || current.isResolvingGenre) return
         val effectiveCategory = if (!current.allowNsfw && current.selectedCategory == GenreCategory.EXPLICIT) {
             GenreCategory.GENRES
         } else {
@@ -267,7 +328,7 @@ class GenresViewModel @Inject constructor(
         val current = _localState.value
         _localState.update {
             it.copy(
-                selectedGenreId = genre.id,
+                selectedGenreKey = genre.key,
                 selectedGenreName = genre.name,
                 currentPage = 1,
                 hasNextPage = false,
@@ -278,7 +339,7 @@ class GenresViewModel @Inject constructor(
         }
         loadGenreItems(
             type = current.mediaType,
-            genreId = genre.id,
+            genreKey = genre.key,
             orderBy = current.orderBy,
             allowNsfw = current.allowNsfw,
             forceRefresh = false,
@@ -296,7 +357,7 @@ class GenresViewModel @Inject constructor(
         }
         _localState.update {
             it.copy(
-                selectedGenreId = null,
+                selectedGenreKey = null,
                 selectedGenreName = null,
                 selectedCategory = effectiveCategory,
                 items = persistentListOf(),
@@ -327,10 +388,10 @@ class GenresViewModel @Inject constructor(
         val current = _localState.value
         if (current.orderBy == orderBy) return
         _localState.update { it.copy(orderBy = orderBy) }
-        val genreId = current.selectedGenreId ?: return
+        val genreKey = current.selectedGenreKey ?: return
         loadGenreItems(
             type = current.mediaType,
-            genreId = genreId,
+            genreKey = genreKey,
             orderBy = orderBy,
             allowNsfw = current.allowNsfw,
             forceRefresh = false,
@@ -339,7 +400,7 @@ class GenresViewModel @Inject constructor(
 
     fun loadNextPage() {
         val current = _localState.value
-        val genreId = current.selectedGenreId ?: return
+        val genreKey = current.selectedGenreKey ?: return
         if (current.isLoadingItems || current.isLoadingMore || !current.hasNextPage) return
         val nextPage = current.currentPage + 1
         val type = current.mediaType
@@ -353,7 +414,7 @@ class GenresViewModel @Inject constructor(
             try {
                 val result = detailExtrasRepository.fetchMediaByGenre(
                     type = type,
-                    genreId = genreId,
+                    genreKey = genreKey,
                     page = nextPage,
                     orderBy = orderBy,
                     allowNsfw = allowNsfw,
@@ -361,7 +422,7 @@ class GenresViewModel @Inject constructor(
                 )
                 if (requestId != loadMoreRequestSeq.get()) return@launch
                 val latest = _localState.value
-                if (latest.mediaType != type || latest.selectedGenreId != genreId || latest.orderBy != orderBy) {
+                if (latest.mediaType != type || latest.selectedGenreKey != genreKey || latest.orderBy != orderBy) {
                     return@launch
                 }
                 result
@@ -378,13 +439,13 @@ class GenresViewModel @Inject constructor(
                         upsertAndEnrich(page.items, type)
                     }
                     .onFailure { err ->
-                        Timber.w(err, "Failed to load next genre page %d for %s genre=%d", nextPage, type, genreId)
+                        Timber.w(err, "Failed to load next genre page %d for %s genre=%s", nextPage, type, genreKey)
                         _localState.update { it.copy(isLoadingMore = false) }
                     }
             } finally {
                 if (requestId == loadMoreRequestSeq.get()) {
                     _localState.update { state ->
-                        if (state.selectedGenreId == genreId && state.mediaType == type) {
+                        if (state.selectedGenreKey == genreKey && state.mediaType == type) {
                             state.copy(isLoadingMore = false)
                         } else {
                             state
@@ -402,10 +463,10 @@ class GenresViewModel @Inject constructor(
 
     fun retryItems() {
         val current = _localState.value
-        val genreId = current.selectedGenreId ?: return
+        val genreKey = current.selectedGenreKey ?: return
         loadGenreItems(
             type = current.mediaType,
-            genreId = genreId,
+            genreKey = genreKey,
             orderBy = current.orderBy,
             allowNsfw = current.allowNsfw,
             forceRefresh = true,
@@ -441,7 +502,7 @@ class GenresViewModel @Inject constructor(
             if (resolved != null) {
                 _localState.update {
                     it.copy(
-                        selectedGenreId = resolved.id,
+                        selectedGenreKey = resolved.key,
                         selectedGenreName = resolved.name,
                         selectedCategory = resolved.category,
                         isResolvingGenre = false,
@@ -449,7 +510,7 @@ class GenresViewModel @Inject constructor(
                 }
                 loadGenreItems(
                     type = type,
-                    genreId = resolved.id,
+                    genreKey = resolved.key,
                     orderBy = _localState.value.orderBy,
                     allowNsfw = _localState.value.allowNsfw,
                     forceRefresh = false,
@@ -457,7 +518,7 @@ class GenresViewModel @Inject constructor(
             } else {
                 _localState.update {
                     it.copy(
-                        selectedGenreId = null,
+                        selectedGenreKey = null,
                         selectedGenreName = null,
                         isResolvingGenre = false,
                         isLoadingItems = false,
@@ -554,7 +615,7 @@ class GenresViewModel @Inject constructor(
         }
     }
 
-    private fun loadGenreItems(type: MediaType, genreId: Int, orderBy: String, allowNsfw: Boolean, forceRefresh: Boolean) {
+    private fun loadGenreItems(type: MediaType, genreKey: String, orderBy: String, allowNsfw: Boolean, forceRefresh: Boolean) {
         itemsJob?.cancel()
         loadMoreJob?.cancel()
         loadMoreRequestSeq.incrementAndGet()
@@ -574,7 +635,7 @@ class GenresViewModel @Inject constructor(
             try {
                 val result = detailExtrasRepository.fetchMediaByGenre(
                     type = type,
-                    genreId = genreId,
+                    genreKey = genreKey,
                     page = 1,
                     orderBy = orderBy,
                     allowNsfw = allowNsfw,
@@ -582,7 +643,7 @@ class GenresViewModel @Inject constructor(
                 )
                 if (requestId != itemsRequestSeq.get()) return@launch
                 val latest = _localState.value
-                if (latest.mediaType != type || latest.selectedGenreId != genreId || latest.orderBy != orderBy) {
+                if (latest.mediaType != type || latest.selectedGenreKey != genreKey || latest.orderBy != orderBy) {
                     return@launch
                 }
                 result
@@ -600,7 +661,7 @@ class GenresViewModel @Inject constructor(
                         upsertAndEnrich(page.items, type)
                     }
                     .onFailure { err ->
-                        Timber.w(err, "Failed to fetch media for %s genre=%d", type, genreId)
+                        Timber.w(err, "Failed to fetch media for %s genre=%s", type, genreKey)
                         _localState.update {
                             it.copy(
                                 isLoadingItems = false,
@@ -612,7 +673,7 @@ class GenresViewModel @Inject constructor(
             } finally {
                 if (requestId == itemsRequestSeq.get()) {
                     _localState.update { state ->
-                        if (state.mediaType == type && state.selectedGenreId == genreId) {
+                        if (state.mediaType == type && state.selectedGenreKey == genreKey) {
                             state.copy(isLoadingItems = false)
                         } else {
                             state
@@ -632,14 +693,14 @@ class GenresViewModel @Inject constructor(
             .filter { genre ->
                 val token = normalizeGenreMatchToken(genre.name)
                 val hasMatch = pool.any { it.matchesGenreName(genre.name, token) }
-                val key = type to genre.id
+                val key = type to genre.key
                 !hasMatch && (forceRefresh || key !in prefetchedGenres)
             }
             .take(MAX_ARTWORK_PREFETCH_PER_TAB)
         if (missingGenres.isEmpty()) return
 
         missingGenres.forEach { genre ->
-            val key = type to genre.id
+            val key = type to genre.key
             prefetchedGenres.add(key)
             prefetchingArtworkKeys.update { it + key }
             viewModelScope.launch {
@@ -647,7 +708,7 @@ class GenresViewModel @Inject constructor(
                     artworkPrefetchSemaphore.withPermit {
                         val result = detailExtrasRepository.fetchMediaByGenre(
                             type = type,
-                            genreId = genre.id,
+                            genreKey = genre.key,
                             page = 1,
                             orderBy = ORDER_MEMBERS,
                             allowNsfw = allowNsfw,
@@ -664,7 +725,7 @@ class GenresViewModel @Inject constructor(
                             }
                             .onFailure { err ->
                                 prefetchedGenres.remove(key)
-                                Timber.w(err, "Failed to prefetch genre artwork for %s genre=%d", type, genre.id)
+                                Timber.w(err, "Failed to prefetch genre artwork for %s genre=%s", type, genre.key)
                             }
                     }
                 } finally {
@@ -696,7 +757,7 @@ class GenresViewModel @Inject constructor(
 
 private fun mergeGenreArtworkPool(
     basePool: List<MediaItem>,
-    prefetchedMap: Map<Pair<MediaType, Int>, List<MediaItem>>,
+    prefetchedMap: Map<Pair<MediaType, String>, List<MediaItem>>,
     mediaType: MediaType,
     allowNsfw: Boolean,
 ): ImmutableList<MediaItem> {

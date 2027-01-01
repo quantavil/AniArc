@@ -2,21 +2,29 @@ package com.quantavil.aniarc.core.network.anilist
 
 import com.quantavil.aniarc.core.common.DateFormatters
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
+import com.quantavil.aniarc.core.domain.model.DetailExtrasBundle
 import com.quantavil.aniarc.core.domain.model.ListStatus
+import com.quantavil.aniarc.core.domain.model.MediaCharacter
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
+import com.quantavil.aniarc.core.domain.model.MediaReview
+import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.MediaVideo
+import com.quantavil.aniarc.core.domain.model.ScoreDistributionBucket
 import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.StudioRef
 import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
+import com.quantavil.aniarc.core.domain.model.VoiceActorCredit
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.TextNode
+import java.time.Instant
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -281,6 +289,137 @@ object AniListMappers {
             sourceMaterial = dto.source?.lowercase(Locale.ROOT),
             startDate = formatFuzzyDate(dto.startDate),
             endDate = formatFuzzyDate(dto.endDate),
+        )
+    }
+
+    fun mapDetailExtrasBundle(dto: AniListDetailExtrasMediaDto): DetailExtrasBundle {
+        val reviews = dto.reviews?.nodes.orEmpty().mapNotNull(::mapReview)
+        val characters = dto.characters?.edges.orEmpty().mapNotNull(::mapCharacter)
+        val scoreStats = mapScoreStats(dto.stats)
+        val videos = mapTrailerVideos(dto.trailer)
+        return DetailExtrasBundle(
+            reviews = reviews,
+            characters = characters,
+            scoreStats = scoreStats,
+            videos = videos,
+        )
+    }
+
+    fun mapTrailerVideos(trailer: AniListTrailerDto?): List<MediaVideo> {
+        val id = trailer?.id?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+        val site = trailer.site?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val isYoutube = site == "youtube"
+        val watchUrl = when (site) {
+            "youtube" -> "https://www.youtube.com/watch?v=$id"
+            "dailymotion" -> "https://www.dailymotion.com/video/$id"
+            else -> return emptyList()
+        }
+        val thumb = trailer.thumbnail?.takeIf { it.isNotBlank() }
+            ?: if (isYoutube) "https://img.youtube.com/vi/$id/hqdefault.jpg" else null
+        return listOf(
+            MediaVideo(
+                title = "Trailer",
+                thumbnailUrl = thumb,
+                watchUrl = watchUrl,
+                kind = "Trailer",
+                youtubeId = id.takeIf { isYoutube },
+            ),
+        )
+    }
+
+    private fun mapReview(dto: AniListReviewNodeDto): MediaReview? {
+        val text = stripHtmlDescription(dto.body ?: dto.summary) ?: return null
+        val score10 = dto.score?.takeIf { it > 0 }
+            ?.let { (it / 10f).roundToInt().coerceIn(1, 10) }
+            ?: 0
+        val isoDate = dto.createdAt?.takeIf { it > 0L }?.let { sec ->
+            runCatching {
+                Instant.ofEpochSecond(sec).toString()
+            }.getOrNull()
+        }
+        return MediaReview(
+            malId = dto.id,
+            username = dto.user?.name?.takeIf { it.isNotBlank() } ?: "AniList User",
+            avatarUrl = dto.user?.avatar?.large?.takeIf { it.isNotBlank() }
+                ?: dto.user?.avatar?.medium?.takeIf { it.isNotBlank() },
+            date = isoDate,
+            reviewText = text,
+            score = score10,
+            tags = emptyList(),
+            isSpoiler = false,
+            isPreliminary = false,
+            helpfulCount = (dto.rating ?: 0).coerceAtLeast(0),
+            episodesWatched = null,
+            url = dto.siteUrl?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    private fun mapCharacter(edge: AniListCharacterEdgeDto): MediaCharacter? {
+        val node = edge.node ?: return null
+        val name = node.name?.full?.takeIf { it.isNotBlank() } ?: return null
+        val role = edge.role?.trim()?.lowercase(Locale.ROOT)
+            ?.replaceFirstChar { it.titlecase(Locale.US) }
+            ?: "Supporting"
+        val voiceActors = edge.voiceActors.mapNotNull { staff ->
+            val staffName = staff.name?.full?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            VoiceActorCredit(
+                malId = staff.id,
+                name = staffName,
+                imageUrl = staff.image?.large?.takeIf { it.isNotBlank() }
+                    ?: staff.image?.medium?.takeIf { it.isNotBlank() },
+                language = staff.languageV2?.takeIf { it.isNotBlank() } ?: "Japanese",
+            )
+        }
+        return MediaCharacter(
+            malId = node.id,
+            name = name,
+            imageUrl = node.image?.large?.takeIf { it.isNotBlank() }
+                ?: node.image?.medium?.takeIf { it.isNotBlank() },
+            role = role,
+            favorites = (node.favourites ?: 0).coerceAtLeast(0),
+            voiceActors = voiceActors,
+        )
+    }
+
+    private fun mapScoreStats(stats: AniListMediaStatsDto?): MediaScoreStats {
+        if (stats == null) return MediaScoreStats()
+        var watching = 0
+        var completed = 0
+        var onHold = 0
+        var dropped = 0
+        var planToWatch = 0
+        stats.statusDistribution.forEach { entry ->
+            val amount = (entry.amount ?: 0).coerceAtLeast(0)
+            when (entry.status?.trim()?.uppercase(Locale.ROOT)) {
+                "CURRENT", "REPEATING" -> watching += amount
+                "COMPLETED" -> completed += amount
+                "PAUSED" -> onHold += amount
+                "DROPPED" -> dropped += amount
+                "PLANNING" -> planToWatch += amount
+            }
+        }
+        val bucketAmounts = LinkedHashMap<Int, Int>()
+        stats.scoreDistribution.forEach { dist ->
+            val rawScore = dist.score ?: return@forEach
+            val score10 = (rawScore / 10f).roundToInt().coerceIn(1, 10)
+            val amount = (dist.amount ?: 0).coerceAtLeast(0)
+            bucketAmounts[score10] = (bucketAmounts[score10] ?: 0) + amount
+        }
+        val totalVotes = bucketAmounts.values.sum()
+        val buckets = (1..10).mapNotNull { score ->
+            val votes = bucketAmounts[score] ?: return@mapNotNull null
+            val pct = if (totalVotes > 0) (votes.toFloat() / totalVotes.toFloat()) * 100f else 0f
+            ScoreDistributionBucket(score = score, votes = votes, percentage = pct.coerceIn(0f, 100f))
+        }
+        val statusTotal = watching + completed + onHold + dropped + planToWatch
+        return MediaScoreStats(
+            watching = watching,
+            completed = completed,
+            onHold = onHold,
+            dropped = dropped,
+            planToWatch = planToWatch,
+            total = maxOf(statusTotal, totalVotes),
+            scores = buckets,
         )
     }
 

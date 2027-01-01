@@ -4,14 +4,17 @@ import androidx.room.withTransaction
 import com.quantavil.aniarc.core.common.DateFormatters
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.data.TrackerRegistry
+import com.quantavil.aniarc.core.database.entity.HomeFeedCacheEntity
 import com.quantavil.aniarc.core.database.entity.MediaEntity
 import com.quantavil.aniarc.core.database.entity.UserEntryEntity
 import com.quantavil.aniarc.core.database.entity.resolveMediaKey
+import com.quantavil.aniarc.core.database.entity.roomJson
 import com.quantavil.aniarc.core.domain.StatsCalculator
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AuthRequiredException
 import com.quantavil.aniarc.core.domain.model.BackupRestoreSummary
 import com.quantavil.aniarc.core.domain.model.ExternalIds
+import com.quantavil.aniarc.core.domain.model.HomeCatalogKey
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaDetail
@@ -20,11 +23,14 @@ import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.NewsArticle
 import com.quantavil.aniarc.core.domain.model.ProgressUpdateResult
 import com.quantavil.aniarc.core.domain.model.StatsSnapshot
 import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
+import com.quantavil.aniarc.core.domain.repository.CachedHomeRail
+import com.quantavil.aniarc.core.domain.repository.HomeCatalogBatchResponse
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.domain.repository.SyncScheduler
@@ -38,6 +44,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -56,6 +63,7 @@ class MediaRepositoryImpl @Inject constructor(
     private val userEntryDao = database.userEntryDao()
     private val enrichmentDao = database.enrichmentDao()
     private val relationDao = database.relationDao()
+    private val homeFeedCacheDao = database.homeFeedCacheDao()
     private val chunkedStore = MediaChunkedStore(database)
     private val detailStore = MediaDetailStore(
         database = database,
@@ -643,6 +651,113 @@ class MediaRepositoryImpl @Inject constructor(
 
     override suspend fun fetchRankings(type: MediaType, rankingType: String): Result<List<MediaItem>> = fetchAndCacheMedia {
         trackerRegistry.requireService(activeProvider()).fetchRankings(type, rankingType)
+    }
+
+    override suspend fun fetchHomeCatalogBatch(
+        groups: Set<HomeCatalogKey>,
+        year: Int,
+        season: String,
+        limit: Int,
+    ): HomeCatalogBatchResponse? {
+        val batch = trackerRegistry.requireService(activeProvider()).fetchHomeCatalogBatch(
+            groups = groups,
+            year = year,
+            season = season,
+            limit = limit,
+        ) ?: return null
+        val dedupedResults = batch.results.mapValues { (_, result) ->
+            result.map { items -> items.distinctBy { resolveMediaKey(it.mediaKey, it.malId, it.anilistId) } }
+        }
+        val allMedia = dedupedResults.values
+            .flatMap { it.getOrNull().orEmpty() }
+            .distinctBy { resolveMediaKey(it.mediaKey, it.malId, it.anilistId) to it.mediaType }
+        if (allMedia.isNotEmpty() || batch.enrichments.isNotEmpty()) {
+            database.withTransaction {
+                if (allMedia.isNotEmpty()) chunkedStore.mergeAndUpsertMedia(allMedia)
+                if (batch.enrichments.isNotEmpty()) chunkedStore.mergeAndUpsertEnrichments(batch.enrichments)
+            }
+        }
+        return HomeCatalogBatchResponse(
+            results = dedupedResults,
+            enrichments = batch.enrichments,
+        )
+    }
+
+    override suspend fun loadHomeFeedCache(provider: TrackerProvider): Map<HomeCatalogKey, CachedHomeRail> {
+        val rows = homeFeedCacheDao.getByProvider(provider.name)
+        if (rows.isEmpty()) return emptyMap()
+        val parsedRefsByGroup = HashMap<HomeCatalogKey, List<Pair<String, MediaType>>>(rows.size)
+        val allRefs = mutableListOf<Pair<String, MediaType>>()
+        val result = LinkedHashMap<HomeCatalogKey, CachedHomeRail>(rows.size)
+
+        for (row in rows) {
+            val group = runCatching { HomeCatalogKey.valueOf(row.groupKey) }.getOrNull() ?: continue
+            if (group == HomeCatalogKey.NEWS) {
+                val articles = row.payloadJson
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { raw -> runCatching { roomJson.decodeFromString<List<NewsArticle>>(raw) }.getOrNull() }
+                    .orEmpty()
+                result[group] = CachedHomeRail(newsItems = articles, updatedAtEpochMs = row.updatedAtEpochMs)
+            } else {
+                val refs = decodeOrderedHomeRefs(row.orderedKeysJson)
+                parsedRefsByGroup[group] = refs
+                allRefs.addAll(refs)
+                result[group] = CachedHomeRail(updatedAtEpochMs = row.updatedAtEpochMs)
+            }
+        }
+
+        if (allRefs.isNotEmpty()) {
+            val mediaMap = chunkedStore.loadMediaMapByKeys(allRefs)
+            for ((group, refs) in parsedRefsByGroup) {
+                val items = refs.mapNotNull { ref -> mediaMap[ref] }
+                val existing = result[group] ?: continue
+                result[group] = existing.copy(items = items)
+            }
+        }
+        return result
+    }
+
+    override suspend fun saveHomeFeedCache(
+        provider: TrackerProvider,
+        group: HomeCatalogKey,
+        items: List<MediaItem>,
+        newsItems: List<NewsArticle>,
+        updatedAtEpochMs: Long,
+    ) {
+        val entity = if (group == HomeCatalogKey.NEWS) {
+            HomeFeedCacheEntity(
+                provider = provider.name,
+                groupKey = group.name,
+                orderedKeysJson = "[]",
+                payloadJson = roomJson.encodeToString(newsItems),
+                updatedAtEpochMs = updatedAtEpochMs,
+            )
+        } else {
+            val encodedKeys = items.map { item ->
+                "${resolveMediaKey(item.mediaKey, item.malId, item.anilistId)}|${item.mediaType.name}"
+            }
+            HomeFeedCacheEntity(
+                provider = provider.name,
+                groupKey = group.name,
+                orderedKeysJson = roomJson.encodeToString(encodedKeys),
+                payloadJson = null,
+                updatedAtEpochMs = updatedAtEpochMs,
+            )
+        }
+        homeFeedCacheDao.upsert(entity)
+    }
+
+    private fun decodeOrderedHomeRefs(raw: String): List<Pair<String, MediaType>> {
+        if (raw.isBlank()) return emptyList()
+        val entries = runCatching { roomJson.decodeFromString<List<String>>(raw) }.getOrNull() ?: return emptyList()
+        return entries.mapNotNull { token ->
+            val sep = token.lastIndexOf('|')
+            if (sep <= 0 || sep >= token.lastIndex) return@mapNotNull null
+            val key = token.substring(0, sep)
+            val mediaType = runCatching { MediaType.valueOf(token.substring(sep + 1)) }.getOrNull()
+                ?: return@mapNotNull null
+            key to mediaType
+        }
     }
 
     private suspend fun fetchAndCacheMedia(fetch: suspend () -> Result<List<MediaItem>>): Result<List<MediaItem>> = fetch()

@@ -6,6 +6,7 @@ import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.DubStatus
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.repository.DetailExtrasRepository
 import com.quantavil.aniarc.core.domain.repository.DubRepository
@@ -108,8 +109,8 @@ class DetailSupplementalLoader @Inject constructor(
     }
 
     fun startProgressiveLoad(scope: CoroutineScope, key: DetailKey, uiState: MutableStateFlow<DetailUiState>) {
-        if (!key.hasMalId) {
-            markAllMalSupplementalLoaded(uiState)
+        if (!key.hasAnyProviderId) {
+            markAllSupplementalLoaded(uiState)
             return
         }
         val snapshot = uiState.value
@@ -191,7 +192,7 @@ class DetailSupplementalLoader @Inject constructor(
     }
 
     fun loadReviewsIfNeeded(scope: CoroutineScope, key: DetailKey, force: Boolean, uiState: MutableStateFlow<DetailUiState>) {
-        if (!key.hasMalId) return
+        if (!key.hasAnyProviderId) return
         val snapshot = uiState.value
         if (!force && (snapshot.reviewsLoaded || snapshot.isReviewsLoading)) return
         reviewsJob?.cancel()
@@ -201,7 +202,7 @@ class DetailSupplementalLoader @Inject constructor(
     }
 
     fun loadCharactersIfNeeded(scope: CoroutineScope, key: DetailKey, force: Boolean, uiState: MutableStateFlow<DetailUiState>) {
-        if (!key.hasMalId) return
+        if (!key.hasAnyProviderId) return
         val snapshot = uiState.value
         if (!force && (snapshot.charactersLoaded || snapshot.isCharactersLoading)) return
         charactersJob?.cancel()
@@ -211,7 +212,7 @@ class DetailSupplementalLoader @Inject constructor(
     }
 
     fun loadMediaStatsIfNeeded(scope: CoroutineScope, key: DetailKey, onlyFailed: Boolean, uiState: MutableStateFlow<DetailUiState>) {
-        if (!key.hasMalId) return
+        if (!key.hasAnyProviderId) return
         val snapshot = uiState.value
         val isAnime = key.mediaType == MediaType.ANIME
 
@@ -247,7 +248,7 @@ class DetailSupplementalLoader @Inject constructor(
     }
 
     fun retryScoreStats(scope: CoroutineScope, key: DetailKey, uiState: MutableStateFlow<DetailUiState>) {
-        if (!key.hasMalId || uiState.value.isScoreStatsLoading) return
+        if (!key.hasAnyProviderId || uiState.value.isScoreStatsLoading) return
         scoreStatsJob?.cancel()
         scoreStatsJob = scope.launch {
             fetchScoreStats(key, uiState, forceRefresh = true)
@@ -255,7 +256,7 @@ class DetailSupplementalLoader @Inject constructor(
     }
 
     fun retryVideos(scope: CoroutineScope, key: DetailKey, uiState: MutableStateFlow<DetailUiState>) {
-        if (!key.hasMalId || key.mediaType != MediaType.ANIME || uiState.value.isVideosLoading) return
+        if (!key.hasAnyProviderId || key.mediaType != MediaType.ANIME || uiState.value.isVideosLoading) return
         videosJob?.cancel()
         videosJob = scope.launch {
             fetchVideos(key, uiState, forceRefresh = true)
@@ -263,14 +264,14 @@ class DetailSupplementalLoader @Inject constructor(
     }
 
     fun retryThemes(scope: CoroutineScope, key: DetailKey, uiState: MutableStateFlow<DetailUiState>) {
-        if (!key.hasMalId || key.mediaType != MediaType.ANIME || uiState.value.isThemesLoading) return
+        if (!key.hasAnyProviderId || key.mediaType != MediaType.ANIME || uiState.value.isThemesLoading) return
         themesJob?.cancel()
         themesJob = scope.launch {
             fetchThemes(key, uiState, forceRefresh = true)
         }
     }
 
-    private fun markAllMalSupplementalLoaded(uiState: MutableStateFlow<DetailUiState>) {
+    private fun markAllSupplementalLoaded(uiState: MutableStateFlow<DetailUiState>) {
         uiState.update {
             it.copy(
                 reviews = persistentListOf(),
@@ -345,7 +346,14 @@ class DetailSupplementalLoader @Inject constructor(
             uiState = uiState,
             onStart = { it.copy(isReviewsLoading = true, reviewsError = null) },
             clearLoading = { it.copy(isReviewsLoading = false) },
-            fetch = { detailExtrasRepository.fetchReviews(key.malId, key.mediaType, forceRefresh = forceRefresh) },
+            fetch = {
+                detailExtrasRepository.fetchReviews(
+                    mediaKey = MediaKey(key.effectiveMediaKey),
+                    externalIds = key.externalIds(),
+                    type = key.mediaType,
+                    forceRefresh = forceRefresh,
+                )
+            },
             onSuccess = { state, list ->
                 state.copy(
                     reviews = list.toImmutableList(),
@@ -366,7 +374,14 @@ class DetailSupplementalLoader @Inject constructor(
             uiState = uiState,
             onStart = { it.copy(isCharactersLoading = true, charactersError = null) },
             clearLoading = { it.copy(isCharactersLoading = false) },
-            fetch = { detailExtrasRepository.fetchCharacters(key.malId, key.mediaType, forceRefresh = forceRefresh) },
+            fetch = {
+                detailExtrasRepository.fetchCharacters(
+                    mediaKey = MediaKey(key.effectiveMediaKey),
+                    externalIds = key.externalIds(),
+                    type = key.mediaType,
+                    forceRefresh = forceRefresh,
+                )
+            },
             onSuccess = { state, list ->
                 state.copy(
                     characters = list.toImmutableList(),
@@ -387,7 +402,14 @@ class DetailSupplementalLoader @Inject constructor(
             uiState = uiState,
             onStart = { it.copy(isScoreStatsLoading = true, scoreStatsError = null) },
             clearLoading = { it.copy(isScoreStatsLoading = false) },
-            fetch = { detailExtrasRepository.fetchScoreStats(key.malId, key.mediaType, forceRefresh = forceRefresh) },
+            fetch = {
+                detailExtrasRepository.fetchScoreStats(
+                    mediaKey = MediaKey(key.effectiveMediaKey),
+                    externalIds = key.externalIds(),
+                    type = key.mediaType,
+                    forceRefresh = forceRefresh,
+                )
+            },
             onSuccess = { state, stats ->
                 val existing = state.scoreStats
                 val hasJikanStatusCounts = (stats.watching + stats.completed + stats.onHold + stats.dropped + stats.planToWatch) > 0
@@ -418,12 +440,19 @@ class DetailSupplementalLoader @Inject constructor(
     }
 
     private suspend fun fetchVideos(key: DetailKey, uiState: MutableStateFlow<DetailUiState>, forceRefresh: Boolean = false) {
-        if (!key.hasMalId) return
+        if (!key.hasAnyProviderId) return
         fetchSection(
             uiState = uiState,
             onStart = { it.copy(isVideosLoading = true, videosError = null) },
             clearLoading = { it.copy(isVideosLoading = false) },
-            fetch = { detailExtrasRepository.fetchVideos(key.malId, key.mediaType, forceRefresh = forceRefresh) },
+            fetch = {
+                detailExtrasRepository.fetchVideos(
+                    mediaKey = MediaKey(key.effectiveMediaKey),
+                    externalIds = key.externalIds(),
+                    mediaType = key.mediaType,
+                    forceRefresh = forceRefresh,
+                )
+            },
             onSuccess = { state, videos ->
                 state.copy(
                     videos = videos.toImmutableList(),
@@ -440,12 +469,19 @@ class DetailSupplementalLoader @Inject constructor(
     }
 
     private suspend fun fetchThemes(key: DetailKey, uiState: MutableStateFlow<DetailUiState>, forceRefresh: Boolean = false) {
-        if (!key.hasMalId) return
+        if (!key.hasAnyProviderId) return
         fetchSection(
             uiState = uiState,
             onStart = { it.copy(isThemesLoading = true, themesError = null) },
             clearLoading = { it.copy(isThemesLoading = false) },
-            fetch = { detailExtrasRepository.fetchThemes(key.malId, key.mediaType, forceRefresh = forceRefresh) },
+            fetch = {
+                detailExtrasRepository.fetchThemes(
+                    mediaKey = MediaKey(key.effectiveMediaKey),
+                    externalIds = key.externalIds(),
+                    mediaType = key.mediaType,
+                    forceRefresh = forceRefresh,
+                )
+            },
             onSuccess = { state, themes ->
                 state.copy(
                     themes = themes,

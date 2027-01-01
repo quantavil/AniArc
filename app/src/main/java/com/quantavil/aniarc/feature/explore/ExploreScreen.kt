@@ -117,28 +117,23 @@ import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 
 @Immutable
 private data class ExploreGenreTileData(
-    val animeGenreId: Int,
-    val mangaGenreId: Int,
     val matchName: String,
     val labelRes: Int,
     val icon: ImageVector,
     val seedColor: Color,
-) {
-    fun genreIdFor(mediaType: MediaType): Int = if (mediaType == MediaType.ANIME) animeGenreId else mangaGenreId
-}
+)
 
 private val EXPLORE_GENRE_TILES: List<ExploreGenreTileData> = listOf(
-    ExploreGenreTileData(1, 1, "Action", R.string.explore_category_action, Icons.Rounded.LocalFireDepartment, GenreSeedAction),
-    ExploreGenreTileData(10, 10, "Fantasy", R.string.explore_category_fantasy, Icons.Rounded.AutoAwesome, GenreSeedFantasy),
-    ExploreGenreTileData(24, 24, "Sci-Fi", R.string.explore_category_scifi, Icons.Rounded.RocketLaunch, GenreSeedSciFi),
-    ExploreGenreTileData(22, 22, "Romance", R.string.explore_category_romance, Icons.Rounded.Favorite, GenreSeedRomance),
-    ExploreGenreTileData(7, 7, "Mystery", R.string.explore_category_mystery, Icons.Rounded.Psychology, GenreSeedMystery),
-    ExploreGenreTileData(36, 36, "Slice of Life", R.string.explore_category_slice, Icons.Rounded.Coffee, GenreSeedSliceOfLife),
-    ExploreGenreTileData(2, 2, "Adventure", R.string.explore_category_adventure, Icons.Rounded.Explore, GenreSeedAdventure),
-    ExploreGenreTileData(4, 4, "Comedy", R.string.explore_category_comedy, Icons.Rounded.SentimentVerySatisfied, GenreSeedComedy),
-    ExploreGenreTileData(8, 8, "Drama", R.string.explore_category_drama, Icons.Rounded.TheaterComedy, GenreSeedDrama),
-    // Suspense is 41 on Anime and 45 on Manga (41 on Manga is Seinen).
-    ExploreGenreTileData(41, 45, "Suspense", R.string.explore_category_suspense, Icons.Rounded.Visibility, GenreSeedSuspense),
+    ExploreGenreTileData("Action", R.string.explore_category_action, Icons.Rounded.LocalFireDepartment, GenreSeedAction),
+    ExploreGenreTileData("Fantasy", R.string.explore_category_fantasy, Icons.Rounded.AutoAwesome, GenreSeedFantasy),
+    ExploreGenreTileData("Sci-Fi", R.string.explore_category_scifi, Icons.Rounded.RocketLaunch, GenreSeedSciFi),
+    ExploreGenreTileData("Romance", R.string.explore_category_romance, Icons.Rounded.Favorite, GenreSeedRomance),
+    ExploreGenreTileData("Mystery", R.string.explore_category_mystery, Icons.Rounded.Psychology, GenreSeedMystery),
+    ExploreGenreTileData("Slice of Life", R.string.explore_category_slice, Icons.Rounded.Coffee, GenreSeedSliceOfLife),
+    ExploreGenreTileData("Adventure", R.string.explore_category_adventure, Icons.Rounded.Explore, GenreSeedAdventure),
+    ExploreGenreTileData("Comedy", R.string.explore_category_comedy, Icons.Rounded.SentimentVerySatisfied, GenreSeedComedy),
+    ExploreGenreTileData("Drama", R.string.explore_category_drama, Icons.Rounded.TheaterComedy, GenreSeedDrama),
+    ExploreGenreTileData("Suspense", R.string.explore_category_suspense, Icons.Rounded.Visibility, GenreSeedSuspense),
 )
 
 private val EXPLORE_GENRE_MATCH_NAMES: List<String> = EXPLORE_GENRE_TILES.map { it.matchName }
@@ -517,8 +512,8 @@ fun ExploreScreen(
                                             focusManager.clearFocus()
                                             onOpenGenreBrowse(
                                                 uiState.mediaType,
-                                                tile.genreIdFor(uiState.mediaType),
-                                                label,
+                                                null,
+                                                tile.matchName,
                                             )
                                         },
                                         modifier = Modifier.weight(if (isWide) 1.25f else 1f),

@@ -125,14 +125,14 @@ fun GenresScreen(
     )
 
     val handleBack = {
-        if (enteredDirectory && uiState.selectedGenreId != null) {
+        if (enteredDirectory && uiState.selectedGenreKey != null) {
             viewModel.clearSelectedGenre()
         } else {
             onBack()
         }
     }
 
-    BackHandler(enabled = enteredDirectory && uiState.selectedGenreId != null) {
+    BackHandler(enabled = enteredDirectory && uiState.selectedGenreKey != null) {
         viewModel.clearSelectedGenre()
     }
 
@@ -149,7 +149,7 @@ fun GenresScreen(
             )
         },
     ) { innerPadding ->
-        if (uiState.selectedGenreId == null && !uiState.isResolvingGenre) {
+        if (uiState.selectedGenreKey == null && !uiState.isResolvingGenre) {
             GenresDirectoryContent(
                 uiState = uiState,
                 navBottomInset = navBottomInset,
@@ -228,7 +228,7 @@ private fun GenresDirectoryContent(
         )
     }
     val (artGenres, chipGenres) = remember(allGenres, genreArtwork) {
-        allGenres.partition { genreArtwork.containsKey(it.id) }
+        allGenres.partition { genreArtwork.containsKey(it.key) }
     }
     val artColors = remember(artGenres) {
         resolveGenreDirectoryColors(artGenres)
@@ -361,14 +361,14 @@ private fun GenresDirectoryContent(
             else -> {
                 if (featuredGenre != null) {
                     item(
-                        key = "featured_${uiState.mediaType}_${featuredGenre.category}_${featuredGenre.id}",
+                        key = "featured_${uiState.mediaType}_${featuredGenre.category}_${featuredGenre.key}",
                         contentType = "genre_featured",
                     ) {
                         GenreBentoTile(
                             title = featuredGenre.name,
                             seedColor = artColors[0],
                             dark = dark,
-                            art = genreArtwork[featuredGenre.id],
+                            art = genreArtwork[featuredGenre.key],
                             height = FEATURED_GENRE_HEIGHT,
                             cornerRadius = FEATURED_GENRE_CORNER,
                             topEndLabel = featuredGenre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },
@@ -403,7 +403,7 @@ private fun GenresDirectoryContent(
                                     title = genre.name,
                                     seedColor = artColors[baseIndex + colIndex],
                                     dark = dark,
-                                    art = genreArtwork[genre.id],
+                                    art = genreArtwork[genre.key],
                                     height = PAIR_GENRE_HEIGHT,
                                     cornerRadius = PAIR_GENRE_CORNER,
                                     topEndLabel = genre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },

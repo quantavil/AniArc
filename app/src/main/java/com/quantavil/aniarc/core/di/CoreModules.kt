@@ -7,9 +7,9 @@ import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.ktor3.KtorNetworkFetcherFactory
-import com.quantavil.aniarc.core.data.DefaultDetailExtrasRepository
 import com.quantavil.aniarc.core.data.DefaultDubRepository
 import com.quantavil.aniarc.core.data.DefaultNewsRepository
+import com.quantavil.aniarc.core.data.ProviderRoutedDetailExtrasRepository
 import com.quantavil.aniarc.core.database.AppDatabase
 import com.quantavil.aniarc.core.database.MediaRepositoryImpl
 import com.quantavil.aniarc.core.database.PreferencesRepositoryImpl
@@ -105,7 +105,13 @@ object DatabaseModule {
     @Singleton
     fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "aniarc.db")
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
+            .addMigrations(
+                AppDatabase.MIGRATION_1_2,
+                AppDatabase.MIGRATION_2_3,
+                AppDatabase.MIGRATION_3_4,
+                AppDatabase.MIGRATION_4_5,
+                AppDatabase.MIGRATION_5_6,
+            )
             .build()
 }
 
@@ -181,7 +187,7 @@ abstract class RepositoryBindingsModule {
 
     @Binds
     @Singleton
-    abstract fun bindDetailExtrasRepository(impl: DefaultDetailExtrasRepository): DetailExtrasRepository
+    abstract fun bindDetailExtrasRepository(impl: ProviderRoutedDetailExtrasRepository): DetailExtrasRepository
 
     @Binds
     @Singleton

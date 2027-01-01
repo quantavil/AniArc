@@ -123,6 +123,7 @@ data class MediaScoreStats(
 )
 
 @Immutable
+@Serializable
 data class NewsArticle(
     val id: String,
     val title: String,
@@ -132,6 +133,14 @@ data class NewsArticle(
     val publishedAt: String?,
     val category: String,
     val source: String = "MyAnimeList",
+)
+
+@Immutable
+data class DetailExtrasBundle(
+    val reviews: List<MediaReview> = emptyList(),
+    val characters: List<MediaCharacter> = emptyList(),
+    val scoreStats: MediaScoreStats = MediaScoreStats(),
+    val videos: List<MediaVideo> = emptyList(),
 )
 
 @Serializable

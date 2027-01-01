@@ -12,6 +12,7 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
+import com.quantavil.aniarc.core.domain.model.capabilities
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
@@ -21,9 +22,12 @@ internal const val MAX_HERO_ITEMS = 6
 internal const val RAIL_LIMIT = 18
 private val ALLOWED_HERO_FORMATS = setOf("tv", "movie")
 
-internal fun computeEnabledSections(prefs: AppPreferences): Set<HomeSection> = HomeSection.entries.filter {
-    prefs.isHomeSectionEnabled(it)
-}.toSet()
+internal fun computeEnabledSections(prefs: AppPreferences): Set<HomeSection> {
+    val supportsNews = prefs.activeTracker.capabilities.supportsNativeNews
+    return HomeSection.entries.filter { section ->
+        prefs.isHomeSectionEnabled(section) && (section != HomeSection.NEWS || supportsNews)
+    }.toSet()
+}
 
 internal fun buildHomeMediaSnapshot(
     library: List<LibraryItem>,
@@ -203,7 +207,7 @@ internal fun buildHomeUiState(
             upcomingAnime = remote.upcomingAnime,
             libraryByKey = libraryByKey,
             allEnrichments = snapshot.allEnrichments,
-            trailerInfoByMalId = trailerState.cache,
+            trailerInfoByKey = trailerState.cache,
             titleLanguage = titleLang,
         )
     } else {
@@ -254,6 +258,7 @@ internal fun buildHomeUiState(
         entriesByMangaKey = snapshot.mangaEntries.toImmutableMap(),
         enrichmentsByKey = snapshot.allEnrichments.toImmutableMap(),
         loadingTrailerMalId = trailerState.loadingMalId,
+        loadingTrailerKey = trailerState.loadingKey,
         username = prefs.activeUsername(),
         avatarUrl = prefs.activeAvatarUrl(),
     )
@@ -319,7 +324,7 @@ internal fun buildHeroItems(
     upcomingAnime: List<MediaItem>,
     libraryByKey: Map<Pair<String, MediaType>, LibraryItem>,
     allEnrichments: Map<Pair<String, MediaType>, AiringEnrichment>,
-    trailerInfoByMalId: Map<Int, HeroTrailerInfo>,
+    trailerInfoByKey: Map<String, HeroTrailerInfo>,
     titleLanguage: TitleLanguage,
 ): List<HeroBannerItem> = selectHeroCandidates(
     seasonalAnime = seasonalAnime,
@@ -331,7 +336,7 @@ internal fun buildHeroItems(
     val enrichment = libraryMatch?.enrichment ?: allEnrichments[media.mediaKey to media.mediaType]
     val bannerUrl = resolveHeroBannerUrl(media, allEnrichments, libraryByKey)
     val entry = libraryMatch?.entry
-    val trailer = trailerInfoByMalId[media.malId]
+    val trailer = trailerInfoByKey[media.mediaKey]
     HeroBannerItem(
         malId = media.malId,
         mediaType = media.mediaType,

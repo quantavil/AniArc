@@ -2,6 +2,7 @@ package com.quantavil.aniarc
 
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.BackupRestoreSummary
+import com.quantavil.aniarc.core.domain.model.ExternalIds
 import com.quantavil.aniarc.core.domain.model.GenreCategory
 import com.quantavil.aniarc.core.domain.model.GenreMediaPage
 import com.quantavil.aniarc.core.domain.model.LibraryItem
@@ -12,6 +13,7 @@ import com.quantavil.aniarc.core.domain.model.MediaCharacter
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaGenre
 import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
@@ -53,24 +55,42 @@ import org.junit.Test
 
 private class StubGenreExtrasRepository(private val genresGate: CompletableDeferred<Unit>? = null) : DetailExtrasRepository {
     val genreCalls = mutableListOf<Pair<MediaType, GenreCategory>>()
-    val itemCalls = mutableListOf<Pair<MediaType, Int>>()
+    val itemCalls = mutableListOf<Pair<MediaType, String>>()
 
-    override suspend fun fetchReviews(malId: Int, type: MediaType, forceRefresh: Boolean): Result<List<MediaReview>> =
-        Result.success(emptyList())
+    override suspend fun fetchReviews(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        type: MediaType,
+        forceRefresh: Boolean,
+    ): Result<List<MediaReview>> = Result.success(emptyList())
 
-    override suspend fun fetchCharacters(malId: Int, type: MediaType, forceRefresh: Boolean): Result<List<MediaCharacter>> =
-        Result.success(emptyList())
+    override suspend fun fetchCharacters(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        type: MediaType,
+        forceRefresh: Boolean,
+    ): Result<List<MediaCharacter>> = Result.success(emptyList())
 
-    override suspend fun fetchScoreStats(malId: Int, type: MediaType, forceRefresh: Boolean): Result<MediaScoreStats> =
-        Result.failure(UnsupportedOperationException())
+    override suspend fun fetchScoreStats(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        type: MediaType,
+        forceRefresh: Boolean,
+    ): Result<MediaScoreStats> = Result.failure(UnsupportedOperationException())
 
-    override suspend fun fetchVideos(malId: Int, mediaType: MediaType, forceRefresh: Boolean): Result<List<MediaVideo>> =
-        Result.success(emptyList())
+    override suspend fun fetchVideos(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        mediaType: MediaType,
+        forceRefresh: Boolean,
+    ): Result<List<MediaVideo>> = Result.success(emptyList())
 
-    override suspend fun fetchThemes(malId: Int, mediaType: MediaType, forceRefresh: Boolean): Result<MediaThemeSongs> =
-        Result.failure(UnsupportedOperationException())
-
-    override suspend fun fetchTopOna(limit: Int, forceRefresh: Boolean): Result<List<MediaItem>> = Result.success(emptyList())
+    override suspend fun fetchThemes(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        mediaType: MediaType,
+        forceRefresh: Boolean,
+    ): Result<MediaThemeSongs> = Result.failure(UnsupportedOperationException())
 
     override suspend fun fetchGenres(type: MediaType, category: GenreCategory, forceRefresh: Boolean): Result<List<MediaGenre>> {
         genreCalls += type to category
@@ -83,16 +103,16 @@ private class StubGenreExtrasRepository(private val genresGate: CompletableDefer
 
     override suspend fun fetchMediaByGenre(
         type: MediaType,
-        genreId: Int,
+        genreKey: String,
         page: Int,
         orderBy: String,
         allowNsfw: Boolean,
         forceRefresh: Boolean,
     ): Result<GenreMediaPage> {
-        itemCalls += type to genreId
+        itemCalls += type to genreKey
         return Result.success(
             GenreMediaPage(
-                items = listOf(MediaItem(malId = genreId, mediaType = type, titleRomaji = "Sample")),
+                items = listOf(MediaItem(malId = genreKey.toIntOrNull() ?: 1, mediaType = type, titleRomaji = "Sample")),
                 hasNextPage = false,
                 currentPage = page,
             ),
@@ -228,14 +248,14 @@ class GenresViewModelTest {
             // Enter browse mode directly for Anime Suspense (#41).
             vm.initialize(MediaType.ANIME, initialGenreId = 41, initialGenreName = "Suspense")
             advanceUntilIdle()
-            assertEquals(listOf(MediaType.ANIME to 41), extras.itemCalls)
+            assertEquals(listOf(MediaType.ANIME to "41"), extras.itemCalls)
 
             // Switching mediaType while a genre is active must be a no-op (never query Manga #41 = Seinen).
             vm.onMediaTypeChange(MediaType.MANGA)
             advanceUntilIdle()
             val settled = vm.uiState.first { !it.isLoadingItems }
             assertEquals(MediaType.ANIME, settled.mediaType)
-            assertEquals(listOf(MediaType.ANIME to 41), extras.itemCalls)
+            assertEquals(listOf(MediaType.ANIME to "41"), extras.itemCalls)
 
             collector.cancel()
             advanceTimeBy(5_100L)
@@ -303,10 +323,10 @@ class GenresViewModelTest {
 
             mangaVm.initialize(MediaType.MANGA, initialGenreId = null, initialGenreName = "Suspense")
             advanceUntilIdle()
-            val resolved = mangaVm.uiState.first { !it.isResolvingGenre && it.selectedGenreId != null }
+            val resolved = mangaVm.uiState.first { !it.isResolvingGenre && it.selectedGenreKey != null }
             assertFalse(resolved.isResolvingGenre)
-            assertEquals(45, resolved.selectedGenreId)
-            assertEquals(listOf(MediaType.MANGA to 45), mangaExtras.itemCalls)
+            assertEquals("45", resolved.selectedGenreKey)
+            assertEquals(listOf(MediaType.MANGA to "45"), mangaExtras.itemCalls)
 
             mangaCollector.cancel()
             advanceTimeBy(5_100L)

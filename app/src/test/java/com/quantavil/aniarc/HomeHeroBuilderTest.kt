@@ -2,14 +2,16 @@ package com.quantavil.aniarc
 
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.HomeCatalogKey
 import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
-import com.quantavil.aniarc.feature.home.CatalogFetchBundle
-import com.quantavil.aniarc.feature.home.HomeCatalogGroup
+import com.quantavil.aniarc.core.domain.repository.CachedHomeRail
+import com.quantavil.aniarc.feature.home.HomeCatalogGroupResult
 import com.quantavil.aniarc.feature.home.HomeCatalogLoader
 import com.quantavil.aniarc.feature.home.HomeMediaSnapshot
 import com.quantavil.aniarc.feature.home.HomeRemoteState
@@ -17,6 +19,7 @@ import com.quantavil.aniarc.feature.home.HomeTrailerState
 import com.quantavil.aniarc.feature.home.MAX_HERO_ITEMS
 import com.quantavil.aniarc.feature.home.buildHomeMediaSnapshot
 import com.quantavil.aniarc.feature.home.buildHomeUiState
+import com.quantavil.aniarc.feature.home.computeEnabledSections
 import com.quantavil.aniarc.feature.home.selectHeroCandidates
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -190,36 +193,54 @@ class HomeHeroBuilderTest {
     @Test
     fun requiredGroupsFor_requiresSeasonalAndUpcomingForHeroNotAiring() {
         val heroOnlyGroups = HomeCatalogLoader.requiredGroupsFor(setOf(HomeSection.HERO))
-        assertTrue(HomeCatalogGroup.SEASONAL in heroOnlyGroups)
-        assertTrue(HomeCatalogGroup.UPCOMING in heroOnlyGroups)
-        assertFalse(HomeCatalogGroup.AIRING in heroOnlyGroups)
+        assertTrue(HomeCatalogKey.SEASONAL in heroOnlyGroups)
+        assertTrue(HomeCatalogKey.UPCOMING in heroOnlyGroups)
+        assertFalse(HomeCatalogKey.AIRING in heroOnlyGroups)
 
         val airingGroups = HomeCatalogLoader.requiredGroupsFor(setOf(HomeSection.AIRING_THIS_WEEK))
-        assertTrue(HomeCatalogGroup.AIRING in airingGroups)
+        assertTrue(HomeCatalogKey.AIRING in airingGroups)
     }
 
     @Test
-    fun missingEnrichmentIds_prioritizesSeasonalAndUpcomingForAnime() {
-        val bundle = CatalogFetchBundle(
-            seasonal = Result.success(listOf(anime(10), anime(11))),
-            airing = Result.success(listOf(anime(30), anime(10))),
-            suggestedAnime = Result.success(listOf(anime(40))),
-            upcoming = Result.success(listOf(anime(20), anime(21))),
-            topAnime = null,
-            popularAnime = null,
-            topManga = null,
-            popularManga = null,
-            news = null,
-        )
+    fun computeEnabledSections_hidesNewsOnAniList() {
+        val malSections = computeEnabledSections(AppPreferences(activeTracker = TrackerProvider.MAL))
+        val anilistSections = computeEnabledSections(AppPreferences(activeTracker = TrackerProvider.ANILIST))
 
-        val ids = HomeCatalogLoader.missingEnrichmentIds(
-            bundle = bundle,
-            knownEnrichments = emptyMap(),
+        assertTrue(HomeSection.NEWS in malSections)
+        assertFalse(HomeSection.NEWS in anilistSections)
+    }
+
+    @Test
+    fun missingEnrichmentIdsForItems_filtersKnownAndZeroMalIds() {
+        val items = listOf(anime(10), anime(11), anime(0), anime(10), anime(20))
+        val known = mapOf(enrichment(11, "https://banner.example/11.jpg"))
+
+        val ids = HomeCatalogLoader.missingEnrichmentIdsForItems(
+            items = items,
+            knownEnrichments = known,
             mediaType = MediaType.ANIME,
             limit = 10,
         )
 
-        assertEquals(listOf(10, 11, 20, 21, 30, 40), ids)
+        assertEquals(listOf(10, 20), ids)
+    }
+
+    @Test
+    fun hydrateFromCacheAndApplyGroupResult_updateIndependently() {
+        val cached = mapOf(
+            HomeCatalogKey.SEASONAL to CachedHomeRail(items = listOf(anime(1)), updatedAtEpochMs = 100L),
+        )
+        val hydrated = HomeCatalogLoader.hydrateFromCache(cached)
+        assertTrue(hydrated.isInitialized)
+        assertEquals(listOf(1), hydrated.seasonalAnime.map { it.malId })
+
+        val patched = HomeCatalogLoader.applyGroupResult(
+            current = hydrated,
+            group = HomeCatalogKey.UPCOMING,
+            result = HomeCatalogGroupResult.Media(listOf(anime(2))),
+        )
+        assertEquals(listOf(1), patched.seasonalAnime.map { it.malId })
+        assertEquals(listOf(2), patched.upcomingAnime.map { it.malId })
     }
 
     @Test

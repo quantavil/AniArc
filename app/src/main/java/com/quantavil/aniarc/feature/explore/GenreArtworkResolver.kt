@@ -384,23 +384,23 @@ internal fun resolveGenreDirectoryArtwork(
     genres: List<MediaGenre>,
     cachedArtworkItems: List<MediaItem>,
     enrichmentsMap: Map<Pair<String, MediaType>, AiringEnrichment>,
-): ImmutableMap<Int, GenreTileArt> {
+): ImmutableMap<String, GenreTileArt> {
     if (genres.isEmpty() || cachedArtworkItems.isEmpty()) {
-        return emptyMap<Int, GenreTileArt>().toImmutableMap()
+        return emptyMap<String, GenreTileArt>().toImmutableMap()
     }
     val pool = GenreArtworkPool.create(
         primaryItems = emptyList(),
         cachedItems = cachedArtworkItems,
         enrichmentsMap = enrichmentsMap,
     )
-    val result = LinkedHashMap<Int, GenreTileArt>(genres.size)
+    val result = LinkedHashMap<String, GenreTileArt>(genres.size)
     for (genre in genres) {
         val token = normalizeGenreMatchToken(genre.name)
         val matched = pool.claimBest { candidate ->
             candidate.item.matchesGenreName(genre.name, token)
         }
         if (matched != null) {
-            result[genre.id] = matched
+            result[genre.key] = matched
         }
     }
     return result.toImmutableMap()

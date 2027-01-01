@@ -1,7 +1,9 @@
 package com.quantavil.aniarc.core.domain.repository
 
 import androidx.compose.runtime.Immutable
+import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.ExternalIds
+import com.quantavil.aniarc.core.domain.model.HomeCatalogKey
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaKey
@@ -30,6 +32,12 @@ interface TrackerListService {
     suspend fun deleteEntry(mediaKey: MediaKey, externalIds: ExternalIds, remoteEntryId: String?, type: MediaType): Result<Unit>
 }
 
+@Immutable
+data class HomeCatalogBatchResponse(
+    val results: Map<HomeCatalogKey, Result<List<MediaItem>>>,
+    val enrichments: List<AiringEnrichment> = emptyList(),
+)
+
 interface TrackerCatalogService {
     suspend fun searchMedia(query: String, type: MediaType, limit: Int = 25, offset: Int = 0): Result<List<MediaItem>>
 
@@ -38,6 +46,13 @@ interface TrackerCatalogService {
     suspend fun fetchSuggestions(limit: Int = 20): Result<List<MediaItem>>
 
     suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int = 30): Result<List<MediaItem>>
+
+    suspend fun fetchHomeCatalogBatch(
+        groups: Set<HomeCatalogKey>,
+        year: Int,
+        season: String,
+        limit: Int = 20,
+    ): HomeCatalogBatchResponse? = null
 
     suspend fun fetchMediaDetail(mediaKey: MediaKey, externalIds: ExternalIds, type: MediaType): Result<MediaDetail>
 }

@@ -8,7 +8,6 @@ import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
-import com.quantavil.aniarc.core.domain.repository.DetailExtrasRepository
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.sync.SyncCoordinator
@@ -49,7 +48,6 @@ data class RankingsUiState(
 @HiltViewModel
 class RankingsViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
-    private val detailExtrasRepository: DetailExtrasRepository,
     private val preferencesRepository: PreferencesRepository,
     private val syncCoordinator: SyncCoordinator,
 ) : ViewModel() {
@@ -176,13 +174,7 @@ class RankingsViewModel @Inject constructor(
         }
         loadJob = viewModelScope.launch {
             try {
-                val result = if (type == MediaType.ANIME && rankingType == RankingCategories.RANKING_ONA) {
-                    detailExtrasRepository.fetchTopOna(limit = JIKAN_ONA_LIMIT).onSuccess { items ->
-                        mediaRepository.upsertMediaItems(items)
-                    }
-                } else {
-                    mediaRepository.fetchRankings(type, rankingType)
-                }
+                val result = mediaRepository.fetchRankings(type, rankingType)
                 if (requestId != loadRequestSeq.get()) return@launch
                 val latest = _uiState.value
                 if (latest.mediaType != type || latest.selectedRanking != rankingType) return@launch
@@ -219,9 +211,5 @@ class RankingsViewModel @Inject constructor(
                 }
             }
         }
-    }
-
-    private companion object {
-        const val JIKAN_ONA_LIMIT = 25
     }
 }

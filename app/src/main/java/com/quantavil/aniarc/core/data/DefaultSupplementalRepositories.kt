@@ -5,13 +5,14 @@ import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubIndex
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.DubStatus
+import com.quantavil.aniarc.core.domain.model.ExternalIds
 import com.quantavil.aniarc.core.domain.model.GenreCategory
 import com.quantavil.aniarc.core.domain.model.GenreMediaPage
 import com.quantavil.aniarc.core.domain.model.MalEntityDetail
 import com.quantavil.aniarc.core.domain.model.MalEntityKind
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
 import com.quantavil.aniarc.core.domain.model.MediaGenre
-import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
@@ -19,10 +20,13 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.model.NewsArticle
 import com.quantavil.aniarc.core.domain.model.NewsArticleDetail
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
+import com.quantavil.aniarc.core.domain.model.capabilities
 import com.quantavil.aniarc.core.domain.repository.DetailExtrasRepository
 import com.quantavil.aniarc.core.domain.repository.DubRepository
 import com.quantavil.aniarc.core.domain.repository.NewsRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlClient
 import com.quantavil.aniarc.core.network.dub.DubInfoClient
 import com.quantavil.aniarc.core.network.jikan.JikanApiClient
 import com.quantavil.aniarc.core.network.mal.MalNewsClient
@@ -31,76 +35,255 @@ import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Single provider-routed [DetailExtrasRepository] codifying the Provider Priority Policy:
+ * - MAL: Tenrai -> Jikan for community/themes/genres/entities; AniList trailer -> Tenrai -> Jikan for videos.
+ * - AniList: AniList GraphQL first. Never silently falls back to MAL/Jikan for Reviews or Score Stats.
+ *   Characters and Videos may fall back to Tenrai -> Jikan only on AniList failure when `malId` exists.
+ *   Themes use Tenrai -> Jikan when `malId` exists, else return empty cleanly.
+ */
 @Singleton
-class DefaultDetailExtrasRepository @Inject constructor(
-    private val jikanApiClient: JikanApiClient,
+class ProviderRoutedDetailExtrasRepository @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
+    private val aniListGraphQlClient: AniListGraphQlClient,
+    private val jikanApiClient: JikanApiClient,
 ) : DetailExtrasRepository {
 
-    private suspend fun allowNsfw(): Boolean = preferencesRepository.currentPreferences?.allowNsfw
-        ?: preferencesRepository.preferences.first().allowNsfw
+    private suspend fun activeTracker(): TrackerProvider = preferencesRepository.currentPreferences?.activeTracker
+        ?: preferencesRepository.preferences.first().activeTracker
 
-    override suspend fun fetchReviews(malId: Int, type: MediaType, forceRefresh: Boolean): Result<List<MediaReview>> =
-        jikanApiClient.fetchReviews(malId, type, forceRefresh = forceRefresh)
+    private fun resolveMalId(mediaKey: MediaKey, externalIds: ExternalIds): Int? = externalIds.malId?.takeIf { it > 0 }
+        ?: mediaKey.malIdOrNull()
 
-    override suspend fun fetchCharacters(malId: Int, type: MediaType, forceRefresh: Boolean): Result<List<MediaCharacter>> =
-        jikanApiClient.fetchCharacters(malId, type, forceRefresh = forceRefresh)
+    private fun resolveAniListId(mediaKey: MediaKey, externalIds: ExternalIds): Int? = externalIds.anilistId?.takeIf { it > 0 }
+        ?: mediaKey.anilistIdOrNull()
 
-    override suspend fun fetchScoreStats(malId: Int, type: MediaType, forceRefresh: Boolean): Result<MediaScoreStats> =
-        jikanApiClient.fetchScoreStats(malId, type, forceRefresh = forceRefresh)
+    override suspend fun fetchReviews(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        type: MediaType,
+        forceRefresh: Boolean,
+    ): Result<List<MediaReview>> {
+        val provider = activeTracker()
+        val malId = resolveMalId(mediaKey, externalIds)
+        val anilistId = resolveAniListId(mediaKey, externalIds)
+        return when (provider) {
+            TrackerProvider.MAL -> {
+                if (malId == null) {
+                    Result.success(emptyList())
+                } else {
+                    jikanApiClient.fetchReviews(malId, type, forceRefresh = forceRefresh)
+                }
+            }
 
-    override suspend fun fetchVideos(malId: Int, mediaType: MediaType, forceRefresh: Boolean): Result<List<MediaVideo>> =
-        jikanApiClient.fetchVideos(malId, forceRefresh = forceRefresh)
+            TrackerProvider.ANILIST -> {
+                // Never fall back to MAL/Jikan reviews on AniList failure to avoid mixing community reviews.
+                aniListGraphQlClient.fetchDetailExtras(
+                    anilistId = anilistId,
+                    malId = malId,
+                    type = type,
+                    forceRefresh = forceRefresh,
+                ).map { it.reviews }
+            }
+        }
+    }
 
-    override suspend fun fetchThemes(malId: Int, mediaType: MediaType, forceRefresh: Boolean): Result<MediaThemeSongs> =
-        jikanApiClient.fetchThemes(malId, forceRefresh = forceRefresh)
+    override suspend fun fetchCharacters(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        type: MediaType,
+        forceRefresh: Boolean,
+    ): Result<List<MediaCharacter>> {
+        val provider = activeTracker()
+        val malId = resolveMalId(mediaKey, externalIds)
+        val anilistId = resolveAniListId(mediaKey, externalIds)
+        return when (provider) {
+            TrackerProvider.MAL -> {
+                if (malId == null) {
+                    Result.success(emptyList())
+                } else {
+                    jikanApiClient.fetchCharacters(malId, type, forceRefresh = forceRefresh)
+                }
+            }
 
-    override suspend fun fetchTopOna(limit: Int, forceRefresh: Boolean): Result<List<MediaItem>> = jikanApiClient.fetchTopOna(
-        limit = limit,
-        allowNsfw = allowNsfw(),
-        forceRefresh = forceRefresh,
-    )
+            TrackerProvider.ANILIST -> {
+                val primary = aniListGraphQlClient.fetchDetailExtras(
+                    anilistId = anilistId,
+                    malId = malId,
+                    type = type,
+                    forceRefresh = forceRefresh,
+                ).map { it.characters }
+                if (primary.isFailure && malId != null) {
+                    jikanApiClient.fetchCharacters(malId, type, forceRefresh = forceRefresh)
+                } else {
+                    primary
+                }
+            }
+        }
+    }
+
+    override suspend fun fetchScoreStats(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        type: MediaType,
+        forceRefresh: Boolean,
+    ): Result<MediaScoreStats> {
+        val provider = activeTracker()
+        val malId = resolveMalId(mediaKey, externalIds)
+        val anilistId = resolveAniListId(mediaKey, externalIds)
+        return when (provider) {
+            TrackerProvider.MAL -> {
+                if (malId == null) {
+                    Result.failure(NoSuchElementException("MAL ID unavailable for score stats"))
+                } else {
+                    jikanApiClient.fetchScoreStats(malId, type, forceRefresh = forceRefresh)
+                }
+            }
+
+            TrackerProvider.ANILIST -> {
+                // Never fall back to MAL/Jikan score distributions on AniList failure.
+                aniListGraphQlClient.fetchDetailExtras(
+                    anilistId = anilistId,
+                    malId = malId,
+                    type = type,
+                    forceRefresh = forceRefresh,
+                ).map { it.scoreStats }
+            }
+        }
+    }
+
+    override suspend fun fetchVideos(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        mediaType: MediaType,
+        forceRefresh: Boolean,
+    ): Result<List<MediaVideo>> {
+        val provider = activeTracker()
+        val malId = resolveMalId(mediaKey, externalIds)
+        val anilistId = resolveAniListId(mediaKey, externalIds)
+        return when (provider) {
+            TrackerProvider.MAL -> {
+                val anilistTrailer = aniListGraphQlClient.fetchTrailer(
+                    anilistId = anilistId,
+                    malId = malId,
+                    type = mediaType,
+                    forceRefresh = forceRefresh,
+                ).getOrNull()
+                if (!anilistTrailer.isNullOrEmpty()) {
+                    Result.success(anilistTrailer)
+                } else if (malId != null) {
+                    jikanApiClient.fetchVideos(malId, forceRefresh = forceRefresh)
+                } else {
+                    Result.success(emptyList())
+                }
+            }
+
+            TrackerProvider.ANILIST -> {
+                val primary = aniListGraphQlClient.fetchDetailExtras(
+                    anilistId = anilistId,
+                    malId = malId,
+                    type = mediaType,
+                    forceRefresh = forceRefresh,
+                ).map { it.videos }
+                if (primary.isFailure && malId != null) {
+                    jikanApiClient.fetchVideos(malId, forceRefresh = forceRefresh)
+                } else {
+                    primary
+                }
+            }
+        }
+    }
+
+    override suspend fun fetchThemes(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        mediaType: MediaType,
+        forceRefresh: Boolean,
+    ): Result<MediaThemeSongs> {
+        val malId = resolveMalId(mediaKey, externalIds) ?: return Result.success(MediaThemeSongs())
+        return jikanApiClient.fetchThemes(malId, forceRefresh = forceRefresh)
+    }
 
     override suspend fun fetchGenres(type: MediaType, category: GenreCategory, forceRefresh: Boolean): Result<List<MediaGenre>> =
-        jikanApiClient.fetchGenres(
-            type = type,
-            category = category,
-            forceRefresh = forceRefresh,
-        )
+        when (activeTracker()) {
+            TrackerProvider.MAL -> jikanApiClient.fetchGenres(
+                type = type,
+                category = category,
+                forceRefresh = forceRefresh,
+            )
+
+            TrackerProvider.ANILIST -> aniListGraphQlClient.fetchGenres(
+                category = category,
+                forceRefresh = forceRefresh,
+            )
+        }
 
     override suspend fun fetchMediaByGenre(
         type: MediaType,
-        genreId: Int,
+        genreKey: String,
         page: Int,
         orderBy: String,
         allowNsfw: Boolean,
         forceRefresh: Boolean,
-    ): Result<GenreMediaPage> = jikanApiClient.fetchMediaByGenre(
-        type = type,
-        genreId = genreId,
-        page = page,
-        orderBy = orderBy,
-        allowNsfw = allowNsfw,
-        forceRefresh = forceRefresh,
-    )
+    ): Result<GenreMediaPage> = when (activeTracker()) {
+        TrackerProvider.MAL -> {
+            val numericId = genreKey.trim().toIntOrNull()
+            if (numericId == null || numericId <= 0) {
+                Result.success(GenreMediaPage(items = emptyList(), hasNextPage = false, currentPage = page.coerceAtLeast(1)))
+            } else {
+                jikanApiClient.fetchMediaByGenre(
+                    type = type,
+                    genreId = numericId,
+                    page = page,
+                    orderBy = orderBy,
+                    allowNsfw = allowNsfw,
+                    forceRefresh = forceRefresh,
+                )
+            }
+        }
+
+        TrackerProvider.ANILIST -> aniListGraphQlClient.fetchMediaByGenre(
+            type = type,
+            genreKey = genreKey,
+            page = page,
+            orderBy = orderBy,
+            allowNsfw = allowNsfw,
+            forceRefresh = forceRefresh,
+        )
+    }
 
     override suspend fun fetchEntityDetail(
         kind: MalEntityKind,
         malId: Int,
         fallbackName: String,
         forceRefresh: Boolean,
-    ): Result<MalEntityDetail> = jikanApiClient.fetchEntityDetail(
-        kind = kind,
-        malId = malId,
-        fallbackName = fallbackName,
-        forceRefresh = forceRefresh,
-    )
+    ): Result<MalEntityDetail> {
+        if (malId <= 0) {
+            return Result.failure(IllegalArgumentException("Valid MAL entity ID is required"))
+        }
+        return jikanApiClient.fetchEntityDetail(
+            kind = kind,
+            malId = malId,
+            fallbackName = fallbackName,
+            forceRefresh = forceRefresh,
+        )
+    }
 }
 
 @Singleton
-class DefaultNewsRepository @Inject constructor(private val malNewsClient: MalNewsClient) : NewsRepository {
+class DefaultNewsRepository @Inject constructor(
+    private val malNewsClient: MalNewsClient,
+    private val preferencesRepository: PreferencesRepository,
+) : NewsRepository {
 
-    override suspend fun fetchNews(limit: Int): Result<List<NewsArticle>> = malNewsClient.fetchNews(limit)
+    override suspend fun fetchNews(limit: Int): Result<List<NewsArticle>> {
+        val activeTracker = preferencesRepository.currentPreferences?.activeTracker
+            ?: preferencesRepository.preferences.first().activeTracker
+        if (!activeTracker.capabilities.supportsNativeNews) {
+            return Result.success(emptyList())
+        }
+        return malNewsClient.fetchNews(limit)
+    }
 
     override suspend fun fetchArticleDetail(
         url: String,

@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.quantavil.aniarc.core.database.AppDatabase
+import com.quantavil.aniarc.core.database.entity.HomeFeedCacheEntity
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import kotlinx.coroutines.test.runTest
@@ -46,7 +47,7 @@ class DatabaseMigrationTest {
             AppDatabase::class.java,
             TEST_DB_NAME,
         )
-            .addMigrations(AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
+            .addMigrations(AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6)
             .allowMainThreadQueries()
             .build()
 
@@ -76,6 +77,58 @@ class DatabaseMigrationTest {
                 migratedRoomDb.userEntryDao().getByKeyIncludingPending(TrackerProvider.MAL, "mal:99", MediaType.MANGA),
             )
             assertEquals(75f, entry99.scoreRaw)
+        } finally {
+            migratedRoomDb.close()
+        }
+    }
+
+    @Test
+    fun migrate5To6_createsHomeFeedCacheAndPreservesV5Data() = runTest {
+        migrationTestHelper.createDatabase(TEST_DB_NAME, 5).apply {
+            execSQL(
+                """
+                INSERT INTO media_items (
+                    mediaKey, malId, anilistId, mediaType, titleRomaji, titleEnglish, titleNative,
+                    posterUrl, format, airingStatus, totalUnits, totalVolumes, averageDurationMin,
+                    meanScore, `rank`, popularity, memberCount, releaseYear, season,
+                    studiosOrAuthorsJson, genresJson, synopsis, updatedAtEpochMs
+                ) VALUES (
+                    'mal:52991', 52991, 154587, 'ANIME', 'Sousou no Frieren', 'Frieren', NULL,
+                    'https://example.com/frieren.jpg', 'tv', 'finished_airing', 28, NULL, 24,
+                    9.3, 1, 100, 500000, 2023, 'fall',
+                    'Madhouse', 'Adventure', 'Synopsis', 5000
+                )
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val migratedRoomDb = Room.databaseBuilder(
+            context,
+            AppDatabase::class.java,
+            TEST_DB_NAME,
+        )
+            .addMigrations(AppDatabase.MIGRATION_5_6)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val preserved = checkNotNull(migratedRoomDb.mediaDao().getByKey("mal:52991", MediaType.ANIME))
+            assertEquals("Sousou no Frieren", preserved.titleRomaji)
+
+            migratedRoomDb.homeFeedCacheDao().upsert(
+                HomeFeedCacheEntity(
+                    provider = "ANILIST",
+                    groupKey = "SEASONAL",
+                    orderedKeysJson = "[\"mal:52991|ANIME\"]",
+                    payloadJson = null,
+                    updatedAtEpochMs = 12_345L,
+                ),
+            )
+            val rows = migratedRoomDb.homeFeedCacheDao().getByProvider("ANILIST")
+            assertEquals(1, rows.size)
+            assertEquals("SEASONAL", rows.single().groupKey)
+            assertEquals("[\"mal:52991|ANIME\"]", rows.single().orderedKeysJson)
         } finally {
             migratedRoomDb.close()
         }

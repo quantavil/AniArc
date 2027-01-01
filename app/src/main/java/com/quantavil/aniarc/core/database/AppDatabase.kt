@@ -6,11 +6,13 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.quantavil.aniarc.core.database.dao.EnrichmentDao
+import com.quantavil.aniarc.core.database.dao.HomeFeedCacheDao
 import com.quantavil.aniarc.core.database.dao.MediaDao
 import com.quantavil.aniarc.core.database.dao.MediaDetailDao
 import com.quantavil.aniarc.core.database.dao.RelationDao
 import com.quantavil.aniarc.core.database.dao.UserEntryDao
 import com.quantavil.aniarc.core.database.entity.EnrichmentEntity
+import com.quantavil.aniarc.core.database.entity.HomeFeedCacheEntity
 import com.quantavil.aniarc.core.database.entity.MediaDetailEntity
 import com.quantavil.aniarc.core.database.entity.MediaEntity
 import com.quantavil.aniarc.core.database.entity.RelationEntity
@@ -23,8 +25,9 @@ import com.quantavil.aniarc.core.database.entity.UserEntryEntity
         EnrichmentEntity::class,
         RelationEntity::class,
         MediaDetailEntity::class,
+        HomeFeedCacheEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(DatabaseConverters::class)
@@ -34,6 +37,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun userEntryDao(): UserEntryDao
     abstract fun enrichmentDao(): EnrichmentDao
     abstract fun relationDao(): RelationDao
+    abstract fun homeFeedCacheDao(): HomeFeedCacheDao
 
     companion object {
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
@@ -81,6 +85,23 @@ abstract class AppDatabase : RoomDatabase() {
                         `scoreBucketsCsv` TEXT,
                         `cachedAtEpochMs` INTEGER NOT NULL,
                         PRIMARY KEY(`mediaKey`, `mediaType`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `home_feed_cache` (
+                        `provider` TEXT NOT NULL,
+                        `groupKey` TEXT NOT NULL,
+                        `orderedKeysJson` TEXT NOT NULL,
+                        `payloadJson` TEXT,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`provider`, `groupKey`)
                     )
                     """.trimIndent(),
                 )

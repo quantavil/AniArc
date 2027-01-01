@@ -2,6 +2,7 @@ package com.quantavil.aniarc.core.network.anilist
 
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.ExternalIds
+import com.quantavil.aniarc.core.domain.model.HomeCatalogKey
 import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaKey
@@ -11,6 +12,7 @@ import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
 import com.quantavil.aniarc.core.domain.model.capabilities
+import com.quantavil.aniarc.core.domain.repository.HomeCatalogBatchResponse
 import com.quantavil.aniarc.core.domain.repository.TrackerService
 import com.quantavil.aniarc.core.domain.repository.TrackerSyncProgress
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,6 +91,36 @@ class AniListTrackerService @Inject constructor(private val graphQlClient: AniLi
 
     override suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int): Result<List<MediaItem>> = runCatchingNonCancel {
         graphQlClient.fetchRankings(type = type, rankingType = rankingType, limit = limit)
+    }
+
+    override suspend fun fetchHomeCatalogBatch(
+        groups: Set<HomeCatalogKey>,
+        year: Int,
+        season: String,
+        limit: Int,
+    ): HomeCatalogBatchResponse? {
+        val batchResult = runCatchingNonCancel {
+            graphQlClient.fetchHomeCatalogBatch(
+                groups = groups,
+                year = year,
+                season = season,
+                limit = limit,
+            )
+        }
+        return batchResult.fold(
+            onSuccess = { batch ->
+                HomeCatalogBatchResponse(
+                    results = batch.results,
+                    enrichments = batch.enrichments,
+                )
+            },
+            onFailure = { error ->
+                HomeCatalogBatchResponse(
+                    results = groups.associateWith { Result.failure(error) },
+                    enrichments = emptyList(),
+                )
+            },
+        )
     }
 
     override suspend fun fetchMediaDetail(mediaKey: MediaKey, externalIds: ExternalIds, type: MediaType): Result<MediaDetail> =

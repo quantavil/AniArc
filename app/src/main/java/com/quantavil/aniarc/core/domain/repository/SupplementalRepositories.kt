@@ -4,13 +4,14 @@ import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubIndex
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.DubStatus
+import com.quantavil.aniarc.core.domain.model.ExternalIds
 import com.quantavil.aniarc.core.domain.model.GenreCategory
 import com.quantavil.aniarc.core.domain.model.GenreMediaPage
 import com.quantavil.aniarc.core.domain.model.MalEntityDetail
 import com.quantavil.aniarc.core.domain.model.MalEntityKind
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
 import com.quantavil.aniarc.core.domain.model.MediaGenre
-import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
@@ -21,17 +22,40 @@ import com.quantavil.aniarc.core.domain.model.NewsArticleDetail
 import kotlinx.coroutines.flow.Flow
 
 interface DetailExtrasRepository {
-    suspend fun fetchReviews(malId: Int, type: MediaType, forceRefresh: Boolean = false): Result<List<MediaReview>>
+    suspend fun fetchReviews(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        type: MediaType,
+        forceRefresh: Boolean = false,
+    ): Result<List<MediaReview>>
 
-    suspend fun fetchCharacters(malId: Int, type: MediaType, forceRefresh: Boolean = false): Result<List<MediaCharacter>>
+    suspend fun fetchCharacters(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        type: MediaType,
+        forceRefresh: Boolean = false,
+    ): Result<List<MediaCharacter>>
 
-    suspend fun fetchScoreStats(malId: Int, type: MediaType, forceRefresh: Boolean = false): Result<MediaScoreStats>
+    suspend fun fetchScoreStats(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        type: MediaType,
+        forceRefresh: Boolean = false,
+    ): Result<MediaScoreStats>
 
-    suspend fun fetchVideos(malId: Int, mediaType: MediaType = MediaType.ANIME, forceRefresh: Boolean = false): Result<List<MediaVideo>>
+    suspend fun fetchVideos(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        mediaType: MediaType = MediaType.ANIME,
+        forceRefresh: Boolean = false,
+    ): Result<List<MediaVideo>>
 
-    suspend fun fetchThemes(malId: Int, mediaType: MediaType = MediaType.ANIME, forceRefresh: Boolean = false): Result<MediaThemeSongs>
-
-    suspend fun fetchTopOna(limit: Int = 25, forceRefresh: Boolean = false): Result<List<MediaItem>>
+    suspend fun fetchThemes(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        mediaType: MediaType = MediaType.ANIME,
+        forceRefresh: Boolean = false,
+    ): Result<MediaThemeSongs>
 
     suspend fun fetchGenres(
         type: MediaType,
@@ -41,7 +65,7 @@ interface DetailExtrasRepository {
 
     suspend fun fetchMediaByGenre(
         type: MediaType,
-        genreId: Int,
+        genreKey: String,
         page: Int = 1,
         orderBy: String = "members",
         allowNsfw: Boolean = true,

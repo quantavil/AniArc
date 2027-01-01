@@ -10,15 +10,22 @@ import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
 import com.quantavil.aniarc.core.domain.model.capabilities
+import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.domain.repository.TrackerService
 import com.quantavil.aniarc.core.domain.repository.TrackerSyncProgress
+import com.quantavil.aniarc.core.network.jikan.JikanApiClient
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class MalTrackerService @Inject constructor(private val malTrackerRepository: MalTrackerRepository) : TrackerService {
+class MalTrackerService @Inject constructor(
+    private val malTrackerRepository: MalTrackerRepository,
+    private val jikanApiClient: JikanApiClient,
+    private val preferencesRepository: PreferencesRepository,
+) : TrackerService {
     override val provider: TrackerProvider = TrackerProvider.MAL
     override val capabilities: TrackerCapabilities = TrackerProvider.MAL.capabilities
 
@@ -63,12 +70,21 @@ class MalTrackerService @Inject constructor(private val malTrackerRepository: Ma
 
     override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = malTrackerRepository.fetchSuggestions(limit = limit)
 
-    override suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int): Result<List<MediaItem>> =
-        malTrackerRepository.fetchRankings(
+    override suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int): Result<List<MediaItem>> {
+        if (type == MediaType.ANIME && rankingType.equals("ona", ignoreCase = true)) {
+            val allowNsfw = preferencesRepository.currentPreferences?.allowNsfw
+                ?: preferencesRepository.preferences.first().allowNsfw
+            return jikanApiClient.fetchTopOna(
+                limit = limit.coerceIn(1, 25),
+                allowNsfw = allowNsfw,
+            )
+        }
+        return malTrackerRepository.fetchRankings(
             type = type,
             rankingType = rankingType,
             limit = limit,
         )
+    }
 
     override suspend fun fetchMediaDetail(mediaKey: MediaKey, externalIds: ExternalIds, type: MediaType): Result<MediaDetail> {
         val malId = resolveMalId(mediaKey = mediaKey, externalIds = externalIds)

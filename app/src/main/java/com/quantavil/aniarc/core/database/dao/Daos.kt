@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.quantavil.aniarc.core.database.entity.EnrichmentEntity
+import com.quantavil.aniarc.core.database.entity.HomeFeedCacheEntity
 import com.quantavil.aniarc.core.database.entity.MediaDetailEntity
 import com.quantavil.aniarc.core.database.entity.MediaEntity
 import com.quantavil.aniarc.core.database.entity.RelationEntity
@@ -546,5 +547,26 @@ interface MediaDetailDao {
     suspend fun deleteByKey(mediaKey: String, mediaType: MediaType)
 
     @Query("DELETE FROM media_details")
+    suspend fun clearAll()
+}
+
+@Dao
+interface HomeFeedCacheDao {
+    @Query("SELECT * FROM home_feed_cache WHERE provider = :provider")
+    suspend fun getByProvider(provider: String): List<HomeFeedCacheEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: HomeFeedCacheEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entries: List<HomeFeedCacheEntity>)
+
+    @Query("DELETE FROM home_feed_cache WHERE provider = :provider AND groupKey = :groupKey")
+    suspend fun deleteByProviderAndGroup(provider: String, groupKey: String)
+
+    @Query("DELETE FROM home_feed_cache WHERE provider = :provider")
+    suspend fun clearByProvider(provider: String)
+
+    @Query("DELETE FROM home_feed_cache")
     suspend fun clearAll()
 }

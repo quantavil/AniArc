@@ -456,3 +456,15 @@ data class MediaDetailEntity(
         }
     }
 }
+
+@Entity(
+    tableName = "home_feed_cache",
+    primaryKeys = ["provider", "groupKey"],
+)
+data class HomeFeedCacheEntity(
+    val provider: String,
+    val groupKey: String,
+    val orderedKeysJson: String,
+    val payloadJson: String? = null,
+    val updatedAtEpochMs: Long,
+)

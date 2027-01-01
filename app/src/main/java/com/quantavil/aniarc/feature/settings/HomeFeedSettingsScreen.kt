@@ -93,6 +93,7 @@ import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.groupedPageBackground
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.HomeSection
+import com.quantavil.aniarc.core.domain.model.capabilities
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -173,11 +174,16 @@ internal fun HomeFeedSettingsContent(
         }
     }
 
-    val activeSections = remember(localOrder, localDisabled) {
-        localOrder.filter { it.name !in localDisabled }
+    val supportsNativeNews = preferences.activeTracker.capabilities.supportsNativeNews
+    val activeSections = remember(localOrder, localDisabled, supportsNativeNews) {
+        localOrder.filter { section ->
+            section.name !in localDisabled && (section != HomeSection.NEWS || supportsNativeNews)
+        }
     }
-    val hiddenSections = remember(localOrder, localDisabled) {
-        localOrder.filter { it.name in localDisabled }
+    val hiddenSections = remember(localOrder, localDisabled, supportsNativeNews) {
+        localOrder.filter { section ->
+            section.name in localDisabled && (section != HomeSection.NEWS || supportsNativeNews)
+        }
     }
 
     val latestOrder by rememberUpdatedState(localOrder)

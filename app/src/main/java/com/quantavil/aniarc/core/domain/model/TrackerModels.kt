@@ -135,6 +135,7 @@ data class TrackerCapabilities(
     val supportsRefreshToken: Boolean,
     val supportsPublicCatalogWithoutAuth: Boolean,
     val usesRemoteEntryIdForDelete: Boolean,
+    val supportsNativeNews: Boolean,
 )
 
 val TrackerProvider.capabilities: TrackerCapabilities
@@ -148,6 +149,7 @@ val TrackerProvider.capabilities: TrackerCapabilities
             supportsRefreshToken = true,
             supportsPublicCatalogWithoutAuth = false,
             usesRemoteEntryIdForDelete = false,
+            supportsNativeNews = true,
         )
 
         TrackerProvider.ANILIST -> TrackerCapabilities(
@@ -159,5 +161,31 @@ val TrackerProvider.capabilities: TrackerCapabilities
             supportsRefreshToken = false,
             supportsPublicCatalogWithoutAuth = true,
             usesRemoteEntryIdForDelete = true,
+            supportsNativeNews = false,
         )
     }
+
+enum class HomeCatalogKey {
+    SEASONAL,
+    AIRING,
+    SUGGESTED_ANIME,
+    UPCOMING,
+    TOP_ANIME,
+    TOP_TV_SERIES,
+    TOP_MOVIES,
+    TOP_OVAS,
+    TOP_ONAS,
+    TOP_SPECIALS,
+    POPULAR_ANIME,
+    MOST_FAVORITED_ANIME,
+    TOP_MANGA,
+    TOP_ONESHOTS,
+    TOP_DOUJINSHI,
+    TOP_LIGHT_NOVELS,
+    TOP_NOVELS,
+    TOP_MANHWA,
+    TOP_MANHUA,
+    POPULAR_MANGA,
+    MOST_FAVORITED_MANGA,
+    NEWS,
+}

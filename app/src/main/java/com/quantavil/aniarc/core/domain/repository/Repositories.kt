@@ -7,6 +7,7 @@ import com.quantavil.aniarc.core.domain.model.BadgeCorner
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.ExternalIds
+import com.quantavil.aniarc.core.domain.model.HomeCatalogKey
 import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
@@ -16,6 +17,7 @@ import com.quantavil.aniarc.core.domain.model.MediaDetailLoadResult
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.NewsArticle
 import com.quantavil.aniarc.core.domain.model.ProgressUpdateResult
 import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.StatsSnapshot
@@ -113,7 +115,27 @@ interface MediaRepository {
     suspend fun fetchSeasonalAnime(year: Int, season: String): Result<List<MediaItem>>
     suspend fun fetchSuggestions(limit: Int = 20): Result<List<MediaItem>>
     suspend fun fetchRankings(type: MediaType, rankingType: String): Result<List<MediaItem>>
+    suspend fun fetchHomeCatalogBatch(
+        groups: Set<HomeCatalogKey>,
+        year: Int,
+        season: String,
+        limit: Int = 20,
+    ): HomeCatalogBatchResponse? = null
+    suspend fun loadHomeFeedCache(provider: TrackerProvider): Map<HomeCatalogKey, CachedHomeRail> = emptyMap()
+    suspend fun saveHomeFeedCache(
+        provider: TrackerProvider,
+        group: HomeCatalogKey,
+        items: List<MediaItem> = emptyList(),
+        newsItems: List<NewsArticle> = emptyList(),
+        updatedAtEpochMs: Long = System.currentTimeMillis(),
+    ) = Unit
 }
+
+data class CachedHomeRail(
+    val items: List<MediaItem> = emptyList(),
+    val newsItems: List<NewsArticle> = emptyList(),
+    val updatedAtEpochMs: Long = 0L,
+)
 
 interface PreferencesRepository {
     val currentPreferences: AppPreferences?

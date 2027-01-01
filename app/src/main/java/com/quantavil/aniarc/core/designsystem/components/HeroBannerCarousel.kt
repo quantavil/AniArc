@@ -121,6 +121,7 @@ fun HeroBannerCarousel(
     modifier: Modifier = Modifier,
     pagerState: PagerState = rememberPagerState(pageCount = { items.size }),
     loadingTrailerMalId: Int? = null,
+    loadingTrailerKey: String? = null,
     scrolled: () -> Float = { 0f },
     fadeWithArtworkGlow: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(horizontal = 0.dp),
@@ -150,7 +151,11 @@ fun HeroBannerCarousel(
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             val item = items[page]
-            val isTrailerLoading = loadingTrailerMalId == item.malId
+            val isTrailerLoading = if (loadingTrailerKey != null) {
+                loadingTrailerKey == item.mediaKey
+            } else {
+                loadingTrailerMalId != null && loadingTrailerMalId == item.malId
+            }
             val drift: () -> Float = {
                 (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
             }

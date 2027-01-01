@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.DubStatus
+import com.quantavil.aniarc.core.domain.model.ExternalIds
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaKey
@@ -28,6 +29,13 @@ data class DetailKey(
     val anilistId: Int? = null,
 ) {
     val hasMalId: Boolean get() = malId > 0
+
+    val hasAnyProviderId: Boolean get() = malId > 0 || (anilistId != null && anilistId > 0)
+
+    fun externalIds(): ExternalIds = ExternalIds(
+        malId = malId.takeIf { it > 0 },
+        anilistId = anilistId?.takeIf { it > 0 },
+    )
 
     val effectiveMediaKey: String
         get() = mediaKey.ifBlank {

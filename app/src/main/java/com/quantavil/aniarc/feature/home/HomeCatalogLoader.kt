@@ -3,17 +3,19 @@ package com.quantavil.aniarc.feature.home
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AnimeSeason
+import com.quantavil.aniarc.core.domain.model.ExternalIds
+import com.quantavil.aniarc.core.domain.model.HomeCatalogKey
 import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
+import com.quantavil.aniarc.core.domain.repository.CachedHomeRail
 import com.quantavil.aniarc.core.domain.repository.DetailExtrasRepository
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.NewsRepository
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 class HomeCatalogLoader @Inject constructor(
@@ -21,75 +23,104 @@ class HomeCatalogLoader @Inject constructor(
     private val newsRepository: NewsRepository,
     private val detailExtrasRepository: DetailExtrasRepository,
 ) {
-    private fun <T> CoroutineScope.asyncIfRequested(enabled: Boolean, block: suspend () -> Result<T>): Deferred<Result<T>>? = if (enabled) {
-        async { runCatchingNonCancel { block() }.getOrElse { Result.failure(it) } }
-    } else {
-        null
-    }
-
-    internal suspend fun fetchGroups(targetGroups: Set<HomeCatalogGroup>): CatalogFetchBundle {
+    internal suspend fun fetchGroupsStreaming(
+        targetGroups: Set<HomeCatalogKey>,
+        onGroupLoaded: suspend (HomeCatalogKey, Result<HomeCatalogGroupResult>) -> Unit,
+    ) {
+        if (targetGroups.isEmpty()) return
         val currentSeason = AnimeSeason.current()
-        return coroutineScope {
-            val seasonalDeferred = asyncIfRequested(HomeCatalogGroup.SEASONAL in targetGroups) {
-                mediaRepository.fetchSeasonalAnime(currentSeason.year, currentSeason.season)
-            }
-            val airingDeferred = asyncIfRequested(HomeCatalogGroup.AIRING in targetGroups) {
-                mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.AIRING_RANKING)
-            }
-            val suggestedAnimeDeferred = asyncIfRequested(HomeCatalogGroup.SUGGESTED_ANIME in targetGroups) {
-                mediaRepository.fetchSuggestions(limit = SUGGESTIONS_LIMIT)
-            }
-            val upcomingDeferred = asyncIfRequested(HomeCatalogGroup.UPCOMING in targetGroups) {
-                mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.UPCOMING_RANKING)
-            }
-            val topAnimeDeferred = asyncIfRequested(HomeCatalogGroup.TOP_ANIME in targetGroups) {
-                mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.ALL_RANKING)
-            }
-            val popularAnimeDeferred = asyncIfRequested(HomeCatalogGroup.POPULAR_ANIME in targetGroups) {
-                mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.POPULAR_RANKING)
-            }
-            val topMangaDeferred = asyncIfRequested(HomeCatalogGroup.TOP_MANGA in targetGroups) {
-                mediaRepository.fetchRankings(MediaType.MANGA, HomeViewModel.ALL_RANKING)
-            }
-            val popularMangaDeferred = asyncIfRequested(HomeCatalogGroup.POPULAR_MANGA in targetGroups) {
-                mediaRepository.fetchRankings(MediaType.MANGA, HomeViewModel.POPULAR_RANKING)
-            }
-            val extraSpecsToFetch = EXTRA_RANKING_SPECS.filter { it.group in targetGroups }
-            val extraDeferreds = extraSpecsToFetch.map { spec ->
-                spec to async {
-                    runCatchingNonCancel {
-                        if (spec.section == HomeSection.TOP_ONAS) {
-                            detailExtrasRepository.fetchTopOna(limit = RAIL_LIMIT).onSuccess { items ->
-                                mediaRepository.upsertMediaItems(items)
-                            }
-                        } else {
-                            mediaRepository.fetchRankings(spec.mediaType, spec.rankingType)
-                        }
+        val requestNews = HomeCatalogKey.NEWS in targetGroups
+        val mediaGroups = targetGroups - HomeCatalogKey.NEWS
+
+        coroutineScope {
+            // Launch NEWS immediately in parallel with hero/catalog groups when enabled for active provider.
+            if (requestNews) {
+                launch {
+                    val result = runCatchingNonCancel {
+                        newsRepository.fetchNews(limit = NEWS_LIMIT)
                     }.getOrElse { Result.failure(it) }
+                        .map { articles -> HomeCatalogGroupResult.News(articles) }
+                    onGroupLoaded(HomeCatalogKey.NEWS, result)
                 }
             }
-            val newsDeferred = asyncIfRequested(HomeCatalogGroup.NEWS in targetGroups) {
-                newsRepository.fetchNews(limit = NEWS_LIMIT)
+
+            if (mediaGroups.isEmpty()) return@coroutineScope
+
+            // Prefer single batched query when active provider supports it (AniList).
+            val batch = runCatchingNonCancel {
+                mediaRepository.fetchHomeCatalogBatch(
+                    groups = mediaGroups,
+                    year = currentSeason.year,
+                    season = currentSeason.season,
+                    limit = RAIL_LIMIT,
+                )
+            }.getOrNull()
+
+            if (batch != null) {
+                batch.results.forEach { (group, result) ->
+                    onGroupLoaded(group, result.map(HomeCatalogGroupResult::Media))
+                }
+                return@coroutineScope
             }
-            CatalogFetchBundle(
-                seasonal = seasonalDeferred?.await(),
-                airing = airingDeferred?.await(),
-                suggestedAnime = suggestedAnimeDeferred?.await(),
-                upcoming = upcomingDeferred?.await(),
-                topAnime = topAnimeDeferred?.await(),
-                popularAnime = popularAnimeDeferred?.await(),
-                topManga = topMangaDeferred?.await(),
-                popularManga = popularMangaDeferred?.await(),
-                news = newsDeferred?.await(),
-                extraRankings = extraDeferreds.map { (spec, deferred) ->
-                    spec to deferred.await()
-                },
-            )
+
+            // Priority order for non-batching providers (MAL): launch Hero-critical groups first.
+            val orderedGroups = buildList {
+                if (HomeCatalogKey.SEASONAL in mediaGroups) add(HomeCatalogKey.SEASONAL)
+                if (HomeCatalogKey.UPCOMING in mediaGroups) add(HomeCatalogKey.UPCOMING)
+                mediaGroups.forEach { group ->
+                    if (group != HomeCatalogKey.SEASONAL && group != HomeCatalogKey.UPCOMING) {
+                        add(group)
+                    }
+                }
+            }
+
+            orderedGroups.forEach { group ->
+                launch {
+                    val result = runCatchingNonCancel {
+                        fetchSingleMediaGroup(group, currentSeason)
+                    }.getOrElse { Result.failure(it) }
+                        .map(HomeCatalogGroupResult::Media)
+                    onGroupLoaded(group, result)
+                }
+            }
         }
     }
 
-    internal suspend fun fetchVideos(malId: Int): Result<List<MediaVideo>> = runCatchingNonCancel {
-        detailExtrasRepository.fetchVideos(malId = malId, mediaType = MediaType.ANIME)
+    private suspend fun fetchSingleMediaGroup(group: HomeCatalogKey, currentSeason: AnimeSeason): Result<List<MediaItem>> = when (group) {
+        HomeCatalogKey.SEASONAL -> mediaRepository.fetchSeasonalAnime(currentSeason.year, currentSeason.season)
+
+        HomeCatalogKey.AIRING -> mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.AIRING_RANKING)
+
+        HomeCatalogKey.SUGGESTED_ANIME -> mediaRepository.fetchSuggestions(limit = SUGGESTIONS_LIMIT)
+
+        HomeCatalogKey.UPCOMING -> mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.UPCOMING_RANKING)
+
+        HomeCatalogKey.TOP_ANIME -> mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.ALL_RANKING)
+
+        HomeCatalogKey.POPULAR_ANIME -> mediaRepository.fetchRankings(MediaType.ANIME, HomeViewModel.POPULAR_RANKING)
+
+        HomeCatalogKey.TOP_MANGA -> mediaRepository.fetchRankings(MediaType.MANGA, HomeViewModel.ALL_RANKING)
+
+        HomeCatalogKey.POPULAR_MANGA -> mediaRepository.fetchRankings(MediaType.MANGA, HomeViewModel.POPULAR_RANKING)
+
+        HomeCatalogKey.NEWS -> Result.success(emptyList())
+
+        else -> {
+            val spec = EXTRA_SPEC_BY_GROUP[group]
+            if (spec != null) {
+                mediaRepository.fetchRankings(spec.mediaType, spec.rankingType)
+            } else {
+                Result.success(emptyList())
+            }
+        }
+    }
+
+    internal suspend fun fetchVideos(mediaKey: String, externalIds: ExternalIds): Result<List<MediaVideo>> = runCatchingNonCancel {
+        detailExtrasRepository.fetchVideos(
+            mediaKey = MediaKey(mediaKey),
+            externalIds = externalIds,
+            mediaType = MediaType.ANIME,
+        )
     }.getOrElse { Result.failure(it) }
 
     internal companion object {
@@ -97,143 +128,148 @@ class HomeCatalogLoader @Inject constructor(
         const val NEWS_LIMIT = 15
 
         val EXTRA_RANKING_SPECS: List<ExtraRankingSpec> = listOf(
-            ExtraRankingSpec(HomeSection.TOP_TV_SERIES, HomeCatalogGroup.TOP_TV_SERIES, MediaType.ANIME, HomeViewModel.TV_RANKING),
-            ExtraRankingSpec(HomeSection.TOP_MOVIES, HomeCatalogGroup.TOP_MOVIES, MediaType.ANIME, HomeViewModel.MOVIE_RANKING),
-            ExtraRankingSpec(HomeSection.TOP_OVAS, HomeCatalogGroup.TOP_OVAS, MediaType.ANIME, HomeViewModel.OVA_RANKING),
-            ExtraRankingSpec(HomeSection.TOP_ONAS, HomeCatalogGroup.TOP_ONAS, MediaType.ANIME, HomeViewModel.ONA_RANKING),
-            ExtraRankingSpec(HomeSection.TOP_SPECIALS, HomeCatalogGroup.TOP_SPECIALS, MediaType.ANIME, HomeViewModel.SPECIAL_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_TV_SERIES, HomeCatalogKey.TOP_TV_SERIES, MediaType.ANIME, HomeViewModel.TV_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_MOVIES, HomeCatalogKey.TOP_MOVIES, MediaType.ANIME, HomeViewModel.MOVIE_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_OVAS, HomeCatalogKey.TOP_OVAS, MediaType.ANIME, HomeViewModel.OVA_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_ONAS, HomeCatalogKey.TOP_ONAS, MediaType.ANIME, HomeViewModel.ONA_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_SPECIALS, HomeCatalogKey.TOP_SPECIALS, MediaType.ANIME, HomeViewModel.SPECIAL_RANKING),
             ExtraRankingSpec(
                 HomeSection.MOST_FAVORITED_ANIME,
-                HomeCatalogGroup.MOST_FAVORITED_ANIME,
+                HomeCatalogKey.MOST_FAVORITED_ANIME,
                 MediaType.ANIME,
                 HomeViewModel.FAVORITE_RANKING,
             ),
-            ExtraRankingSpec(HomeSection.TOP_ONESHOTS, HomeCatalogGroup.TOP_ONESHOTS, MediaType.MANGA, HomeViewModel.ONESHOTS_RANKING),
-            ExtraRankingSpec(HomeSection.TOP_DOUJINSHI, HomeCatalogGroup.TOP_DOUJINSHI, MediaType.MANGA, HomeViewModel.DOUJIN_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_ONESHOTS, HomeCatalogKey.TOP_ONESHOTS, MediaType.MANGA, HomeViewModel.ONESHOTS_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_DOUJINSHI, HomeCatalogKey.TOP_DOUJINSHI, MediaType.MANGA, HomeViewModel.DOUJIN_RANKING),
             ExtraRankingSpec(
                 HomeSection.TOP_LIGHT_NOVELS,
-                HomeCatalogGroup.TOP_LIGHT_NOVELS,
+                HomeCatalogKey.TOP_LIGHT_NOVELS,
                 MediaType.MANGA,
                 HomeViewModel.LIGHTNOVELS_RANKING,
             ),
-            ExtraRankingSpec(HomeSection.TOP_NOVELS, HomeCatalogGroup.TOP_NOVELS, MediaType.MANGA, HomeViewModel.NOVELS_RANKING),
-            ExtraRankingSpec(HomeSection.TOP_MANHWA, HomeCatalogGroup.TOP_MANHWA, MediaType.MANGA, HomeViewModel.MANHWA_RANKING),
-            ExtraRankingSpec(HomeSection.TOP_MANHUA, HomeCatalogGroup.TOP_MANHUA, MediaType.MANGA, HomeViewModel.MANHUA_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_NOVELS, HomeCatalogKey.TOP_NOVELS, MediaType.MANGA, HomeViewModel.NOVELS_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_MANHWA, HomeCatalogKey.TOP_MANHWA, MediaType.MANGA, HomeViewModel.MANHWA_RANKING),
+            ExtraRankingSpec(HomeSection.TOP_MANHUA, HomeCatalogKey.TOP_MANHUA, MediaType.MANGA, HomeViewModel.MANHUA_RANKING),
             ExtraRankingSpec(
                 HomeSection.MOST_FAVORITED_MANGA,
-                HomeCatalogGroup.MOST_FAVORITED_MANGA,
+                HomeCatalogKey.MOST_FAVORITED_MANGA,
                 MediaType.MANGA,
                 HomeViewModel.FAVORITE_RANKING,
             ),
         )
 
-        fun requiredGroupsFor(enabledSections: Set<HomeSection>): Set<HomeCatalogGroup> = buildSet {
+        private val EXTRA_SPEC_BY_GROUP: Map<HomeCatalogKey, ExtraRankingSpec> = EXTRA_RANKING_SPECS.associateBy { it.group }
+
+        fun requiredGroupsFor(enabledSections: Set<HomeSection>): Set<HomeCatalogKey> = buildSet {
             if (HomeSection.THIS_SEASON in enabledSections || HomeSection.HERO in enabledSections) {
-                add(HomeCatalogGroup.SEASONAL)
+                add(HomeCatalogKey.SEASONAL)
             }
             if (HomeSection.AIRING_THIS_WEEK in enabledSections) {
-                add(HomeCatalogGroup.AIRING)
+                add(HomeCatalogKey.AIRING)
             }
-            if (HomeSection.SUGGESTED_ANIME in enabledSections) add(HomeCatalogGroup.SUGGESTED_ANIME)
+            if (HomeSection.SUGGESTED_ANIME in enabledSections) add(HomeCatalogKey.SUGGESTED_ANIME)
             if (HomeSection.UPCOMING_ANIME in enabledSections || HomeSection.HERO in enabledSections) {
-                add(HomeCatalogGroup.UPCOMING)
+                add(HomeCatalogKey.UPCOMING)
             }
-            if (HomeSection.TOP_ANIME in enabledSections) add(HomeCatalogGroup.TOP_ANIME)
-            if (HomeSection.POPULAR_ANIME in enabledSections) add(HomeCatalogGroup.POPULAR_ANIME)
-            if (HomeSection.TOP_MANGA in enabledSections) add(HomeCatalogGroup.TOP_MANGA)
-            if (HomeSection.POPULAR_MANGA in enabledSections) add(HomeCatalogGroup.POPULAR_MANGA)
-            if (HomeSection.NEWS in enabledSections) add(HomeCatalogGroup.NEWS)
+            if (HomeSection.TOP_ANIME in enabledSections) add(HomeCatalogKey.TOP_ANIME)
+            if (HomeSection.POPULAR_ANIME in enabledSections) add(HomeCatalogKey.POPULAR_ANIME)
+            if (HomeSection.TOP_MANGA in enabledSections) add(HomeCatalogKey.TOP_MANGA)
+            if (HomeSection.POPULAR_MANGA in enabledSections) add(HomeCatalogKey.POPULAR_MANGA)
+            if (HomeSection.NEWS in enabledSections) add(HomeCatalogKey.NEWS)
             EXTRA_RANKING_SPECS.forEach { spec ->
                 if (spec.section in enabledSections) add(spec.group)
             }
         }
 
-        fun collectSucceededGroups(bundle: CatalogFetchBundle): Set<HomeCatalogGroup> = buildSet {
-            if (bundle.seasonal?.isSuccess == true) add(HomeCatalogGroup.SEASONAL)
-            if (bundle.airing?.isSuccess == true) add(HomeCatalogGroup.AIRING)
-            if (bundle.suggestedAnime?.isSuccess == true) add(HomeCatalogGroup.SUGGESTED_ANIME)
-            if (bundle.upcoming?.isSuccess == true) add(HomeCatalogGroup.UPCOMING)
-            if (bundle.topAnime?.isSuccess == true) add(HomeCatalogGroup.TOP_ANIME)
-            if (bundle.popularAnime?.isSuccess == true) add(HomeCatalogGroup.POPULAR_ANIME)
-            if (bundle.topManga?.isSuccess == true) add(HomeCatalogGroup.TOP_MANGA)
-            if (bundle.popularManga?.isSuccess == true) add(HomeCatalogGroup.POPULAR_MANGA)
-            if (bundle.news?.isSuccess == true) add(HomeCatalogGroup.NEWS)
-            bundle.extraRankings.forEach { (spec, result) ->
-                if (result.isSuccess) add(spec.group)
-            }
+        fun mediaTypeForGroup(group: HomeCatalogKey): MediaType? = when (group) {
+            HomeCatalogKey.NEWS -> null
+
+            HomeCatalogKey.TOP_MANGA,
+            HomeCatalogKey.POPULAR_MANGA,
+            HomeCatalogKey.TOP_ONESHOTS,
+            HomeCatalogKey.TOP_DOUJINSHI,
+            HomeCatalogKey.TOP_LIGHT_NOVELS,
+            HomeCatalogKey.TOP_NOVELS,
+            HomeCatalogKey.TOP_MANHWA,
+            HomeCatalogKey.TOP_MANHUA,
+            HomeCatalogKey.MOST_FAVORITED_MANGA,
+            -> MediaType.MANGA
+
+            else -> MediaType.ANIME
         }
 
-        fun mergeCatalogBundle(current: HomeRemoteState, bundle: CatalogFetchBundle, markOfflineOnFailure: Boolean): HomeRemoteState {
-            val results = listOfNotNull(
-                bundle.seasonal,
-                bundle.airing,
-                bundle.suggestedAnime,
-                bundle.upcoming,
-                bundle.topAnime,
-                bundle.popularAnime,
-                bundle.topManga,
-                bundle.popularManga,
-                bundle.news,
-            ) + bundle.extraRankings.map { it.second }
-            val anySuccess = results.any { it.isSuccess }
-            val allFailed = results.isNotEmpty() && results.all { it.isFailure }
+        fun applyGroupResult(current: HomeRemoteState, group: HomeCatalogKey, result: HomeCatalogGroupResult): HomeRemoteState =
+            when (result) {
+                is HomeCatalogGroupResult.News -> {
+                    val articles = result.articles
+                    if (articles.isEmpty()) current else current.copy(newsItems = articles, isOffline = false)
+                }
 
-            val mergedExtraRankings = if (bundle.extraRankings.isEmpty()) {
-                current.extraRankings
-            } else {
-                current.extraRankings.toMutableMap().apply {
-                    bundle.extraRankings.forEach { (spec, result) ->
-                        result.getOrNull()?.takeIf { it.isNotEmpty() }?.let { items ->
-                            put(spec.section, items)
-                        }
+                is HomeCatalogGroupResult.Media -> {
+                    val items = result.items
+                    if (items.isEmpty()) {
+                        current.copy(isOffline = false)
+                    } else {
+                        patchMediaGroup(current.copy(isOffline = false), group, items)
                     }
                 }
             }
 
-            return current.copy(
-                newsItems = bundle.news?.getOrNull()?.takeIf { it.isNotEmpty() } ?: current.newsItems,
-                seasonalAnime = bundle.seasonal?.getOrNull()?.takeIf { it.isNotEmpty() } ?: current.seasonalAnime,
-                airingAnime = bundle.airing?.getOrNull()?.takeIf { it.isNotEmpty() } ?: current.airingAnime,
-                suggestedAnime = bundle.suggestedAnime?.getOrNull()?.takeIf { it.isNotEmpty() } ?: current.suggestedAnime,
-                upcomingAnime = bundle.upcoming?.getOrNull()?.takeIf { it.isNotEmpty() } ?: current.upcomingAnime,
-                topAnime = bundle.topAnime?.getOrNull()?.takeIf { it.isNotEmpty() } ?: current.topAnime,
-                popularAnime = bundle.popularAnime?.getOrNull()?.takeIf { it.isNotEmpty() } ?: current.popularAnime,
-                topManga = bundle.topManga?.getOrNull()?.takeIf { it.isNotEmpty() } ?: current.topManga,
-                popularManga = bundle.popularManga?.getOrNull()?.takeIf { it.isNotEmpty() } ?: current.popularManga,
-                extraRankings = mergedExtraRankings,
-                isOffline = when {
-                    anySuccess -> false
-                    markOfflineOnFailure && allFailed -> true
-                    else -> current.isOffline
-                },
-            )
+        fun hydrateFromCache(cached: Map<HomeCatalogKey, CachedHomeRail>): HomeRemoteState {
+            var state = HomeRemoteState()
+            cached.forEach { (group, rail) ->
+                state = if (group == HomeCatalogKey.NEWS) {
+                    if (rail.newsItems.isNotEmpty()) state.copy(newsItems = rail.newsItems) else state
+                } else {
+                    if (rail.items.isNotEmpty()) patchMediaGroup(state, group, rail.items) else state
+                }
+            }
+            val hasData = state.newsItems.isNotEmpty() ||
+                state.seasonalAnime.isNotEmpty() ||
+                state.airingAnime.isNotEmpty() ||
+                state.upcomingAnime.isNotEmpty() ||
+                state.topAnime.isNotEmpty() ||
+                state.popularAnime.isNotEmpty() ||
+                state.topManga.isNotEmpty() ||
+                state.popularManga.isNotEmpty() ||
+                state.extraRankings.isNotEmpty()
+            return if (hasData) state.copy(isInitialized = true) else state
         }
 
-        fun missingEnrichmentIds(
-            bundle: CatalogFetchBundle,
+        private fun patchMediaGroup(current: HomeRemoteState, group: HomeCatalogKey, items: List<MediaItem>): HomeRemoteState =
+            when (group) {
+                HomeCatalogKey.SEASONAL -> current.copy(seasonalAnime = items)
+
+                HomeCatalogKey.AIRING -> current.copy(airingAnime = items)
+
+                HomeCatalogKey.SUGGESTED_ANIME -> current.copy(suggestedAnime = items)
+
+                HomeCatalogKey.UPCOMING -> current.copy(upcomingAnime = items)
+
+                HomeCatalogKey.TOP_ANIME -> current.copy(topAnime = items)
+
+                HomeCatalogKey.POPULAR_ANIME -> current.copy(popularAnime = items)
+
+                HomeCatalogKey.TOP_MANGA -> current.copy(topManga = items)
+
+                HomeCatalogKey.POPULAR_MANGA -> current.copy(popularManga = items)
+
+                HomeCatalogKey.NEWS -> current
+
+                else -> {
+                    val spec = EXTRA_SPEC_BY_GROUP[group] ?: return current
+                    current.copy(extraRankings = current.extraRankings + (spec.section to items))
+                }
+            }
+
+        fun missingEnrichmentIdsForItems(
+            items: List<MediaItem>,
             knownEnrichments: Map<Pair<String, MediaType>, AiringEnrichment>,
             mediaType: MediaType,
             limit: Int,
-        ): List<Int> = buildList<MediaItem> {
-            if (mediaType == MediaType.ANIME) {
-                bundle.seasonal?.getOrNull()?.let(::addAll)
-                bundle.upcoming?.getOrNull()?.let(::addAll)
-                bundle.airing?.getOrNull()?.let(::addAll)
-                bundle.suggestedAnime?.getOrNull()?.let(::addAll)
-                bundle.topAnime?.getOrNull()?.let(::addAll)
-                bundle.popularAnime?.getOrNull()?.let(::addAll)
-            } else {
-                bundle.topManga?.getOrNull()?.let(::addAll)
-                bundle.popularManga?.getOrNull()?.let(::addAll)
-            }
-            bundle.extraRankings.forEach { (spec, result) ->
-                if (spec.mediaType == mediaType) {
-                    result.getOrNull()?.let(::addAll)
-                }
-            }
-        }
+        ): List<Int> = items
             .asSequence()
-            .filter { it.malId > 0 }
+            .filter { it.mediaType == mediaType && it.malId > 0 }
             .filter { (it.mediaKey to mediaType) !in knownEnrichments }
             .map { it.malId }
             .distinct()

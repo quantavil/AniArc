@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.quantavil.aniarc.core.designsystem.components.HeroBannerItem
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AppPreferences
+import com.quantavil.aniarc.core.domain.model.HomeCatalogKey
 import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.MediaItem
@@ -47,6 +48,7 @@ data class HomeUiState(
     val entriesByMangaKey: ImmutableMap<String, UserEntry> = persistentMapOf(),
     val enrichmentsByKey: ImmutableMap<Pair<String, MediaType>, AiringEnrichment> = persistentMapOf(),
     val loadingTrailerMalId: Int? = null,
+    val loadingTrailerKey: String? = null,
     val username: String? = null,
     val avatarUrl: String? = null,
 )
@@ -58,34 +60,14 @@ sealed interface HomeEvent {
     data class QuickAddFailed(val title: String) : HomeEvent
 }
 
-internal enum class HomeCatalogGroup {
-    SEASONAL,
-    AIRING,
-    SUGGESTED_ANIME,
-    UPCOMING,
-    TOP_ANIME,
-    TOP_TV_SERIES,
-    TOP_MOVIES,
-    TOP_OVAS,
-    TOP_ONAS,
-    TOP_SPECIALS,
-    POPULAR_ANIME,
-    MOST_FAVORITED_ANIME,
-    TOP_MANGA,
-    TOP_ONESHOTS,
-    TOP_DOUJINSHI,
-    TOP_LIGHT_NOVELS,
-    TOP_NOVELS,
-    TOP_MANHWA,
-    TOP_MANHUA,
-    POPULAR_MANGA,
-    MOST_FAVORITED_MANGA,
-    NEWS,
+internal sealed interface HomeCatalogGroupResult {
+    data class Media(val items: List<MediaItem>) : HomeCatalogGroupResult
+    data class News(val articles: List<NewsArticle>) : HomeCatalogGroupResult
 }
 
 internal data class ExtraRankingSpec(
     val section: HomeSection,
-    val group: HomeCatalogGroup,
+    val group: HomeCatalogKey,
     val mediaType: MediaType,
     val rankingType: String,
 )
@@ -116,17 +98,8 @@ internal data class HomeMediaSnapshot(
     val allEnrichments: Map<Pair<String, MediaType>, AiringEnrichment>,
 )
 
-internal data class HomeTrailerState(val cache: Map<Int, HeroTrailerInfo> = emptyMap(), val loadingMalId: Int? = null)
-
-internal data class CatalogFetchBundle(
-    val seasonal: Result<List<MediaItem>>?,
-    val airing: Result<List<MediaItem>>?,
-    val suggestedAnime: Result<List<MediaItem>>?,
-    val upcoming: Result<List<MediaItem>>?,
-    val topAnime: Result<List<MediaItem>>?,
-    val popularAnime: Result<List<MediaItem>>?,
-    val topManga: Result<List<MediaItem>>?,
-    val popularManga: Result<List<MediaItem>>?,
-    val news: Result<List<NewsArticle>>?,
-    val extraRankings: List<Pair<ExtraRankingSpec, Result<List<MediaItem>>>> = emptyList(),
+internal data class HomeTrailerState(
+    val cache: Map<String, HeroTrailerInfo> = emptyMap(),
+    val loadingKey: String? = null,
+    val loadingMalId: Int? = null,
 )

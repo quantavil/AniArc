@@ -148,7 +148,13 @@ data class AniListDeleteMediaListEntryData(
 )
 
 @Serializable
-data class AniListTrackerPageDto(val media: List<AniListTrackerMediaDto> = emptyList())
+data class AniListPageInfoDto(val currentPage: Int? = null, val hasNextPage: Boolean? = null)
+
+@Serializable
+data class AniListTrackerPageDto(
+    val pageInfo: AniListPageInfoDto? = null,
+    val media: List<AniListTrackerMediaDto> = emptyList(),
+)
 
 @Serializable
 data class AniListTrackerPageData(
@@ -160,6 +166,103 @@ data class AniListTrackerPageData(
 data class AniListSingleMediaData(
     @SerialName("Media")
     val media: AniListTrackerMediaDto? = null,
+)
+
+@Serializable
+data class AniListGenreCollectionData(
+    @SerialName("GenreCollection")
+    val genreCollection: List<String> = emptyList(),
+)
+
+@Serializable
+data class AniListReviewUserDto(val name: String? = null, val avatar: AniListAvatarDto? = null)
+
+@Serializable
+data class AniListReviewNodeDto(
+    val id: Int,
+    val summary: String? = null,
+    val body: String? = null,
+    val score: Int? = null,
+    val rating: Int? = null,
+    val ratingAmount: Int? = null,
+    val createdAt: Long? = null,
+    val siteUrl: String? = null,
+    val user: AniListReviewUserDto? = null,
+)
+
+@Serializable
+data class AniListReviewConnectionDto(val nodes: List<AniListReviewNodeDto> = emptyList())
+
+@Serializable
+data class AniListNameDto(val full: String? = null)
+
+@Serializable
+data class AniListImageDto(val large: String? = null, val medium: String? = null)
+
+@Serializable
+data class AniListStaffNodeDto(
+    val id: Int,
+    val name: AniListNameDto? = null,
+    val image: AniListImageDto? = null,
+    val languageV2: String? = null,
+)
+
+@Serializable
+data class AniListCharacterNodeDto(
+    val id: Int,
+    val name: AniListNameDto? = null,
+    val image: AniListImageDto? = null,
+    val favourites: Int? = null,
+)
+
+@Serializable
+data class AniListCharacterEdgeDto(
+    val role: String? = null,
+    val node: AniListCharacterNodeDto? = null,
+    val voiceActors: List<AniListStaffNodeDto> = emptyList(),
+)
+
+@Serializable
+data class AniListCharacterConnectionDto(val edges: List<AniListCharacterEdgeDto> = emptyList())
+
+@Serializable
+data class AniListScoreDistDto(val score: Int? = null, val amount: Int? = null)
+
+@Serializable
+data class AniListStatusDistDto(val status: String? = null, val amount: Int? = null)
+
+@Serializable
+data class AniListMediaStatsDto(
+    val scoreDistribution: List<AniListScoreDistDto> = emptyList(),
+    val statusDistribution: List<AniListStatusDistDto> = emptyList(),
+)
+
+@Serializable
+data class AniListTrailerDto(val id: String? = null, val site: String? = null, val thumbnail: String? = null)
+
+@Serializable
+data class AniListDetailExtrasMediaDto(
+    val id: Int? = null,
+    val idMal: Int? = null,
+    val reviews: AniListReviewConnectionDto? = null,
+    val characters: AniListCharacterConnectionDto? = null,
+    val stats: AniListMediaStatsDto? = null,
+    val trailer: AniListTrailerDto? = null,
+)
+
+@Serializable
+data class AniListDetailExtrasData(
+    @SerialName("Media")
+    val media: AniListDetailExtrasMediaDto? = null,
+)
+
+@Serializable
+data class AniListTrailerMediaDto(val trailer: AniListTrailerDto? = null)
+
+@Serializable
+data class AniListTrailerData(
+    @SerialName("Media")
+    val media: AniListTrailerMediaDto? = null,
 )
 
 /**
