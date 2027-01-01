@@ -3,7 +3,6 @@ package com.quantavil.aniarc.core.network.jikan
 import com.quantavil.aniarc.core.common.clockMsToTimeSource
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.di.BaseHttpClient
-import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
 import com.quantavil.aniarc.core.domain.model.GenreCategory
 import com.quantavil.aniarc.core.domain.model.GenreMediaPage
 import com.quantavil.aniarc.core.domain.model.MalEntityDetail
@@ -16,7 +15,8 @@ import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
-import com.quantavil.aniarc.core.network.anilist.TokenBucketRateLimiter
+import com.quantavil.aniarc.core.network.RetryAfterParser
+import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
 import io.github.reactivecircus.cache4k.Cache
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -27,10 +27,13 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.Locale
@@ -119,7 +122,6 @@ class JikanApiClient internal constructor(
         data class ScoreStats(val stats: MediaScoreStats) : JikanCacheValue
         data class Videos(val items: List<MediaVideo>) : JikanCacheValue
         data class Themes(val themes: MediaThemeSongs) : JikanCacheValue
-        data class ExternalLinks(val items: List<ExternalMediaLink>) : JikanCacheValue
         data class TopOna(val items: List<MediaItem>) : JikanCacheValue
         data class GenreList(val items: List<MediaGenre>) : JikanCacheValue
         data class GenreMedia(val page: GenreMediaPage) : JikanCacheValue
@@ -131,6 +133,9 @@ class JikanApiClient internal constructor(
         .expireAfterWrite(CACHE_TTL_MS.milliseconds)
         .maximumCacheSize(MAX_CACHE_ENTRIES)
         .build()
+
+    private val inFlightLock = Mutex()
+    private val inFlight = mutableMapOf<CacheKey, CompletableDeferred<Result<JikanCacheValue>>>()
 
     suspend fun fetchReviews(
         malId: Int,
@@ -212,26 +217,6 @@ class JikanApiClient internal constructor(
             openings = dto.data?.openings?.map(String::trim)?.filter(String::isNotEmpty).orEmpty(),
             endings = dto.data?.endings?.map(String::trim)?.filter(String::isNotEmpty).orEmpty(),
         )
-    }
-
-    suspend fun fetchExternalLinks(
-        malId: Int,
-        type: MediaType,
-        forceRefresh: Boolean = false,
-    ): Result<List<ExternalMediaLink>> = cachedCall(
-        key = CacheKey("external", type, malId),
-        forceRefresh = forceRefresh,
-        extract = { (it as? JikanCacheValue.ExternalLinks)?.items },
-        wrap = JikanCacheValue::ExternalLinks,
-    ) {
-        val dto = getWithRetry<JikanExternalResponseDto>(
-            path = "${typeSegment(type)}/$malId/external",
-        )
-        dto.data.mapNotNull { link ->
-            val name = link.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            val url = link.url?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            ExternalMediaLink(name = name, url = url)
-        }
     }
 
     suspend fun fetchTopOna(
@@ -450,12 +435,45 @@ class JikanApiClient internal constructor(
             }
         }
 
-        return runCatchingNonCancel {
-            val result = block()
-            if (shouldCache(result)) {
-                cache.put(key, wrap(result))
+        while (true) {
+            var owner = false
+            val gate = inFlightLock.withLock {
+                inFlight[key]?.takeIf { !it.isCompleted } ?: CompletableDeferred<Result<JikanCacheValue>>().also {
+                    inFlight[key] = it
+                    owner = true
+                }
             }
-            result
+            if (!owner) {
+                val shared = gate.await()
+                val failure = shared.exceptionOrNull()
+                if (failure is CancellationException) {
+                    // The originating caller was cancelled; retry with a new owner.
+                    continue
+                }
+                return shared.map { value ->
+                    extract(value) ?: error("Cached value type mismatch for $key")
+                }
+            }
+            try {
+                val result = runCatchingNonCancel {
+                    val value = block()
+                    if (shouldCache(value)) {
+                        cache.put(key, wrap(value))
+                    }
+                    value
+                }
+                gate.complete(result.map(wrap))
+                return result
+            } catch (ce: CancellationException) {
+                gate.complete(Result.failure(ce))
+                throw ce
+            } finally {
+                inFlightLock.withLock {
+                    if (inFlight[key] === gate) {
+                        inFlight.remove(key)
+                    }
+                }
+            }
         }
     }
 
@@ -544,11 +562,11 @@ class JikanApiClient internal constructor(
         }
     }
 
-    private fun parseRetryAfterMs(response: HttpResponse): Long? {
-        val raw = response.headers[HttpHeaders.RetryAfter]?.trim() ?: return null
-        val seconds = raw.toLongOrNull() ?: return null
-        return (seconds * 1_000L).coerceIn(0L, MAX_RETRY_AFTER_MS)
-    }
+    private fun parseRetryAfterMs(response: HttpResponse): Long? = RetryAfterParser.parseMs(
+        headerValue = response.headers[HttpHeaders.RetryAfter],
+        nowMs = clockMs(),
+        maxMs = MAX_RETRY_AFTER_MS,
+    )
 
     private fun typeSegment(type: MediaType): String = when (type) {
         MediaType.ANIME -> "anime"

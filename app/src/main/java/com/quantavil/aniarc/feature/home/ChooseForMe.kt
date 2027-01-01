@@ -126,6 +126,7 @@ import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import kotlinx.coroutines.async
@@ -203,7 +204,7 @@ private data class TimeMatches(
             ?: seriesAndShorts.firstOrNull()
 }
 
-internal fun mediaItemKey(media: MediaItem): String = "${media.mediaType.name}_${media.malId}"
+internal fun mediaItemKey(media: MediaItem): String = "${media.mediaType.name}_${media.mediaKey}"
 
 internal fun estimateDurationMin(media: MediaItem): Int {
     val known = media.averageDurationMin?.takeIf { it > 0 }
@@ -541,7 +542,7 @@ internal fun PickForMeOverlay(
     enrichmentLookup: EnrichmentLookup,
     navBottomInset: Dp,
     onClose: () -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     onQuickAdd: (MediaItem) -> Unit,
     modifier: Modifier = Modifier,
     isActive: Boolean = true,
@@ -618,7 +619,7 @@ internal fun PickForMeOverlay(
             val ready = coroutineScope {
                 (others + choice).map { item ->
                     async {
-                        val url = latestLookup[item.malId, item.mediaType]?.hdCoverUrl ?: item.posterUrl
+                        val url = latestLookup[item.mediaKey, item.mediaType]?.hdCoverUrl ?: item.posterUrl
                         if (url.isNullOrBlank()) {
                             null
                         } else {
@@ -645,7 +646,7 @@ internal fun PickForMeOverlay(
         }
         picked = choice
         pickedKey = choiceKey
-        latestLookup[choice.malId, choice.mediaType]?.coverAccentHex?.let { moodAccentHex = it }
+        latestLookup[choice.mediaKey, choice.mediaType]?.coverAccentHex?.let { moodAccentHex = it }
         seen += choiceKey
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         if (!still && before == null) {
@@ -687,9 +688,9 @@ internal fun PickForMeOverlay(
             val wide = maxWidth.value >= WIDE_BREAKPOINT_DP
             val pickedEntry = picked?.let { item ->
                 if (item.mediaType == MediaType.ANIME) {
-                    uiState.entriesByAnimeId[item.malId]
+                    uiState.entriesByAnimeKey[item.mediaKey]
                 } else {
-                    uiState.entriesByMangaId[item.malId]
+                    uiState.entriesByMangaKey[item.mediaKey]
                 }
             }
             Column(Modifier.fillMaxSize()) {
@@ -754,7 +755,7 @@ internal fun PickForMeOverlay(
                             dealt = { deal.value },
                             pop = { pop.value },
                             onOpenDetail = {
-                                picked?.let { onOpenDetail(it.malId, it.mediaType) }
+                                picked?.let { onOpenDetail(it.malId, it.mediaType, it.mediaKey, it.anilistId) }
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -777,7 +778,9 @@ internal fun PickForMeOverlay(
                             PickButtons(
                                 picked = picked,
                                 entry = pickedEntry,
-                                onOpenDetail = { item -> onOpenDetail(item.malId, item.mediaType) },
+                                onOpenDetail = { item ->
+                                    onOpenDetail(item.malId, item.mediaType, item.mediaKey, item.anilistId)
+                                },
                                 onAgain = ::again,
                                 onQuickAdd = onQuickAdd,
                                 modifier = Modifier.padding(top = 24.dp),
@@ -794,7 +797,7 @@ internal fun PickForMeOverlay(
                         dealt = { deal.value },
                         pop = { pop.value },
                         onOpenDetail = {
-                            picked?.let { onOpenDetail(it.malId, it.mediaType) }
+                            picked?.let { onOpenDetail(it.malId, it.mediaType, it.mediaKey, it.anilistId) }
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -812,7 +815,9 @@ internal fun PickForMeOverlay(
                     PickButtons(
                         picked = picked,
                         entry = pickedEntry,
-                        onOpenDetail = { item -> onOpenDetail(item.malId, item.mediaType) },
+                        onOpenDetail = { item ->
+                            onOpenDetail(item.malId, item.mediaType, item.mediaKey, item.anilistId)
+                        },
                         onAgain = ::again,
                         onQuickAdd = onQuickAdd,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
@@ -893,7 +898,7 @@ private fun FannedPosterDeck(
             key(entry.id) {
                 val place = pile.indexOf(entry)
                 val side = if (entry.id % 2 == 0) 1f else -1f
-                val enrichment = enrichmentLookup[entry.item.malId, entry.item.mediaType]
+                val enrichment = enrichmentLookup[entry.item.mediaKey, entry.item.mediaType]
                 val isTopSettled = place == 0 && settled
                 Box(
                     modifier = cardSize
@@ -1127,7 +1132,7 @@ internal fun TimeToSpareOverlay(
     enrichmentLookup: EnrichmentLookup,
     navBottomInset: Dp,
     onClose: () -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     modifier: Modifier = Modifier,
     isActive: Boolean = true,
 ) {
@@ -1154,7 +1159,7 @@ internal fun TimeToSpareOverlay(
 
     // Hold the last non-null lead accent while sliding or switching filters.
     var moodAccentHex by rememberSaveable { mutableStateOf<Int?>(null) }
-    val leadAccent = matches.leadMedia?.let { enrichmentLookup[it.malId, it.mediaType]?.coverAccentHex }
+    val leadAccent = matches.leadMedia?.let { enrichmentLookup[it.mediaKey, it.mediaType]?.coverAccentHex }
     LaunchedEffect(leadAccent) {
         if (leadAccent != null) moodAccentHex = leadAccent
     }
@@ -1324,7 +1329,7 @@ private fun TimeShelvesInTurn(
     containerWidth: Dp,
     titleLanguage: TitleLanguage,
     enrichmentLookup: EnrichmentLookup,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
 ) {
     AnimatedContent(
         targetState = matches,
@@ -1360,7 +1365,7 @@ private fun TimeShelvesInTurn(
                     ) {
                         items(
                             items = begun,
-                            key = { "time_continue_${it.media.malId}" },
+                            key = { "time_continue_${it.media.mediaKey}_${it.media.mediaType}" },
                             contentType = { "time_begun_card" },
                         ) { item ->
                             BegunCard(
@@ -1368,7 +1373,14 @@ private fun TimeShelvesInTurn(
                                 selectedMinutes = state.time,
                                 titleLanguage = titleLanguage,
                                 cardWidth = cardWidth,
-                                onClick = { onOpenDetail(item.media.malId, item.media.mediaType) },
+                                onClick = {
+                                    onOpenDetail(
+                                        item.media.malId,
+                                        item.media.mediaType,
+                                        item.media.mediaKey,
+                                        item.media.anilistId,
+                                    )
+                                },
                                 modifier = Modifier.animateItem(),
                             )
                         }
@@ -1456,7 +1468,7 @@ private fun TimePosterShelf(
     large: Boolean,
     titleLanguage: TitleLanguage,
     enrichmentLookup: EnrichmentLookup,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
 ) {
     Column {
         SectionHeader(
@@ -1469,10 +1481,10 @@ private fun TimePosterShelf(
         ) {
             items(
                 items = items,
-                key = { "${keyPrefix}_${it.malId}" },
+                key = { "${keyPrefix}_${it.mediaKey}_${it.mediaType}" },
                 contentType = { "time_poster_card" },
             ) { media ->
-                val enrichment = enrichmentLookup[media.malId, media.mediaType]
+                val enrichment = enrichmentLookup[media.mediaKey, media.mediaType]
                 val durationMin = estimateDurationMin(media)
                 val formatted = formatTimeWords(durationMin)
                 val pillLabel = if (isEstimatedDuration(media)) {
@@ -1482,7 +1494,7 @@ private fun TimePosterShelf(
                 }
                 val interaction = remember { MutableInteractionSource() }
                 Surface(
-                    onClick = { onOpenDetail(media.malId, media.mediaType) },
+                    onClick = { onOpenDetail(media.malId, media.mediaType, media.mediaKey, media.anilistId) },
                     interactionSource = interaction,
                     shape = TIME_POSTER_SHAPE,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -1565,7 +1577,7 @@ private fun BegunCard(
                 malId = item.media.malId,
                 imageUrl = item.enrichment?.bannerUrl ?: item.enrichment?.hdCoverUrl ?: item.media.posterUrl,
                 coverAccentHex = item.enrichment?.coverAccentHex,
-                contentDescription = item.media.displayTitle(titleLanguage),
+                contentDescription = null,
                 isHero = true,
                 modifier = Modifier.fillMaxSize(),
             )

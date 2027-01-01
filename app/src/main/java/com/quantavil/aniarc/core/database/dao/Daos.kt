@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.quantavil.aniarc.core.database.entity.EnrichmentEntity
+import com.quantavil.aniarc.core.database.entity.MediaDetailEntity
 import com.quantavil.aniarc.core.database.entity.MediaEntity
 import com.quantavil.aniarc.core.database.entity.RelationEntity
 import com.quantavil.aniarc.core.database.entity.UserEntryEntity
@@ -356,8 +357,23 @@ interface UserEntryDao {
     )
     suspend fun getPendingSyncEntries(provider: TrackerProvider): List<UserEntryEntity>
 
-    @Query("SELECT COUNT(*) FROM user_entries WHERE provider = :provider AND syncState != 'SYNCED'")
+    @Query("SELECT COUNT(*) FROM user_entries WHERE provider = :provider AND syncState IN ('PENDING_UPDATE', 'PENDING_DELETE')")
     fun observePendingSyncCount(provider: TrackerProvider): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM user_entries WHERE provider = :provider AND syncState = 'SYNC_FAILED'")
+    fun observeFailedSyncCount(provider: TrackerProvider): Flow<Int>
+
+    @Query(
+        """
+        UPDATE user_entries
+        SET syncState = CASE WHEN failedDelete = 1 THEN 'PENDING_DELETE' ELSE 'PENDING_UPDATE' END,
+            failedDelete = 0,
+            retryCount = 0,
+            lastSyncError = NULL
+        WHERE provider = :provider AND syncState = 'SYNC_FAILED'
+        """,
+    )
+    suspend fun retryFailedByProvider(provider: TrackerProvider): Int
 
     @Query(
         """
@@ -366,7 +382,8 @@ interface UserEntryDao {
             updatedAtEpochMs = :updatedAtMs,
             mutationVersion = mutationVersion + 1,
             retryCount = 0,
-            lastSyncError = NULL
+            lastSyncError = NULL,
+            failedDelete = 0
         WHERE provider = :provider AND mediaKey = :mediaKey AND mediaType = :mediaType
         """,
     )
@@ -377,7 +394,8 @@ interface UserEntryDao {
         UPDATE user_entries
         SET retryCount = :retryCount,
             lastSyncError = :error,
-            syncState = :syncState
+            syncState = :syncState,
+            failedDelete = :failedDelete
         WHERE provider = :provider AND mediaKey = :mediaKey AND mediaType = :mediaType AND mutationVersion = :mutationVersion
         """,
     )
@@ -389,6 +407,7 @@ interface UserEntryDao {
         retryCount: Int,
         error: String?,
         syncState: SyncState,
+        failedDelete: Boolean,
     )
 
     @Query("DELETE FROM user_entries WHERE provider = :provider AND mediaKey = :mediaKey AND mediaType = :mediaType")
@@ -518,4 +537,19 @@ interface RelationDao {
 
     @Query("DELETE FROM media_relations WHERE sourceMalId = :malId AND sourceType = :mediaType")
     suspend fun deleteForMedia(malId: Int, mediaType: MediaType)
+}
+
+@Dao
+interface MediaDetailDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(detail: MediaDetailEntity)
+
+    @Query("SELECT * FROM media_details WHERE mediaKey = :mediaKey AND mediaType = :mediaType")
+    suspend fun getByKey(mediaKey: String, mediaType: MediaType): MediaDetailEntity?
+
+    @Query("DELETE FROM media_details WHERE mediaKey = :mediaKey AND mediaType = :mediaType")
+    suspend fun deleteByKey(mediaKey: String, mediaType: MediaType)
+
+    @Query("DELETE FROM media_details")
+    suspend fun clearAll()
 }

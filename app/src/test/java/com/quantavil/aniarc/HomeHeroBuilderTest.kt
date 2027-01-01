@@ -41,7 +41,7 @@ class HomeHeroBuilderTest {
         id: Int,
         bannerUrl: String?,
         nextAiringAtEpochSec: Long? = null,
-    ): Pair<Pair<Int, MediaType>, AiringEnrichment> = (id to MediaType.ANIME) to AiringEnrichment(
+    ): Pair<Pair<String, MediaType>, AiringEnrichment> = ("mal:$id" to MediaType.ANIME) to AiringEnrichment(
         malId = id,
         mediaType = MediaType.ANIME,
         bannerUrl = bannerUrl,
@@ -100,7 +100,7 @@ class HomeHeroBuilderTest {
             seasonalAnime = seasonal,
             upcomingAnime = emptyList(),
             allEnrichments = enrichments,
-            libraryByKey = mapOf((4 to MediaType.ANIME) to libraryItem),
+            libraryByKey = mapOf(("mal:4" to MediaType.ANIME) to libraryItem),
         )
 
         assertEquals(listOf(3, 4), selected.map { it.malId })
@@ -154,7 +154,7 @@ class HomeHeroBuilderTest {
                 LibraryItem(
                     media = libraryOnly,
                     entry = UserEntry(malId = 500, mediaType = MediaType.ANIME, status = ListStatus.CURRENT),
-                    enrichment = enrichments[500 to MediaType.ANIME],
+                    enrichment = enrichments["mal:500" to MediaType.ANIME],
                 ),
             ),
             airingItems = emptyList(),
@@ -244,12 +244,12 @@ class HomeHeroBuilderTest {
             LibraryItem(
                 media = watchingLate,
                 entry = UserEntry(malId = 101, mediaType = MediaType.ANIME, status = ListStatus.CURRENT),
-                enrichment = enrichments[101 to MediaType.ANIME],
+                enrichment = enrichments["mal:101" to MediaType.ANIME],
             ),
             LibraryItem(
                 media = watchingSoon,
                 entry = UserEntry(malId = 102, mediaType = MediaType.ANIME, status = ListStatus.CURRENT),
-                enrichment = enrichments[102 to MediaType.ANIME],
+                enrichment = enrichments["mal:102" to MediaType.ANIME],
             ),
         )
         val snapshot = buildHomeMediaSnapshot(

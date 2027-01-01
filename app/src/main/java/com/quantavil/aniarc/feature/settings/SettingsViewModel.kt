@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.Immutable
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil3.ImageLoader
@@ -25,9 +26,11 @@ import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.network.anilist.AniListAuthCancelledException
 import com.quantavil.aniarc.core.network.anilist.AniListAuthManager
 import com.quantavil.aniarc.core.network.anilist.AniListGraphQlClient
+import com.quantavil.aniarc.core.network.anilist.AniListStateMismatchException
 import com.quantavil.aniarc.core.network.github.ReleaseInfo
 import com.quantavil.aniarc.core.network.github.ReleaseUpdaterClient
 import com.quantavil.aniarc.core.network.mal.MalAuthManager
+import com.quantavil.aniarc.core.sync.AiringNotificationWorker
 import com.quantavil.aniarc.core.sync.SyncCoordinator
 import com.quantavil.aniarc.core.sync.WorkManagerSyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -48,7 +51,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
@@ -56,6 +58,7 @@ import javax.inject.Inject
 data class SettingsUiState(
     val preferences: AppPreferences = AppPreferences(),
     val pendingSyncCount: Int = 0,
+    val failedSyncCount: Int = 0,
     val isSyncing: Boolean = false,
     val isRefreshingEnrichment: Boolean = false,
     val isConnectingAniList: Boolean = false,
@@ -111,11 +114,13 @@ class SettingsViewModel @Inject constructor(
     val uiState: StateFlow<SettingsUiState> = combine(
         preferencesRepository.preferences,
         mediaRepository.observePendingSyncCount(),
+        mediaRepository.observeFailedSyncCount(),
         transientState,
-    ) { prefs, pendingCount, transient ->
+    ) { prefs, pendingCount, failedCount, transient ->
         SettingsUiState(
             preferences = prefs,
             pendingSyncCount = pendingCount,
+            failedSyncCount = failedCount,
             isSyncing = transient.isSyncing,
             isRefreshingEnrichment = transient.isRefreshingEnrichment,
             isConnectingAniList = transient.isConnectingAniList,
@@ -161,7 +166,12 @@ class SettingsViewModel @Inject constructor(
             }.getOrElse { error ->
                 Timber.w(error, "Failed to create AniList authorization URI")
                 transientState.update {
-                    it.copy(statusMessage = error.message ?: context.getString(R.string.auth_error_token_exchange))
+                    it.copy(
+                        statusMessage = context.getString(
+                            R.string.settings_msg_anilist_sign_in_failed,
+                            error.message ?: context.getString(R.string.auth_error_anilist_sign_in),
+                        ),
+                    )
                 }
                 return@launch
             }
@@ -190,9 +200,15 @@ class SettingsViewModel @Inject constructor(
                 val error = tokenResult.exceptionOrNull()
                 if (error !is AniListAuthCancelledException) {
                     Timber.w(error, "AniList OAuth callback failed")
-                    transientState.update {
-                        it.copy(statusMessage = error?.message ?: "AniList sign-in failed")
+                    val message = if (error is AniListStateMismatchException) {
+                        context.getString(R.string.auth_error_anilist_state_mismatch)
+                    } else {
+                        context.getString(
+                            R.string.settings_msg_anilist_sign_in_failed,
+                            error?.message ?: context.getString(R.string.auth_error_anilist_sign_in),
+                        )
                     }
+                    transientState.update { it.copy(statusMessage = message) }
                 }
                 return
             }
@@ -206,13 +222,23 @@ class SettingsViewModel @Inject constructor(
                     scoreFormat = viewer.scoreFormat,
                 )
                 transientState.update {
-                    it.copy(statusMessage = "Connected to AniList as ${viewer.profile.username}")
+                    it.copy(
+                        statusMessage = context.getString(
+                            R.string.settings_msg_anilist_connected,
+                            viewer.profile.username,
+                        ),
+                    )
                 }
             }.onFailure { error ->
                 Timber.w(error, "Failed to fetch AniList Viewer profile")
                 runCatchingNonCancel { aniListAuthManager.signOut() }
                 transientState.update {
-                    it.copy(statusMessage = "AniList sign-in failed: ${error.message ?: error.javaClass.simpleName}")
+                    it.copy(
+                        statusMessage = context.getString(
+                            R.string.settings_msg_anilist_sign_in_failed,
+                            error.message ?: error.javaClass.simpleName,
+                        ),
+                    )
                 }
             }
         } finally {
@@ -241,7 +267,13 @@ class SettingsViewModel @Inject constructor(
                     runCatchingNonCancel { preferencesRepository.setActiveTracker(TrackerProvider.MAL) }
                 }
             }
-            transientState.update { it.copy(statusMessage = "Disconnected from AniList") }
+            if (!prefs.isSignedIn) {
+                AiringNotificationWorker.clearAlertState(context)
+                NotificationManagerCompat.from(context).cancelAll()
+            }
+            transientState.update {
+                it.copy(statusMessage = context.getString(R.string.settings_msg_anilist_disconnected))
+            }
         }
     }
 
@@ -286,6 +318,43 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun retryFailedSync() {
+        if (transientState.value.isSyncing) return
+        viewModelScope.launch {
+            transientState.update { it.copy(isSyncing = true) }
+            val outcome = runCatchingNonCancel {
+                mediaRepository.retryFailedEntries().getOrThrow()
+            }
+            outcome
+                .onSuccess { count ->
+                    transientState.update {
+                        it.copy(
+                            statusMessage = if (count > 0) {
+                                context.resources.getQuantityString(
+                                    R.plurals.settings_msg_retry_queued,
+                                    count,
+                                    count,
+                                )
+                            } else {
+                                context.getString(R.string.settings_msg_synced)
+                            },
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    transientState.update {
+                        it.copy(
+                            statusMessage = context.getString(
+                                R.string.settings_msg_sync_failed,
+                                error.message ?: error.javaClass.simpleName,
+                            ),
+                        )
+                    }
+                }
+            transientState.update { state -> state.copy(isSyncing = false) }
+        }
+    }
+
     fun refreshEnrichment() {
         if (transientState.value.isRefreshingEnrichment) return
         viewModelScope.launch {
@@ -326,7 +395,7 @@ class SettingsViewModel @Inject constructor(
             val remainingBytes = withContext(Dispatchers.IO) {
                 imageLoader.diskCache?.clear()
                 imageLoader.memoryCache?.clear()
-                computeDirectorySize(imageCacheDirectory())
+                imageLoader.diskCache?.size ?: 0L
             }
             transientState.update {
                 it.copy(
@@ -349,28 +418,42 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             transientState.update { it.copy(showSignOutDialog = false) }
             val prefs = preferencesRepository.preferences.first()
-            val keepAniList = prefs.anilistSignedIn
-            try {
-                mediaRepository.clearProviderSession(TrackerProvider.MAL) {
-                    malAuthManager.clearSession()
-                    preferencesRepository.clearAuthSession()
-                    if (keepAniList && prefs.activeTracker == TrackerProvider.MAL) {
-                        preferencesRepository.setActiveTracker(TrackerProvider.ANILIST)
+            val providerToSignOut = when {
+                prefs.activeTracker == TrackerProvider.ANILIST && prefs.anilistSignedIn -> TrackerProvider.ANILIST
+                prefs.isSignedIn -> TrackerProvider.MAL
+                prefs.anilistSignedIn -> TrackerProvider.ANILIST
+                else -> return@launch
+            }
+            val remainingProvider = when (providerToSignOut) {
+                TrackerProvider.MAL -> TrackerProvider.ANILIST.takeIf { prefs.anilistSignedIn }
+                TrackerProvider.ANILIST -> TrackerProvider.MAL.takeIf { prefs.isSignedIn }
+            }
+            val clearAuth: suspend () -> Unit = {
+                when (providerToSignOut) {
+                    TrackerProvider.MAL -> {
+                        malAuthManager.clearSession()
+                        preferencesRepository.clearAuthSession()
+                    }
+
+                    TrackerProvider.ANILIST -> {
+                        aniListAuthManager.signOut()
+                        preferencesRepository.clearAniListAuthSession()
                     }
                 }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
+                if (remainingProvider != null && prefs.activeTracker == providerToSignOut) {
+                    preferencesRepository.setActiveTracker(remainingProvider)
+                }
+            }
+            runCatchingNonCancel {
+                mediaRepository.clearProviderSession(providerToSignOut, clearAuth)
+            }.onFailure { e ->
                 Timber.w(e, "Database cleanup failed during sign-out; clearing session prefs")
-                runCatchingNonCancel { malAuthManager.clearSession() }
-                runCatchingNonCancel { preferencesRepository.clearAuthSession() }
-                if (keepAniList && prefs.activeTracker == TrackerProvider.MAL) {
-                    runCatchingNonCancel { preferencesRepository.setActiveTracker(TrackerProvider.ANILIST) }
-                }
-            } finally {
-                if (!keepAniList) {
-                    eventChannel.send(SettingsEvent.SignedOut)
-                }
+                runCatchingNonCancel { clearAuth() }
+            }
+            if (remainingProvider == null) {
+                AiringNotificationWorker.clearAlertState(context)
+                NotificationManagerCompat.from(context).cancelAll()
+                eventChannel.send(SettingsEvent.SignedOut)
             }
         }
     }
@@ -639,23 +722,9 @@ class SettingsViewModel @Inject constructor(
     fun refreshImageCacheSize() {
         viewModelScope.launch {
             val size = withContext(Dispatchers.IO) {
-                computeDirectorySize(imageCacheDirectory())
+                imageLoader.diskCache?.size ?: 0L
             }
             transientState.update { it.copy(imageCacheSizeBytes = size) }
         }
-    }
-
-    private fun imageCacheDirectory(): File = context.cacheDir.resolve(IMAGE_CACHE_DIR_NAME)
-
-    private fun computeDirectorySize(root: File): Long {
-        if (!root.exists()) return 0L
-        if (root.isFile) return root.length()
-        return root.walkTopDown()
-            .filter { it.isFile }
-            .sumOf { it.length() }
-    }
-
-    private companion object {
-        const val IMAGE_CACHE_DIR_NAME = "image_cache"
     }
 }

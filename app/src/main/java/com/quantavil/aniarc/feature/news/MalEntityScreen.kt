@@ -78,7 +78,9 @@ import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.MalEntityKind
 import com.quantavil.aniarc.core.domain.model.MalEntityWork
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -88,7 +90,7 @@ fun MalEntityScreen(
     name: String,
     url: String,
     onBack: () -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     modifier: Modifier = Modifier,
     viewModel: MalEntityViewModel = hiltViewModel(),
 ) {
@@ -130,7 +132,7 @@ fun MalEntityScreen(
                     .fillMaxSize()
                     .widthIn(max = 680.dp),
             ) {
-                item(key = "topbar") {
+                item(key = "topbar", contentType = "topbar") {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -164,7 +166,7 @@ fun MalEntityScreen(
 
                 when {
                     state.isLoading -> {
-                        item(key = "loading_skeleton") {
+                        item(key = "loading_skeleton", contentType = "loading_skeleton") {
                             EntityLoadingSkeleton(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -174,7 +176,7 @@ fun MalEntityScreen(
                     }
 
                     state.loadFailed || detail == null -> {
-                        item(key = "error_state") {
+                        item(key = "error_state", contentType = "error_state") {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
                                 modifier = Modifier
@@ -250,7 +252,7 @@ fun MalEntityScreen(
                     }
 
                     else -> {
-                        item(key = "entity_header") {
+                        item(key = "entity_header", contentType = "entity_header") {
                             EntityHeaderSection(
                                 kind = detail.kind,
                                 name = displayName,
@@ -263,7 +265,7 @@ fun MalEntityScreen(
                         }
 
                         detail.about?.takeIf { it.isNotBlank() }?.let { about ->
-                            item(key = "entity_about") {
+                            item(key = "entity_about", contentType = "entity_about") {
                                 EntityAboutSection(
                                     about = about,
                                     modifier = Modifier
@@ -273,7 +275,7 @@ fun MalEntityScreen(
                             }
                         }
 
-                        item(key = "works_heading") {
+                        item(key = "works_heading", contentType = "works_heading") {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -299,7 +301,7 @@ fun MalEntityScreen(
                         }
 
                         if (detail.works.isEmpty()) {
-                            item(key = "works_empty") {
+                            item(key = "works_empty", contentType = "works_empty") {
                                 Text(
                                     text = stringResource(R.string.news_entity_empty_works),
                                     style = MaterialTheme.typography.bodyMedium,
@@ -312,11 +314,19 @@ fun MalEntityScreen(
                         } else {
                             items(
                                 items = detail.works,
-                                key = { work -> "${work.mediaType}_${work.malId}" },
+                                key = { work -> "${work.mediaType}_${MediaKey.forMal(work.malId)}" },
+                                contentType = { work -> "work_${work.mediaType}" },
                             ) { work ->
                                 EntityWorkRow(
                                     work = work,
-                                    onClick = { onOpenDetail(work.malId, work.mediaType) },
+                                    onClick = {
+                                        onOpenDetail(
+                                            work.malId,
+                                            work.mediaType,
+                                            MediaKey.forMal(work.malId).value,
+                                            null,
+                                        )
+                                    },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 20.dp, vertical = 5.dp),

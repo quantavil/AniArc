@@ -4,9 +4,7 @@ import androidx.room.withTransaction
 import com.quantavil.aniarc.core.common.DateFormatters
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.data.TrackerRegistry
-import com.quantavil.aniarc.core.database.entity.EnrichmentEntity
 import com.quantavil.aniarc.core.database.entity.MediaEntity
-import com.quantavil.aniarc.core.database.entity.RelationEntity
 import com.quantavil.aniarc.core.database.entity.UserEntryEntity
 import com.quantavil.aniarc.core.database.entity.resolveMediaKey
 import com.quantavil.aniarc.core.domain.StatsCalculator
@@ -17,6 +15,7 @@ import com.quantavil.aniarc.core.domain.model.ExternalIds
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaDetail
+import com.quantavil.aniarc.core.domain.model.MediaDetailLoadResult
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
@@ -53,10 +52,19 @@ class MediaRepositoryImpl @Inject constructor(
     private val widgetRefresher: WidgetRefresher,
 ) : MediaRepository {
     private val mediaDao = database.mediaDao()
+    private val mediaDetailDao = database.mediaDetailDao()
     private val userEntryDao = database.userEntryDao()
     private val enrichmentDao = database.enrichmentDao()
     private val relationDao = database.relationDao()
     private val chunkedStore = MediaChunkedStore(database)
+    private val detailStore = MediaDetailStore(
+        database = database,
+        mediaDao = mediaDao,
+        mediaDetailDao = mediaDetailDao,
+        enrichmentDao = enrichmentDao,
+        relationDao = relationDao,
+        chunkedStore = chunkedStore,
+    )
     private val syncEngine = MediaSyncEngine(
         database = database,
         chunkedStore = chunkedStore,
@@ -97,28 +105,6 @@ class MediaRepositoryImpl @Inject constructor(
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
 
-    override fun observeAiringThisWeek(limit: Int): Flow<List<LibraryItem>> = observeLibrary(MediaType.ANIME).map { items ->
-        val nowSec = System.currentTimeMillis() / 1_000L
-        items.filter { item ->
-            item.media.airingStatus == "currently_airing" ||
-                (item.enrichment?.nextAiringAtEpochSec ?: 0L) > nowSec
-        }.sortedWith(
-            compareBy<LibraryItem> {
-                when (it.entry.status) {
-                    ListStatus.CURRENT -> 0
-                    ListStatus.PLANNING -> 1
-                    else -> 2
-                }
-            }.thenBy {
-                val airingAt = it.enrichment?.nextAiringAtEpochSec
-                if (airingAt != null && airingAt > nowSec) 0 else 1
-            }.thenBy {
-                val airingAt = it.enrichment?.nextAiringAtEpochSec
-                if (airingAt != null && airingAt > nowSec) airingAt else Long.MAX_VALUE
-            },
-        ).take(limit)
-    }
-
     override fun observeUpcomingAiringCandidates(
         nowEpochSec: Long,
         horizonEpochSec: Long,
@@ -132,34 +118,43 @@ class MediaRepositoryImpl @Inject constructor(
             val itemMap = libraryItems.associateBy { it.media.mediaKey }
             upcomingKeys.mapNotNull { key -> itemMap[key] }
         }
-    }
+    }.flowOn(Dispatchers.Default)
 
     override fun observeEntry(malId: Int, type: MediaType): Flow<UserEntry?> = activeProviderFlow()
         .flatMapLatest { provider -> userEntryDao.observeVisibleById(provider, malId, type) }
         .map { it?.toDomain() }
+        .flowOn(Dispatchers.Default)
 
     override fun observeEntryByKey(mediaKey: String, type: MediaType): Flow<UserEntry?> = activeProviderFlow()
         .flatMapLatest { provider -> userEntryDao.observeVisibleByKey(provider, mediaKey, type) }
         .map { it?.toDomain() }
+        .flowOn(Dispatchers.Default)
 
-    override fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?> = mediaDao.observeById(malId, type).map { it?.toDomain() }
+    override fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?> = mediaDao
+        .observeById(malId, type)
+        .map { it?.toDomain() }
+        .flowOn(Dispatchers.Default)
 
     override fun observeMediaItemByKey(mediaKey: String, type: MediaType): Flow<MediaItem?> = mediaDao
         .observeByKey(mediaKey, type)
         .map { it?.toDomain() }
+        .flowOn(Dispatchers.Default)
 
-    override fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?> = enrichmentDao.observeById(malId, type).map { it?.toDomain() }
+    override fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?> = enrichmentDao
+        .observeById(malId, type)
+        .map { it?.toDomain() }
+        .flowOn(Dispatchers.Default)
 
     override fun observeEnrichmentByKey(mediaKey: String, type: MediaType): Flow<AiringEnrichment?> = enrichmentDao
         .observeByKey(mediaKey, type)
         .map { it?.toDomain() }
+        .flowOn(Dispatchers.Default)
 
-    override fun observeAllEnrichmentsMap(): Flow<Map<Pair<Int, MediaType>, AiringEnrichment>> = enrichmentDao.observeAll().map { rows ->
-        rows.mapNotNull { row ->
-            val malId = row.malId ?: return@mapNotNull null
-            (malId to row.mediaType) to row.toDomain()
-        }.toMap()
-    }.distinctUntilChanged()
+    override fun observeAllEnrichmentsMap(): Flow<Map<Pair<String, MediaType>, AiringEnrichment>> = enrichmentDao.observeAll().map { rows ->
+        rows.associate { row ->
+            (row.mediaKey to row.mediaType) to row.toDomain()
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     override fun observeCachedArtworkPool(type: MediaType, limit: Int): Flow<List<MediaItem>> = mediaDao
         .observeCachedArtworkPool(type, limit)
@@ -167,20 +162,37 @@ class MediaRepositoryImpl @Inject constructor(
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
 
-    override fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>> = relationDao.observeForMedia(malId, type).map { list -> list.map { it.toDomain() } }
+    override fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>> = relationDao
+        .observeForMedia(malId, type)
+        .map { list -> list.map { it.toDomain() } }
+        .flowOn(Dispatchers.Default)
 
     override fun observeRelationsByKey(mediaKey: String, type: MediaType): Flow<List<MediaRelation>> = relationDao
         .observeForMediaKey(mediaKey, type)
         .map { list -> list.map { it.toDomain() } }
+        .flowOn(Dispatchers.Default)
 
-    override fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>> = activeProviderFlow()
+    override fun observeAllEntriesMap(type: MediaType): Flow<Map<String, UserEntry>> = activeProviderFlow()
         .flatMapLatest { provider -> userEntryDao.observeVisibleByType(provider, type) }
         .map { list ->
-            list.associate { (it.malId ?: 0) to it.toDomain() }
+            list.associate { it.mediaKey to it.toDomain() }
         }
+        .flowOn(Dispatchers.Default)
 
     override fun observePendingSyncCount(): Flow<Int> = activeProviderFlow()
         .flatMapLatest { provider -> userEntryDao.observePendingSyncCount(provider) }
+
+    override fun observeFailedSyncCount(): Flow<Int> = activeProviderFlow()
+        .flatMapLatest { provider -> userEntryDao.observeFailedSyncCount(provider) }
+
+    override suspend fun retryFailedEntries(): Result<Int> {
+        val provider = activeProvider()
+        val resetCount = userEntryDao.retryFailedByProvider(provider)
+        if (resetCount > 0) {
+            syncScheduler.enqueuePendingSync()
+        }
+        return Result.success(resetCount)
+    }
 
     override fun observeStats(type: MediaType?): Flow<StatsSnapshot> = observeLibrary(type)
         .map { StatsCalculator.compute(it) }
@@ -200,76 +212,39 @@ class MediaRepositoryImpl @Inject constructor(
         mediaKey: String,
         externalIds: ExternalIds,
         type: MediaType,
-    ): Result<MediaDetail> {
+    ): Result<MediaDetail> = getMediaDetailResultByKey(mediaKey, externalIds, type).map { it.detail }
+
+    override suspend fun getMediaDetailResultByKey(
+        mediaKey: String,
+        externalIds: ExternalIds,
+        type: MediaType,
+    ): Result<MediaDetailLoadResult> {
         val existingMediaForIds = mediaDao.getByKey(mediaKey, type)?.toDomain()
-        val resolvedIds = resolveDetailExternalIds(mediaKey, externalIds, existingMediaForIds)
-        val provider = resolveDetailProvider(activeProvider(), resolvedIds)
+        val resolvedIds = detailStore.resolveExternalIds(mediaKey, externalIds, existingMediaForIds)
+        val provider = detailStore.resolveProvider(activeProvider(), resolvedIds)
         val remote = trackerRegistry.requireService(provider).fetchMediaDetail(
             mediaKey = MediaKey(mediaKey),
             externalIds = resolvedIds,
             type = type,
         )
         if (remote.isSuccess) {
-            return Result.success(persistRemoteDetail(type, remote.getOrThrow()))
+            return Result.success(
+                MediaDetailLoadResult(
+                    detail = detailStore.persistRemoteDetail(type, remote.getOrThrow()),
+                    isStale = false,
+                    remoteError = null,
+                ),
+            )
         }
-        val localMedia = mediaDao.getByKey(mediaKey, type)?.toDomain()
+        val cachedDetail = detailStore.loadCachedDetail(mediaKey, type)
             ?: return Result.failure(remote.exceptionOrNull() ?: NoSuchElementException("Detail unavailable offline"))
-        val localEnrich = enrichmentDao.getByKey(mediaKey, type)?.toDomain()
-        val localRelations = relationDao.getForMediaKey(mediaKey, type).map { it.toDomain() }
         return Result.success(
-            MediaDetail(
-                media = localMedia,
-                enrichment = localEnrich,
-                relations = localRelations,
+            MediaDetailLoadResult(
+                detail = cachedDetail,
+                isStale = true,
+                remoteError = remote.exceptionOrNull(),
             ),
         )
-    }
-
-    private fun resolveDetailExternalIds(
-        mediaKey: String,
-        externalIds: ExternalIds,
-        existingMedia: MediaItem?,
-    ): ExternalIds {
-        val parsedKey = MediaKey(mediaKey)
-        return ExternalIds(
-            malId = externalIds.malId ?: existingMedia?.malId?.takeIf { it > 0 } ?: parsedKey.malIdOrNull(),
-            anilistId = externalIds.anilistId ?: existingMedia?.anilistId?.takeIf { it > 0 } ?: parsedKey.anilistIdOrNull(),
-        )
-    }
-
-    private fun resolveDetailProvider(
-        preferredProvider: TrackerProvider,
-        resolvedIds: ExternalIds,
-    ): TrackerProvider = if (preferredProvider == TrackerProvider.MAL && !resolvedIds.hasMalId() && resolvedIds.hasAniListId()) {
-        TrackerProvider.ANILIST
-    } else {
-        preferredProvider
-    }
-
-    private suspend fun persistRemoteDetail(type: MediaType, detail: MediaDetail): MediaDetail {
-        val effectiveMediaKey = resolveMediaKey(detail.media.mediaKey, detail.media.malId, detail.media.anilistId)
-        val existingEnrich = enrichmentDao.getByKey(effectiveMediaKey, type)?.toDomain()
-        val effectiveEnrich = MediaMergePolicy.pickFresherEnrichment(existingEnrich, detail.enrichment)
-        val mergedMedia = database.withTransaction {
-            val existingMedia = mediaDao.getByKey(effectiveMediaKey, type)?.toDomain()
-            val merged = MediaMergePolicy.mergeMediaPreservingRichFields(existingMedia, detail.media)
-                .copy(mediaKey = effectiveMediaKey)
-            mediaDao.upsert(MediaEntity.fromDomain(merged))
-            if (effectiveEnrich != null && effectiveEnrich !== existingEnrich) {
-                enrichmentDao.upsertAll(
-                    listOf(EnrichmentEntity.fromDomain(effectiveEnrich.copy(mediaKey = effectiveMediaKey))),
-                )
-            }
-            relationDao.deleteForMediaKey(effectiveMediaKey, type)
-            if (detail.relations.isNotEmpty()) {
-                relationDao.upsertAll(detail.relations.map { RelationEntity.fromDomain(it) })
-            }
-            if (detail.recommendations.isNotEmpty()) {
-                chunkedStore.mergeAndUpsertMedia(detail.recommendations)
-            }
-            merged
-        }
-        return detail.copy(media = mergedMedia, enrichment = effectiveEnrich)
     }
 
     override suspend fun incrementProgress(malId: Int, type: MediaType): Result<ProgressUpdateResult> {
@@ -605,7 +580,7 @@ class MediaRepositoryImpl @Inject constructor(
                         score = entry.score.coerceIn(0, 10),
                         repeatCount = entry.repeatCount.coerceAtLeast(0),
                         updatedAtEpochMs = if (entry.updatedAtEpochMs > 0L) entry.updatedAtEpochMs else now,
-                        syncState = SyncState.PENDING_UPDATE,
+                        syncState = SyncState.SYNCED,
                         mutationVersion = (existing?.mutationVersion ?: 0L) + 1L,
                         retryCount = 0,
                         lastSyncError = null,
@@ -628,9 +603,8 @@ class MediaRepositoryImpl @Inject constructor(
             // Apply preferences only after the Room transaction has committed cleanly.
             onBeforeApplyPreferences?.invoke()
 
-            if (summary.restoredCount > 0) {
-                syncScheduler.enqueuePendingSync()
-            }
+            // Imported entries are restored in SYNCED state and never pushed implicitly, so a backup
+            // cannot overwrite the live tracker list without an explicit user edit.
             widgetRefresher.refreshContinueWidget()
             summary
         }
@@ -667,6 +641,7 @@ class MediaRepositoryImpl @Inject constructor(
     }
 
     override suspend fun syncWithTracker(): Result<Unit> = syncEngine.syncWithTracker(activeProvider())
+    override suspend fun syncWithTracker(provider: TrackerProvider): Result<Unit> = syncEngine.syncWithTracker(provider)
 
     override suspend fun searchMedia(query: String, type: MediaType): Result<List<MediaItem>> = fetchAndCacheMedia {
         trackerRegistry.requireService(activeProvider()).searchMedia(query, type)
@@ -689,8 +664,4 @@ class MediaRepositoryImpl @Inject constructor(
     ): Result<List<MediaItem>> = fetch()
         .map { items -> items.distinctBy { resolveMediaKey(it.mediaKey, it.malId, it.anilistId) } }
         .onSuccess { items -> upsertMediaItems(items) }
-
-    companion object {
-        const val MAX_ENTRY_SYNC_RETRIES = 5
-    }
 }

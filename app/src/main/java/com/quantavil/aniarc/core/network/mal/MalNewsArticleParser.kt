@@ -370,10 +370,9 @@ private class ArticleBodyBuilder {
 
     private fun handleImage(img: Element, overrideCaption: String? = null) {
         val rawSrc = img.attr("data-src").ifBlank { img.attr("src") }
-        val imageUrl = resolveMalUrl(rawSrc).takeIf {
-            it.startsWith("http://", ignoreCase = true) ||
-                it.startsWith("https://", ignoreCase = true)
-        } ?: return
+        val imageUrl = resolveMalUrl(rawSrc)
+            .takeIf { MalNewsClient.isPinnedMalNewsAssetUrl(it) }
+            ?: return
         if (shouldSkipImage(img, imageUrl)) return
 
         flushBlock()

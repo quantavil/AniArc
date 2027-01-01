@@ -1,5 +1,7 @@
 package com.quantavil.aniarc.feature.detail
 
+import androidx.annotation.StringRes
+import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
@@ -14,14 +16,16 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
 
 /**
  * Coordinates Waves 1-3 supplemental loading (reviews, characters, score distribution,
- * videos, themes, external links) and dub badge observation for a single detail destination.
+ * videos, themes) and dub badge observation for a single detail destination.
  */
 class DetailSupplementalLoader @Inject constructor(
     private val detailExtrasRepository: DetailExtrasRepository,
@@ -35,7 +39,6 @@ class DetailSupplementalLoader @Inject constructor(
     private var scoreStatsJob: Job? = null
     private var videosJob: Job? = null
     private var themesJob: Job? = null
-    private var externalLinksJob: Job? = null
     private var dubRequestedKey: Triple<DetailKey, DubLanguage, DubConfidence>? = null
 
     private var waveGeneration: Long = 0L
@@ -55,7 +58,6 @@ class DetailSupplementalLoader @Inject constructor(
         scoreStatsJob?.cancel()
         videosJob?.cancel()
         themesJob?.cancel()
-        externalLinksJob?.cancel()
     }
 
     fun syncDubStatus(
@@ -77,17 +79,27 @@ class DetailSupplementalLoader @Inject constructor(
         dubRequestedKey = desiredDubKey
         dubJob?.cancel()
         dubJob = scope.launch {
-            runCatchingNonCancel {
-                dubRepository.ensureLoaded(
-                    language = language,
-                    confidence = confidence,
-                )
-            }.onFailure { e ->
-                Timber.w(e, "Failed to load dub info for %s %d", key.mediaType, key.malId)
+            var retryDelayMs = DUB_RETRY_INITIAL_MS
+            var ready = false
+            while (isActive && !ready) {
+                runCatchingNonCancel {
+                    dubRepository.ensureLoaded(
+                        language = language,
+                        confidence = confidence,
+                    )
+                }.onFailure { e ->
+                    Timber.w(e, "Failed to load dub info for %s %d", key.mediaType, key.malId)
+                }
+                val index = dubRepository.observeDubIndex().first()
+                ready = index.loaded && index.language == language && index.confidence == confidence
+                if (!ready) {
+                    delay(retryDelayMs)
+                    retryDelayMs = (retryDelayMs * 2L).coerceAtMost(DUB_RETRY_MAX_MS)
+                }
             }
             dubRepository.observeDubIndex().collect { index ->
                 uiState.update { state ->
-                    state.copy(dubStatus = index.statusFor(key.malId, key.mediaType))
+                    state.copy(dubStatus = index.statusFor(key.malId, key.mediaType, language, confidence))
                 }
             }
         }
@@ -110,13 +122,13 @@ class DetailSupplementalLoader @Inject constructor(
         val needScores = !snapshot.scoreStatsLoaded && !snapshot.isScoreStatsLoading
         val needVideos = isAnime && !snapshot.videosLoaded && !snapshot.isVideosLoading
         val needThemes = isAnime && !snapshot.themesLoaded && !snapshot.isThemesLoading
-        val needLinks = !snapshot.externalLinksLoaded && !snapshot.isExternalLinksLoading
 
         if (!isAnime) {
             markNonAnimeFieldsLoaded(uiState)
         }
 
-        if (!needReviews && !needCharacters && !needScores && !needVideos && !needThemes && !needLinks) return
+        val hasMissingSections = listOf(needReviews, needCharacters, needScores, needVideos, needThemes).any { it }
+        if (!hasMissingSections) return
 
         // Mark queued sections loading upfront so fast-scrolling users see skeletons instead of empty states.
         uiState.update { state ->
@@ -131,8 +143,6 @@ class DetailSupplementalLoader @Inject constructor(
                 videosError = if (needVideos) null else state.videosError,
                 isThemesLoading = state.isThemesLoading || needThemes,
                 themesError = if (needThemes) null else state.themesError,
-                isExternalLinksLoading = state.isExternalLinksLoading || needLinks,
-                externalLinksError = if (needLinks) null else state.externalLinksError,
             )
         }
 
@@ -161,14 +171,9 @@ class DetailSupplementalLoader @Inject constructor(
                     }
                     delay(WAVE_DELAY_MS)
                 }
-                // Wave 3: Theme songs (anime only) + External links.
-                if (needThemes || needLinks) {
-                    coroutineScope {
-                        val t = if (needThemes) async { fetchThemes(key, uiState) } else null
-                        val l = if (needLinks) async { fetchExternalLinks(key, uiState) } else null
-                        t?.await()
-                        l?.await()
-                    }
+                // Wave 3: Theme songs (anime only).
+                if (needThemes) {
+                    fetchThemes(key, uiState)
                 }
                 completed = true
             } finally {
@@ -180,7 +185,6 @@ class DetailSupplementalLoader @Inject constructor(
                             isScoreStatsLoading = false,
                             isVideosLoading = false,
                             isThemesLoading = false,
-                            isExternalLinksLoading = false,
                         )
                     }
                 }
@@ -234,14 +238,12 @@ class DetailSupplementalLoader @Inject constructor(
             (!onlyFailed || snapshot.videosError != null)
         val needThemes = isAnime && !snapshot.themesLoaded && !snapshot.isThemesLoading &&
             (!onlyFailed || snapshot.themesError != null)
-        val needLinks = !snapshot.externalLinksLoaded && !snapshot.isExternalLinksLoading &&
-            (!onlyFailed || snapshot.externalLinksError != null)
 
         if (!isAnime) {
             markNonAnimeFieldsLoaded(uiState)
         }
 
-        if (!needScores && !needVideos && !needThemes && !needLinks) return
+        if (!needScores && !needVideos && !needThemes) return
 
         mediaStatsWaveJob?.cancel()
         mediaStatsWaveJob = scope.launch {
@@ -254,14 +256,9 @@ class DetailSupplementalLoader @Inject constructor(
                     v?.await()
                 }
             }
-            // Wave 2 (max 2 concurrent requests)
-            if (needThemes || needLinks) {
-                coroutineScope {
-                    val t = if (needThemes) async { fetchThemes(key, uiState, forceRefresh = onlyFailed) } else null
-                    val l = if (needLinks) async { fetchExternalLinks(key, uiState, forceRefresh = onlyFailed) } else null
-                    t?.await()
-                    l?.await()
-                }
+            // Wave 2
+            if (needThemes) {
+                fetchThemes(key, uiState, forceRefresh = onlyFailed)
             }
         }
     }
@@ -302,18 +299,6 @@ class DetailSupplementalLoader @Inject constructor(
         }
     }
 
-    fun retryExternalLinks(
-        scope: CoroutineScope,
-        key: DetailKey,
-        uiState: MutableStateFlow<DetailUiState>,
-    ) {
-        if (!key.hasMalId || uiState.value.isExternalLinksLoading) return
-        externalLinksJob?.cancel()
-        externalLinksJob = scope.launch {
-            fetchExternalLinks(key, uiState, forceRefresh = true)
-        }
-    }
-
     private fun markAllMalSupplementalLoaded(uiState: MutableStateFlow<DetailUiState>) {
         uiState.update {
             it.copy(
@@ -336,10 +321,6 @@ class DetailSupplementalLoader @Inject constructor(
                 isThemesLoading = false,
                 themesError = null,
                 themesLoaded = true,
-                externalLinks = persistentListOf(),
-                isExternalLinksLoading = false,
-                externalLinksError = null,
-                externalLinksLoaded = true,
             )
         }
     }
@@ -365,8 +346,8 @@ class DetailSupplementalLoader @Inject constructor(
         clearLoading: (DetailUiState) -> DetailUiState,
         fetch: suspend () -> Result<T>,
         onSuccess: (DetailUiState, T) -> DetailUiState,
-        onFailure: (DetailUiState, String) -> DetailUiState,
-        defaultError: String,
+        onFailure: (DetailUiState, Int) -> DetailUiState,
+        @StringRes errorRes: Int,
     ) {
         uiState.update(onStart)
         var finished = false
@@ -377,8 +358,9 @@ class DetailSupplementalLoader @Inject constructor(
                     uiState.update { onSuccess(it, value) }
                 }
                 .onFailure { throwable ->
+                    Timber.w(throwable, "Detail supplemental section request failed")
                     finished = true
-                    uiState.update { onFailure(it, throwable.message ?: defaultError) }
+                    uiState.update { onFailure(it, errorRes) }
                 }
         } finally {
             if (!finished) {
@@ -405,10 +387,10 @@ class DetailSupplementalLoader @Inject constructor(
                     reviewsLoaded = true,
                 )
             },
-            onFailure = { state, message ->
-                state.copy(isReviewsLoading = false, reviewsError = message)
+            onFailure = { state, res ->
+                state.copy(isReviewsLoading = false, reviewsError = res)
             },
-            defaultError = "Unable to load reviews",
+            errorRes = R.string.detail_error_default,
         )
     }
 
@@ -430,10 +412,10 @@ class DetailSupplementalLoader @Inject constructor(
                     charactersLoaded = true,
                 )
             },
-            onFailure = { state, message ->
-                state.copy(isCharactersLoading = false, charactersError = message)
+            onFailure = { state, res ->
+                state.copy(isCharactersLoading = false, charactersError = res)
             },
-            defaultError = "Unable to load characters",
+            errorRes = R.string.detail_error_default,
         )
     }
 
@@ -469,10 +451,10 @@ class DetailSupplementalLoader @Inject constructor(
                     scoreStatsLoaded = true,
                 )
             },
-            onFailure = { state, message ->
-                state.copy(isScoreStatsLoading = false, scoreStatsError = message)
+            onFailure = { state, res ->
+                state.copy(isScoreStatsLoading = false, scoreStatsError = res)
             },
-            defaultError = "Unable to load score distribution",
+            errorRes = R.string.detail_error_default,
         )
     }
 
@@ -481,6 +463,7 @@ class DetailSupplementalLoader @Inject constructor(
         uiState: MutableStateFlow<DetailUiState>,
         forceRefresh: Boolean = false,
     ) {
+        if (!key.hasMalId) return
         fetchSection(
             uiState = uiState,
             onStart = { it.copy(isVideosLoading = true, videosError = null) },
@@ -494,10 +477,10 @@ class DetailSupplementalLoader @Inject constructor(
                     videosLoaded = true,
                 )
             },
-            onFailure = { state, message ->
-                state.copy(isVideosLoading = false, videosError = message)
+            onFailure = { state, res ->
+                state.copy(isVideosLoading = false, videosError = res)
             },
-            defaultError = "Unable to load videos",
+            errorRes = R.string.detail_error_default,
         )
     }
 
@@ -506,6 +489,7 @@ class DetailSupplementalLoader @Inject constructor(
         uiState: MutableStateFlow<DetailUiState>,
         forceRefresh: Boolean = false,
     ) {
+        if (!key.hasMalId) return
         fetchSection(
             uiState = uiState,
             onStart = { it.copy(isThemesLoading = true, themesError = null) },
@@ -519,39 +503,16 @@ class DetailSupplementalLoader @Inject constructor(
                     themesLoaded = true,
                 )
             },
-            onFailure = { state, message ->
-                state.copy(isThemesLoading = false, themesError = message)
+            onFailure = { state, res ->
+                state.copy(isThemesLoading = false, themesError = res)
             },
-            defaultError = "Unable to load theme songs",
-        )
-    }
-
-    private suspend fun fetchExternalLinks(
-        key: DetailKey,
-        uiState: MutableStateFlow<DetailUiState>,
-        forceRefresh: Boolean = false,
-    ) {
-        fetchSection(
-            uiState = uiState,
-            onStart = { it.copy(isExternalLinksLoading = true, externalLinksError = null) },
-            clearLoading = { it.copy(isExternalLinksLoading = false) },
-            fetch = { detailExtrasRepository.fetchExternalLinks(key.malId, key.mediaType, forceRefresh = forceRefresh) },
-            onSuccess = { state, links ->
-                state.copy(
-                    externalLinks = links.toImmutableList(),
-                    isExternalLinksLoading = false,
-                    externalLinksError = null,
-                    externalLinksLoaded = true,
-                )
-            },
-            onFailure = { state, message ->
-                state.copy(isExternalLinksLoading = false, externalLinksError = message)
-            },
-            defaultError = "Unable to load external links",
+            errorRes = R.string.detail_error_default,
         )
     }
 
     private companion object {
         const val WAVE_DELAY_MS = 120L
+        const val DUB_RETRY_INITIAL_MS = 5_000L
+        const val DUB_RETRY_MAX_MS = 60_000L
     }
 }

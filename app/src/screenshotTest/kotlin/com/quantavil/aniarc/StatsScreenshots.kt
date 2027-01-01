@@ -50,7 +50,7 @@ private fun StatsPreview(darkTheme: Boolean, oledBlack: Boolean) {
             onSelectGenreMode = {},
             onSelectTasteMode = {},
             onOpenSettings = {},
-            onOpenDetail = { _, _ -> },
+            onOpenDetail = { _, _, _, _ -> },
         )
     }
 }

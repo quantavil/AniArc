@@ -1,4 +1,4 @@
-package com.quantavil.aniarc.core.network.anilist
+package com.quantavil.aniarc.core.network
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex

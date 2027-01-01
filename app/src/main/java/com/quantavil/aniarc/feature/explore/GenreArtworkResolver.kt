@@ -263,19 +263,19 @@ internal fun buildFranchiseKeys(item: MediaItem): Set<String> {
 private class GenreArtworkPool(
     private val candidates: List<ArtworkCandidate>,
 ) {
-    private val usedMalIds = HashSet<Int>()
+    private val usedMediaKeys = HashSet<String>()
     private val usedUrls = HashSet<String>()
     private val usedFranchiseKeys = HashSet<String>()
 
     fun claimBest(predicate: (ArtworkCandidate) -> Boolean = { true }): GenreTileArt? {
         val chosen = candidates.firstOrNull { candidate ->
-            candidate.item.malId !in usedMalIds &&
+            candidate.item.mediaKey !in usedMediaKeys &&
                 candidate.url !in usedUrls &&
                 candidate.franchiseKeys.none { it in usedFranchiseKeys } &&
                 predicate(candidate)
         } ?: return null
 
-        usedMalIds.add(chosen.item.malId)
+        usedMediaKeys.add(chosen.item.mediaKey)
         usedUrls.add(chosen.url)
         usedFranchiseKeys.addAll(chosen.franchiseKeys)
         return GenreTileArt(imageUrl = chosen.url, accentHex = chosen.accentHex)
@@ -285,16 +285,16 @@ private class GenreArtworkPool(
         fun create(
             primaryItems: List<MediaItem>,
             cachedItems: List<MediaItem>,
-            enrichmentsMap: Map<Pair<Int, MediaType>, AiringEnrichment>,
+            enrichmentsMap: Map<Pair<String, MediaType>, AiringEnrichment>,
         ): GenreArtworkPool {
-            val seenIds = HashSet<Int>()
+            val seenKeys = HashSet<String>()
             val candidates = ArrayList<ArtworkCandidate>(primaryItems.size + cachedItems.size)
             var order = 0
 
             fun addAll(items: List<MediaItem>) {
                 for (item in items) {
-                    if (seenIds.add(item.malId)) {
-                        val enrich = enrichmentsMap[item.malId to item.mediaType]
+                    if (seenKeys.add(item.mediaKey)) {
+                        val enrich = enrichmentsMap[item.mediaKey to item.mediaType]
                         val banner = enrich?.bannerUrl?.takeIf { it.isNotBlank() }
                         val hdCover = enrich?.hdCoverUrl?.takeIf { it.isNotBlank() }
                         val poster = item.posterUrl?.takeIf { it.isNotBlank() }
@@ -344,7 +344,7 @@ internal fun resolveExploreTileArtwork(
     mediaType: MediaType,
     seasonalItems: List<MediaItem>,
     cachedArtworkItems: List<MediaItem>,
-    enrichmentsMap: Map<Pair<Int, MediaType>, AiringEnrichment>,
+    enrichmentsMap: Map<Pair<String, MediaType>, AiringEnrichment>,
     genreMatchNames: List<String>,
 ): ExploreTileArtwork {
     val activePrimary = if (mediaType == MediaType.ANIME) seasonalItems else emptyList()
@@ -356,8 +356,8 @@ internal fun resolveExploreTileArtwork(
 
     // Seasonal launcher always prefers an active seasonal anime when available.
     val seasonal = if (mediaType == MediaType.ANIME && seasonalItems.isNotEmpty()) {
-        val seasonalIds = seasonalItems.mapTo(HashSet(seasonalItems.size)) { it.malId }
-        pool.claimBest { it.item.malId in seasonalIds } ?: pool.claimBest()
+        val seasonalKeys = seasonalItems.mapTo(HashSet(seasonalItems.size)) { it.mediaKey }
+        pool.claimBest { it.item.mediaKey in seasonalKeys } ?: pool.claimBest()
     } else if (mediaType == MediaType.MANGA && seasonalItems.isNotEmpty()) {
         val seasonalPool = GenreArtworkPool.create(
             primaryItems = seasonalItems,
@@ -392,7 +392,7 @@ internal fun resolveExploreTileArtwork(
 internal fun resolveGenreDirectoryArtwork(
     genres: List<MediaGenre>,
     cachedArtworkItems: List<MediaItem>,
-    enrichmentsMap: Map<Pair<Int, MediaType>, AiringEnrichment>,
+    enrichmentsMap: Map<Pair<String, MediaType>, AiringEnrichment>,
 ): ImmutableMap<Int, GenreTileArt> {
     if (genres.isEmpty() || cachedArtworkItems.isEmpty()) {
         return emptyMap<Int, GenreTileArt>().toImmutableMap()

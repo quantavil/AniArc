@@ -37,6 +37,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -64,6 +65,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveMotion
+import com.quantavil.aniarc.core.designsystem.theme.LocalTabActive
 import com.quantavil.aniarc.core.domain.model.MainTab
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.feature.auth.AuthScreen
@@ -76,6 +78,7 @@ import com.quantavil.aniarc.feature.home.HomeScreen
 import com.quantavil.aniarc.feature.library.LibraryScreen
 import com.quantavil.aniarc.feature.news.MalEntityScreen
 import com.quantavil.aniarc.feature.news.NewsArticleScreen
+import com.quantavil.aniarc.feature.settings.AboutScreen
 import com.quantavil.aniarc.feature.settings.HomeFeedSettingsScreen
 import com.quantavil.aniarc.feature.settings.LibraryCardsSettingsScreen
 import com.quantavil.aniarc.feature.settings.SettingsScreen
@@ -172,8 +175,20 @@ fun AppNavDisplay(
         }
     }
 
-    fun openDetail(malId: Int, mediaType: MediaType) {
-        backStack.add(AppRoute.Detail(malId = malId, mediaType = mediaType))
+    fun openDetail(
+        malId: Int,
+        mediaType: MediaType,
+        mediaKey: String? = null,
+        anilistId: Int? = null,
+    ) {
+        backStack.add(
+            AppRoute.Detail(
+                malId = malId,
+                mediaType = mediaType,
+                mediaKey = mediaKey,
+                anilistId = anilistId,
+            ),
+        )
     }
 
     fun navigateUp() {
@@ -208,7 +223,7 @@ fun AppNavDisplay(
     val reducedMotion = ExpressiveMotion.reducedMotion()
 
     val navContent = remember {
-        movableContentOf { innerModifier: Modifier ->
+        movableContentOf { innerModifier: Modifier, reduceMotion: Boolean ->
             val spatialSpring = remember {
                 spring<IntOffset>(
                     dampingRatio = Spring.DampingRatioNoBouncy,
@@ -230,7 +245,7 @@ fun AppNavDisplay(
                     rememberViewModelStoreNavEntryDecorator(),
                 ),
                 transitionSpec = {
-                    if (reducedMotion) {
+                    if (reduceMotion) {
                         fadeIn(snap()) togetherWith fadeOut(snap())
                     } else {
                         (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 0.97f)) togetherWith
@@ -238,7 +253,7 @@ fun AppNavDisplay(
                     }
                 },
                 popTransitionSpec = {
-                    if (reducedMotion) {
+                    if (reduceMotion) {
                         fadeIn(snap()) togetherWith fadeOut(snap())
                     } else {
                         (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 1.015f)) togetherWith
@@ -246,14 +261,18 @@ fun AppNavDisplay(
                     }
                 },
                 predictivePopTransitionSpec = {
-                    (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 0.97f)) togetherWith
-                        (
-                            fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 0.94f) +
-                                slideOutOfContainer(
-                                    towards = AnimatedContentTransitionScope.SlideDirection.End,
-                                    animationSpec = spatialSpring,
+                    if (reduceMotion) {
+                        fadeIn(snap()) togetherWith fadeOut(snap())
+                    } else {
+                        (fadeIn(floatSpring) + scaleIn(floatSpring, initialScale = 0.97f)) togetherWith
+                            (
+                                fadeOut(floatSpring) + scaleOut(floatSpring, targetScale = 0.94f) +
+                                    slideOutOfContainer(
+                                        towards = AnimatedContentTransitionScope.SlideDirection.End,
+                                        animationSpec = spatialSpring,
+                                    )
                                 )
-                            )
+                    }
                 },
                 entryProvider = entryProvider {
                     entry<AppRoute.Auth> {
@@ -274,13 +293,13 @@ fun AppNavDisplay(
                         }
                         val tabAlpha = remember { Animatable(1f) }
                         var lastAnimatedTab by remember { mutableStateOf(activeTabName) }
-                        LaunchedEffect(activeTabName, reducedMotion) {
+                        LaunchedEffect(activeTabName, reduceMotion) {
                             if (lastAnimatedTab == activeTabName) {
                                 tabAlpha.snapTo(1f)
                                 return@LaunchedEffect
                             }
                             lastAnimatedTab = activeTabName
-                            if (reducedMotion) {
+                            if (reduceMotion) {
                                 tabAlpha.snapTo(1f)
                             } else {
                                 tabAlpha.snapTo(0.84f)
@@ -382,6 +401,7 @@ fun AppNavDisplay(
                             onSignedOut = { resetTo(AppRoute.Auth) },
                             onOpenHomeFeedSettings = { backStack.add(AppRoute.HomeFeedSettings) },
                             onOpenLibraryCardsSettings = { backStack.add(AppRoute.LibraryCardsSettings) },
+                            onOpenAbout = { backStack.add(AppRoute.About) },
                         )
                     }
                     entry<AppRoute.HomeFeedSettings> {
@@ -391,6 +411,11 @@ fun AppNavDisplay(
                     }
                     entry<AppRoute.LibraryCardsSettings> {
                         LibraryCardsSettingsScreen(
+                            onBack = ::navigateUp,
+                        )
+                    }
+                    entry<AppRoute.About> {
+                        AboutScreen(
                             onBack = ::navigateUp,
                         )
                     }
@@ -498,7 +523,11 @@ fun AppNavDisplay(
 
     if (useRail) {
         Row(modifier = modifier.fillMaxSize()) {
-            AnimatedVisibility(visible = showNavChrome) {
+            AnimatedVisibility(
+                visible = showNavChrome,
+                enter = fadeIn(ExpressiveMotion.finiteEffectsSpec()),
+                exit = fadeOut(ExpressiveMotion.finiteEffectsSpec()),
+            ) {
                 NavigationRail {
                     TopLevelTabs.forEach { tab ->
                         val selected = activeTab == tab.route
@@ -518,7 +547,7 @@ fun AppNavDisplay(
                 }
             }
             Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                navContent(Modifier.fillMaxSize())
+                navContent(Modifier.fillMaxSize(), reducedMotion)
             }
         }
     } else {
@@ -528,11 +557,13 @@ fun AppNavDisplay(
                 .fillMaxSize()
                 .nestedScroll(dockState.connection),
         ) {
-            navContent(Modifier.fillMaxSize())
+            navContent(Modifier.fillMaxSize(), reducedMotion)
             AnimatedVisibility(
                 visible = showNavChrome,
-                enter = slideInVertically { it } + fadeIn(tween(150)),
-                exit = slideOutVertically { it } + fadeOut(tween(100)),
+                enter = slideInVertically(animationSpec = ExpressiveMotion.finiteSpatialSpec()) { it } +
+                    fadeIn(ExpressiveMotion.finiteEffectsSpec()),
+                exit = slideOutVertically(animationSpec = ExpressiveMotion.finiteSpatialSpec()) { it } +
+                    fadeOut(ExpressiveMotion.finiteEffectsSpec()),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = navBottomInset + 14.dp),
@@ -571,7 +602,9 @@ private fun KeepAliveTabHost(
                                 if (isActive) Modifier else Modifier.clearAndSetSemantics {},
                             ),
                     ) {
-                        content(tabKey)
+                        CompositionLocalProvider(LocalTabActive provides isActive) {
+                            content(tabKey)
+                        }
                     }
                 }
             }

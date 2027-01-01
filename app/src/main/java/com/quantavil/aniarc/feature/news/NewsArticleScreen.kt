@@ -92,6 +92,7 @@ import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.MalEntityKind
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.NewsBodyBlock
 import com.quantavil.aniarc.core.domain.model.NewsInlineLink
@@ -99,6 +100,7 @@ import com.quantavil.aniarc.core.domain.model.NewsLinkTarget
 import com.quantavil.aniarc.core.domain.model.NewsRelatedMedia
 import com.quantavil.aniarc.core.domain.model.NewsTextSpan
 import com.quantavil.aniarc.core.domain.model.NewsTextStyle
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -111,7 +113,7 @@ fun NewsArticleScreen(
     category: String,
     source: String,
     onBack: () -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     modifier: Modifier = Modifier,
     onOpenNews: (url: String, title: String) -> Unit = { _, _ -> },
     onOpenEntity: (kind: MalEntityKind, malId: Int, name: String, url: String) -> Unit = { _, _, _, _ -> },
@@ -159,9 +161,19 @@ fun NewsArticleScreen(
 
     val handleLinkClick: (NewsInlineLink) -> Unit = { link ->
         when (val target = link.target) {
-            is NewsLinkTarget.Anime -> onOpenDetail(target.malId, MediaType.ANIME)
+            is NewsLinkTarget.Anime -> onOpenDetail(
+                target.malId,
+                MediaType.ANIME,
+                MediaKey.forMal(target.malId).value,
+                null,
+            )
 
-            is NewsLinkTarget.Manga -> onOpenDetail(target.malId, MediaType.MANGA)
+            is NewsLinkTarget.Manga -> onOpenDetail(
+                target.malId,
+                MediaType.MANGA,
+                MediaKey.forMal(target.malId).value,
+                null,
+            )
 
             is NewsLinkTarget.News -> onOpenNews(target.url, link.label)
 
@@ -192,7 +204,7 @@ fun NewsArticleScreen(
                     .fillMaxSize()
                     .widthIn(max = 680.dp),
             ) {
-                item(key = "hero_or_topbar") {
+                item(key = "hero_or_topbar", contentType = "hero_or_topbar") {
                     if (!effectiveImageUrl.isNullOrBlank()) {
                         ArticleHeroHeader(
                             imageUrl = effectiveImageUrl,
@@ -211,7 +223,7 @@ fun NewsArticleScreen(
                     }
                 }
 
-                item(key = "article_header") {
+                item(key = "article_header", contentType = "article_header") {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
@@ -288,7 +300,7 @@ fun NewsArticleScreen(
                 when {
                     state.isLoading -> {
                         if (effectiveSummary.isNotBlank()) {
-                            item(key = "loading_summary") {
+                            item(key = "loading_summary", contentType = "paragraph") {
                                 Text(
                                     text = effectiveSummary,
                                     style = MaterialTheme.typography.bodyLarge.copy(
@@ -302,7 +314,7 @@ fun NewsArticleScreen(
                                 )
                             }
                         }
-                        item(key = "loading_skeleton") {
+                        item(key = "loading_skeleton", contentType = "skeleton") {
                             ArticleBodySkeleton(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -315,6 +327,7 @@ fun NewsArticleScreen(
                         itemsIndexed(
                             items = bodyBlocks,
                             key = { index, block -> "${block::class.simpleName}_$index" },
+                            contentType = { _, block -> block::class.simpleName ?: "block" },
                         ) { _, block ->
                             when (block) {
                                 is NewsBodyBlock.Paragraph -> {
@@ -1008,7 +1021,7 @@ private fun ArticleVideoCard(
 @Composable
 private fun MentionedTitlesSection(
     mediaList: List<NewsRelatedMedia>,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -1032,7 +1045,14 @@ private fun MentionedTitlesSection(
                     shape = AniArcShapeTokens.Pill,
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = { onOpenDetail(media.malId, media.mediaType) },
+                    onClick = {
+                        onOpenDetail(
+                            media.malId,
+                            media.mediaType,
+                            MediaKey.forMal(media.malId).value,
+                            null,
+                        )
+                    },
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

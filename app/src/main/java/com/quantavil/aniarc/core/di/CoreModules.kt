@@ -20,6 +20,7 @@ import com.quantavil.aniarc.core.domain.repository.NewsRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.domain.repository.SyncScheduler
 import com.quantavil.aniarc.core.domain.repository.WidgetRefresher
+import com.quantavil.aniarc.core.network.RetryAfterParser
 import com.quantavil.aniarc.core.sync.WorkManagerSyncScheduler
 import com.quantavil.aniarc.widget.GlanceWidgetRefresher
 import dagger.Binds
@@ -29,11 +30,19 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
+import io.ktor.client.plugins.HttpRequestRetry
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
+import java.io.IOException
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
@@ -45,13 +54,57 @@ annotation class BaseHttpClient
 @Retention(AnnotationRetention.BINARY)
 annotation class ImageHttpClient
 
+private val RETRYABLE_HOSTS = setOf(
+    "api.myanimelist.net",
+    "api.github.com",
+    "raw.githubusercontent.com",
+)
+
+private val RETRYABLE_METHODS = setOf(HttpMethod.Get, HttpMethod.Patch, HttpMethod.Delete)
+
+private const val MAX_HTTP_RETRIES = 3
+private const val MAX_HTTP_RETRY_DELAY_MS = 10_000L
+
+internal fun HttpClientConfig<*>.installBaseHttpRetryPolicy() {
+    install(HttpRequestRetry) {
+        val retryableHosts = RETRYABLE_HOSTS
+        val retryableMethods = RETRYABLE_METHODS
+        retryIf(maxRetries = MAX_HTTP_RETRIES) { request, response ->
+            request.url.host in retryableHosts &&
+                request.method in retryableMethods &&
+                (response.status.value == 429 || response.status.value in 500..599)
+        }
+        retryOnExceptionIf(maxRetries = MAX_HTTP_RETRIES) { request, cause ->
+            cause !is kotlinx.coroutines.CancellationException &&
+                request.url.host in retryableHosts &&
+                request.method in retryableMethods &&
+                (
+                    cause is IOException ||
+                        cause is HttpRequestTimeoutException ||
+                        cause is ConnectTimeoutException ||
+                        cause is SocketTimeoutException
+                    )
+        }
+        delayMillis(respectRetryAfterHeader = false) { retryCount ->
+            val retryAfterMs = response?.headers?.get(HttpHeaders.RetryAfter)?.let { header ->
+                RetryAfterParser.parseMs(
+                    headerValue = header,
+                    nowMs = System.currentTimeMillis(),
+                    maxMs = MAX_HTTP_RETRY_DELAY_MS,
+                )
+            }
+            retryAfterMs ?: minOf(1_000L shl (retryCount - 1).coerceIn(0, 3), MAX_HTTP_RETRY_DELAY_MS)
+        }
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
     @Provides
     @Singleton
     fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "aniarc.db")
-        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
         .build()
 }
 
@@ -70,6 +123,7 @@ object NetworkModule {
     @Singleton
     @BaseHttpClient
     fun provideBaseHttpClient(json: Json): HttpClient = HttpClient(OkHttp) {
+        installBaseHttpRetryPolicy()
         install(HttpTimeout) {
             connectTimeoutMillis = 10_000L
             socketTimeoutMillis = 15_000L

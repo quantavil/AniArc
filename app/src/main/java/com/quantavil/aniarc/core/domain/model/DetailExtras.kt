@@ -43,8 +43,15 @@ data class DubIndex(
     val partialIds: Set<Int> = emptySet(),
     val loaded: Boolean = false,
 ) {
-    fun statusFor(malId: Int, mediaType: MediaType): DubStatus {
+    fun statusFor(
+        malId: Int,
+        mediaType: MediaType,
+        language: DubLanguage? = null,
+        confidence: DubConfidence? = null,
+    ): DubStatus {
         if (mediaType != MediaType.ANIME || !loaded) return DubStatus.UNKNOWN
+        if (language != null && language != this.language) return DubStatus.UNKNOWN
+        if (confidence != null && confidence != this.confidence) return DubStatus.UNKNOWN
         return when (malId) {
             in dubbedIds -> DubStatus.DUBBED
             in partialIds -> DubStatus.PARTIAL_DUB
@@ -136,12 +143,6 @@ data class MediaScoreStats(
     val planToWatch: Int = 0,
     val total: Int = 0,
     val scores: List<ScoreDistributionBucket> = emptyList(),
-)
-
-@Immutable
-data class ExternalMediaLink(
-    val name: String,
-    val url: String,
 )
 
 @Immutable

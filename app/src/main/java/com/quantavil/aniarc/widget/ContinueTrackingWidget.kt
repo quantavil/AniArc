@@ -74,12 +74,12 @@ class ContinueTrackingWidget : GlanceAppWidget() {
             .first()
             .titleLanguage
         val imageLoader = entryPoint.imageLoader()
-        val posterBitmaps: Map<Pair<Int, MediaType>, Bitmap> = coroutineScope {
+        val posterBitmaps: Map<String, Bitmap> = coroutineScope {
             items.mapNotNull { item ->
                 val url = item.enrichment?.hdCoverUrl?.takeIf { it.isNotBlank() }
                     ?: item.media.posterUrl?.takeIf { it.isNotBlank() }
                     ?: return@mapNotNull null
-                val key = item.media.malId to item.media.mediaType
+                val key = item.media.mediaKey
                 async {
                     val bitmap = withTimeoutOrNull(POSTER_LOAD_TIMEOUT_MS) {
                         loadPosterBitmap(context, imageLoader, url)
@@ -128,7 +128,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
     @Composable
     private fun ContinueWidgetContent(
         items: List<LibraryItem>,
-        posterBitmaps: Map<Pair<Int, MediaType>, Bitmap>,
+        posterBitmaps: Map<String, Bitmap>,
         titleLanguage: TitleLanguage,
         headerTitle: String,
         emptyTitle: String,
@@ -205,7 +205,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
                         }
                         TrackingItemRow(
                             item = item,
-                            posterBitmap = posterBitmaps[item.media.malId to item.media.mediaType],
+                            posterBitmap = posterBitmaps[item.media.mediaKey],
                             titleLanguage = titleLanguage,
                             plusOneLabel = plusOneLabel,
                         )
@@ -235,7 +235,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
             if (posterBitmap != null) {
                 Image(
                     provider = ImageProvider(posterBitmap),
-                    contentDescription = item.media.displayTitle(titleLanguage),
+                    contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = GlanceModifier
                         .width(30.dp)
@@ -292,6 +292,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
                     .clickable(
                         actionRunCallback<IncrementProgressAction>(
                             parameters = actionParametersOf(
+                                IncrementProgressAction.KEY_MEDIA_KEY to item.media.mediaKey,
                                 IncrementProgressAction.KEY_MAL_ID to item.media.malId,
                                 IncrementProgressAction.KEY_MEDIA_TYPE to item.media.mediaType.name,
                             ),

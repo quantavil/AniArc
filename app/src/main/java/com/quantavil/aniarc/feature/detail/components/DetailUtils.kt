@@ -72,6 +72,11 @@ internal fun buildMalMediaUrl(mediaType: MediaType, malId: Int): String {
     return "https://myanimelist.net/$segment/$malId"
 }
 
+internal fun buildAniListMediaUrl(mediaType: MediaType, anilistId: Int): String {
+    val segment = if (mediaType == MediaType.ANIME) "anime" else "manga"
+    return "https://anilist.co/$segment/$anilistId"
+}
+
 internal fun buildMalCastUrl(mediaType: MediaType, malId: Int): String {
     val segment = if (mediaType == MediaType.ANIME) "anime" else "manga"
     return "https://myanimelist.net/$segment/$malId/characters"

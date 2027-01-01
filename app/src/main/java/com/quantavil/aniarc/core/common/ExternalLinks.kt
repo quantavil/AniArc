@@ -20,7 +20,12 @@ fun isSafeHttpUrl(url: String): Boolean {
     val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
     val scheme = uri.scheme?.lowercase(Locale.US)
     val host = uri.host
-    return (scheme == "https" || scheme == "http") && !host.isNullOrBlank()
+    val hasUserInfo = !uri.userInfo.isNullOrBlank()
+    val port = uri.port
+    return scheme == "https" &&
+        !host.isNullOrBlank() &&
+        !hasUserInfo &&
+        (port == -1 || port == 443)
 }
 
 fun isSafeGithubReleaseUrl(url: String): Boolean {
@@ -29,19 +34,23 @@ fun isSafeGithubReleaseUrl(url: String): Boolean {
     val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
     val scheme = uri.scheme?.lowercase(Locale.US)
     val host = uri.host?.lowercase(Locale.US) ?: return false
-    return scheme == "https" && (
-        host == "github.com" ||
-            host.endsWith(".github.com") ||
-            host.endsWith(".githubusercontent.com")
-        )
+    val port = uri.port
+    val path = uri.rawPath.orEmpty()
+    return scheme == "https" &&
+        host == "github.com" &&
+        uri.userInfo.isNullOrBlank() &&
+        (port == -1 || port == 443) &&
+        path.startsWith(GITHUB_REPO_RELEASES_PATH, ignoreCase = true)
 }
+
+private const val GITHUB_REPO_RELEASES_PATH = "/quantavil/AniArc/releases/"
 
 private fun parseSafeHttpUri(url: String): android.net.Uri? {
     val trimmed = url.trim()
     if (!isSafeHttpUrl(trimmed)) return null
     val uri = runCatching { trimmed.toUri() }.getOrNull() ?: return null
     val scheme = uri.scheme?.lowercase(Locale.US)
-    return if ((scheme == "https" || scheme == "http") && !uri.host.isNullOrBlank()) uri else null
+    return if (scheme == "https" && !uri.host.isNullOrBlank()) uri else null
 }
 
 fun openUrlSafely(context: Context, url: String) {
@@ -76,7 +85,7 @@ fun openUrlInCustomTabOrBrowser(context: Context, url: String) {
 fun isYoutubeUrl(url: String): Boolean {
     val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
     val scheme = uri.scheme?.lowercase(Locale.US) ?: return false
-    if (scheme != "https" && scheme != "http") return false
+    if (scheme != "https") return false
     val host = uri.host?.lowercase(Locale.US) ?: return false
     return host == "youtu.be" || host == "youtube.com" || host.endsWith(".youtube.com")
 }

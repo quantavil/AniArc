@@ -3,7 +3,7 @@ package com.quantavil.aniarc
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.GenreCategory
 import com.quantavil.aniarc.core.domain.model.MediaType
-import com.quantavil.aniarc.core.network.anilist.TokenBucketRateLimiter
+import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.network.jikan.JikanApiClient
 import com.quantavil.aniarc.core.network.mal.MalApiClient
 import com.quantavil.aniarc.feature.settings.BackupPreferencesDto

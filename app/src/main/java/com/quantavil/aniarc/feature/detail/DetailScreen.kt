@@ -64,6 +64,7 @@ import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.designsystem.components.OfflineBannerPill
 import com.quantavil.aniarc.core.designsystem.components.rememberArtworkScheme
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.LocalOverArtworkStatusBar
@@ -72,12 +73,14 @@ import com.quantavil.aniarc.core.domain.model.MalEntityKind
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import com.quantavil.aniarc.core.domain.model.StudioRef
 import com.quantavil.aniarc.feature.detail.components.DetailLoadingSkeleton
 import com.quantavil.aniarc.feature.detail.components.DetailTopOverlayBar
 import com.quantavil.aniarc.feature.detail.components.FloatingQuickTrackPill
 import com.quantavil.aniarc.feature.detail.components.ReviewReaderSheet
 import com.quantavil.aniarc.feature.detail.components.TitleLanguagePickerSheet
+import com.quantavil.aniarc.feature.detail.components.buildAniListMediaUrl
 import com.quantavil.aniarc.feature.detail.components.buildMalMediaUrl
 import com.quantavil.aniarc.feature.detail.components.copyToClipboard
 import com.quantavil.aniarc.feature.detail.components.isYoutubeUrl
@@ -104,7 +107,7 @@ fun DetailScreen(
     malId: Int,
     mediaType: MediaType,
     onBack: () -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     modifier: Modifier = Modifier,
     mediaKey: String? = null,
     anilistId: Int? = null,
@@ -194,8 +197,8 @@ fun DetailScreen(
                     snackbarHostState.showSnackbar(msgRestored, duration = SnackbarDuration.Short)
                 }
 
-                is DetailEvent.Error -> {
-                    snackbarHostState.showSnackbar(event.message ?: msgError, duration = SnackbarDuration.Short)
+                DetailEvent.Error -> {
+                    snackbarHostState.showSnackbar(msgError, duration = SnackbarDuration.Short)
                 }
             }
         }
@@ -511,7 +514,15 @@ fun DetailScreen(
         ) {
             val media = state.media
             val displayTitle = media?.displayTitle(state.effectiveTitleLanguage).orEmpty()
-            val malUrl = remember(malId, mediaType) { buildMalMediaUrl(mediaType, malId) }
+            val effectiveMalId = media?.malId?.takeIf { it > 0 } ?: malId.takeIf { it > 0 }
+            val effectiveAniListId = media?.anilistId?.takeIf { it > 0 } ?: anilistId?.takeIf { it > 0 }
+            val externalUrl = remember(effectiveMalId, effectiveAniListId, mediaType) {
+                when {
+                    effectiveMalId != null -> buildMalMediaUrl(mediaType, effectiveMalId)
+                    effectiveAniListId != null -> buildAniListMediaUrl(mediaType, effectiveAniListId)
+                    else -> null
+                }
+            }
 
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
@@ -531,9 +542,14 @@ fun DetailScreen(
                             )
                         }
 
-                        state.error != null && media == null -> {
+                        state.errorRes != null && media == null -> {
+                            val errorRes = state.errorRes
                             DetailErrorState(
-                                message = state.error ?: stringResource(R.string.detail_error_default),
+                                message = if (errorRes != null) {
+                                    stringResource(errorRes)
+                                } else {
+                                    stringResource(R.string.detail_error_default)
+                                },
                                 onRetry = viewModel::retry,
                             )
                         }
@@ -596,7 +612,6 @@ fun DetailScreen(
                                 onRetryScoreStats = viewModel::retryScoreStats,
                                 onRetryVideos = viewModel::retryVideos,
                                 onRetryThemes = viewModel::retryThemes,
-                                onRetryExternalLinks = viewModel::retryExternalLinks,
                                 onRetryMediaStats = viewModel::retryMediaStats,
                                 onOpenUrl = onOpenUrl,
                                 onOpenReviewReader = { reviews, idx ->
@@ -669,7 +684,6 @@ fun DetailScreen(
                                 onRetryScoreStats = viewModel::retryScoreStats,
                                 onRetryVideos = viewModel::retryVideos,
                                 onRetryThemes = viewModel::retryThemes,
-                                onRetryExternalLinks = viewModel::retryExternalLinks,
                                 onRetryMediaStats = viewModel::retryMediaStats,
                                 onOpenUrl = onOpenUrl,
                                 onOpenReviewReader = { reviews, idx ->
@@ -692,12 +706,24 @@ fun DetailScreen(
                             title = displayTitle,
                             showBackground = showCollapsedBar,
                             onBack = onBack,
-                            onShare = { shareMedia(context, displayTitle, malUrl) },
-                            onOpenInMal = { openUrlSafely(context, malUrl) },
+                            onShare = { externalUrl?.let { shareMedia(context, displayTitle, it) } },
+                            onOpenInMal = { externalUrl?.let { openUrlSafely(context, it) } },
+                            openInAniList = effectiveMalId == null,
                             modifier = Modifier.onGloballyPositioned { coords ->
                                 topOverlayHeightPx = coords.size.height
                             },
                         )
+
+                        if (state.isDetailStale && media != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                OfflineBannerPill(message = stringResource(R.string.detail_cached_banner))
+                            }
+                        }
 
                         if (showPinnedTabBar && media != null && !wide) {
                             Surface(

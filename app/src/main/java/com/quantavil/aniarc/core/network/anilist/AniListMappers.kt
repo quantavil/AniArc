@@ -287,7 +287,7 @@ object AniListMappers {
             mapMediaItem(recMedia, fallbackType = media.mediaType)
         }
         val studios = dto.studios?.nodes.orEmpty().map { node ->
-            StudioRef(malId = node.id, name = node.name)
+            StudioRef(malId = 0, name = node.name)
         }
         return MediaDetail(
             media = media,

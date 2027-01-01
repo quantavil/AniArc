@@ -1,5 +1,6 @@
 package com.quantavil.aniarc.feature.detail.tabs
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -78,10 +79,12 @@ import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.feature.detail.components.buildYouTubeSearchUrl
 import com.quantavil.aniarc.feature.detail.components.formatCompactNumber
@@ -98,11 +101,11 @@ internal fun OverviewTabContent(
     membersCount: Int?,
     relations: List<MediaRelation>,
     recommendations: List<MediaItem>,
-    enrichmentsMap: Map<Pair<Int, MediaType>, AiringEnrichment>,
+    enrichmentsMap: Map<Pair<String, MediaType>, AiringEnrichment>,
     effectiveTitleLanguage: TitleLanguage,
     isSynopsisExpanded: Boolean,
     onToggleSynopsis: () -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     modifier: Modifier = Modifier,
     onOpenGenre: (String) -> Unit = {},
     showMetadata: Boolean = true,
@@ -113,10 +116,10 @@ internal fun OverviewTabContent(
     background: String? = null,
     pictures: List<String> = emptyList(),
     videos: List<MediaVideo> = emptyList(),
-    videosError: String? = null,
+    @StringRes videosError: Int? = null,
     onRetryVideos: () -> Unit = {},
     themes: MediaThemeSongs? = null,
-    themesError: String? = null,
+    @StringRes themesError: Int? = null,
     onRetryThemes: () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     onCopyText: (String) -> Unit = {},
@@ -289,14 +292,25 @@ internal fun OverviewTabContent(
                 ) {
                     items(
                         items = relations,
-                        key = { "${it.targetType}_${it.targetMalId}_${it.relationType}" },
+                        key = { "${it.targetType}_${it.targetMediaKey}_${it.relationType}" },
                     ) { relation ->
-                        val relEnrich = enrichmentsMap[relation.targetMalId to relation.targetType]
+                        val relEnrich = enrichmentsMap[relation.targetMediaKey to relation.targetType]
+                        val targetKey = MediaKey.parseOrNull(relation.targetMediaKey)?.rawId?.let {
+                            relation.targetMediaKey
+                        }
+                        val targetAniListId = MediaKey.parseOrNull(relation.targetMediaKey)?.anilistIdOrNull()
                         RelationCard(
                             relation = relation,
                             posterUrlOverride = relEnrich?.hdCoverUrl ?: relation.targetPosterUrl,
                             coverAccentHex = relEnrich?.coverAccentHex,
-                            onClick = { onOpenDetail(relation.targetMalId, relation.targetType) },
+                            onClick = {
+                                onOpenDetail(
+                                    relation.targetMalId,
+                                    relation.targetType,
+                                    targetKey,
+                                    targetAniListId,
+                                )
+                            },
                         )
                     }
                 }
@@ -315,9 +329,9 @@ internal fun OverviewTabContent(
                 ) {
                     items(
                         items = recommendations,
-                        key = { "${it.mediaType}_${it.malId}" },
+                        key = { "${it.mediaType}_${it.mediaKey}" },
                     ) { rec ->
-                        val recEnrich = enrichmentsMap[rec.malId to rec.mediaType]
+                        val recEnrich = enrichmentsMap[rec.mediaKey to rec.mediaType]
                         MediaPosterCard(
                             malId = rec.malId,
                             title = rec.displayTitle(effectiveTitleLanguage),
@@ -325,7 +339,9 @@ internal fun OverviewTabContent(
                             coverAccentHex = recEnrich?.coverAccentHex,
                             mediaType = rec.mediaType,
                             meanScore = rec.meanScore,
-                            onClick = { onOpenDetail(rec.malId, rec.mediaType) },
+                            onClick = {
+                                onOpenDetail(rec.malId, rec.mediaType, rec.mediaKey, rec.anilistId)
+                            },
                             modifier = Modifier.width(128.dp),
                         )
                     }
@@ -608,10 +624,10 @@ private enum class VideoTab {
 @Composable
 private fun TrailerAndSongsSection(
     videos: List<MediaVideo>,
-    videosError: String?,
+    @StringRes videosError: Int?,
     onRetryVideos: () -> Unit,
     themes: MediaThemeSongs?,
-    themesError: String?,
+    @StringRes themesError: Int?,
     onRetryThemes: () -> Unit,
     onPlayVideo: (MediaVideo) -> Unit,
     onSearchYouTube: (String) -> Unit,

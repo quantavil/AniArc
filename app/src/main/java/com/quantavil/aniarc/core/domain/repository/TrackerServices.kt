@@ -20,16 +20,6 @@ data class TrackerSyncProgress(
     val mangaCount: Int = 0,
 )
 
-interface TrackerAuthService {
-    val provider: TrackerProvider
-    val isClientIdConfigured: Boolean
-    val sessionExpired: Flow<Unit>
-
-    suspend fun isAuthenticated(): Boolean
-
-    suspend fun signOut()
-}
-
 interface TrackerListService {
     suspend fun fetchCurrentUser(): Result<UserProfile>
 

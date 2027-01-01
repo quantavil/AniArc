@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.quantavil.aniarc.core.data.SessionRecoveryManager
 import com.quantavil.aniarc.core.domain.model.AuthRequiredException
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -15,6 +16,7 @@ class SyncWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted workerParams: WorkerParameters,
     private val syncCoordinator: SyncCoordinator,
+    private val sessionRecoveryManager: SessionRecoveryManager,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
@@ -24,11 +26,15 @@ class SyncWorker @AssistedInject constructor(
         }
         return try {
             val result = syncCoordinator.drainAndSync()
+            if (result.exceptionOrNull() is AuthRequiredException) {
+                sessionRecoveryManager.recoverStaleSessions()
+            }
             classifyResult(result, runAttemptCount)
         } catch (e: CancellationException) {
             throw e
         } catch (e: AuthRequiredException) {
             Timber.w(e, "SyncWorker halted: authentication required")
+            sessionRecoveryManager.recoverStaleSessions()
             Result.failure()
         } catch (e: Exception) {
             Timber.w(e, "SyncWorker failed (attempt %d)", runAttemptCount + 1)

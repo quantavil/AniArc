@@ -3,6 +3,8 @@ package com.quantavil.aniarc.core.network.anilist
 import com.quantavil.aniarc.core.di.BaseHttpClient
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.network.RetryAfterParser
+import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
 import io.ktor.client.HttpClient
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -80,7 +82,11 @@ class AniListEnrichmentClient internal constructor(
             val batchResult = fetchBatchWithRetry(chunk, mediaType)
             batchResult
                 .onSuccess { items ->
-                    succeededIds.addAll(chunk)
+                    val returnedIds = items.mapTo(mutableSetOf()) { it.malId }
+                    succeededIds.addAll(returnedIds)
+                    // Requested IDs absent from an otherwise clean response are retried next pass
+                    // instead of being negative-cached as permanently unmapped.
+                    failedIds.addAll(chunk.filter { it !in returnedIds })
                     collected.addAll(items)
                 }
                 .onFailure { error ->
@@ -154,6 +160,7 @@ class AniListEnrichmentClient internal constructor(
                         val backoffMs = parseRetryAfterMs(
                             headerValue = response.headers[HttpHeaders.RetryAfter],
                             attempt = attempt,
+                            nowMs = clockMs(),
                         )
                         rateLimiter.recordRetryAfter(backoffMs)
                         lastError = IOException("AniList rate limited (HTTP 429)")
@@ -276,12 +283,18 @@ class AniListEnrichmentClient internal constructor(
             }
         }
 
-        internal fun parseRetryAfterMs(headerValue: String?, attempt: Int): Long {
-            val seconds = headerValue?.trim()?.toLongOrNull()
-            if (seconds != null && seconds > 0L) {
-                return (seconds * 1_000L).coerceAtMost(MAX_BACKOFF_MS)
-            }
-            return exponentialBackoffMs(attempt)
+        internal fun parseRetryAfterMs(
+            headerValue: String?,
+            attempt: Int,
+            nowMs: Long = System.currentTimeMillis(),
+        ): Long {
+            val parsed = RetryAfterParser.parseMs(
+                headerValue = headerValue,
+                nowMs = nowMs,
+                maxMs = MAX_BACKOFF_MS,
+                minimumMs = 1L,
+            )
+            return parsed ?: exponentialBackoffMs(attempt)
         }
 
         internal fun exponentialBackoffMs(attempt: Int): Long {

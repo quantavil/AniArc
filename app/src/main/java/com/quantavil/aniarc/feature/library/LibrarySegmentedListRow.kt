@@ -182,7 +182,7 @@ internal fun LibrarySegmentedListRow(
                 MediaArtwork(
                     malId = item.media.malId,
                     imageUrl = posterUrl,
-                    contentDescription = displayTitle,
+                    contentDescription = null,
                     coverAccentHex = item.enrichment?.coverAccentHex,
                     crossfadeMs = 0,
                     modifier = Modifier.fillMaxSize(),
@@ -302,7 +302,13 @@ internal fun LibrarySegmentedListRow(
                             contentColor = scheme.onSecondaryContainer,
                         ) {
                             Text(
-                                text = if (dubStatus == DubStatus.DUBBED) "DUB" else "PARTIAL DUB",
+                                text = stringResource(
+                                    if (dubStatus == DubStatus.DUBBED) {
+                                        R.string.dub_badge
+                                    } else {
+                                        R.string.dub_badge_partial
+                                    },
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -354,7 +360,7 @@ internal fun LibrarySegmentedListRow(
                         color = scheme.outlineVariant.copy(alpha = 0.28f),
                     ),
                     modifier = Modifier
-                        .size(width = 48.dp, height = 46.dp)
+                        .size(width = 48.dp, height = 48.dp)
                         .expressiveSquish(minusInteraction, 0.88f)
                         .testTag("library_list_minus_one_${item.media.malId}"),
                 ) {
@@ -387,7 +393,7 @@ internal fun LibrarySegmentedListRow(
                         },
                     ),
                     modifier = Modifier
-                        .size(width = 48.dp, height = 46.dp)
+                        .size(width = 48.dp, height = 48.dp)
                         .expressiveSquish(plusInteraction, 0.88f)
                         .testTag("library_list_plus_one_${item.media.malId}"),
                 ) {

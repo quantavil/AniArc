@@ -4,6 +4,7 @@ import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.AnimeSeason
 import com.quantavil.aniarc.core.domain.model.HomeSection
+import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.repository.DetailExtrasRepository
@@ -202,30 +203,32 @@ class HomeCatalogLoader @Inject constructor(
 
         fun missingEnrichmentIds(
             bundle: CatalogFetchBundle,
-            knownEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
+            knownEnrichments: Map<Pair<String, MediaType>, AiringEnrichment>,
             mediaType: MediaType,
             limit: Int,
-        ): List<Int> = buildList {
+        ): List<Int> = buildList<MediaItem> {
             if (mediaType == MediaType.ANIME) {
-                bundle.seasonal?.getOrNull()?.forEach { add(it.malId) }
-                bundle.upcoming?.getOrNull()?.forEach { add(it.malId) }
-                bundle.airing?.getOrNull()?.forEach { add(it.malId) }
-                bundle.suggestedAnime?.getOrNull()?.forEach { add(it.malId) }
-                bundle.topAnime?.getOrNull()?.forEach { add(it.malId) }
-                bundle.popularAnime?.getOrNull()?.forEach { add(it.malId) }
+                bundle.seasonal?.getOrNull()?.let(::addAll)
+                bundle.upcoming?.getOrNull()?.let(::addAll)
+                bundle.airing?.getOrNull()?.let(::addAll)
+                bundle.suggestedAnime?.getOrNull()?.let(::addAll)
+                bundle.topAnime?.getOrNull()?.let(::addAll)
+                bundle.popularAnime?.getOrNull()?.let(::addAll)
             } else {
-                bundle.topManga?.getOrNull()?.forEach { add(it.malId) }
-                bundle.popularManga?.getOrNull()?.forEach { add(it.malId) }
+                bundle.topManga?.getOrNull()?.let(::addAll)
+                bundle.popularManga?.getOrNull()?.let(::addAll)
             }
             bundle.extraRankings.forEach { (spec, result) ->
                 if (spec.mediaType == mediaType) {
-                    result.getOrNull()?.forEach { add(it.malId) }
+                    result.getOrNull()?.let(::addAll)
                 }
             }
         }
             .asSequence()
+            .filter { it.malId > 0 }
+            .filter { (it.mediaKey to mediaType) !in knownEnrichments }
+            .map { it.malId }
             .distinct()
-            .filter { (it to mediaType) !in knownEnrichments }
             .take(limit)
             .toList()
     }

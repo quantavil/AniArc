@@ -1,9 +1,9 @@
 package com.quantavil.aniarc.feature.detail
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.DubStatus
-import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaKey
@@ -64,14 +64,15 @@ enum class VaLanguageFilter {
 @Immutable
 data class DetailUiState(
     val isLoading: Boolean = true,
-    val error: String? = null,
+    @StringRes val errorRes: Int? = null,
+    val isDetailStale: Boolean = false,
     val media: MediaItem? = null,
     val enrichment: AiringEnrichment? = null,
     val entry: UserEntry? = null,
     val relations: ImmutableList<MediaRelation> = persistentListOf(),
     val recommendations: ImmutableList<MediaItem> = persistentListOf(),
     val studios: ImmutableList<StudioRef> = persistentListOf(),
-    val enrichmentsMap: ImmutableMap<Pair<Int, MediaType>, AiringEnrichment> = persistentMapOf(),
+    val enrichmentsMap: ImmutableMap<Pair<String, MediaType>, AiringEnrichment> = persistentMapOf(),
     val broadcastInfo: String? = null,
     val sourceMaterial: String? = null,
     val serialization: String? = null,
@@ -90,33 +91,28 @@ data class DetailUiState(
     // Reviews
     val reviews: ImmutableList<MediaReview> = persistentListOf(),
     val isReviewsLoading: Boolean = false,
-    val reviewsError: String? = null,
+    @StringRes val reviewsError: Int? = null,
     val reviewsLoaded: Boolean = false,
     // Characters
     val characters: ImmutableList<MediaCharacter> = persistentListOf(),
     val isCharactersLoading: Boolean = false,
-    val charactersError: String? = null,
+    @StringRes val charactersError: Int? = null,
     val charactersLoaded: Boolean = false,
     // Score stats
     val scoreStats: MediaScoreStats? = null,
     val isScoreStatsLoading: Boolean = false,
-    val scoreStatsError: String? = null,
+    @StringRes val scoreStatsError: Int? = null,
     val scoreStatsLoaded: Boolean = false,
     // Videos
     val videos: ImmutableList<MediaVideo> = persistentListOf(),
     val isVideosLoading: Boolean = false,
-    val videosError: String? = null,
+    @StringRes val videosError: Int? = null,
     val videosLoaded: Boolean = false,
     // Themes
     val themes: MediaThemeSongs? = null,
     val isThemesLoading: Boolean = false,
-    val themesError: String? = null,
+    @StringRes val themesError: Int? = null,
     val themesLoaded: Boolean = false,
-    // External links
-    val externalLinks: ImmutableList<ExternalMediaLink> = persistentListOf(),
-    val isExternalLinksLoading: Boolean = false,
-    val externalLinksError: String? = null,
-    val externalLinksLoaded: Boolean = false,
     // Local UI state
     val isEditorOpen: Boolean = false,
     val isDeleteDialogOpen: Boolean = false,
@@ -134,5 +130,5 @@ sealed interface DetailEvent {
     data object AddedToLibrary : DetailEvent
     data object EntrySaved : DetailEvent
     data object EntryRestored : DetailEvent
-    data class Error(val message: String?) : DetailEvent
+    data object Error : DetailEvent
 }

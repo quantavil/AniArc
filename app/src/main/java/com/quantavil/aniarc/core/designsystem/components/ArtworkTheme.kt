@@ -1,6 +1,5 @@
 package com.quantavil.aniarc.core.designsystem.components
 
-import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -27,11 +26,11 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.core.designsystem.theme.LocalOledBlack
+import com.quantavil.aniarc.core.designsystem.theme.LocalReducedMotion
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.artworkColorScheme
 import com.quantavil.aniarc.core.designsystem.theme.lerpScheme
@@ -52,18 +51,7 @@ private val artworkSchemeCache = Cache.Builder<ArtworkSchemeKey, ColorScheme>()
 
 object ExpressiveMotion {
     @Composable
-    fun reducedMotion(): Boolean {
-        val context = LocalContext.current
-        return remember {
-            runCatching {
-                Settings.Global.getFloat(
-                    context.contentResolver,
-                    Settings.Global.ANIMATOR_DURATION_SCALE,
-                    1f,
-                ) == 0f
-            }.getOrDefault(false)
-        }
-    }
+    fun reducedMotion(): Boolean = LocalReducedMotion.current
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable

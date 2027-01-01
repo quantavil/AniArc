@@ -29,6 +29,15 @@
         <item quantity="one">%1$d pending</item>
         <item quantity="other">%1$d pending</item>
     </plurals>
+    <plurals name="settings_account_failed_sync">
+        <item quantity="one">%1$d failed</item>
+        <item quantity="other">%1$d failed</item>
+    </plurals>
+    <plurals name="settings_msg_retry_queued">
+        <item quantity="one">Retrying %1$d failed change…</item>
+        <item quantity="other">Retrying %1$d failed changes…</item>
+    </plurals>
+    <string name="settings_retry_failed">Retry Failed</string>
     <string name="settings_sync_now">Sync Now</string>
     <string name="settings_syncing">Syncing…</string>
     <string name="settings_sign_out">Sign Out</string>
@@ -163,16 +172,52 @@
     <string name="settings_import_backup_subtitle">Restore from a JSON backup</string>
     <string name="settings_check_updates">Check for Updates</string>
     <string name="settings_check_updates_subtitle">Current version %1$s</string>
+    <string name="settings_about_row_title">About AniArc</string>
+    <string name="settings_about_row_subtitle">Version, source, privacy, licenses</string>
     <string name="settings_update_available_title">Update Available: %1$s</string>
     <string name="settings_up_to_date_title">Up to Date</string>
     <string name="settings_up_to_date_message">You are running the latest version (%1$s).</string>
     <string name="settings_open_release">Open Release</string>
     <string name="settings_download_apk">Download APK</string>
 
+    <string name="settings_airing_notifications_blocked_subtitle">Notification permission is off</string>
+    <string name="settings_airing_notifications_rationale_title">Allow airing notifications</string>
+    <string name="settings_airing_notifications_rationale_message">AniArc needs notification permission to alert you when a currently watching anime airs a new episode. You can turn this off at any time in Settings.</string>
+    <string name="settings_airing_notifications_denied_title">Notifications are off</string>
+    <string name="settings_airing_notifications_denied_message">Airing notifications need permission to post alerts. You can allow notifications again or close this dialog and keep them off.</string>
+    <string name="settings_airing_notifications_blocked_title">Notifications are blocked</string>
+    <string name="settings_airing_notifications_blocked_message">Notification permission is disabled for AniArc. Open system settings to allow notifications, then return and turn on Airing Notifications.</string>
+    <string name="settings_airing_notifications_allow">Allow</string>
+    <string name="settings_airing_notifications_open_settings">Open Settings</string>
+
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s (build %2$d)</string>
+    <string name="about_tagline">Anime and manga tracking for MyAnimeList and AniList.</string>
+    <string name="about_license_summary">Free software under the GNU GPL v3.0 only.</string>
+    <string name="about_section_links">Links</string>
+    <string name="about_source_title">Source Code</string>
+    <string name="about_privacy_title">Privacy Policy</string>
+    <string name="about_privacy_subtitle">What AniArc accesses and stores on your device</string>
+    <string name="about_issues_title">Report an Issue</string>
+    <string name="about_issues_subtitle">GitHub issue tracker</string>
+    <string name="about_license_title">GNU General Public License v3.0</string>
+    <string name="about_license_subtitle">Full license text</string>
+    <string name="about_section_licenses">Third-Party Notices</string>
+    <string name="about_font_google_sans">Google Sans Flex</string>
+    <string name="about_font_shrikhand">Shrikhand</string>
+    <string name="about_font_ofl_subtitle">SIL Open Font License 1.1</string>
+    <string name="about_libraries_title">Open Source Libraries</string>
+    <string name="about_libraries_subtitle">Components used to build AniArc</string>
+    <string name="about_libraries_body">AniArc is built with open-source software:\n\n• AndroidX, Jetpack Compose, Material Components, Room, DataStore, WorkManager, Navigation, Glance (Apache-2.0)\n• Kotlin, kotlinx.coroutines, kotlinx.serialization, kotlinx.collections.immutable (Apache-2.0)\n• Hilt and Dagger (Apache-2.0)\n• Ktor and OkHttp (Apache-2.0)\n• Coil (Apache-2.0)\n• Google Tink (Apache-2.0)\n• Timber (Apache-2.0)\n• Telephoto, reorderable, cache4k (Apache-2.0)\n• Jsoup (MIT)\n\nFull license texts are available in each project\'s repository.</string>
+    <string name="about_license_load_error">Unable to load license text.</string>
+
     <string name="settings_sign_out_title">Sign out of AniArc?</string>
     <string name="settings_sign_out_message">This clears your MyAnimeList session, cancels background sync jobs, and removes local user entries from this device.</string>
     <string name="settings_sign_out_confirm">Sign Out</string>
 
+    <string name="settings_msg_anilist_connected">Connected to AniList as %1$s</string>
+    <string name="settings_msg_anilist_sign_in_failed">AniList sign-in failed: %1$s</string>
+    <string name="settings_msg_anilist_disconnected">Disconnected from AniList</string>
     <string name="settings_msg_synced">Sync complete</string>
     <string name="settings_msg_sync_failed">Sync failed: %1$s</string>
     <plurals name="settings_msg_enrichment_done">
@@ -195,6 +240,7 @@
     </plurals>
     <string name="settings_msg_backup_failed">Backup operation failed: %1$s</string>
     <string name="settings_msg_update_failed">Update check failed: %1$s</string>
+    <string name="settings_release_sha256">SHA-256: %1$s</string>
 
     <string name="widget_continue_description">Track and increment active anime and manga right from your home screen.</string>
     <string name="widget_continue_title">Continue Tracking</string>

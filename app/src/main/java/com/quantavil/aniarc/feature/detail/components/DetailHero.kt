@@ -140,7 +140,7 @@ internal fun DetailHeroHeader(
             MediaArtwork(
                 malId = media.malId,
                 imageUrl = heroImage,
-                contentDescription = displayTitle,
+                contentDescription = null,
                 coverAccentHex = enrichment?.coverAccentHex,
                 isHero = true,
                 contentScale = ContentScale.Crop,
@@ -289,6 +289,7 @@ internal fun DetailTopOverlayBar(
     onShare: () -> Unit,
     onOpenInMal: () -> Unit,
     modifier: Modifier = Modifier,
+    openInAniList: Boolean = false,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val barBg by animateColorAsState(
@@ -334,7 +335,7 @@ internal fun DetailTopOverlayBar(
                 contentColor = buttonContent,
             ),
             modifier = Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .clip(CircleShape),
         ) {
             Icon(
@@ -370,7 +371,7 @@ internal fun DetailTopOverlayBar(
                     contentColor = buttonContent,
                 ),
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .clip(CircleShape),
             ) {
                 Icon(
@@ -391,7 +392,13 @@ internal fun DetailTopOverlayBar(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.detail_open_in_mal)) },
+                    text = {
+                        Text(
+                            stringResource(
+                                if (openInAniList) R.string.detail_open_in_anilist else R.string.detail_open_in_mal,
+                            ),
+                        )
+                    },
                     leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
                     onClick = {
                         menuExpanded = false
@@ -411,7 +418,7 @@ internal fun DubStatusPill(
 ) {
     val (labelRes, icon) = when (dubStatus) {
         DubStatus.DUBBED -> R.string.detail_dub_sub_and_dub to Icons.Rounded.RecordVoiceOver
-        DubStatus.PARTIAL_DUB -> R.string.detail_dub_partial to Icons.Rounded.Headphones
+        DubStatus.PARTIAL_DUB -> R.string.dub_badge_partial to Icons.Rounded.Headphones
         DubStatus.SUB_ONLY -> R.string.detail_dub_sub_only to Icons.Rounded.Subtitles
         DubStatus.UNKNOWN -> return
     }

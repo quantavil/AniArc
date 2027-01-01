@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 internal const val EXPLORE_ARTWORK_POOL_LIMIT = 800
 
-internal fun MediaRepository.observeEntriesByType(): Flow<Pair<Map<Int, UserEntry>, Map<Int, UserEntry>>> = combine(
+internal fun MediaRepository.observeEntriesByType(): Flow<Pair<Map<String, UserEntry>, Map<String, UserEntry>>> = combine(
     observeAllEntriesMap(MediaType.ANIME),
     observeAllEntriesMap(MediaType.MANGA),
 ) { animeMap, mangaMap ->
@@ -47,10 +47,10 @@ internal class ExploreItemActions(
     private val _events = Channel<QuickAddEvent>(Channel.BUFFERED)
     val events: Flow<QuickAddEvent> = _events.receiveAsFlow()
 
-    private val pendingAdds: MutableSet<Pair<Int, MediaType>> = ConcurrentHashMap.newKeySet()
+    private val pendingAdds: MutableSet<Pair<String, MediaType>> = ConcurrentHashMap.newKeySet()
 
     fun quickAdd(media: MediaItem, titleLanguage: TitleLanguage) {
-        val key = media.malId to media.mediaType
+        val key = media.mediaKey to media.mediaType
         if (!pendingAdds.add(key)) return
         scope.launch {
             try {
@@ -58,7 +58,15 @@ internal class ExploreItemActions(
                 val result = mediaRepository.addToLibrary(media, ListStatus.PLANNING)
                 result
                     .onSuccess {
-                        _events.send(QuickAddEvent.AddedToLibrary(title, media.malId, media.mediaType))
+                        _events.send(
+                            QuickAddEvent.AddedToLibrary(
+                                title = title,
+                                malId = media.malId,
+                                mediaType = media.mediaType,
+                                mediaKey = media.mediaKey,
+                                anilistId = media.anilistId,
+                            ),
+                        )
                     }
                     .onFailure {
                         _events.send(QuickAddEvent.AddFailed(title))
@@ -72,13 +80,13 @@ internal class ExploreItemActions(
     fun enrichMissingItems(
         items: List<MediaItem>,
         type: MediaType,
-        currentEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
+        currentEnrichments: Map<Pair<String, MediaType>, AiringEnrichment>,
     ) {
         val missingIds = items
             .asSequence()
-            .filter { it.mediaType == type }
+            .filter { it.mediaType == type && it.malId > 0 }
+            .filter { item -> (item.mediaKey to type) !in currentEnrichments }
             .map { it.malId }
-            .filter { id -> (id to type) !in currentEnrichments }
             .distinct()
             .take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
             .toList()

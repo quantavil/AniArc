@@ -6,9 +6,9 @@ import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.PermanentSyncException
-import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
-import com.quantavil.aniarc.core.security.TokenStore
+import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
+import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -21,11 +21,10 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -41,9 +40,9 @@ import javax.inject.Singleton
  * Full-featured AniList GraphQL client for authenticated user list sync, mutations,
  * catalog discovery, and media detail lookups.
  *
- * Uses [TokenStore] directly (with injectable lambdas for tests) to stay decoupled from
- * auth flow implementations. Always forwards `X-RateLimit-*` and `Retry-After` headers
- * to [TokenBucketRateLimiter] and treats non-empty GraphQL `errors` as failures.
+ * Token reads and session expiry delegate to [AniListAuthManager]. Always forwards
+ * `X-RateLimit-*` and `Retry-After` headers to [TokenBucketRateLimiter] and treats
+ * non-empty GraphQL `errors` as failures.
  */
 @Singleton
 class AniListGraphQlClient internal constructor(
@@ -55,13 +54,15 @@ class AniListGraphQlClient internal constructor(
     private val delayFn: suspend (Long) -> Unit,
     private val tokenProvider: suspend () -> String?,
     private val onUnauthorized: suspend () -> Unit,
+    private val allowNsfwProvider: suspend () -> Boolean = { true },
 ) {
     @Inject
     constructor(
         @BaseHttpClient httpClient: HttpClient,
         rateLimiter: TokenBucketRateLimiter,
         json: Json,
-        tokenStore: TokenStore,
+        authManager: AniListAuthManager,
+        preferencesRepository: PreferencesRepository,
     ) : this(
         httpClient = httpClient,
         rateLimiter = rateLimiter,
@@ -69,12 +70,13 @@ class AniListGraphQlClient internal constructor(
         endpoint = AniListEnrichmentClient.GRAPHQL_ENDPOINT,
         clockMs = { System.currentTimeMillis() },
         delayFn = { ms -> delay(ms) },
-        tokenProvider = { tokenStore.readTokens(TrackerProvider.ANILIST.id)?.accessToken },
-        onUnauthorized = { tokenStore.clearTokens(TrackerProvider.ANILIST.id) },
+        tokenProvider = { authManager.getAccessToken() },
+        onUnauthorized = { authManager.expireSession() },
+        allowNsfwProvider = {
+            preferencesRepository.currentPreferences?.allowNsfw
+                ?: preferencesRepository.preferences.first().allowNsfw
+        },
     )
-
-    private val _sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val sessionExpired: Flow<Unit> = _sessionExpired.asSharedFlow()
 
     suspend fun fetchCurrentUser(): AniListViewerResult {
         val data = execute<AniListViewerData>(
@@ -166,9 +168,11 @@ class AniListGraphQlClient internal constructor(
         limit: Int = DEFAULT_SEARCH_LIMIT,
         page: Int = 1,
     ): List<MediaItem> {
+        val allowNsfw = allowNsfwProvider()
         val variables = buildJsonObject {
             put("search", query)
             put("type", type.name)
+            if (!allowNsfw) put("isAdult", false)
             put("page", page.coerceAtLeast(1))
             put("perPage", limit.coerceIn(1, MAX_PAGE_SIZE))
         }
@@ -188,9 +192,11 @@ class AniListGraphQlClient internal constructor(
         season: String,
         limit: Int = MAX_PAGE_SIZE,
     ): List<MediaItem> {
+        val allowNsfw = allowNsfwProvider()
         val variables = buildJsonObject {
             put("season", season.trim().uppercase(Locale.ROOT))
             put("seasonYear", year)
+            if (!allowNsfw) put("isAdult", false)
             put("page", 1)
             put("perPage", limit.coerceIn(1, MAX_PAGE_SIZE))
         }
@@ -259,24 +265,35 @@ class AniListGraphQlClient internal constructor(
         }
         put("repeat", entry.repeatCount.coerceAtLeast(0))
         put("private", isPrivate)
-        entry.notes?.takeIf { it.isNotBlank() }?.let { put("notes", it) }
-        AniListMappers.parseFuzzyDate(entry.startDate)?.let { start ->
+        val notes = entry.notes?.takeIf { it.isNotBlank() }
+        if (notes != null) {
+            put("notes", notes)
+        } else {
+            put("notes", JsonNull)
+        }
+        val start = AniListMappers.parseFuzzyDate(entry.startDate)
+        if (start != null) {
             putJsonObject("startedAt") {
                 put("year", start.year)
                 put("month", start.month)
                 put("day", start.day)
             }
+        } else {
+            put("startedAt", JsonNull)
         }
-        AniListMappers.parseFuzzyDate(entry.finishDate)?.let { finish ->
+        val finish = AniListMappers.parseFuzzyDate(entry.finishDate)
+        if (finish != null) {
             putJsonObject("completedAt") {
                 put("year", finish.year)
                 put("month", finish.month)
                 put("day", finish.day)
             }
+        } else {
+            put("completedAt", JsonNull)
         }
     }
 
-    private fun buildRankingVariables(
+    private suspend fun buildRankingVariables(
         type: MediaType,
         rankingType: String,
         limit: Int,
@@ -295,8 +312,10 @@ class AniListGraphQlClient internal constructor(
             else -> null
         }
         val formatFilter = RANKING_FORMAT_MAP[normalized]
+        val allowNsfw = allowNsfwProvider()
         return buildJsonObject {
             put("type", type.name)
+            if (!allowNsfw) put("isAdult", false)
             put("page", 1)
             put("perPage", limit.coerceIn(1, MAX_PAGE_SIZE))
             putJsonArray("sort") { add(JsonPrimitive(sortKey)) }
@@ -362,14 +381,14 @@ class AniListGraphQlClient internal constructor(
         return when {
             statusCode == HttpStatusCode.Unauthorized.value -> {
                 onUnauthorized()
-                _sessionExpired.tryEmit(Unit)
-                throw AuthRequiredException("AniList session expired (HTTP 401)")
+                failUnauthorized()
             }
 
             statusCode == HttpStatusCode.TooManyRequests.value -> {
                 val backoffMs = AniListEnrichmentClient.parseRetryAfterMs(
                     headerValue = response.headers[HttpHeaders.RetryAfter],
                     attempt = attempt,
+                    nowMs = clockMs(),
                 )
                 rateLimiter.recordRetryAfter(backoffMs)
                 retryOrThrow(attempt, backoffMs, "AniList rate limited (HTTP 429)")
@@ -377,10 +396,7 @@ class AniListGraphQlClient internal constructor(
 
             statusCode in PERMANENT_CLIENT_ERROR_CODES && isMutation -> {
                 val detail = response.bodyAsText().take(MAX_ERROR_BODY_CHARS)
-                throw PermanentSyncException(
-                    statusCode = statusCode,
-                    message = "AniList mutation rejected (HTTP $statusCode): $detail",
-                )
+                failMutationRejected(statusCode, detail)
             }
 
             statusCode in SERVER_ERROR_RANGE -> {
@@ -392,12 +408,21 @@ class AniListGraphQlClient internal constructor(
             }
 
             !response.status.isSuccess() -> {
-                error("AniList request failed (HTTP $statusCode)")
+                failRequest(statusCode)
             }
 
             else -> decodeGraphQlBody(response.bodyAsText())
         }
     }
+
+    private fun failUnauthorized(): Nothing = throw AuthRequiredException("AniList session expired (HTTP 401)")
+
+    private fun failMutationRejected(statusCode: Int, detail: String): Nothing = throw PermanentSyncException(
+        statusCode = statusCode,
+        message = "AniList mutation rejected (HTTP $statusCode): $detail",
+    )
+
+    private fun failRequest(statusCode: Int): Nothing = throw IOException("AniList request failed (HTTP $statusCode)")
 
     private suspend fun <T> retryOrThrow(
         attempt: Int,
@@ -412,13 +437,21 @@ class AniListGraphQlClient internal constructor(
     }
 
     private inline fun <reified T> decodeGraphQlBody(body: String): T {
-        val parsed = json.decodeFromString<AniListTrackerResponse<T>>(body)
+        val parsed = decodeResponse<T>(body)
         if (!parsed.errors.isNullOrEmpty()) {
             val message = parsed.errors.firstNotNullOfOrNull { it.message } ?: "Unknown GraphQL error"
-            throw IOException("AniList GraphQL error: $message")
+            failGraphQl("AniList GraphQL error: $message")
         }
-        return parsed.data ?: throw IOException("AniList GraphQL response contained no data")
+        return parsed.data ?: failGraphQl("AniList GraphQL response contained no data")
     }
+
+    private inline fun <reified T> decodeResponse(body: String): AniListTrackerResponse<T> = try {
+        json.decodeFromString<AniListTrackerResponse<T>>(body)
+    } catch (e: IllegalArgumentException) {
+        throw IOException("Malformed AniList response", e)
+    }
+
+    private fun failGraphQl(message: String): Nothing = throw IOException(message)
 
     companion object {
         private const val MAX_RETRIES = 3
@@ -597,9 +630,15 @@ class AniListGraphQlClient internal constructor(
         """.trimIndent()
 
         private val SEARCH_MEDIA_QUERY = """
-            query (${'$'}search: String, ${'$'}type: MediaType, ${'$'}page: Int, ${'$'}perPage: Int) {
+            query (
+              ${'$'}search: String,
+              ${'$'}type: MediaType,
+              ${'$'}isAdult: Boolean,
+              ${'$'}page: Int,
+              ${'$'}perPage: Int
+            ) {
               Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                media(search: ${'$'}search, type: ${'$'}type) {
+                media(search: ${'$'}search, type: ${'$'}type, isAdult: ${'$'}isAdult) {
                   $MEDIA_FIELDS
                 }
               }
@@ -607,9 +646,21 @@ class AniListGraphQlClient internal constructor(
         """.trimIndent()
 
         private val SEASONAL_ANIME_QUERY = """
-            query (${'$'}season: MediaSeason, ${'$'}seasonYear: Int, ${'$'}page: Int, ${'$'}perPage: Int) {
+            query (
+              ${'$'}season: MediaSeason,
+              ${'$'}seasonYear: Int,
+              ${'$'}isAdult: Boolean,
+              ${'$'}page: Int,
+              ${'$'}perPage: Int
+            ) {
               Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                media(season: ${'$'}season, seasonYear: ${'$'}seasonYear, type: ANIME, sort: POPULARITY_DESC) {
+                media(
+                  season: ${'$'}season,
+                  seasonYear: ${'$'}seasonYear,
+                  type: ANIME,
+                  isAdult: ${'$'}isAdult,
+                  sort: POPULARITY_DESC
+                ) {
                   $MEDIA_FIELDS
                 }
               }
@@ -619,6 +670,7 @@ class AniListGraphQlClient internal constructor(
         private val RANKINGS_QUERY = """
             query (
               ${'$'}type: MediaType,
+              ${'$'}isAdult: Boolean,
               ${'$'}page: Int,
               ${'$'}perPage: Int,
               ${'$'}sort: [MediaSort],
@@ -626,7 +678,13 @@ class AniListGraphQlClient internal constructor(
               ${'$'}format: MediaFormat
             ) {
               Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                media(type: ${'$'}type, sort: ${'$'}sort, status: ${'$'}status, format: ${'$'}format) {
+                media(
+                  type: ${'$'}type,
+                  isAdult: ${'$'}isAdult,
+                  sort: ${'$'}sort,
+                  status: ${'$'}status,
+                  format: ${'$'}format
+                ) {
                   $MEDIA_FIELDS
                 }
               }

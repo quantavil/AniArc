@@ -3,7 +3,6 @@ package com.quantavil.aniarc.core.domain.fake
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubIndex
 import com.quantavil.aniarc.core.domain.model.DubLanguage
-import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
 import com.quantavil.aniarc.core.domain.model.GenreCategory
 import com.quantavil.aniarc.core.domain.model.GenreMediaPage
 import com.quantavil.aniarc.core.domain.model.MalEntityDetail
@@ -343,18 +342,6 @@ object FakeDetailExtras {
                 openings = listOf("\"Opening Theme\" (Demo Track)"),
                 endings = listOf("\"Ending Theme\" (Demo Track)"),
             )
-        }
-    }
-
-    fun externalLinksFor(malId: Int, mediaType: MediaType): List<ExternalMediaLink> {
-        val segment = if (mediaType == MediaType.ANIME) "anime" else "manga"
-        return buildList {
-            add(ExternalMediaLink("MyAnimeList", "https://myanimelist.net/$segment/$malId"))
-            add(ExternalMediaLink("Official Site", "https://myanimelist.net/$segment/$malId"))
-            if (mediaType == MediaType.ANIME) {
-                add(ExternalMediaLink("Crunchyroll", "https://www.crunchyroll.com/"))
-            }
-            add(ExternalMediaLink("Wikipedia", "https://en.wikipedia.org/"))
         }
     }
 

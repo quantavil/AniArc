@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.theme.LocalOledBlack
+import com.quantavil.aniarc.core.designsystem.theme.LocalTabActive
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.StatusOnVibrantColor
 import com.quantavil.aniarc.core.designsystem.theme.artworkColorScheme
@@ -158,7 +159,7 @@ fun ExpressivePageHeader(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onBackClick: (() -> Unit)? = null,
-    backContentDescription: String = "Back",
+    backContentDescription: String? = null,
     trailing: @Composable () -> Unit = {},
 ) {
     Column(
@@ -174,7 +175,7 @@ fun ExpressivePageHeader(
             ) {
                 ExpressiveBackButton(
                     onClick = onBackClick,
-                    contentDescription = backContentDescription,
+                    contentDescription = backContentDescription ?: stringResource(R.string.action_back),
                 )
                 Spacer(Modifier.weight(1f))
                 trailing()
@@ -489,7 +490,8 @@ fun EmptyStateCookieBadge(
     icon: ImageVector,
     modifier: Modifier = Modifier,
 ) {
-    val turn = if (ExpressiveMotion.reducedMotion()) {
+    val tabActive = LocalTabActive.current
+    val turn = if (ExpressiveMotion.reducedMotion() || !tabActive) {
         null
     } else {
         rememberInfiniteTransition(label = "emptyCookieSpin").animateFloat(

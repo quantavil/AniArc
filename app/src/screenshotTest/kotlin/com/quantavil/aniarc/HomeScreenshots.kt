@@ -22,26 +22,26 @@ private fun buildHomeFixtureState(): HomeUiState {
     val allMedia = SeedFixtures.seedMediaItems()
     val allEntries = SeedFixtures.seedUserEntries()
     val allEnrichments = SeedFixtures.seedEnrichments()
-    val entriesByAnime = allEntries.filter { it.mediaType == MediaType.ANIME }.associateBy { it.malId }
-    val entriesByManga = allEntries.filter { it.mediaType == MediaType.MANGA }.associateBy { it.malId }
-    val enrichByKey = allEnrichments.associateBy { it.malId to it.mediaType }
+    val entriesByAnime = allEntries.filter { it.mediaType == MediaType.ANIME }.associateBy { it.mediaKey }
+    val entriesByManga = allEntries.filter { it.mediaType == MediaType.MANGA }.associateBy { it.mediaKey }
+    val enrichByKey = allEnrichments.associateBy { it.mediaKey to it.mediaType }
 
     val libraryItems = allMedia.mapNotNull { media ->
         val entry = when (media.mediaType) {
-            MediaType.ANIME -> entriesByAnime[media.malId]
-            MediaType.MANGA -> entriesByManga[media.malId]
+            MediaType.ANIME -> entriesByAnime[media.mediaKey]
+            MediaType.MANGA -> entriesByManga[media.mediaKey]
         } ?: return@mapNotNull null
         LibraryItem(
             media = media,
             entry = entry,
-            enrichment = enrichByKey[media.malId to media.mediaType],
+            enrichment = enrichByKey[media.mediaKey to media.mediaType],
         )
     }
 
     val animeMedia = allMedia.filter { it.mediaType == MediaType.ANIME }
     val mangaMedia = allMedia.filter { it.mediaType == MediaType.MANGA }
     val airingCatalogItems = animeMedia
-        .filter { enrichByKey[it.malId to MediaType.ANIME]?.nextEpisodeNumber != null }
+        .filter { enrichByKey[it.mediaKey to MediaType.ANIME]?.nextEpisodeNumber != null }
         .ifEmpty { animeMedia.filter { it.airingStatus == "currently_airing" } }
         .take(5)
     val suggestedAnimeItems = animeMedia
@@ -60,14 +60,16 @@ private fun buildHomeFixtureState(): HomeUiState {
         .take(10)
 
     val heroItems = animeMedia
-        .filter { enrichByKey[it.malId to MediaType.ANIME]?.coverAccentHex != null }
+        .filter { enrichByKey[it.mediaKey to MediaType.ANIME]?.coverAccentHex != null }
         .take(5)
         .map { media ->
-            val enrich = enrichByKey[media.malId to MediaType.ANIME]
-            val entry = entriesByAnime[media.malId]
+            val enrich = enrichByKey[media.mediaKey to MediaType.ANIME]
+            val entry = entriesByAnime[media.mediaKey]
             HeroBannerItem(
                 malId = media.malId,
                 mediaType = MediaType.ANIME,
+                mediaKey = media.mediaKey,
+                anilistId = media.anilistId,
                 title = media.displayTitle(TitleLanguage.ENGLISH),
                 bannerUrl = enrich?.bannerUrl,
                 posterUrl = enrich?.hdCoverUrl ?: media.posterUrl,
@@ -104,8 +106,8 @@ private fun buildHomeFixtureState(): HomeUiState {
             it == HomeSection.TOP_ANIME || it == HomeSection.TOP_MANGA
         }.toImmutableSet(),
         sectionOrder = HomeSection.entries.toImmutableList(),
-        entriesByAnimeId = entriesByAnime.toImmutableMap(),
-        entriesByMangaId = entriesByManga.toImmutableMap(),
+        entriesByAnimeKey = entriesByAnime.toImmutableMap(),
+        entriesByMangaKey = entriesByManga.toImmutableMap(),
         enrichmentsByKey = enrichByKey.toImmutableMap(),
         username = "Quantavil",
         avatarUrl = null,
@@ -125,7 +127,7 @@ private fun HomePreview(
         HomeScreenContent(
             uiState = buildHomeFixtureState(),
             onRefresh = {},
-            onOpenDetail = { _, _ -> },
+            onOpenDetail = { _, _, _, _ -> },
             onOpenSettings = {},
             onCustomizeHome = {},
             onOpenExplore = {},

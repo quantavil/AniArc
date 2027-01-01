@@ -87,6 +87,7 @@ import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.NewsArticle
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import java.util.Locale
 
 private const val HERO_GONE = 100_000f
@@ -99,7 +100,7 @@ private enum class HomeHelp {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomeScreen(
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     onOpenSettings: () -> Unit,
     onCustomizeHome: () -> Unit,
     onOpenExplore: () -> Unit,
@@ -175,7 +176,7 @@ fun HomeScreen(
 internal fun HomeScreenContent(
     uiState: HomeUiState,
     onRefresh: () -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     onOpenSettings: () -> Unit,
     onCustomizeHome: () -> Unit,
     onOpenExplore: () -> Unit,
@@ -451,10 +452,10 @@ internal fun HomeScreenContent(
                                     mediaType = mediaType,
                                     titleLanguage = uiState.titleLanguage,
                                     enrichmentLookup = enrichmentLookup,
-                                    entriesById = if (mediaType == MediaType.ANIME) {
-                                        uiState.entriesByAnimeId
+                                    entriesByKey = if (mediaType == MediaType.ANIME) {
+                                        uiState.entriesByAnimeKey
                                     } else {
-                                        uiState.entriesByMangaId
+                                        uiState.entriesByMangaKey
                                     },
                                     topPadding = if (isFirst) 12.dp else 32.dp,
                                     onActionClick = onActionClick,
@@ -489,7 +490,12 @@ internal fun HomeScreenContent(
                                                 fadeWithArtworkGlow = isFirst,
                                                 loadingTrailerMalId = uiState.loadingTrailerMalId,
                                                 onDetailsClick = { item ->
-                                                    onOpenDetail(item.malId, item.mediaType)
+                                                    onOpenDetail(
+                                                        item.malId,
+                                                        item.mediaType,
+                                                        item.mediaKey.takeIf { it.isNotBlank() },
+                                                        item.anilistId,
+                                                    )
                                                 },
                                                 onTrailerClick = onTrailerClick,
                                                 modifier = Modifier.testTag("home_hero_carousel"),
@@ -610,10 +616,10 @@ internal fun HomeScreenContent(
                                             ) {
                                                 items(
                                                     items = uiState.airingCatalogItems,
-                                                    key = { "airing_${it.malId}" },
+                                                    key = { "airing_${it.mediaKey}_${it.mediaType}" },
                                                     contentType = { "airing_card" },
                                                 ) { media ->
-                                                    val enrichment = enrichmentLookup[media.malId, MediaType.ANIME]
+                                                    val enrichment = enrichmentLookup[media.mediaKey, media.mediaType]
                                                     LandscapeBannerCard(
                                                         malId = media.malId,
                                                         title = media.displayTitle(uiState.titleLanguage),
@@ -626,7 +632,12 @@ internal fun HomeScreenContent(
                                                         nextAiringAtEpochSec = enrichment?.nextAiringAtEpochSec,
                                                         subtitle = formatAiringMeta(media),
                                                         onClick = {
-                                                            onOpenDetail(media.malId, media.mediaType)
+                                                            onOpenDetail(
+                                                                media.malId,
+                                                                media.mediaType,
+                                                                media.mediaKey,
+                                                                media.anilistId,
+                                                            )
                                                         },
                                                         modifier = Modifier.width(LANDSCAPE_CARD_WIDTH),
                                                     )

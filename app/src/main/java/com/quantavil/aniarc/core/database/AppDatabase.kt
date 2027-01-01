@@ -7,9 +7,11 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.quantavil.aniarc.core.database.dao.EnrichmentDao
 import com.quantavil.aniarc.core.database.dao.MediaDao
+import com.quantavil.aniarc.core.database.dao.MediaDetailDao
 import com.quantavil.aniarc.core.database.dao.RelationDao
 import com.quantavil.aniarc.core.database.dao.UserEntryDao
 import com.quantavil.aniarc.core.database.entity.EnrichmentEntity
+import com.quantavil.aniarc.core.database.entity.MediaDetailEntity
 import com.quantavil.aniarc.core.database.entity.MediaEntity
 import com.quantavil.aniarc.core.database.entity.RelationEntity
 import com.quantavil.aniarc.core.database.entity.UserEntryEntity
@@ -20,13 +22,15 @@ import com.quantavil.aniarc.core.database.entity.UserEntryEntity
         UserEntryEntity::class,
         EnrichmentEntity::class,
         RelationEntity::class,
+        MediaDetailEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(DatabaseConverters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun mediaDao(): MediaDao
+    abstract fun mediaDetailDao(): MediaDetailDao
     abstract fun userEntryDao(): UserEntryDao
     abstract fun enrichmentDao(): EnrichmentDao
     abstract fun relationDao(): RelationDao
@@ -45,6 +49,41 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_2_3: Migration = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE media_relations ADD COLUMN meanScore REAL")
+            }
+        }
+
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE user_entries ADD COLUMN failedDelete INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `media_details` (
+                        `mediaKey` TEXT NOT NULL,
+                        `mediaType` TEXT NOT NULL,
+                        `studiosIdsCsv` TEXT NOT NULL,
+                        `studiosNamesCsv` TEXT NOT NULL,
+                        `broadcastInfo` TEXT,
+                        `sourceMaterial` TEXT,
+                        `serialization` TEXT,
+                        `startDate` TEXT,
+                        `endDate` TEXT,
+                        `numScoringUsers` INTEGER,
+                        `ageRating` TEXT,
+                        `background` TEXT,
+                        `picturesCsv` TEXT NOT NULL,
+                        `recommendationKeysCsv` TEXT NOT NULL,
+                        `scoreWatching` INTEGER,
+                        `scoreCompleted` INTEGER,
+                        `scoreOnHold` INTEGER,
+                        `scoreDropped` INTEGER,
+                        `scorePlanToWatch` INTEGER,
+                        `scoreTotal` INTEGER,
+                        `scoreBucketsCsv` TEXT,
+                        `cachedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`mediaKey`, `mediaType`)
+                    )
+                    """.trimIndent(),
+                )
             }
         }
 

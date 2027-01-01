@@ -5,7 +5,6 @@ import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubIndex
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.DubStatus
-import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
 import com.quantavil.aniarc.core.domain.model.GenreCategory
 import com.quantavil.aniarc.core.domain.model.GenreMediaPage
 import com.quantavil.aniarc.core.domain.model.MalEntityDetail
@@ -70,12 +69,6 @@ class DefaultDetailExtrasRepository @Inject constructor(
         mediaType: MediaType,
         forceRefresh: Boolean,
     ): Result<MediaThemeSongs> = jikanApiClient.fetchThemes(malId, forceRefresh = forceRefresh)
-
-    override suspend fun fetchExternalLinks(
-        malId: Int,
-        type: MediaType,
-        forceRefresh: Boolean,
-    ): Result<List<ExternalMediaLink>> = jikanApiClient.fetchExternalLinks(malId, type, forceRefresh = forceRefresh)
 
     override suspend fun fetchTopOna(
         limit: Int,
@@ -172,6 +165,6 @@ class DefaultDubRepository @Inject constructor(
         confidence: DubConfidence,
     ): DubStatus {
         dubInfoClient.ensureLoaded(language, confidence)
-        return dubInfoClient.dubIndex.value.statusFor(malId, type)
+        return dubInfoClient.dubIndex.value.statusFor(malId, type, language, confidence)
     }
 }

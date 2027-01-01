@@ -22,11 +22,11 @@ and sync your list live with dynamic artwork, countdowns, and personal stats.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/home.png" width="180" alt="Home"><br><sub>Home</sub></td>
-    <td align="center"><img src="docs/screenshots/library.png" width="180" alt="Library"><br><sub>Library</sub></td>
-    <td align="center"><img src="docs/screenshots/explore.png" width="180" alt="Explore"><br><sub>Explore</sub></td>
-    <td align="center"><img src="docs/screenshots/detail.png" width="180" alt="Title detail"><br><sub>Title detail</sub></td>
-    <td align="center"><img src="docs/screenshots/stats.png" width="180" alt="Stats"><br><sub>Stats</sub></td>
+    <td align="center"><img src="docs/screenshots/home.webp" width="180" alt="Home"><br><sub>Home</sub></td>
+    <td align="center"><img src="docs/screenshots/library.webp" width="180" alt="Library"><br><sub>Library</sub></td>
+    <td align="center"><img src="docs/screenshots/explore.webp" width="180" alt="Explore"><br><sub>Explore</sub></td>
+    <td align="center"><img src="docs/screenshots/detail.webp" width="180" alt="Title detail"><br><sub>Title detail</sub></td>
+    <td align="center"><img src="docs/screenshots/stats.webp" width="180" alt="Stats"><br><sub>Stats</sub></td>
   </tr>
 </table>
 
@@ -36,7 +36,7 @@ and sync your list live with dynamic artwork, countdowns, and personal stats.
 - A Home screen with a full-bleed hero carousel blending **Top Airing** and **Top Upcoming** anime, airing countdowns, news, recommendations, and 17+ Anime & Manga ranking rails
 - Toggle and drag-reorder all 24 Home sections in **Settings > Home Feed**
 - "Can't decide?" and "Short on time?" pickers that shuffle a card deck or match what fits the minutes you have
-- Browse **Home**, **Explore**, **Rankings**, **Seasonal Charts**, **Genres**, **Detail pages**, and **News** right away in **Guest mode** — tap **Skip for now** on launch
+- Browse **Home**, **Explore**, **Rankings**, **Seasonal Charts**, **Genres**, **Detail pages**, and **News** right away in **Guest mode** (with the build's `MAL_CLIENT_ID` configured) — tap **Skip for now** on launch
 
 **Track**
 - Dual tracker support for **MyAnimeList** (OAuth2 PKCE) and **AniList** (Implicit Grant OAuth) with encrypted on-device tokens via Android Keystore-backed Tink
@@ -55,7 +55,7 @@ and sync your list live with dynamic artwork, countdowns, and personal stats.
 
 **Stats & Feel**
 - KPI summary cards, Watching/Reading breakdowns (`Count` or `Days`), interactive score histogram, "You vs MAL" taste insights, Genres radar, Formats donut, release era timeline, and top studios/authors
-- JSON backup and restore for your preferences and cached library
+- JSON backup and restore for your preferences and cached library (imports stay local until you edit an entry and do not push over your live tracker list)
 - Material 3 Expressive design with System / Light / Dark / OLED black themes and dynamic wallpaper colors on Android 12+
 - Adaptive + legacy PNG launcher icons ready for modern launchers and app stores like **Orion Store**
 
@@ -76,6 +76,7 @@ You need Android Studio (or JDK 17 and the Android SDK) and a free [MyAnimeList 
 ```bash
 git clone https://github.com/quantavil/AniArc.git
 cd AniArc
+git config core.hooksPath .githooks
 echo "MAL_CLIENT_ID=your_client_id_here" >> local.properties
 # Optional: enable AniList tracking
 echo "ANILIST_CLIENT_ID=your_anilist_client_id_here" >> local.properties
@@ -83,6 +84,12 @@ echo "ANILIST_CLIENT_ID=your_anilist_client_id_here" >> local.properties
 ```
 
 Without a Client ID, the app still builds and supports News and Genres browsing via MAL News RSS and Tenrai/Jikan; MAL catalog search, rankings, seasonal charts, and list sync require `MAL_CLIENT_ID`, and AniList sign-in requires `ANILIST_CLIENT_ID`.
+
+## Privacy & limitations
+
+- **Local-only data:** Your library, search history, and preferences are stored on-device in Room and DataStore. OAuth tokens are encrypted with Tink using an Android Keystore-backed master key. Nothing is sent to an AniArc server; there is no AniArc account, analytics, or advertising SDK. See [PRIVACY.md](PRIVACY.md) for the full data-flow summary.
+- **Guest mode requires a configured Client ID:** Public MyAnimeList catalog calls use `X-MAL-CLIENT-ID`, so a source build without `MAL_CLIENT_ID` only supports News, Genres, and supplemental Jikan/Tenrai content.
+- **No live sync in Guest mode:** Sign in to MyAnimeList or AniList to sync list changes. Imported backups remain local (`SYNCED`) and are never pushed automatically.
 
 ## Tech stack
 
@@ -92,14 +99,14 @@ Without a Client ID, the app still builds and supports News and Genres browsing 
 | Language & Build | Kotlin `2.4.21`, AGP `9.5.3`, KSP `2.3.16`, Gradle version catalog |
 | Architecture | Single-module UDF (`Room Flow -> Repository -> StateFlow -> Compose`), Hilt, online-first live sync |
 | Networking & Cache | Ktor Client `3.6.3` (OkHttp), `kotlinx.serialization`, Jsoup, `cache4k`, Coil 3 |
-| Storage & Security | Room `2.8.5` (v4 multi-tracker schema), DataStore, Google Tink AEAD (Android Keystore) |
+| Storage & Security | Room `2.8.5` (v5 multi-tracker schema with persisted detail cache), DataStore, Google Tink AEAD (Android Keystore) |
 | Background & Widget | WorkManager `2.12.0`, Jetpack Glance `1.2.0` |
 
 Architecture notes, signing setup, and engineering rules live in [AGENTS.md](AGENTS.md) and [DESIGN.md](DESIGN.md).
 
 ## License
 
-AniArc is free software licensed under the [GNU General Public License v3.0](LICENSE) (`GPL-3.0-or-later`).
+AniArc is free software licensed under the [GNU General Public License v3.0](LICENSE) (`GPL-3.0-only`).
 
 ## Acknowledgments
 

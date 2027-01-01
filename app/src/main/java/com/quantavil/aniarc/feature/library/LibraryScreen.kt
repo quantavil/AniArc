@@ -67,11 +67,12 @@ import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LibraryScreen(
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     isActive: Boolean = true,
@@ -268,7 +269,7 @@ fun LibraryScreen(
                             else -> {
                                 items(
                                     items = uiState.filteredItems,
-                                    key = { "${it.media.mediaType}_${it.media.malId}" },
+                                    key = { "${it.media.mediaType}_${it.media.mediaKey}" },
                                     contentType = { "grid_card" },
                                 ) { item ->
                                     LibraryPosterGridCard(
@@ -276,7 +277,14 @@ fun LibraryScreen(
                                         titleLanguage = uiState.titleLanguage,
                                         badgeConfig = uiState.badgeConfig,
                                         dubStatus = uiState.dubIndex.statusFor(item.media.malId, item.media.mediaType),
-                                        onClick = { onOpenDetail(item.media.malId, item.media.mediaType) },
+                                        onClick = {
+                                            onOpenDetail(
+                                                item.media.malId,
+                                                item.media.mediaType,
+                                                item.media.mediaKey,
+                                                item.media.anilistId,
+                                            )
+                                        },
                                         onLongClick = { quickActionItem = item },
                                         onDecrement = {
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -287,7 +295,7 @@ fun LibraryScreen(
                                             viewModel.incrementProgress(item)
                                         },
                                         modifier = Modifier
-                                            .testTag("library_card_${item.media.mediaType}_${item.media.malId}"),
+                                            .testTag("library_card_${item.media.mediaType}_${item.media.mediaKey}"),
                                     )
                                 }
                             }
@@ -360,7 +368,7 @@ fun LibraryScreen(
                             else -> {
                                 itemsIndexed(
                                     items = uiState.filteredItems,
-                                    key = { _, it -> "${it.media.mediaType}_${it.media.malId}" },
+                                    key = { _, item -> "${item.media.mediaType}_${item.media.mediaKey}" },
                                     contentType = { _, _ -> "list_row" },
                                 ) { index, item ->
                                     LibrarySegmentedListRow(
@@ -370,7 +378,14 @@ fun LibraryScreen(
                                         titleLanguage = uiState.titleLanguage,
                                         badgeConfig = uiState.badgeConfig,
                                         dubStatus = uiState.dubIndex.statusFor(item.media.malId, item.media.mediaType),
-                                        onClick = { onOpenDetail(item.media.malId, item.media.mediaType) },
+                                        onClick = {
+                                            onOpenDetail(
+                                                item.media.malId,
+                                                item.media.mediaType,
+                                                item.media.mediaKey,
+                                                item.media.anilistId,
+                                            )
+                                        },
                                         onLongClick = { quickActionItem = item },
                                         onDecrement = {
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -391,7 +406,7 @@ fun LibraryScreen(
                                         modifier = Modifier
                                             .padding(horizontal = 16.dp)
                                             .padding(top = if (index == 0) 4.dp else ListItemDefaults.SegmentedGap)
-                                            .testTag("library_card_${item.media.mediaType}_${item.media.malId}"),
+                                            .testTag("library_card_${item.media.mediaType}_${item.media.mediaKey}"),
                                     )
                                 }
                             }
@@ -441,7 +456,12 @@ fun LibraryScreen(
             },
             onOpenDetail = {
                 quickActionItem = null
-                onOpenDetail(activeQuickItem.media.malId, activeQuickItem.media.mediaType)
+                onOpenDetail(
+                    activeQuickItem.media.malId,
+                    activeQuickItem.media.mediaType,
+                    activeQuickItem.media.mediaKey,
+                    activeQuickItem.media.anilistId,
+                )
             },
             onDelete = {
                 viewModel.deleteEntry(activeQuickItem)

@@ -1,8 +1,15 @@
 package com.quantavil.aniarc.feature.settings
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -47,6 +54,7 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Explicit
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
@@ -104,6 +112,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -125,6 +134,8 @@ import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
+import com.quantavil.aniarc.core.network.github.ReleaseUpdaterClient
+import timber.log.Timber
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -133,6 +144,7 @@ fun SettingsScreen(
     onSignedOut: () -> Unit,
     onOpenHomeFeedSettings: () -> Unit,
     onOpenLibraryCardsSettings: () -> Unit,
+    onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -140,6 +152,12 @@ fun SettingsScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showReleaseDialog by rememberSaveable { mutableStateOf(false) }
+    var hasNotificationPermission by remember {
+        mutableStateOf(context.hasPostNotificationsPermission())
+    }
+    var showNotificationRationale by rememberSaveable { mutableStateOf(false) }
+    var showNotificationDeniedDialog by rememberSaveable { mutableStateOf(false) }
+    var notificationPermissionBlocked by rememberSaveable { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -152,7 +170,19 @@ fun SettingsScreen(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        viewModel.setAiringNotifications(granted)
+        hasNotificationPermission = context.hasPostNotificationsPermission()
+        if (granted) {
+            viewModel.setAiringNotifications(true)
+        } else {
+            viewModel.setAiringNotifications(false)
+            val activity = context.findActivity()
+            notificationPermissionBlocked = activity != null &&
+                !ActivityCompat.shouldShowRequestPermissionRationale(
+                    activity,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                )
+            showNotificationDeniedDialog = true
+        }
     }
 
     LaunchedEffect(uiState.statusMessage) {
@@ -173,6 +203,7 @@ fun SettingsScreen(
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val prefs = uiState.preferences
     LifecycleResumeEffect(Unit) {
+        hasNotificationPermission = context.hasPostNotificationsPermission()
         viewModel.refreshImageCacheSize()
         onPauseOrDispose {}
     }
@@ -187,18 +218,31 @@ fun SettingsScreen(
     } else {
         stringResource(R.string.settings_account_never_synced)
     }
-    val syncSubtitle = if (uiState.pendingSyncCount > 0) {
-        val pendingText = pluralStringResource(
-            R.plurals.settings_account_pending_sync,
-            uiState.pendingSyncCount,
-            uiState.pendingSyncCount,
-        )
-        "$syncedLabel • $pendingText"
-    } else {
-        syncedLabel
+    val syncSubtitle = buildString {
+        append(syncedLabel)
+        if (uiState.pendingSyncCount > 0) {
+            append(" • ")
+            append(
+                pluralStringResource(
+                    R.plurals.settings_account_pending_sync,
+                    uiState.pendingSyncCount,
+                    uiState.pendingSyncCount,
+                ),
+            )
+        }
+        if (uiState.failedSyncCount > 0) {
+            append(" • ")
+            append(
+                pluralStringResource(
+                    R.plurals.settings_account_failed_sync,
+                    uiState.failedSyncCount,
+                    uiState.failedSyncCount,
+                ),
+            )
+        }
     }
     val accountStatusText = when {
-        !prefs.isSignedIn -> stringResource(R.string.settings_account_guest)
+        !prefs.hasAnySignedInTracker -> stringResource(R.string.settings_account_guest)
         else -> stringResource(R.string.settings_account_connected)
     }
 
@@ -260,15 +304,17 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.fillMaxSize(),
                                 ) {}
-                                if (!prefs.avatarUrl.isNullOrBlank()) {
+                                val activeAvatarUrl = prefs.activeAvatarUrl()
+                                val activeUsername = prefs.activeUsername()
+                                if (!activeAvatarUrl.isNullOrBlank()) {
                                     AsyncImage(
-                                        model = prefs.avatarUrl,
+                                        model = activeAvatarUrl,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 } else {
-                                    val initial = prefs.username?.firstOrNull()?.uppercaseChar()?.toString()
+                                    val initial = activeUsername?.firstOrNull()?.uppercaseChar()?.toString()
                                     if (!initial.isNullOrBlank()) {
                                         Text(
                                             text = initial,
@@ -289,7 +335,7 @@ fun SettingsScreen(
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = prefs.username?.takeIf { it.isNotBlank() } ?: accountStatusText,
+                                    text = prefs.activeUsername()?.takeIf { it.isNotBlank() } ?: accountStatusText,
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Black,
                                     maxLines = 1,
@@ -304,6 +350,25 @@ fun SettingsScreen(
                                     text = syncSubtitle,
                                     style = MaterialTheme.typography.bodySmall.tabular(),
                                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                )
+                            }
+                        }
+
+                        if (uiState.failedSyncCount > 0) {
+                            FilledTonalButton(
+                                onClick = viewModel::retryFailedSync,
+                                enabled = !uiState.isSyncing,
+                                shapes = ButtonDefaults.shapes(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_retry_failed_btn"),
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.settings_retry_failed),
+                                    fontWeight = FontWeight.Bold,
                                 )
                             }
                         }
@@ -557,18 +622,30 @@ fun SettingsScreen(
                         count = 3,
                         icon = Icons.Rounded.NotificationsActive,
                         title = stringResource(R.string.settings_airing_notifications),
-                        supporting = stringResource(R.string.settings_airing_notifications_subtitle),
+                        supporting = stringResource(
+                            if (prefs.airingNotifications && !hasNotificationPermission) {
+                                R.string.settings_airing_notifications_blocked_subtitle
+                            } else {
+                                R.string.settings_airing_notifications_subtitle
+                            },
+                        ),
                         checked = prefs.airingNotifications,
                         onCheckedChange = { enabled ->
-                            if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                val granted = ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.POST_NOTIFICATIONS,
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (granted) {
-                                    viewModel.setAiringNotifications(true)
+                            if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !context.hasPostNotificationsPermission()
+                            ) {
+                                val activity = context.findActivity()
+                                val showRationale = activity != null &&
+                                    ActivityCompat.shouldShowRequestPermissionRationale(
+                                        activity,
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    )
+                                if (showRationale) {
+                                    showNotificationRationale = true
                                 } else {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    notificationPermissionLauncher.launch(
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    )
                                 }
                             } else {
                                 viewModel.setAiringNotifications(enabled)
@@ -628,16 +705,112 @@ fun SettingsScreen(
                 ) {
                     SettingsNavRow(
                         index = 0,
-                        count = 1,
+                        count = 2,
                         icon = Icons.Rounded.SystemUpdate,
                         title = stringResource(R.string.settings_check_updates),
                         supporting = stringResource(R.string.settings_check_updates_subtitle, BuildConfig.VERSION_NAME),
                         enabled = !uiState.isCheckingUpdate,
                         onClick = viewModel::checkForUpdates,
                     )
+                    SettingsNavRow(
+                        index = 1,
+                        count = 2,
+                        icon = Icons.Rounded.Info,
+                        title = stringResource(R.string.settings_about_row_title),
+                        supporting = stringResource(R.string.settings_about_row_subtitle),
+                        onClick = onOpenAbout,
+                    )
                 }
             }
         }
+    }
+
+    if (showNotificationRationale) {
+        AlertDialog(
+            onDismissRequest = { showNotificationRationale = false },
+            title = {
+                Text(
+                    text = stringResource(R.string.settings_airing_notifications_rationale_title),
+                    fontWeight = FontWeight.Black,
+                )
+            },
+            text = { Text(stringResource(R.string.settings_airing_notifications_rationale_message)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showNotificationRationale = false
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_airing_notifications_allow),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNotificationRationale = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showNotificationDeniedDialog) {
+        AlertDialog(
+            onDismissRequest = { showNotificationDeniedDialog = false },
+            title = {
+                Text(
+                    text = stringResource(
+                        if (notificationPermissionBlocked) {
+                            R.string.settings_airing_notifications_blocked_title
+                        } else {
+                            R.string.settings_airing_notifications_denied_title
+                        },
+                    ),
+                    fontWeight = FontWeight.Black,
+                )
+            },
+            text = {
+                Text(
+                    stringResource(
+                        if (notificationPermissionBlocked) {
+                            R.string.settings_airing_notifications_blocked_message
+                        } else {
+                            R.string.settings_airing_notifications_denied_message
+                        },
+                    ),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showNotificationDeniedDialog = false
+                        if (notificationPermissionBlocked) {
+                            context.openAppNotificationSettings()
+                        } else {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (notificationPermissionBlocked) {
+                                R.string.settings_airing_notifications_open_settings
+                            } else {
+                                R.string.settings_airing_notifications_allow
+                            },
+                        ),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNotificationDeniedDialog = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            },
+        )
     }
 
     if (uiState.showSignOutDialog) {
@@ -679,13 +852,19 @@ fun SettingsScreen(
                 )
             },
             text = {
-                Text(
-                    text = if (uiState.updateAvailable && release != null) {
-                        release.body.ifBlank { release.tagName }
+                val releaseText = if (uiState.updateAvailable && release != null) {
+                    val notes = ReleaseUpdaterClient.formatReleaseBody(release.body).ifBlank { release.tagName }
+                    val digest = release.apkSha256
+                    if (digest != null) {
+                        val digestLabel = stringResource(R.string.settings_release_sha256, digest)
+                        "$notes\n\n$digestLabel"
                     } else {
-                        stringResource(R.string.settings_up_to_date_message, BuildConfig.VERSION_NAME)
-                    },
-                )
+                        notes
+                    }
+                } else {
+                    stringResource(R.string.settings_up_to_date_message, BuildConfig.VERSION_NAME)
+                }
+                Text(text = releaseText)
             },
             confirmButton = {
                 if (uiState.updateAvailable && release != null) {
@@ -1089,6 +1268,39 @@ private fun <T> SettingsChoiceRow(
                     checkedContentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             )
+        }
+    }
+}
+
+private fun Context.hasPostNotificationsPermission(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+    PackageManager.PERMISSION_GRANTED
+
+private fun Context.findActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return current as? Activity
+}
+
+private fun Context.openAppNotificationSettings() {
+    val packageUri = Uri.fromParts("package", packageName, null)
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        startActivity(intent)
+    } catch (error: ActivityNotFoundException) {
+        Timber.w(error, "Unable to open notification settings")
+        val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(packageUri)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(fallback)
+        } catch (fallbackError: ActivityNotFoundException) {
+            Timber.w(fallbackError, "Unable to open app settings")
         }
     }
 }

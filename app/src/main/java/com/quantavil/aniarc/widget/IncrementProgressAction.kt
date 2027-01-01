@@ -14,7 +14,8 @@ class IncrementProgressAction : ActionCallback {
         glanceId: GlanceId,
         parameters: ActionParameters,
     ) {
-        val malId = parameters[KEY_MAL_ID] ?: return
+        val mediaKey = parameters[KEY_MEDIA_KEY]?.takeIf { it.isNotBlank() }
+        val malId = parameters[KEY_MAL_ID]
         val mediaTypeName = parameters[KEY_MEDIA_TYPE] ?: return
         val mediaType = MediaType.entries.firstOrNull { it.name == mediaTypeName } ?: return
 
@@ -22,7 +23,11 @@ class IncrementProgressAction : ActionCallback {
             context.applicationContext,
             WidgetEntryPoint::class.java,
         )
-        val result = entryPoint.mediaRepository().incrementProgress(malId, mediaType)
+        val result = when {
+            mediaKey != null -> entryPoint.mediaRepository().incrementProgressByKey(mediaKey, mediaType)
+            malId != null && malId > 0 -> entryPoint.mediaRepository().incrementProgress(malId, mediaType)
+            else -> return
+        }
         // MediaRepositoryImpl refreshes widgets on success; refresh on failure to reconcile stale rows.
         if (result.isFailure) {
             ContinueTrackingWidget().updateAll(context)
@@ -30,6 +35,7 @@ class IncrementProgressAction : ActionCallback {
     }
 
     companion object {
+        val KEY_MEDIA_KEY = ActionParameters.Key<String>("media_key")
         val KEY_MAL_ID = ActionParameters.Key<Int>("mal_id")
         val KEY_MEDIA_TYPE = ActionParameters.Key<String>("media_type")
     }

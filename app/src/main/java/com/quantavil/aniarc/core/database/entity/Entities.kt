@@ -1,13 +1,18 @@
 package com.quantavil.aniarc.core.database.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.ListStatus
+import com.quantavil.aniarc.core.domain.model.MediaDetail
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
+import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.ScoreDistributionBucket
+import com.quantavil.aniarc.core.domain.model.StudioRef
 import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
@@ -175,6 +180,8 @@ data class UserEntryEntity(
     val retryCount: Int = 0,
     val lastSyncError: String? = null,
     val syncGenerationId: Long = 0L,
+    @ColumnInfo(defaultValue = "0")
+    val failedDelete: Boolean = false,
 ) {
     fun toDomain(): UserEntry = UserEntry(
         malId = malId ?: 0,
@@ -229,6 +236,7 @@ data class UserEntryEntity(
             retryCount = entry.retryCount,
             lastSyncError = entry.lastSyncError,
             syncGenerationId = syncGenerationId,
+            failedDelete = false,
         )
     }
 }
@@ -326,5 +334,137 @@ data class RelationEntity(
             targetPosterUrl = item.targetPosterUrl,
             meanScore = item.meanScore,
         )
+    }
+}
+
+@Entity(
+    tableName = "media_details",
+    primaryKeys = ["mediaKey", "mediaType"],
+)
+data class MediaDetailEntity(
+    val mediaKey: String,
+    val mediaType: MediaType,
+    val studiosIdsCsv: String,
+    val studiosNamesCsv: String,
+    val broadcastInfo: String?,
+    val sourceMaterial: String?,
+    val serialization: String?,
+    val startDate: String?,
+    val endDate: String?,
+    val numScoringUsers: Int?,
+    val ageRating: String?,
+    val background: String?,
+    val picturesCsv: String,
+    val recommendationKeysCsv: String,
+    val scoreWatching: Int?,
+    val scoreCompleted: Int?,
+    val scoreOnHold: Int?,
+    val scoreDropped: Int?,
+    val scorePlanToWatch: Int?,
+    val scoreTotal: Int?,
+    val scoreBucketsCsv: String?,
+    val cachedAtEpochMs: Long,
+) {
+    fun studios(): List<StudioRef> {
+        val ids = decodeStringList(studiosIdsCsv).mapNotNull { it.toIntOrNull() }
+        val names = decodeStringList(studiosNamesCsv)
+        return ids.zip(names).map { (id, name) -> StudioRef(malId = id, name = name) }
+    }
+
+    fun pictures(): List<String> = decodeStringList(picturesCsv)
+
+    fun recommendationRefs(): List<Pair<String, MediaType>> = decodeStringList(recommendationKeysCsv)
+        .mapNotNull { raw ->
+            val separator = raw.lastIndexOf('|')
+            if (separator <= 0 || separator >= raw.lastIndex) return@mapNotNull null
+            val key = raw.substring(0, separator)
+            val parsedType = runCatching { MediaType.valueOf(raw.substring(separator + 1)) }.getOrNull()
+                ?: return@mapNotNull null
+            key to parsedType
+        }
+
+    fun scoreStats(): MediaScoreStats? {
+        val watching = scoreWatching ?: return null
+        val buckets = decodeStringList(scoreBucketsCsv.orEmpty()).mapNotNull { raw ->
+            val parts = raw.split('|')
+            if (parts.size != 3) return@mapNotNull null
+            val score = parts[0].toIntOrNull() ?: return@mapNotNull null
+            val votes = parts[1].toIntOrNull() ?: return@mapNotNull null
+            val percentage = parts[2].toFloatOrNull() ?: return@mapNotNull null
+            ScoreDistributionBucket(score = score, votes = votes, percentage = percentage)
+        }
+        return MediaScoreStats(
+            watching = watching,
+            completed = scoreCompleted ?: 0,
+            onHold = scoreOnHold ?: 0,
+            dropped = scoreDropped ?: 0,
+            planToWatch = scorePlanToWatch ?: 0,
+            total = scoreTotal ?: 0,
+            scores = buckets,
+        )
+    }
+
+    fun toDomain(
+        media: MediaItem,
+        enrichment: AiringEnrichment?,
+        relations: List<MediaRelation>,
+        recommendations: List<MediaItem>,
+    ): MediaDetail = MediaDetail(
+        media = media,
+        enrichment = enrichment,
+        relations = relations,
+        recommendations = recommendations,
+        studios = studios(),
+        broadcastInfo = broadcastInfo,
+        sourceMaterial = sourceMaterial,
+        serialization = serialization,
+        startDate = startDate,
+        endDate = endDate,
+        numScoringUsers = numScoringUsers,
+        ageRating = ageRating,
+        background = background,
+        pictures = pictures(),
+        initialScoreStats = scoreStats(),
+    )
+
+    companion object {
+        fun fromDomain(
+            mediaKey: String,
+            mediaType: MediaType,
+            detail: MediaDetail,
+            cachedAtEpochMs: Long,
+        ): MediaDetailEntity {
+            val scoreStats = detail.initialScoreStats
+            return MediaDetailEntity(
+                mediaKey = mediaKey,
+                mediaType = mediaType,
+                studiosIdsCsv = encodeStringCollection(detail.studios.map { it.malId.toString() }),
+                studiosNamesCsv = encodeStringCollection(detail.studios.map { it.name }),
+                broadcastInfo = detail.broadcastInfo,
+                sourceMaterial = detail.sourceMaterial,
+                serialization = detail.serialization,
+                startDate = detail.startDate,
+                endDate = detail.endDate,
+                numScoringUsers = detail.numScoringUsers,
+                ageRating = detail.ageRating,
+                background = detail.background,
+                picturesCsv = encodeStringCollection(detail.pictures),
+                recommendationKeysCsv = encodeStringCollection(
+                    detail.recommendations.map { rec ->
+                        "${resolveMediaKey(rec.mediaKey, rec.malId, rec.anilistId)}|${rec.mediaType.name}"
+                    },
+                ),
+                scoreWatching = scoreStats?.watching,
+                scoreCompleted = scoreStats?.completed,
+                scoreOnHold = scoreStats?.onHold,
+                scoreDropped = scoreStats?.dropped,
+                scorePlanToWatch = scoreStats?.planToWatch,
+                scoreTotal = scoreStats?.total,
+                scoreBucketsCsv = scoreStats?.scores?.let { buckets ->
+                    encodeStringCollection(buckets.map { "${it.score}|${it.votes}|${it.percentage}" })
+                },
+                cachedAtEpochMs = cachedAtEpochMs,
+            )
+        }
     }
 }

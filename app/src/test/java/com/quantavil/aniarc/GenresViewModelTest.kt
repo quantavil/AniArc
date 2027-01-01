@@ -2,7 +2,6 @@ package com.quantavil.aniarc
 
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.BackupRestoreSummary
-import com.quantavil.aniarc.core.domain.model.ExternalMediaLink
 import com.quantavil.aniarc.core.domain.model.GenreCategory
 import com.quantavil.aniarc.core.domain.model.GenreMediaPage
 import com.quantavil.aniarc.core.domain.model.LibraryItem
@@ -24,8 +23,8 @@ import com.quantavil.aniarc.core.domain.model.StatsSnapshot
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.repository.DetailExtrasRepository
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
+import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.network.anilist.AniListEnrichmentClient
-import com.quantavil.aniarc.core.network.anilist.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.sync.SyncCoordinator
 import com.quantavil.aniarc.feature.explore.GenresViewModel
 import io.ktor.client.HttpClient
@@ -88,12 +87,6 @@ private class StubGenreExtrasRepository(
         forceRefresh: Boolean,
     ): Result<MediaThemeSongs> = Result.failure(UnsupportedOperationException())
 
-    override suspend fun fetchExternalLinks(
-        malId: Int,
-        type: MediaType,
-        forceRefresh: Boolean,
-    ): Result<List<ExternalMediaLink>> = Result.success(emptyList())
-
     override suspend fun fetchTopOna(limit: Int, forceRefresh: Boolean): Result<List<MediaItem>> = Result.success(emptyList())
 
     override suspend fun fetchGenres(
@@ -138,7 +131,6 @@ private class StubGenreExtrasRepository(
 private class StubGenreMediaRepository : MediaRepository {
     override fun observeLibrary(type: MediaType?): Flow<List<LibraryItem>> = emptyFlow()
     override fun observeContinueTracking(type: MediaType?, limit: Int): Flow<List<LibraryItem>> = emptyFlow()
-    override fun observeAiringThisWeek(limit: Int): Flow<List<LibraryItem>> = emptyFlow()
     override fun observeUpcomingAiringCandidates(
         nowEpochSec: Long,
         horizonEpochSec: Long,
@@ -147,10 +139,10 @@ private class StubGenreMediaRepository : MediaRepository {
     override fun observeEntry(malId: Int, type: MediaType): Flow<UserEntry?> = emptyFlow()
     override fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?> = emptyFlow()
     override fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?> = emptyFlow()
-    override fun observeAllEnrichmentsMap(): Flow<Map<Pair<Int, MediaType>, AiringEnrichment>> = flowOf(emptyMap())
+    override fun observeAllEnrichmentsMap(): Flow<Map<Pair<String, MediaType>, AiringEnrichment>> = flowOf(emptyMap())
     override fun observeCachedArtworkPool(type: MediaType, limit: Int): Flow<List<MediaItem>> = flowOf(emptyList())
     override fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>> = emptyFlow()
-    override fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>> = flowOf(emptyMap())
+    override fun observeAllEntriesMap(type: MediaType): Flow<Map<String, UserEntry>> = flowOf(emptyMap())
     override fun observePendingSyncCount(): Flow<Int> = flowOf(0)
     override fun observeStats(type: MediaType?): Flow<StatsSnapshot> = flowOf(StatsSnapshot())
     override suspend fun getMediaDetail(malId: Int, type: MediaType): Result<MediaDetail> = unsupported()

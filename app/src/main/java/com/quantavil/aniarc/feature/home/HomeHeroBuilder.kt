@@ -7,6 +7,7 @@ import com.quantavil.aniarc.core.domain.model.HomeSection
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
+import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
@@ -24,40 +25,17 @@ internal fun computeEnabledSections(prefs: AppPreferences): Set<HomeSection> = H
 
 internal fun buildHomeMediaSnapshot(
     library: List<LibraryItem>,
-    allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
+    allEnrichments: Map<Pair<String, MediaType>, AiringEnrichment>,
     nowSec: Long = System.currentTimeMillis() / 1_000L,
 ): HomeMediaSnapshot {
-    val animeEntries = HashMap<Int, UserEntry>()
-    val mangaEntries = HashMap<Int, UserEntry>()
+    val animeEntries = HashMap<String, UserEntry>()
+    val mangaEntries = HashMap<String, UserEntry>()
     val airingCandidates = mutableListOf<LibraryItem>()
     for (item in library) {
-        if (item.media.mediaType == MediaType.ANIME) {
-            animeEntries[item.media.malId] = item.entry
-            if (item.media.airingStatus == "currently_airing" ||
-                (item.enrichment?.nextAiringAtEpochSec ?: 0L) > nowSec
-            ) {
-                airingCandidates.add(item)
-            }
-        } else {
-            mangaEntries[item.media.malId] = item.entry
-        }
+        collectLibrarySnapshotItem(item, nowSec, animeEntries, mangaEntries, airingCandidates)
     }
     val airingItems = airingCandidates
-        .sortedWith(
-            compareBy<LibraryItem> {
-                when (it.entry.status) {
-                    ListStatus.CURRENT -> 0
-                    ListStatus.PLANNING -> 1
-                    else -> 2
-                }
-            }.thenBy {
-                val airingAt = it.enrichment?.nextAiringAtEpochSec
-                if (airingAt != null && airingAt > nowSec) 0 else 1
-            }.thenBy {
-                val airingAt = it.enrichment?.nextAiringAtEpochSec
-                if (airingAt != null && airingAt > nowSec) airingAt else Long.MAX_VALUE
-            },
-        )
+        .sortedWith(airingCandidateComparator(nowSec))
         .take(RAIL_LIMIT)
 
     return HomeMediaSnapshot(
@@ -68,6 +46,40 @@ internal fun buildHomeMediaSnapshot(
         allEnrichments = allEnrichments,
     )
 }
+
+private fun collectLibrarySnapshotItem(
+    item: LibraryItem,
+    nowSec: Long,
+    animeEntries: MutableMap<String, UserEntry>,
+    mangaEntries: MutableMap<String, UserEntry>,
+    airingCandidates: MutableList<LibraryItem>,
+) {
+    val key = item.media.mediaKey
+    if (MediaKey.parseOrNull(key)?.rawId == null) return
+    if (item.media.mediaType == MediaType.ANIME) {
+        animeEntries[key] = item.entry
+        if (isAiringCandidate(item, nowSec)) airingCandidates.add(item)
+    } else {
+        mangaEntries[key] = item.entry
+    }
+}
+
+private fun isAiringCandidate(item: LibraryItem, nowSec: Long): Boolean {
+    val currentlyAiring = item.media.airingStatus == "currently_airing"
+    return currentlyAiring || nextAiringAfter(item, nowSec) != null
+}
+
+private fun nextAiringAfter(item: LibraryItem, nowSec: Long): Long? = item.enrichment?.nextAiringAtEpochSec?.takeIf { it > nowSec }
+
+private fun airingCandidateComparator(nowSec: Long): Comparator<LibraryItem> = compareBy<LibraryItem> { item ->
+    when (item.entry.status) {
+        ListStatus.CURRENT -> 0
+        ListStatus.PLANNING -> 1
+        else -> 2
+    }
+}
+    .thenBy { item -> if (nextAiringAfter(item, nowSec) != null) 0 else 1 }
+    .thenBy { item -> nextAiringAfter(item, nowSec) ?: Long.MAX_VALUE }
 
 internal fun buildHomeUiState(
     prefs: AppPreferences,
@@ -80,7 +92,7 @@ internal fun buildHomeUiState(
     val titleLang = prefs.titleLanguage
     val enabledSections = computeEnabledSections(prefs)
     val sectionOrder = prefs.resolvedHomeSectionOrder()
-    val libraryByKey = snapshot.libraryItems.associateBy { it.media.malId to it.media.mediaType }
+    val libraryByKey = snapshot.libraryItems.associateBy { it.media.mediaKey to it.media.mediaType }
 
     val topSeasonal = remote.seasonalAnime.ifEmpty {
         snapshot.libraryItems
@@ -98,21 +110,21 @@ internal fun buildHomeUiState(
         .map { it.media }
     val baseAiring = remote.airingAnime.ifEmpty { snapshot.airingItems.map { it.media } }
     val airingCatalog = buildList {
-        val seen = HashSet<Pair<Int, MediaType>>()
+        val seen = HashSet<Pair<String, MediaType>>()
         watchingAiringMedia.forEach { media ->
-            if (seen.add(media.malId to media.mediaType)) add(media)
+            if (seen.add(media.mediaKey to media.mediaType)) add(media)
         }
         baseAiring.forEach { media ->
-            if (seen.add(media.malId to media.mediaType)) add(media)
+            if (seen.add(media.mediaKey to media.mediaType)) add(media)
         }
     }.sortedWith(
         compareBy<MediaItem> { media ->
-            if (libraryByKey[media.malId to media.mediaType]?.entry?.status == ListStatus.CURRENT) 0 else 1
+            if (libraryByKey[media.mediaKey to media.mediaType]?.entry?.status == ListStatus.CURRENT) 0 else 1
         }.thenBy { media ->
-            val nextAiring = snapshot.allEnrichments[media.malId to MediaType.ANIME]?.nextAiringAtEpochSec
+            val nextAiring = snapshot.allEnrichments[media.mediaKey to MediaType.ANIME]?.nextAiringAtEpochSec
             if (nextAiring != null && nextAiring > nowSec) 0 else 1
         }.thenBy { media ->
-            val nextAiring = snapshot.allEnrichments[media.malId to MediaType.ANIME]?.nextAiringAtEpochSec
+            val nextAiring = snapshot.allEnrichments[media.mediaKey to MediaType.ANIME]?.nextAiringAtEpochSec
             if (nextAiring != null && nextAiring > nowSec) nextAiring else Long.MAX_VALUE
         },
     )
@@ -236,29 +248,29 @@ internal fun buildHomeUiState(
         extraRankingItems = remote.extraRankings.mapValues { (_, list) -> list.toImmutableList() }.toImmutableMap(),
         currentAnimeItems = currentAnimeItems.toImmutableList(),
         planningItems = planningItems.toImmutableList(),
-        entriesByAnimeId = snapshot.animeEntries.toImmutableMap(),
-        entriesByMangaId = snapshot.mangaEntries.toImmutableMap(),
+        entriesByAnimeKey = snapshot.animeEntries.toImmutableMap(),
+        entriesByMangaKey = snapshot.mangaEntries.toImmutableMap(),
         enrichmentsByKey = snapshot.allEnrichments.toImmutableMap(),
         loadingTrailerMalId = trailerState.loadingMalId,
-        username = prefs.username,
-        avatarUrl = prefs.avatarUrl,
+        username = prefs.activeUsername(),
+        avatarUrl = prefs.activeAvatarUrl(),
     )
 }
 
 private fun resolveHeroBannerUrl(
     media: MediaItem,
-    allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
-    libraryByKey: Map<Pair<Int, MediaType>, LibraryItem>,
+    allEnrichments: Map<Pair<String, MediaType>, AiringEnrichment>,
+    libraryByKey: Map<Pair<String, MediaType>, LibraryItem>,
 ): String? {
-    val key = media.malId to media.mediaType
-    return libraryByKey[key]?.enrichment?.bannerUrl?.takeIf { it.isNotBlank() }
-        ?: allEnrichments[key]?.bannerUrl?.takeIf { it.isNotBlank() }
+    val libKey = media.mediaKey to media.mediaType
+    return libraryByKey[libKey]?.enrichment?.bannerUrl?.takeIf { it.isNotBlank() }
+        ?: allEnrichments[libKey]?.bannerUrl?.takeIf { it.isNotBlank() }
 }
 
 private fun isEligibleHeroCandidate(
     media: MediaItem,
-    allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
-    libraryByKey: Map<Pair<Int, MediaType>, LibraryItem>,
+    allEnrichments: Map<Pair<String, MediaType>, AiringEnrichment>,
+    libraryByKey: Map<Pair<String, MediaType>, LibraryItem>,
 ): Boolean {
     if (media.mediaType != MediaType.ANIME) return false
     val normalizedFormat = media.format.trim().lowercase(Locale.ROOT)
@@ -269,14 +281,14 @@ private fun isEligibleHeroCandidate(
 internal fun selectHeroCandidates(
     seasonalAnime: List<MediaItem>,
     upcomingAnime: List<MediaItem>,
-    allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
-    libraryByKey: Map<Pair<Int, MediaType>, LibraryItem> = emptyMap(),
+    allEnrichments: Map<Pair<String, MediaType>, AiringEnrichment>,
+    libraryByKey: Map<Pair<String, MediaType>, LibraryItem> = emptyMap(),
 ): List<MediaItem> {
     val candidates = mutableListOf<MediaItem>()
-    val seen = HashSet<Pair<Int, MediaType>>()
+    val seen = HashSet<Pair<String, MediaType>>()
 
     fun addCandidate(media: MediaItem) {
-        val key = media.malId to media.mediaType
+        val key = media.mediaKey to media.mediaType
         if (seen.add(key)) {
             candidates.add(media)
         }
@@ -303,8 +315,8 @@ internal fun selectHeroCandidates(
 internal fun buildHeroItems(
     seasonalAnime: List<MediaItem>,
     upcomingAnime: List<MediaItem>,
-    libraryByKey: Map<Pair<Int, MediaType>, LibraryItem>,
-    allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
+    libraryByKey: Map<Pair<String, MediaType>, LibraryItem>,
+    allEnrichments: Map<Pair<String, MediaType>, AiringEnrichment>,
     trailerInfoByMalId: Map<Int, HeroTrailerInfo>,
     titleLanguage: TitleLanguage,
 ): List<HeroBannerItem> = selectHeroCandidates(
@@ -313,14 +325,16 @@ internal fun buildHeroItems(
     allEnrichments = allEnrichments,
     libraryByKey = libraryByKey,
 ).map { media ->
-    val libraryMatch = libraryByKey[media.malId to media.mediaType]
-    val enrichment = libraryMatch?.enrichment ?: allEnrichments[media.malId to media.mediaType]
+    val libraryMatch = libraryByKey[media.mediaKey to media.mediaType]
+    val enrichment = libraryMatch?.enrichment ?: allEnrichments[media.mediaKey to media.mediaType]
     val bannerUrl = resolveHeroBannerUrl(media, allEnrichments, libraryByKey)
     val entry = libraryMatch?.entry
     val trailer = trailerInfoByMalId[media.malId]
     HeroBannerItem(
         malId = media.malId,
         mediaType = media.mediaType,
+        mediaKey = media.mediaKey,
+        anilistId = media.anilistId,
         title = media.displayTitle(titleLanguage),
         bannerUrl = bannerUrl,
         posterUrl = enrichment?.hdCoverUrl ?: media.posterUrl,

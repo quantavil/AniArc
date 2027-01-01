@@ -87,9 +87,11 @@ data class HeroBannerItem(
     val totalUnits: Int? = null,
     val trailerYoutubeId: String? = null,
     val trailerUrl: String? = null,
+    val mediaKey: String = if (malId > 0) "mal:$malId" else "",
+    val anilistId: Int? = null,
 )
 
-fun heroSlideKey(malId: Int, mediaType: MediaType): String = "${mediaType}_$malId"
+fun heroSlideKey(mediaKey: String, malId: Int, mediaType: MediaType): String = "${mediaType}_${mediaKey.ifBlank { malId.toString() }}"
 
 /** Dramatic portrait hero height matching AniArc's full-bleed editorial layout. */
 val heroBannerHeight: Dp
@@ -144,7 +146,7 @@ fun HeroBannerCarousel(
             state = pagerState,
             contentPadding = contentPadding,
             pageSpacing = pageSpacing,
-            key = { heroSlideKey(items[it].malId, items[it].mediaType) },
+            key = { heroSlideKey(items[it].mediaKey, items[it].malId, items[it].mediaType) },
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             val item = items[page]
@@ -200,7 +202,7 @@ fun HeroBannerCarousel(
                         MediaArtwork(
                             malId = item.malId,
                             imageUrl = pictureUrl,
-                            contentDescription = item.title,
+                            contentDescription = null,
                             coverAccentHex = item.coverAccentHex,
                             isHero = true,
                             contentScale = ContentScale.Crop,

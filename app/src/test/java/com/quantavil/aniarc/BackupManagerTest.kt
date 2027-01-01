@@ -17,11 +17,14 @@ import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.feature.settings.BackupDto
 import com.quantavil.aniarc.feature.settings.BackupEnrichmentDto
 import com.quantavil.aniarc.feature.settings.BackupEntryDto
+import com.quantavil.aniarc.feature.settings.BackupManager
 import com.quantavil.aniarc.feature.settings.BackupMediaDto
 import com.quantavil.aniarc.feature.settings.BackupPreferencesDto
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.lang.reflect.Modifier
 
 class BackupManagerTest {
@@ -177,6 +180,65 @@ class BackupManagerTest {
         val raw = """{"dubConfidence":"VERY_HIGH"}"""
         val decoded = json.decodeFromString(BackupPreferencesDto.serializer(), raw)
         assertEquals(DubConfidence.HIGH, decoded.dubConfidence)
+    }
+
+    @Test
+    fun decodeBackupJson_isStrictAndRejectsLenientSyntax() {
+        val valid = """{"version":3,"exportedAtEpochMs":1700000003000}"""
+        val decoded = BackupManager.decodeBackupJson(valid, json)
+        assertEquals(3, decoded.version)
+        assertEquals(1_700_000_003_000L, decoded.exportedAtEpochMs)
+
+        val unquotedKeys = """{version:3,exportedAtEpochMs:1700000003000}"""
+        assertTrue(runCatching { BackupManager.decodeBackupJson(unquotedKeys, json) }.isFailure)
+
+        val trailingComma = """{"version":3,"exportedAtEpochMs":1700000003000,}"""
+        assertTrue(runCatching { BackupManager.decodeBackupJson(trailingComma, json) }.isFailure)
+    }
+
+    @Test
+    fun validateBackupLimits_rejectsOversizedFieldsAndCollections() {
+        val base = BackupDto(version = BackupDto.CURRENT_VERSION, exportedAtEpochMs = 1L)
+        BackupManager.validateBackupLimits(base)
+
+        val tooManyEntries = base.copy(
+            entries = List(BackupManager.MAX_BACKUP_ENTRIES + 1) {
+                BackupEntryDto(malId = it, mediaType = MediaType.ANIME, status = ListStatus.CURRENT)
+            },
+        )
+        assertTrue(runCatching { BackupManager.validateBackupLimits(tooManyEntries) }.exceptionOrNull() is IOException)
+
+        val oversizedTitle = base.copy(
+            media = listOf(
+                BackupMediaDto(
+                    malId = 1,
+                    mediaType = MediaType.ANIME,
+                    titleRomaji = "x".repeat(BackupManager.MAX_TITLE_CHARS + 1),
+                ),
+            ),
+        )
+        assertTrue(runCatching { BackupManager.validateBackupLimits(oversizedTitle) }.exceptionOrNull() is IOException)
+
+        val oversizedNotes = base.copy(
+            entries = listOf(
+                BackupEntryDto(
+                    malId = 1,
+                    mediaType = MediaType.ANIME,
+                    status = ListStatus.CURRENT,
+                    notes = "x".repeat(BackupManager.MAX_NOTES_CHARS + 1),
+                ),
+            ),
+        )
+        assertTrue(runCatching { BackupManager.validateBackupLimits(oversizedNotes) }.exceptionOrNull() is IOException)
+
+        val tooManyRecentSearches = base.copy(
+            preferences = BackupPreferencesDto(
+                recentSearches = List(BackupManager.MAX_RECENT_SEARCHES + 1) { "query-$it" },
+            ),
+        )
+        assertTrue(
+            runCatching { BackupManager.validateBackupLimits(tooManyRecentSearches) }.exceptionOrNull() is IOException,
+        )
     }
 
     private fun sampleBasePreferences(): AppPreferences = AppPreferences(

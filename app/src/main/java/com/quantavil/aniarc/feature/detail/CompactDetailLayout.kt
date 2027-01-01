@@ -19,8 +19,8 @@ import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.domain.model.MediaCharacter
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaReview
-import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import com.quantavil.aniarc.core.domain.model.StudioRef
 import com.quantavil.aniarc.feature.detail.components.DetailActionStack
 import com.quantavil.aniarc.feature.detail.components.DetailHeroHeader
@@ -62,7 +62,7 @@ internal fun CompactDetailLayout(
     onDecrement: () -> Unit,
     onEditClick: () -> Unit,
     onToggleSynopsis: () -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     onGenreClick: (String) -> Unit,
     onStudioClick: (StudioRef) -> Unit,
     onReviewSortChange: (ReviewSort) -> Unit,
@@ -79,7 +79,6 @@ internal fun CompactDetailLayout(
     onRetryScoreStats: () -> Unit,
     onRetryVideos: () -> Unit,
     onRetryThemes: () -> Unit,
-    onRetryExternalLinks: () -> Unit,
     onRetryMediaStats: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onOpenReviewReader: (List<MediaReview>, Int) -> Unit,

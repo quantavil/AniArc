@@ -29,7 +29,7 @@ On low-memory machines, run Gradle with the daemon disabled and a bounded heap, 
 # Lint (includes Slack Compose Lint Checks)
 ./gradlew lintDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 
-# Formatting & static analysis (auto-run locally via .githooks/pre-commit on .kt/.kts commits)
+# Formatting & static analysis (auto-runs on .kt/.kts commits after enabling the hook)
 # Enable local hook once: git config core.hooksPath .githooks
 # Run separately from :app:updateDebugScreenshotTestDefaultTestSuite (Gradle flags implicit deps if combined)
 ./gradlew :app:spotlessCheck :app:detekt --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
@@ -41,6 +41,8 @@ On low-memory machines, run Gradle with the daemon disabled and a bounded heap, 
 # Release APK (CI ONLY — run via GitHub Actions `.github/workflows/release.yml`, not on user laptop)
 ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 ```
+
+CI and release workflows override the heap to `-Xmx3072m` (matching `gradle.properties`); local commands above use `-Xmx2560m`.
 
 Required/optional local secrets for live tracker auth (gitignored):
 
@@ -93,9 +95,9 @@ Feature-packaged Unidirectional Data Flow (UDF): `Room Flow -> Repository -> Vie
 ```text
 app/src/main/java/com/quantavil/aniarc/
 ├── core/
-│   ├── common/            # runCatchingNonCancel, DateFormatters, compact count formatter, ExternalLinks, TimeSources
+│   ├── common/            # runCatchingNonCancel, DateFormatters (strict ISO dates, relative time, compact counts), ExternalLinks, TimeSources
 │   ├── data/              # TrackerRegistry, SwitchingTrackerRepository, DefaultSupplementalRepositories
-│   ├── database/          # Room 2.8.5 AppDatabase (multi-tracker v4: MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4; (mediaKey, mediaType, provider) keys), DAOs, entities, MediaRepositoryImpl, MediaSyncEngine, MediaMergePolicy, MediaChunkedStore, PreferencesRepositoryImpl
+│   ├── database/          # Room 2.8.5 AppDatabase (multi-tracker v5: MIGRATION_1_2..MIGRATION_4_5, (mediaKey, mediaType, provider) keys, media_details snapshots), DAOs, entities, MediaRepositoryImpl, MediaSyncEngine, MediaMergePolicy, MediaChunkedStore, PreferencesRepositoryImpl
 │   ├── designsystem/
 │   │   ├── components/    # M3 Expressive cards, MediaOmnibox, RankNumeral, FullscreenImageViewer (Telephoto), badges, format labels, sliders, shimmer
 │   │   └── theme/         # Dynamic color, OLED dark scheme, artwork schemes, shapes, typography
@@ -115,11 +117,13 @@ app/src/main/java/com/quantavil/aniarc/
 ├── feature/
 │   ├── auth/              # Custom Tabs OAuth2 login, callback activity, demo entry
 │   ├── detail/            # DetailContract, DetailSupplementalLoader, DetailViewModel, DetailScreen, DetailTabBar, CompactDetailLayout, WideDetailLayout, entry editor
-│   ├── explore/           # MediaOmnibox search, ExploreShared, RankingCategories, RankingsViewModel/Screen, SeasonalChartViewModel/Screen, ExploreRowComponents, QuickAddSnackbarEffect
-│   ├── home/              # HomeContract, HomeHeroBuilder, HomeCatalogLoader, HomeViewModel, HomeScreen, HomeHeroGlow, HomeOverlayTopBar, HomeRails, HomeEmptyStates, ChooseForMe
+│   │   ├── components/    # DetailHero, DetailSheets, DetailUtils
+│   │   └── tabs/          # OverviewTab, CharactersTab, ReviewsTab, StatsMediaTab
+│   ├── explore/           # MediaOmnibox search, ExploreShared, RankingCategories, RankingsViewModel/Screen, SeasonalChartViewModel/Screen, GenreArtworkResolver, GenresScreen/ViewModel, ExploreRowComponents, QuickAddSnackbarEffect
+│   ├── home/              # HomeContract, HomeHeroBuilder, HomeCatalogLoader, HomeViewModel, HomeScreen, HomeHeroGlow, HomeOverlayTopBar, HomeRails, HomeEmptyStates, ChooseForMe, TimeDial
 │   ├── library/           # LibraryScreen, LibraryTopSection, LibraryPosterGridCard, LibrarySegmentedListRow, LibraryQuickEditSheet, SinglePassFilter
-│   ├── news/              # Native MAL News article reader (Jsoup + cache4k) & in-app MAL entity screens (MalEntityScreen/MalEntityViewModel)
-│   ├── settings/          # Appearance, content & feed, HomeFeedSettingsScreen (drag reorder for 24 sections), backup/restore, updater
+│   ├── news/              # Native MAL News article reader (NewsArticleScreen/ViewModel, Jsoup + cache4k) & in-app MAL entity screens (MalEntityScreen/MalEntityViewModel)
+│   ├── settings/          # Appearance, content & feed, HomeFeedSettingsScreen (drag reorder for 24 sections), LibraryCardsSettingsScreen, BackupManager, backup/restore, updater
 │   └── stats/             # StatsScreen, StatsKpiGrid, StatsStatusAndScoreCards, StatsTasteInsights, StatsBreakdownCards, Radar/Donut/Timeline/ranked charts
 ├── navigation/            # AppRoutes (Navigation 3, persistent MainTabs), AppNavDisplay, AppDock
 └── widget/                # Jetpack Glance home-screen widget + EntryPointAccessors action callback
@@ -129,7 +133,7 @@ app/src/main/java/com/quantavil/aniarc/
 
 1. **Sync posture:** AniArc is online-first with live MyAnimeList and AniList sync and local Room caching. Direct mutations write to Room immediately, push to the active `TrackerService` (via `TrackerRegistry`) right away, and enqueue WorkManager (`SyncWorker`) only as retry fallback on failure. Never describe the app as "offline-first" in user-facing copy.
 2. **Tracker-agnostic core:** ViewModels, UI components, and Room entities must not import MAL or AniList DTOs. Keep provider-specific mapping inside `core/network/` and resolve services/auth state through `TrackerRegistry`.
-3. **Delete visibility & provider scoping:** Room `SELECT` queries for Library, Home, Stats, and Widget must be scoped to the active `provider` (`(mediaKey, mediaType, provider)` keys in Room v4) and exclude `syncState = 'PENDING_DELETE'`. Hard-delete only after the remote API confirms deletion (`200`/`404`). AniList deletes require `remoteEntryId`.
+3. **Delete visibility & provider scoping:** Room `SELECT` queries for Library, Home, Stats, and Widget must be scoped to the active `provider` (`(mediaKey, mediaType, provider)` keys in Room v5) and exclude `syncState = 'PENDING_DELETE'`. Hard-delete only after the remote API confirms deletion (`200`/`404`). AniList deletes require `remoteEntryId`.
 4. **Provider API & Auth rules:**
    - **MAL:** Follow `paging.next` until null during full list sync; format `start_date`/`finish_date` strictly as `YYYY-MM-DD` (`DateFormatters.STRICT_ISO_DATE`); omit null/blank optional fields on `PATCH`. `ona` is **not** a valid MAL API v2 `ranking_type` — route `RANKING_ONA` through `JikanApiClient.fetchTopOna(...)` (Tenrai primary, Jikan v4 fallback). `SUGGESTED_ANIME` uses `GET /v2/anime/suggestions` and hides gracefully when empty (e.g., Guest Mode or unauthenticated).
    - **AniList:** Use Implicit Grant OAuth (`response_type=token`, redirect `aniarc://auth/anilist`) with `ANILIST_CLIENT_ID` only — never ship `ANILIST_CLIENT_SECRET`. Tokens use nullable `refreshToken` (`requireRefreshToken = false`). Keep scores in `scoreRaw` (`0..100`) and render via `ScoreFormat`; preserve `REPEATING` status and `remoteEntryId` for deletes.

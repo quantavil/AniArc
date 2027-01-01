@@ -9,6 +9,8 @@ enum class MediaType {
     MANGA,
 }
 
+typealias OpenDetailCallback = (malId: Int, mediaType: MediaType, mediaKey: String?, anilistId: Int?) -> Unit
+
 @Serializable
 enum class ListStatus {
     CURRENT,
@@ -241,6 +243,13 @@ data class MediaDetail(
     val background: String? = null,
     val pictures: List<String> = emptyList(),
     val initialScoreStats: MediaScoreStats? = null,
+)
+
+@Immutable
+data class MediaDetailLoadResult(
+    val detail: MediaDetail,
+    val isStale: Boolean = false,
+    val remoteError: Throwable? = null,
 )
 
 @Immutable

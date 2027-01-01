@@ -3,6 +3,7 @@
     <!-- Detail screen actions & chrome -->
     <string name="detail_share">Share</string>
     <string name="detail_open_in_mal">Open in MyAnimeList</string>
+    <string name="detail_open_in_anilist">Open in AniList</string>
     <string name="detail_more_options">More options</string>
     <string name="detail_action_start_watching">Start Watching</string>
     <string name="detail_action_start_reading">Start Reading</string>
@@ -29,7 +30,6 @@
 
     <!-- Dub/Sub badge -->
     <string name="detail_dub_sub_and_dub">SUB + DUB</string>
-    <string name="detail_dub_partial">PARTIAL DUB</string>
     <string name="detail_dub_sub_only">SUB</string>
 
     <!-- Title language switcher -->
@@ -219,4 +219,5 @@
     <string name="editor_notes_placeholder">Thoughts, episode bookmarks, or reminders…</string>
     <string name="editor_delete_cd">Delete from library</string>
     <string name="editor_save_button">Save</string>
+    <string name="detail_cached_banner">Offline • Showing cached details</string>
 </resources>

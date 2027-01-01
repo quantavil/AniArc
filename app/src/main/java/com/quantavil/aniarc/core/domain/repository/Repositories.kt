@@ -12,6 +12,7 @@ import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MainTab
 import com.quantavil.aniarc.core.domain.model.MediaDetail
+import com.quantavil.aniarc.core.domain.model.MediaDetailLoadResult
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -24,6 +25,7 @@ import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.model.UserProfile
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 interface TrackerRepository {
     val providerId: String
@@ -41,7 +43,6 @@ interface TrackerRepository {
 interface MediaRepository {
     fun observeLibrary(type: MediaType? = null): Flow<List<LibraryItem>>
     fun observeContinueTracking(type: MediaType? = null, limit: Int = 20): Flow<List<LibraryItem>>
-    fun observeAiringThisWeek(limit: Int = 20): Flow<List<LibraryItem>>
     fun observeUpcomingAiringCandidates(nowEpochSec: Long, horizonEpochSec: Long, limit: Int = 50): Flow<List<LibraryItem>>
     fun observeEntry(malId: Int, type: MediaType): Flow<UserEntry?>
     fun observeEntryByKey(mediaKey: String, type: MediaType): Flow<UserEntry?> {
@@ -58,15 +59,17 @@ interface MediaRepository {
         val malId = mediaKey.removePrefix("mal:").toIntOrNull() ?: 0
         return observeEnrichment(malId, type)
     }
-    fun observeAllEnrichmentsMap(): Flow<Map<Pair<Int, MediaType>, AiringEnrichment>>
+    fun observeAllEnrichmentsMap(): Flow<Map<Pair<String, MediaType>, AiringEnrichment>>
     fun observeCachedArtworkPool(type: MediaType, limit: Int = 800): Flow<List<MediaItem>>
     fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>>
     fun observeRelationsByKey(mediaKey: String, type: MediaType): Flow<List<MediaRelation>> {
         val malId = mediaKey.removePrefix("mal:").toIntOrNull() ?: 0
         return observeRelations(malId, type)
     }
-    fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>>
+    fun observeAllEntriesMap(type: MediaType): Flow<Map<String, UserEntry>>
     fun observePendingSyncCount(): Flow<Int>
+    fun observeFailedSyncCount(): Flow<Int> = flowOf(0)
+    suspend fun retryFailedEntries(): Result<Int> = Result.success(0)
     fun observeStats(type: MediaType?): Flow<StatsSnapshot>
 
     suspend fun getMediaDetail(malId: Int, type: MediaType): Result<MediaDetail>
@@ -75,6 +78,13 @@ interface MediaRepository {
         externalIds: ExternalIds,
         type: MediaType,
     ): Result<MediaDetail> = getMediaDetail(externalIds.malId ?: 0, type)
+    suspend fun getMediaDetailResultByKey(
+        mediaKey: String,
+        externalIds: ExternalIds,
+        type: MediaType,
+    ): Result<MediaDetailLoadResult> = getMediaDetailByKey(mediaKey, externalIds, type).map { detail ->
+        MediaDetailLoadResult(detail = detail)
+    }
     suspend fun incrementProgress(malId: Int, type: MediaType): Result<ProgressUpdateResult>
     suspend fun incrementProgressByKey(mediaKey: String, type: MediaType): Result<ProgressUpdateResult> {
         val malId = mediaKey.removePrefix("mal:").toIntOrNull() ?: 0
@@ -104,6 +114,7 @@ interface MediaRepository {
     suspend fun cancelAndClearSession(clearAuthPrefs: suspend () -> Unit)
     suspend fun clearProviderSession(provider: TrackerProvider, clearAuthPrefs: suspend () -> Unit) = cancelAndClearSession(clearAuthPrefs)
     suspend fun syncWithTracker(): Result<Unit>
+    suspend fun syncWithTracker(provider: TrackerProvider): Result<Unit> = syncWithTracker()
     suspend fun searchMedia(query: String, type: MediaType): Result<List<MediaItem>>
     suspend fun fetchSeasonalAnime(year: Int, season: String): Result<List<MediaItem>>
     suspend fun fetchSuggestions(limit: Int = 20): Result<List<MediaItem>>

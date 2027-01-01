@@ -68,7 +68,7 @@ internal fun HomeHeroGlow(
     val strength = if (isOled) 0.18f else 0.56f
     val fadeBelow = if (isOled) 160.dp else 260.dp
     val glows = items.map { item ->
-        key(item.malId, item.mediaType) {
+        key(item.mediaKey, item.mediaType, item.malId) {
             val scheme = rememberArtworkScheme(item.coverAccentHex)
             animateColorAsState(
                 targetValue = if (item.coverAccentHex != null) {

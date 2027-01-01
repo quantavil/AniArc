@@ -8,6 +8,7 @@ import com.quantavil.aniarc.core.domain.model.SyncState
 internal object MediaMergePolicy {
     const val SQLITE_IN_LIMIT = 900
     const val MAX_SYNC_ERROR_LEN = 250
+    const val MAX_TRACKED_RETRY_COUNT = 100
 
     fun shouldDeleteAllSyncedOnEmptyRemote(localSyncedCount: Int): Boolean = localSyncedCount <= 1
 
@@ -16,9 +17,8 @@ internal object MediaMergePolicy {
         pendingState: SyncState,
         error: Throwable?,
     ): Pair<Int, SyncState> {
-        val nextRetry = previousRetryCount + 1
-        val isPermanent = error is PermanentSyncException
-        val nextState = if (isPermanent || nextRetry >= MediaRepositoryImpl.MAX_ENTRY_SYNC_RETRIES) {
+        val nextRetry = (previousRetryCount + 1).coerceAtMost(MAX_TRACKED_RETRY_COUNT)
+        val nextState = if (error is PermanentSyncException) {
             SyncState.SYNC_FAILED
         } else {
             pendingState

@@ -36,11 +36,12 @@ import com.quantavil.aniarc.core.designsystem.components.SettingsIconButton
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 
 @Composable
 fun StatsScreen(
     onOpenSettings: () -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     modifier: Modifier = Modifier,
     isActive: Boolean = true,
     viewModel: StatsViewModel = hiltViewModel(),
@@ -76,7 +77,7 @@ internal fun StatsContent(
     onSelectGenreMode: (GenreSortMode) -> Unit,
     onSelectTasteMode: (TasteInsightMode) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     modifier: Modifier = Modifier,
 ) {
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

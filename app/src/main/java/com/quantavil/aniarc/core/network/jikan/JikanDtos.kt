@@ -188,19 +188,6 @@ data class JikanThemesDto(
     val endings: List<String> = emptyList(),
 )
 
-// --- External links ---
-
-@Serializable
-data class JikanExternalResponseDto(
-    val data: List<JikanExternalLinkDto> = emptyList(),
-)
-
-@Serializable
-data class JikanExternalLinkDto(
-    val name: String? = null,
-    val url: String? = null,
-)
-
 // --- Pagination & Genres ---
 
 @Serializable

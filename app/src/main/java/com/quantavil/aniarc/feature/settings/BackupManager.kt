@@ -348,11 +348,12 @@ class BackupManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val json: Json,
 ) {
-    private val prettyJson = Json(from = json) {
+    private val exportJson = Json(from = json) {
         prettyPrint = true
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
+    private val importJson = strictImportJson(json)
 
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun exportToUri(
@@ -374,7 +375,7 @@ class BackupManager @Inject constructor(
             val stream = context.contentResolver.openOutputStream(uri, "wt")
                 ?: throw IOException("Unable to open destination file for writing")
             stream.buffered().use { output ->
-                prettyJson.encodeToStream(dto, output)
+                exportJson.encodeToStream(dto, output)
                 output.flush()
             }
             entries.size
@@ -399,11 +400,12 @@ class BackupManager @Inject constructor(
                     throw IOException("Backup file is empty")
                 }
                 buffered.reset()
-                prettyJson.decodeFromStream<BackupDto>(buffered)
+                importJson.decodeFromStream<BackupDto>(buffered)
             }
             if (dto.version !in 1..BackupDto.CURRENT_VERSION) {
                 throw IOException("Unsupported backup version: ${dto.version}")
             }
+            Companion.validateBackupLimits(dto)
             BackupPayload(
                 version = dto.version,
                 exportedAtEpochMs = dto.exportedAtEpochMs,
@@ -469,6 +471,87 @@ class BackupManager @Inject constructor(
     }
 
     companion object {
+        private fun strictImportJson(base: Json): Json = Json(from = base) {
+            prettyPrint = false
+            ignoreUnknownKeys = true
+            isLenient = false
+            encodeDefaults = false
+        }
+
+        internal fun decodeBackupJson(raw: String, baseJson: Json): BackupDto = strictImportJson(baseJson).decodeFromString(raw)
+
+        internal fun validateBackupLimits(dto: BackupDto) {
+            validateBackupCounts(dto)
+            validateMediaFields(dto.media)
+            validateEnrichmentFields(dto.enrichments)
+            validateEntryFields(dto.entries)
+            validatePreferenceFields(dto.preferences)
+        }
+
+        private fun validateBackupCounts(dto: BackupDto) {
+            ensureBackupLimit(dto.media.size <= MAX_BACKUP_MEDIA_ITEMS) {
+                "Backup contains too many media items (${dto.media.size})"
+            }
+            ensureBackupLimit(dto.enrichments.size <= MAX_BACKUP_ENRICHMENTS) {
+                "Backup contains too many enrichment records (${dto.enrichments.size})"
+            }
+            ensureBackupLimit(dto.entries.size <= MAX_BACKUP_ENTRIES) {
+                "Backup contains too many entries (${dto.entries.size})"
+            }
+        }
+
+        private fun validateMediaFields(media: List<BackupMediaDto>) {
+            val oversized = media.any { item ->
+                exceeds(item.titleRomaji, MAX_TITLE_CHARS) ||
+                    exceeds(item.titleEnglish, MAX_TITLE_CHARS) ||
+                    exceeds(item.titleNative, MAX_TITLE_CHARS) ||
+                    exceeds(item.synopsis, MAX_SYNOPSIS_CHARS) ||
+                    exceeds(item.posterUrl, MAX_URL_CHARS) ||
+                    item.studiosOrAuthors.size > MAX_NAME_LIST_SIZE ||
+                    item.genres.size > MAX_NAME_LIST_SIZE
+            }
+            ensureBackupLimit(!oversized) { "Backup contains an oversized media field" }
+        }
+
+        private fun validateEnrichmentFields(enrichments: List<BackupEnrichmentDto>) {
+            val oversized = enrichments.any { item ->
+                exceeds(item.bannerUrl, MAX_URL_CHARS) || exceeds(item.hdCoverUrl, MAX_URL_CHARS)
+            }
+            ensureBackupLimit(!oversized) { "Backup contains an oversized enrichment field" }
+        }
+
+        private fun validateEntryFields(entries: List<BackupEntryDto>) {
+            val oversized = entries.any { item ->
+                exceeds(item.notes, MAX_NOTES_CHARS) ||
+                    exceeds(item.remoteEntryId, MAX_REMOTE_ID_CHARS) ||
+                    exceeds(item.mediaKey, MAX_REMOTE_ID_CHARS)
+            }
+            ensureBackupLimit(!oversized) { "Backup contains an oversized entry field" }
+        }
+
+        private fun validatePreferenceFields(preferences: BackupPreferencesDto?) {
+            if (preferences == null) return
+            val oversized = preferences.recentSearches.size > MAX_RECENT_SEARCHES ||
+                preferences.recentSearches.any { exceeds(it, MAX_TITLE_CHARS) }
+            ensureBackupLimit(!oversized) { "Backup contains oversized preference data" }
+        }
+
+        private fun exceeds(value: String?, maxLength: Int): Boolean = (value?.length ?: 0) > maxLength
+
+        private fun ensureBackupLimit(isValid: Boolean, message: () -> String) {
+            if (!isValid) throw IOException(message())
+        }
+
         internal const val MAX_BACKUP_BYTES: Long = 20L * 1024L * 1024L
+        internal const val MAX_BACKUP_MEDIA_ITEMS = 20_000
+        internal const val MAX_BACKUP_ENRICHMENTS = 20_000
+        internal const val MAX_BACKUP_ENTRIES = 10_000
+        internal const val MAX_TITLE_CHARS = 500
+        internal const val MAX_SYNOPSIS_CHARS = 40_000
+        internal const val MAX_URL_CHARS = 2_048
+        internal const val MAX_NOTES_CHARS = 8_000
+        internal const val MAX_REMOTE_ID_CHARS = 256
+        internal const val MAX_NAME_LIST_SIZE = 100
+        internal const val MAX_RECENT_SEARCHES = 8
     }
 }

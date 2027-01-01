@@ -68,6 +68,7 @@ import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
 
@@ -79,7 +80,7 @@ fun RankingsScreen(
     mediaType: MediaType,
     initialRanking: String,
     onBack: () -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     modifier: Modifier = Modifier,
     viewModel: RankingsViewModel = hiltViewModel(),
 ) {
@@ -258,16 +259,23 @@ fun RankingsScreen(
 
                     val spotlightItem = uiState.items.first()
                     item(
-                        key = "spotlight_${spotlightItem.mediaType}_${spotlightItem.malId}",
+                        key = "spotlight_${spotlightItem.mediaType}_${spotlightItem.mediaKey}",
                         contentType = "spotlight",
                     ) {
                         RankSpotlightHeroCard(
                             item = spotlightItem,
                             categoryLabel = activeRankingLabel,
                             enrichment = uiState.enrichmentFor(spotlightItem),
-                            entry = uiState.libraryEntriesMap[spotlightItem.malId],
+                            entry = uiState.libraryEntriesMap[spotlightItem.mediaKey],
                             titleLanguage = uiState.titleLanguage,
-                            onClick = { onOpenDetail(spotlightItem.malId, spotlightItem.mediaType) },
+                            onClick = {
+                                onOpenDetail(
+                                    spotlightItem.malId,
+                                    spotlightItem.mediaType,
+                                    spotlightItem.mediaKey,
+                                    spotlightItem.anilistId,
+                                )
+                            },
                             onQuickAdd = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 viewModel.quickAdd(spotlightItem)
@@ -278,19 +286,19 @@ fun RankingsScreen(
                         )
                     }
 
-                    val remaining = uiState.items.drop(1).distinctBy { it.mediaType to it.malId }
+                    val remaining = uiState.items.drop(1).distinctBy { it.mediaKey to it.mediaType }
                     itemsIndexed(
                         items = remaining,
-                        key = { _, item -> "ranked_${item.mediaType}_${item.malId}" },
+                        key = { _, item -> "ranked_${item.mediaType}_${item.mediaKey}" },
                         contentType = { _, _ -> "ranked_row" },
                     ) { index, item ->
                         BannerFadeMediaRow(
                             rank = index + 2,
                             item = item,
                             enrichment = uiState.enrichmentFor(item),
-                            entry = uiState.libraryEntriesMap[item.malId],
+                            entry = uiState.libraryEntriesMap[item.mediaKey],
                             titleLanguage = uiState.titleLanguage,
-                            onClick = { onOpenDetail(item.malId, item.mediaType) },
+                            onClick = { onOpenDetail(item.malId, item.mediaType, item.mediaKey, item.anilistId) },
                             onQuickAdd = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 viewModel.quickAdd(item)
@@ -337,7 +345,7 @@ private fun RankSpotlightHeroCard(
             MediaArtwork(
                 malId = item.malId,
                 imageUrl = bannerUrl,
-                contentDescription = displayTitle,
+                contentDescription = null,
                 coverAccentHex = enrichment?.coverAccentHex,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

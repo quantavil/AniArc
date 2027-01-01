@@ -55,11 +55,11 @@ data class ExploreUiState(
     val hasSeasonalError: Boolean = false,
     val seasonalError: String? = null,
     val isLoadingSeasonal: Boolean = false,
-    val libraryEntriesMap: ImmutableMap<Int, UserEntry> = persistentMapOf(),
-    val enrichmentsMap: ImmutableMap<Pair<Int, MediaType>, AiringEnrichment> = persistentMapOf(),
+    val libraryEntriesMap: ImmutableMap<String, UserEntry> = persistentMapOf(),
+    val enrichmentsMap: ImmutableMap<Pair<String, MediaType>, AiringEnrichment> = persistentMapOf(),
     val cachedArtworkItems: ImmutableList<MediaItem> = persistentListOf(),
 ) {
-    fun enrichmentFor(item: MediaItem): AiringEnrichment? = enrichmentsMap[item.malId to item.mediaType]
+    fun enrichmentFor(item: MediaItem): AiringEnrichment? = enrichmentsMap[item.mediaKey to item.mediaType]
 }
 
 @OptIn(FlowPreview::class)

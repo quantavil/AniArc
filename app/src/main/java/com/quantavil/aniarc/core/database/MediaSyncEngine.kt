@@ -324,7 +324,7 @@ internal class MediaSyncEngine(
                 mediaKey = current.mediaKey,
                 provider = provider,
                 isFavorite = current.isFavorite,
-                scoreRaw = remoteRaw.scoreRaw ?: current.scoreRaw,
+                scoreRaw = if (isAniList) remoteRaw.scoreRaw else (remoteRaw.scoreRaw ?: current.scoreRaw),
                 remoteEntryId = remoteRaw.remoteEntryId ?: current.remoteEntryId,
                 isRepeating = if (isAniList) remoteRaw.isRepeating else current.isRepeating,
                 isPrivate = if (isAniList) remoteRaw.isPrivate else current.isPrivate,
@@ -467,7 +467,11 @@ internal class MediaSyncEngine(
                 provider = provider,
                 mediaKey = key.second,
                 isFavorite = local?.isFavorite ?: remoteEntry.isFavorite,
-                scoreRaw = remoteEntry.scoreRaw ?: local?.scoreRaw,
+                scoreRaw = if (provider == TrackerProvider.ANILIST) {
+                    remoteEntry.scoreRaw
+                } else {
+                    remoteEntry.scoreRaw ?: local?.scoreRaw
+                },
                 remoteEntryId = remoteEntry.remoteEntryId ?: local?.remoteEntryId,
                 isRepeating = resolveRemoteFlag(provider, remoteEntry.isRepeating, local?.isRepeating),
                 isPrivate = resolveRemoteFlag(provider, remoteEntry.isPrivate, local?.isPrivate),
@@ -526,6 +530,7 @@ internal class MediaSyncEngine(
             retryCount = nextRetry,
             error = error?.message?.take(MediaMergePolicy.MAX_SYNC_ERROR_LEN),
             syncState = nextState,
+            failedDelete = nextState == SyncState.SYNC_FAILED && pendingState == SyncState.PENDING_DELETE,
         )
         return nextState == SyncState.SYNC_FAILED
     }

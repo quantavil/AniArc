@@ -7,6 +7,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkRequest
@@ -31,6 +32,7 @@ class WorkManagerSyncScheduler @Inject constructor(
 
         val request = OneTimeWorkRequestBuilder<SyncWorker>()
             .setConstraints(constraints)
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setBackoffCriteria(
                 BackoffPolicy.EXPONENTIAL,
                 WorkRequest.MIN_BACKOFF_MILLIS,
@@ -104,7 +106,6 @@ class WorkManagerSyncScheduler @Inject constructor(
     override fun cancelAllSyncWork() {
         workManager.cancelUniqueWork(SYNC_WORK_NAME)
         workManager.cancelUniqueWork(PERIODIC_SYNC_WORK_NAME)
-        workManager.cancelUniqueWork(AIRING_NOTIFICATION_WORK_NAME)
         workManager.cancelAllWorkByTag(SYNC_WORK_TAG)
     }
 

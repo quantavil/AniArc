@@ -2,13 +2,17 @@ package com.quantavil.aniarc.feature.detail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.ExternalIds
 import com.quantavil.aniarc.core.domain.model.ListStatus
+import com.quantavil.aniarc.core.domain.model.MediaDetail
+import com.quantavil.aniarc.core.domain.model.MediaDetailLoadResult
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
+import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
@@ -16,6 +20,7 @@ import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.sync.SyncCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
@@ -126,7 +131,7 @@ class DetailViewModel @Inject constructor(
                             state.copy(
                                 media = media,
                                 isLoading = false,
-                                error = null,
+                                errorRes = null,
                             )
                         }
                     }
@@ -152,10 +157,18 @@ class DetailViewModel @Inject constructor(
             launch {
                 val relevantKeysFlow = _uiState
                     .map { state ->
-                        buildSet {
-                            if (malId > 0) add(malId to mediaType)
-                            state.relations.forEach { if (it.targetMalId > 0) add(it.targetMalId to it.targetType) }
-                            state.recommendations.forEach { if (it.malId > 0) add(it.malId to it.mediaType) }
+                        buildSet<Pair<String, MediaType>> {
+                            add(resolvedKey to mediaType)
+                            state.relations.forEach { relation ->
+                                if (MediaKey.parseOrNull(relation.targetMediaKey)?.rawId != null) {
+                                    add(relation.targetMediaKey to relation.targetType)
+                                }
+                            }
+                            state.recommendations.forEach { rec ->
+                                if (MediaKey.parseOrNull(rec.mediaKey)?.rawId != null) {
+                                    add(rec.mediaKey to rec.mediaType)
+                                }
+                            }
                         }
                     }
                     .distinctUntilChanged()
@@ -216,14 +229,9 @@ class DetailViewModel @Inject constructor(
         supplementalLoader.retryThemes(viewModelScope, key, _uiState)
     }
 
-    fun retryExternalLinks() {
-        val key = currentKey ?: return
-        supplementalLoader.retryExternalLinks(viewModelScope, key, _uiState)
-    }
-
     fun retry() {
         val key = currentKey ?: return
-        _uiState.update { it.copy(isLoading = it.media == null, error = null) }
+        _uiState.update { it.copy(isLoading = it.media == null, errorRes = null, isDetailStale = false) }
         fetchRemoteDetail(key)
     }
 
@@ -234,79 +242,104 @@ class DetailViewModel @Inject constructor(
                 malId = key.malId.takeIf { it > 0 },
                 anilistId = key.anilistId,
             )
-            val result = mediaRepository.getMediaDetailByKey(
+            mediaRepository.getMediaDetailResultByKey(
                 mediaKey = key.effectiveMediaKey,
                 externalIds = externalIds,
                 type = key.mediaType,
-            )
-            result.onSuccess { detail ->
-                _uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        error = null,
-                        media = detail.media,
-                        enrichment = listOfNotNull(state.enrichment, detail.enrichment).maxByOrNull { e ->
-                            val hasArt = !e.hdCoverUrl.isNullOrBlank() || !e.bannerUrl.isNullOrBlank()
-                            if (hasArt) e.fetchedAtEpochMs.coerceAtLeast(1L) else 0L
-                        },
-                        relations = if (detail.relations.isNotEmpty()) detail.relations.toImmutableList() else state.relations,
-                        recommendations = detail.recommendations.toImmutableList(),
-                        studios = if (detail.studios.isNotEmpty()) detail.studios.toImmutableList() else state.studios,
-                        broadcastInfo = detail.broadcastInfo,
-                        sourceMaterial = detail.sourceMaterial,
-                        serialization = detail.serialization,
-                        startDate = detail.startDate,
-                        endDate = detail.endDate,
-                        numScoringUsers = detail.numScoringUsers,
-                        ageRating = detail.ageRating,
-                        background = detail.background,
-                        pictures = detail.pictures.toImmutableList(),
-                        scoreStats = run {
-                            val initial = detail.initialScoreStats
-                            val existing = state.scoreStats
-                            if (existing == null) {
-                                initial
-                            } else {
-                                val existingStatusSum = existing.watching + existing.completed +
-                                    existing.onHold + existing.dropped + existing.planToWatch
-                                val initialStatusSum = initial?.let {
-                                    it.watching + it.completed + it.onHold + it.dropped + it.planToWatch
-                                } ?: 0
-                                if (existingStatusSum == 0 && initial != null && initialStatusSum > 0) {
-                                    existing.copy(
-                                        watching = initial.watching,
-                                        completed = initial.completed,
-                                        onHold = initial.onHold,
-                                        dropped = initial.dropped,
-                                        planToWatch = initial.planToWatch,
-                                        total = maxOf(existing.total, initial.total),
-                                    )
-                                } else {
-                                    existing
-                                }
-                            }
-                        },
-                    )
-                }
-                enrichRelatedAndRecommendations(
-                    currentMedia = detail.media,
-                    relations = detail.relations,
-                    recommendations = detail.recommendations,
-                )
+            ).onSuccess { loadResult ->
+                applyLoadedDetail(loadResult)
             }.onFailure { throwable ->
-                _uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        error = if (state.media == null) {
-                            throwable.message ?: "Unable to load details"
-                        } else {
-                            null
-                        },
-                    )
-                }
+                applyDetailFailure(key, throwable)
             }
         }
     }
+
+    private suspend fun applyLoadedDetail(loadResult: MediaDetailLoadResult) {
+        val detail = loadResult.detail
+        _uiState.update { state -> state.mergeDetail(loadResult) }
+        enrichRelatedAndRecommendations(
+            currentMedia = detail.media,
+            relations = detail.relations,
+            recommendations = detail.recommendations,
+        )
+    }
+
+    private fun applyDetailFailure(key: DetailKey, throwable: Throwable) {
+        Timber.w(throwable, "Failed to load detail for %s", key.effectiveMediaKey)
+        _uiState.update { state ->
+            state.copy(
+                isLoading = false,
+                errorRes = if (state.media == null) R.string.detail_error_default else null,
+                isDetailStale = state.media != null,
+            )
+        }
+    }
+
+    private fun DetailUiState.mergeDetail(loadResult: MediaDetailLoadResult): DetailUiState {
+        val core = mergeDetailCore(loadResult.detail, loadResult.isStale)
+        return core.mergeDetailMetadata(loadResult.detail)
+    }
+
+    private fun DetailUiState.mergeDetailCore(
+        detail: MediaDetail,
+        isStale: Boolean,
+    ): DetailUiState = copy(
+        isLoading = false,
+        errorRes = null,
+        isDetailStale = isStale,
+        media = detail.media,
+        enrichment = mergeEnrichment(enrichment, detail.enrichment),
+        relations = preferIncoming(detail.relations, relations),
+        recommendations = preferIncoming(detail.recommendations, recommendations),
+        studios = preferIncoming(detail.studios, studios),
+        scoreStats = mergeScoreStats(scoreStats, detail.initialScoreStats),
+    )
+
+    private fun DetailUiState.mergeDetailMetadata(detail: MediaDetail): DetailUiState = copy(
+        broadcastInfo = detail.broadcastInfo ?: broadcastInfo,
+        sourceMaterial = detail.sourceMaterial ?: sourceMaterial,
+        serialization = detail.serialization ?: serialization,
+        startDate = detail.startDate ?: startDate,
+        endDate = detail.endDate ?: endDate,
+        numScoringUsers = detail.numScoringUsers ?: numScoringUsers,
+        ageRating = detail.ageRating ?: ageRating,
+        background = detail.background ?: background,
+        pictures = preferIncoming(detail.pictures, pictures),
+    )
+
+    private fun <T> preferIncoming(incoming: List<T>, existing: ImmutableList<T>): ImmutableList<T> {
+        val hasIncoming = incoming.isNotEmpty()
+        return if (hasIncoming) incoming.toImmutableList() else existing
+    }
+
+    private fun mergeEnrichment(
+        existing: AiringEnrichment?,
+        incoming: AiringEnrichment?,
+    ): AiringEnrichment? = listOfNotNull(existing, incoming).maxByOrNull { e ->
+        val hasArt = !e.hdCoverUrl.isNullOrBlank() || !e.bannerUrl.isNullOrBlank()
+        if (hasArt) e.fetchedAtEpochMs.coerceAtLeast(1L) else 0L
+    }
+
+    private fun mergeScoreStats(
+        existing: MediaScoreStats?,
+        initial: MediaScoreStats?,
+    ): MediaScoreStats? {
+        if (existing == null) return initial
+        if (initial == null) return existing
+        val existingStatusSum = existing.statusSum()
+        val initialStatusSum = initial.statusSum()
+        if (existingStatusSum != 0 || initialStatusSum <= 0) return existing
+        return existing.copy(
+            watching = initial.watching,
+            completed = initial.completed,
+            onHold = initial.onHold,
+            dropped = initial.dropped,
+            planToWatch = initial.planToWatch,
+            total = maxOf(existing.total, initial.total),
+        )
+    }
+
+    private fun MediaScoreStats.statusSum(): Int = watching + completed + onHold + dropped + planToWatch
 
     private suspend fun enrichRelatedAndRecommendations(
         currentMedia: MediaItem,
@@ -342,10 +375,10 @@ class DetailViewModel @Inject constructor(
 
     private fun needsCurrentEnrichment(
         media: MediaItem,
-        known: Map<Pair<Int, MediaType>, AiringEnrichment>,
+        known: Map<Pair<String, MediaType>, AiringEnrichment>,
     ): Boolean {
         if (media.malId <= 0) return false
-        val existing = known[media.malId to media.mediaType] ?: return true
+        val existing = known[media.mediaKey to media.mediaType] ?: return true
         val isAiringOrUpcoming = media.airingStatus == "currently_airing" ||
             media.airingStatus == "not_yet_aired"
         if (media.mediaType != MediaType.ANIME || !isAiringOrUpcoming) return false
@@ -362,16 +395,20 @@ class DetailViewModel @Inject constructor(
         refreshCurrent: Boolean,
         relations: List<MediaRelation>,
         recommendations: List<MediaItem>,
-        known: Map<Pair<Int, MediaType>, AiringEnrichment>,
+        known: Map<Pair<String, MediaType>, AiringEnrichment>,
     ): List<Int> {
         val includeCurrent = currentMedia.mediaType == targetType && refreshCurrent
         return buildList {
-            if (includeCurrent && currentMedia.malId > 0) add(currentMedia.malId)
-            relations.filter { it.targetType == targetType && it.targetMalId > 0 }.forEach { add(it.targetMalId) }
-            recommendations.filter { it.mediaType == targetType && it.malId > 0 }.forEach { add(it.malId) }
-        }.filter { id ->
-            (includeCurrent && id == currentMedia.malId) || (id to targetType) !in known
-        }.distinct().take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
+            if (includeCurrent && currentMedia.malId > 0) add(currentMedia.malId to currentMedia.mediaKey)
+            relations.filter { it.targetType == targetType && it.targetMalId > 0 }.forEach {
+                add(it.targetMalId to it.targetMediaKey)
+            }
+            recommendations.filter { it.mediaType == targetType && it.malId > 0 }.forEach {
+                add(it.malId to it.mediaKey)
+            }
+        }.filter { (_, mediaKey) ->
+            (includeCurrent && mediaKey == currentMedia.mediaKey) || (mediaKey to targetType) !in known
+        }.map { it.first }.distinct().take(SyncCoordinator.MAX_EXPLORE_ENRICH_IDS)
     }
 
     private fun launchEnrichment(
@@ -396,7 +433,8 @@ class DetailViewModel @Inject constructor(
                     _events.send(DetailEvent.AddedToLibrary)
                 }
                 .onFailure { throwable ->
-                    _events.send(DetailEvent.Error(throwable.message))
+                    Timber.w(throwable, "Detail entry action failed")
+                    _events.send(DetailEvent.Error)
                 }
         }
     }
@@ -414,7 +452,8 @@ class DetailViewModel @Inject constructor(
                     }
                 }
                 .onFailure { throwable ->
-                    _events.send(DetailEvent.Error(throwable.message))
+                    Timber.w(throwable, "Detail entry action failed")
+                    _events.send(DetailEvent.Error)
                 }
         }
     }
@@ -434,7 +473,8 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch {
             mediaRepository.saveEntry(updated)
                 .onFailure { throwable ->
-                    _events.send(DetailEvent.Error(throwable.message))
+                    Timber.w(throwable, "Detail entry action failed")
+                    _events.send(DetailEvent.Error)
                 }
         }
     }
@@ -443,6 +483,16 @@ class DetailViewModel @Inject constructor(
         val media = _uiState.value.media
         val maxUnits = media?.totalUnits?.takeIf { it > 0 }
         val maxVolumes = media?.totalVolumes?.takeIf { it > 0 }
+        val sanitizedScore = updated.score.coerceIn(0, 10)
+        val updatedScoreRaw = if (sanitizedScore > 0) {
+            if (updated.scoreRaw != null && kotlin.math.round(updated.scoreRaw / 10f).toInt() == sanitizedScore) {
+                updated.scoreRaw
+            } else {
+                sanitizedScore * 10f
+            }
+        } else {
+            null
+        }
         val sanitized = updated.copy(
             progress = updated.progress.coerceIn(0, maxUnits ?: Int.MAX_VALUE),
             volumesProgress = if (updated.mediaType == MediaType.MANGA) {
@@ -450,7 +500,8 @@ class DetailViewModel @Inject constructor(
             } else {
                 0
             },
-            score = updated.score.coerceIn(0, 10),
+            score = sanitizedScore,
+            scoreRaw = updatedScoreRaw,
             repeatCount = updated.repeatCount.coerceAtLeast(0),
             startDate = updated.startDate?.trim()?.ifBlank { null },
             finishDate = updated.finishDate?.trim()?.ifBlank { null },
@@ -463,7 +514,8 @@ class DetailViewModel @Inject constructor(
                     _events.send(DetailEvent.EntrySaved)
                 }
                 .onFailure { throwable ->
-                    _events.send(DetailEvent.Error(throwable.message))
+                    Timber.w(throwable, "Detail entry action failed")
+                    _events.send(DetailEvent.Error)
                 }
         }
     }
@@ -484,7 +536,8 @@ class DetailViewModel @Inject constructor(
                     }
                 }
                 .onFailure { throwable ->
-                    _events.send(DetailEvent.Error(throwable.message))
+                    Timber.w(throwable, "Detail entry action failed")
+                    _events.send(DetailEvent.Error)
                 }
         }
     }
@@ -523,7 +576,8 @@ class DetailViewModel @Inject constructor(
                 runCatchingNonCancel {
                     preferencesRepository.setTitleLanguage(lang)
                 }.onFailure { throwable ->
-                    _events.send(DetailEvent.Error(throwable.message))
+                    Timber.w(throwable, "Detail entry action failed")
+                    _events.send(DetailEvent.Error)
                 }
             }
         }
@@ -569,7 +623,8 @@ class DetailViewModel @Inject constructor(
                     _events.send(DetailEvent.EntryRestored)
                 }
                 .onFailure { throwable ->
-                    _events.send(DetailEvent.Error(throwable.message))
+                    Timber.w(throwable, "Detail entry action failed")
+                    _events.send(DetailEvent.Error)
                 }
         }
     }

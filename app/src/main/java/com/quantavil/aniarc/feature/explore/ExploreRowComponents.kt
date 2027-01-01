@@ -212,7 +212,7 @@ internal fun ExploreResultRow(
                 MediaArtwork(
                     malId = item.malId,
                     imageUrl = posterUrl,
-                    contentDescription = displayTitle,
+                    contentDescription = null,
                     coverAccentHex = enrichment?.coverAccentHex,
                     crossfadeMs = 0,
                     modifier = Modifier.fillMaxSize(),
@@ -345,7 +345,7 @@ internal fun BannerFadeMediaRow(
                         MediaArtwork(
                             malId = item.malId,
                             imageUrl = posterUrl,
-                            contentDescription = displayTitle,
+                            contentDescription = null,
                             coverAccentHex = enrichment?.coverAccentHex,
                             crossfadeMs = 0,
                             modifier = Modifier.fillMaxSize(),

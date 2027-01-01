@@ -1,28 +1,33 @@
 package com.quantavil.aniarc.core.network.mal
 
+import android.content.Context
+import android.text.format.DateFormat
+import android.text.format.DateUtils
+import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.clockMsToTimeSource
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.di.BaseHttpClient
 import com.quantavil.aniarc.core.domain.model.NewsArticle
 import com.quantavil.aniarc.core.domain.model.NewsArticleDetail
 import com.quantavil.aniarc.core.domain.model.NewsLinkTarget
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.reactivecircus.cache4k.Cache
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
-import io.ktor.http.URLProtocol
-import io.ktor.http.Url
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
+import java.net.URI
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -40,14 +45,21 @@ class MalNewsClient internal constructor(
     private val httpClient: HttpClient,
     private val feedUrl: String,
     private val clockMs: () -> Long,
+    private val relativeTimeFormatter: (publishedAtMs: Long, nowMs: Long) -> String? = { publishedAtMs, nowMs ->
+        formatRelativeTimeMillis(publishedAtMs, nowMs)
+    },
 ) {
     @Inject
     constructor(
         @BaseHttpClient httpClient: HttpClient,
+        @ApplicationContext context: Context,
     ) : this(
         httpClient = httpClient,
         feedUrl = DEFAULT_FEED_URL,
         clockMs = { System.currentTimeMillis() },
+        relativeTimeFormatter = { publishedAtMs, nowMs ->
+            formatLocalizedRelativeTime(context, publishedAtMs, nowMs)
+        },
     )
 
     private val timeSource = clockMsToTimeSource(clockMs)
@@ -152,12 +164,15 @@ class MalNewsClient internal constructor(
 
             val link = element.firstChildText("link")?.trim()?.takeIf { it.isNotEmpty() }
             val guid = element.firstChildText("guid")?.trim()?.takeIf { it.isNotEmpty() }
-            val url = link ?: guid?.takeIf { it.startsWith("http", ignoreCase = true) } ?: return@forEachIndexed
+            val rawUrl = link ?: guid?.takeIf { it.startsWith("http", ignoreCase = true) }
+            val url = rawUrl?.let(::normalizeArticleUrl)?.takeIf(::isPinnedMalNewsUrl)
+                ?: return@forEachIndexed
             val id = guid ?: link ?: "mal-news-$index"
 
             val summary = cleanSummaryText(element.firstChildText("description").orEmpty())
-            val imageUrl = element.findThumbnailUrl()
-            val publishedAt = formatRelativeTime(element.firstChildText("pubDate"), nowMs)
+            val imageUrl = element.findThumbnailUrl()?.takeIf(::isPinnedMalNewsAssetUrl)
+            val publishedAt = parsePubDate(element.firstChildText("pubDate"))
+                ?.let { relativeTimeFormatter(it.toEpochMilli(), nowMs) }
             val category = inferCategory(title)
 
             results.add(
@@ -214,10 +229,29 @@ class MalNewsClient internal constructor(
         internal fun parseMalLinkTarget(href: String, label: String): NewsLinkTarget = parseLinkTarget(href, label)
 
         internal fun isPinnedMalNewsUrl(rawUrl: String): Boolean {
-            val parsed = runCatching { Url(rawUrl.trim()) }.getOrNull() ?: return false
-            val host = parsed.host.lowercase(Locale.ROOT)
-            return parsed.protocol == URLProtocol.HTTPS &&
-                (host == "myanimelist.net" || host == "www.myanimelist.net")
+            val uri = runCatching { URI(rawUrl.trim()) }.getOrNull() ?: return false
+            val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
+            val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+            val port = uri.port
+            val path = uri.rawPath.orEmpty()
+            return uri.isAbsolute &&
+                scheme == "https" &&
+                (host == "myanimelist.net" || host == "www.myanimelist.net") &&
+                uri.userInfo.isNullOrBlank() &&
+                (port == -1 || port == 443) &&
+                (path.startsWith("/news/") || path.startsWith("/rss/"))
+        }
+
+        internal fun isPinnedMalNewsAssetUrl(rawUrl: String): Boolean {
+            val uri = runCatching { URI(rawUrl.trim()) }.getOrNull() ?: return false
+            val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
+            val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+            val port = uri.port
+            return uri.isAbsolute &&
+                scheme == "https" &&
+                (host == "myanimelist.net" || host.endsWith(".myanimelist.net")) &&
+                uri.userInfo.isNullOrBlank() &&
+                (port == -1 || port == 443)
         }
 
         internal fun normalizeArticleUrl(rawUrl: String): String = normalizeCommonArticleUrl(rawUrl)
@@ -286,20 +320,41 @@ class MalNewsClient internal constructor(
             }
         }
 
-        internal fun formatRelativeTime(pubDate: String?, nowMs: Long): String? {
+        internal fun parsePubDate(pubDate: String?): Instant? {
             val trimmed = pubDate?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            val publishedInstant = runCatching {
+            return runCatching {
                 ZonedDateTime.parse(trimmed, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()
-            }.getOrNull() ?: return null
+            }.getOrNull()
+        }
 
-            val nowInstant = Instant.ofEpochMilli(nowMs)
-            val diffMinutes = Duration.between(publishedInstant, nowInstant).toMinutes()
+        internal fun formatRelativeTime(pubDate: String?, nowMs: Long): String? = parsePubDate(pubDate)?.let {
+            formatRelativeTimeMillis(it.toEpochMilli(), nowMs)
+        }
+
+        internal fun formatRelativeTimeMillis(publishedAtMs: Long, nowMs: Long): String? {
+            val diffMinutes = Duration.ofMillis(nowMs - publishedAtMs).toMinutes()
             return when {
                 diffMinutes < 1L -> "Just now"
                 diffMinutes < 60L -> "${diffMinutes}m ago"
                 diffMinutes < 24L * 60L -> "${diffMinutes / 60L}h ago"
                 diffMinutes < 7L * 24L * 60L -> "${diffMinutes / (24L * 60L)}d ago"
-                else -> publishedInstant.atZone(ZoneOffset.UTC).format(SHORT_DATE_FORMATTER)
+                else -> Instant.ofEpochMilli(publishedAtMs).atZone(ZoneOffset.UTC).format(SHORT_DATE_FORMATTER)
+            }
+        }
+
+        private fun formatLocalizedRelativeTime(context: Context, publishedAtMs: Long, nowMs: Long): String? {
+            val diffMs = nowMs - publishedAtMs
+            return when {
+                diffMs < DateUtils.MINUTE_IN_MILLIS -> context.getString(R.string.time_just_now)
+
+                diffMs < 7L * DateUtils.DAY_IN_MILLIS -> DateUtils.getRelativeTimeSpanString(
+                    publishedAtMs,
+                    nowMs,
+                    DateUtils.MINUTE_IN_MILLIS,
+                    DateUtils.FORMAT_ABBREV_RELATIVE,
+                ).toString()
+
+                else -> DateFormat.getMediumDateFormat(context).format(Date(publishedAtMs))
             }
         }
     }

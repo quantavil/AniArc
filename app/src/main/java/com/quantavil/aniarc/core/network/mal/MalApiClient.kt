@@ -8,8 +8,10 @@ import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
+import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.security.TokenStore
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.call.body
 import io.ktor.client.plugins.auth.Auth
 import io.ktor.client.plugins.auth.providers.BearerTokens
@@ -29,16 +31,72 @@ import io.ktor.http.Parameters
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import io.ktor.http.isSuccess
+import io.ktor.util.AttributeKey
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private val MalPublicCatalogRequest = AttributeKey<Boolean>("MalPublicCatalogRequest")
+
+internal fun HttpClientConfig<*>.installMalBearerAuth(
+    tokenStore: TokenStore,
+    authManager: MalAuthManager,
+) {
+    install(Auth) {
+        bearer {
+            cacheTokens = false
+            loadTokens {
+                val tokens = tokenStore.readTokens() ?: return@loadTokens null
+                val expiresSoon = tokens.expiresAtEpochMs > 0L &&
+                    tokens.expiresAtEpochMs <= System.currentTimeMillis() + MalApiClient.TOKEN_REFRESH_SKEW_MS
+                if (!expiresSoon) {
+                    return@loadTokens BearerTokens(
+                        accessToken = tokens.accessToken,
+                        refreshToken = tokens.refreshToken,
+                    )
+                }
+                val refreshResult = authManager.refreshToken(tokens.refreshToken)
+                val refreshed = refreshResult.getOrNull()
+                when {
+                    refreshed != null -> BearerTokens(
+                        accessToken = refreshed.accessToken,
+                        refreshToken = refreshed.refreshToken,
+                    )
+
+                    refreshResult.exceptionOrNull() is AuthRequiredException -> null
+
+                    else -> BearerTokens(
+                        accessToken = tokens.accessToken,
+                        refreshToken = tokens.refreshToken,
+                    )
+                }
+            }
+            refreshTokens {
+                val staleRefresh = oldTokens?.refreshToken
+                val refreshed = authManager.refreshToken(staleRefresh).getOrElse { err ->
+                    if (err is AuthRequiredException) return@refreshTokens null
+                    throw err
+                }
+                BearerTokens(
+                    accessToken = refreshed.accessToken,
+                    refreshToken = refreshed.refreshToken,
+                )
+            }
+            sendWithoutRequest { request ->
+                request.url.host == MalApiClient.MAL_API_HOST &&
+                    request.attributes.getOrNull(MalPublicCatalogRequest) != true
+            }
+        }
+    }
+}
 
 @Singleton
 class MalApiClient internal constructor(
     private val client: HttpClient,
     private val allowNsfwProvider: suspend () -> Boolean = { true },
     private val clientIdProvider: () -> String = { "" },
-    private val hasTokenProvider: suspend () -> Boolean = { true },
+    private val rateLimiter: TokenBucketRateLimiter? = null,
 ) {
     @Inject
     constructor(
@@ -48,50 +106,38 @@ class MalApiClient internal constructor(
         preferencesRepository: PreferencesRepository,
     ) : this(
         client = baseHttpClient.config {
-            install(Auth) {
-                bearer {
-                    cacheTokens = false
-                    loadTokens {
-                        tokenStore.readTokens()?.let { tokens ->
-                            BearerTokens(
-                                accessToken = tokens.accessToken,
-                                refreshToken = tokens.refreshToken,
-                            )
-                        }
-                    }
-                    refreshTokens {
-                        val staleRefresh = oldTokens?.refreshToken
-                        val refreshed = authManager.refreshToken(staleRefresh).getOrElse { err ->
-                            if (err is AuthRequiredException) return@refreshTokens null
-                            throw err
-                        }
-                        BearerTokens(
-                            accessToken = refreshed.accessToken,
-                            refreshToken = refreshed.refreshToken,
-                        )
-                    }
-                    sendWithoutRequest { request ->
-                        request.url.host == MAL_API_HOST
-                    }
-                }
-            }
+            installMalBearerAuth(tokenStore = tokenStore, authManager = authManager)
         },
         allowNsfwProvider = {
             preferencesRepository.currentPreferences?.allowNsfw
                 ?: preferencesRepository.preferences.first().allowNsfw
         },
         clientIdProvider = { com.quantavil.aniarc.BuildConfig.MAL_CLIENT_ID },
-        hasTokenProvider = { tokenStore.readTokens() != null },
+        rateLimiter = TokenBucketRateLimiter(
+            capacity = MAL_RATE_LIMIT_CAPACITY,
+            refillWindowMs = MAL_RATE_LIMIT_WINDOW_MS,
+            clockMs = { System.currentTimeMillis() },
+            delayFn = { ms -> delay(ms) },
+        ),
     )
 
-    private suspend fun HttpRequestBuilder.attachClientIdIfGuest() {
+    private suspend fun pace() {
+        rateLimiter?.acquire()
+    }
+
+    private fun HttpRequestBuilder.attachClientId() {
         val clientId = clientIdProvider()
-        if (clientId.isNotBlank() && !hasTokenProvider()) {
+        if (clientId.isNotBlank()) {
             header("X-MAL-CLIENT-ID", clientId)
         }
     }
 
+    private fun HttpRequestBuilder.markPublicCatalogRequest() {
+        attributes.put(MalPublicCatalogRequest, true)
+    }
+
     suspend fun fetchCurrentUser(): MalUserProfileDto {
+        pace()
         val response = client.get("$BASE_URL/users/@me") {
             parameter("fields", "id,name,picture")
         }
@@ -112,6 +158,7 @@ class MalApiClient internal constructor(
         var isFirstPage = true
 
         while (isFirstPage || (nextUrl != null && visitedUrls.add(nextUrl))) {
+            pace()
             val response = if (isFirstPage) {
                 isFirstPage = false
                 val firstPageResponse = client.get("$BASE_URL/users/@me/$listPath") {
@@ -140,6 +187,7 @@ class MalApiClient internal constructor(
     }
 
     suspend fun patchEntry(entry: UserEntry): UserEntry {
+        pace()
         val mediaPath = mediaPathSegment(entry.mediaType)
         val params = MalMappers.buildPatchFormParams(entry)
         val response = client.patch("$BASE_URL/$mediaPath/${entry.malId}/my_list_status") {
@@ -159,6 +207,7 @@ class MalApiClient internal constructor(
     }
 
     suspend fun deleteEntry(malId: Int, type: MediaType) {
+        pace()
         val mediaPath = mediaPathSegment(type)
         val response = client.delete("$BASE_URL/$mediaPath/$malId/my_list_status")
         if (response.status == HttpStatusCode.OK ||
@@ -180,10 +229,12 @@ class MalApiClient internal constructor(
         limit: Int = 25,
         offset: Int = 0,
     ): List<MediaItem> {
+        pace()
         val mediaPath = mediaPathSegment(type)
         val fields = if (type == MediaType.ANIME) ANIME_SUMMARY_FIELDS else MANGA_SUMMARY_FIELDS
         val response = client.get("$BASE_URL/$mediaPath") {
-            attachClientIdIfGuest()
+            markPublicCatalogRequest()
+            attachClientId()
             parameter("q", query)
             parameter("limit", limit.coerceIn(1, 100))
             parameter("offset", offset.coerceAtLeast(0))
@@ -200,8 +251,10 @@ class MalApiClient internal constructor(
         season: String,
         limit: Int = 50,
     ): List<MediaItem> {
+        pace()
         val response = client.get("$BASE_URL/anime/season/$year/${season.lowercase()}") {
-            attachClientIdIfGuest()
+            markPublicCatalogRequest()
+            attachClientId()
             parameter("sort", "anime_num_list_users")
             parameter("limit", limit.coerceIn(1, 500))
             parameter("nsfw", allowNsfwProvider())
@@ -213,7 +266,10 @@ class MalApiClient internal constructor(
     }
 
     suspend fun fetchSuggestions(limit: Int = 20): List<MediaItem> {
+        pace()
         val response = client.get("$BASE_URL/anime/suggestions") {
+            markPublicCatalogRequest()
+            attachClientId()
             parameter("limit", limit.coerceIn(1, 100))
             parameter("nsfw", allowNsfwProvider())
             parameter("fields", ANIME_SUMMARY_FIELDS)
@@ -228,10 +284,12 @@ class MalApiClient internal constructor(
         rankingType: String,
         limit: Int = 30,
     ): List<MediaItem> {
+        pace()
         val mediaPath = mediaPathSegment(type)
         val fields = if (type == MediaType.ANIME) ANIME_SUMMARY_FIELDS else MANGA_SUMMARY_FIELDS
         val response = client.get("$BASE_URL/$mediaPath/ranking") {
-            attachClientIdIfGuest()
+            markPublicCatalogRequest()
+            attachClientId()
             parameter("ranking_type", rankingType)
             parameter("limit", limit.coerceIn(1, 500))
             parameter("nsfw", allowNsfwProvider())
@@ -243,10 +301,12 @@ class MalApiClient internal constructor(
     }
 
     suspend fun fetchMediaDetail(malId: Int, type: MediaType): MediaDetail {
+        pace()
         val mediaPath = mediaPathSegment(type)
         val fields = if (type == MediaType.ANIME) ANIME_DETAIL_FIELDS else MANGA_DETAIL_FIELDS
         val response = client.get("$BASE_URL/$mediaPath/$malId") {
-            attachClientIdIfGuest()
+            markPublicCatalogRequest()
+            attachClientId()
             parameter("fields", fields)
         }
         ensureSuccess(response)
@@ -271,8 +331,12 @@ class MalApiClient internal constructor(
     private fun mediaPathSegment(type: MediaType): String = if (type == MediaType.ANIME) "anime" else "manga"
 
     companion object {
+        private const val MAL_RATE_LIMIT_CAPACITY = 3
+        private const val MAL_RATE_LIMIT_WINDOW_MS = 1_000L
+
         const val MAL_API_HOST = "api.myanimelist.net"
         const val BASE_URL = "https://$MAL_API_HOST/v2"
+        const val TOKEN_REFRESH_SKEW_MS = 60_000L
 
         const val ANIME_LIST_FIELDS =
             "list_status{status,score,num_episodes_watched,num_times_rewatched,start_date,finish_date,comments,updated_at}," +
@@ -320,6 +384,13 @@ class MalApiClient internal constructor(
         internal fun createForTesting(
             httpClient: HttpClient,
             allowNsfwProvider: suspend () -> Boolean = { true },
-        ): MalApiClient = MalApiClient(httpClient, allowNsfwProvider)
+            rateLimiter: TokenBucketRateLimiter? = null,
+            clientIdProvider: () -> String = { "" },
+        ): MalApiClient = MalApiClient(
+            client = httpClient,
+            allowNsfwProvider = allowNsfwProvider,
+            clientIdProvider = clientIdProvider,
+            rateLimiter = rateLimiter,
+        )
     }
 }

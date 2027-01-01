@@ -17,12 +17,12 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
+import com.quantavil.aniarc.core.data.SessionRecoveryManager
 import com.quantavil.aniarc.core.designsystem.theme.AniArcTheme
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.NewsLinkTarget
 import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
-import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.network.anilist.AniListAuthManager
 import com.quantavil.aniarc.core.network.anilist.AniListGraphQlClient
@@ -30,12 +30,12 @@ import com.quantavil.aniarc.core.network.anilist.AniListLinkTarget
 import com.quantavil.aniarc.core.network.anilist.parseAniListLinkTarget
 import com.quantavil.aniarc.core.network.mal.MalAuthManager
 import com.quantavil.aniarc.core.network.mal.parseMalLinkTarget
-import com.quantavil.aniarc.core.sync.AiringNotificationWorker
 import com.quantavil.aniarc.navigation.AppNavDisplay
 import com.quantavil.aniarc.navigation.AppRoute
+import com.quantavil.aniarc.navigation.NotificationDeepLinkBus
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
     lateinit var preferencesRepository: PreferencesRepository
 
     @Inject
-    lateinit var mediaRepository: MediaRepository
+    lateinit var sessionRecoveryManager: SessionRecoveryManager
 
     @Inject
     lateinit var malAuthManager: MalAuthManager
@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
     lateinit var aniListGraphQlClient: AniListGraphQlClient
 
     private val pendingDeepLink = MutableStateFlow<AppRoute?>(null)
+    private val sessionReset = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -84,7 +85,7 @@ class MainActivity : ComponentActivity() {
                 handleMalSessionExpiry()
             }
 
-            LaunchedEffect(aniListAuthManager, aniListGraphQlClient) {
+            LaunchedEffect(aniListAuthManager) {
                 handleAniListSessionExpiry()
             }
 
@@ -110,7 +111,7 @@ class MainActivity : ComponentActivity() {
                                     preferencesRepository.setLastActiveTab(tab)
                                 }
                             },
-                            sessionExpired = malAuthManager.sessionExpired,
+                            sessionExpired = sessionReset,
                             deepLinkRoute = if (canEnterApp) deepLink else null,
                             onConsumeDeepLink = { pendingDeepLink.value = null },
                             modifier = Modifier.fillMaxSize(),
@@ -129,13 +130,12 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun handleMalSessionExpiry() {
         malAuthManager.sessionExpired.collect {
-            mediaRepository.clearProviderSession(TrackerProvider.MAL) {
-                val currentPrefs = preferencesRepository.currentPreferences
-                malAuthManager.clearSession()
-                preferencesRepository.clearAuthSession()
-                if (currentPrefs?.activeTracker == TrackerProvider.MAL && currentPrefs.anilistSignedIn) {
-                    preferencesRepository.setActiveTracker(TrackerProvider.ANILIST)
-                }
+            sessionRecoveryManager.clearProviderSession(TrackerProvider.MAL)
+            malAuthManager.acknowledgeSessionExpired()
+            val currentPrefs = preferencesRepository.currentPreferences
+            val shouldResetToAuth = currentPrefs?.hasAnySignedInTracker != true && currentPrefs?.isGuestMode != true
+            if (shouldResetToAuth) {
+                sessionReset.tryEmit(Unit)
             }
             Toast.makeText(
                 this@MainActivity,
@@ -146,38 +146,25 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun handleAniListSessionExpiry() {
-        merge(
-            aniListAuthManager.sessionExpired,
-            aniListGraphQlClient.sessionExpired,
-        ).collect {
-            mediaRepository.clearProviderSession(TrackerProvider.ANILIST) {
-                val currentPrefs = preferencesRepository.currentPreferences
-                aniListAuthManager.signOut()
-                preferencesRepository.clearAniListAuthSession()
-                if (currentPrefs?.activeTracker == TrackerProvider.ANILIST && currentPrefs.isSignedIn) {
-                    preferencesRepository.setActiveTracker(TrackerProvider.MAL)
-                }
+        aniListAuthManager.sessionExpired.collect {
+            sessionRecoveryManager.clearProviderSession(TrackerProvider.ANILIST)
+            aniListAuthManager.acknowledgeSessionExpired()
+            val currentPrefs = preferencesRepository.currentPreferences
+            val shouldResetToAuth = currentPrefs?.hasAnySignedInTracker != true && currentPrefs?.isGuestMode != true
+            if (shouldResetToAuth) {
+                sessionReset.tryEmit(Unit)
             }
             Toast.makeText(
                 this@MainActivity,
-                getString(R.string.auth_error_anilist_sign_in),
+                getString(R.string.auth_session_expired_anilist),
                 Toast.LENGTH_LONG,
             ).show()
         }
     }
 
     private fun consumeDeepLinkIntent(intent: Intent?) {
+        NotificationDeepLinkBus.consume()?.let { route -> pendingDeepLink.value = route }
         if (intent == null) return
-        val malId = intent.getIntExtra(AiringNotificationWorker.EXTRA_MAL_ID, -1)
-        if (malId > 0) {
-            val mediaTypeRaw = intent.getStringExtra(AiringNotificationWorker.EXTRA_MEDIA_TYPE)
-            val mediaType = mediaTypeRaw?.let { runCatching { MediaType.valueOf(it) }.getOrNull() }
-                ?: MediaType.ANIME
-            pendingDeepLink.value = AppRoute.Detail(malId = malId, mediaType = mediaType)
-            intent.removeExtra(AiringNotificationWorker.EXTRA_MAL_ID)
-            intent.removeExtra(AiringNotificationWorker.EXTRA_MEDIA_TYPE)
-            return
-        }
         if (intent.action == Intent.ACTION_VIEW) {
             val url = intent.data?.toString() ?: return
             if (handleAniListDeepLink(url)) {

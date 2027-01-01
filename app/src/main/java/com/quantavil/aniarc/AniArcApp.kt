@@ -6,14 +6,17 @@ import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import com.quantavil.aniarc.core.data.SessionRecoveryManager
+import com.quantavil.aniarc.core.di.ApplicationScope
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
+import com.quantavil.aniarc.core.network.anilist.AniListAuthManager
+import com.quantavil.aniarc.core.network.mal.MalAuthManager
 import com.quantavil.aniarc.core.sync.WorkManagerSyncScheduler
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -38,10 +41,18 @@ class AniArcApp :
     @Inject
     lateinit var workManagerSyncScheduler: WorkManagerSyncScheduler
 
-    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
-        Timber.w(throwable, "Uncaught error in AniArcApp scope")
-    }
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + exceptionHandler)
+    @Inject
+    lateinit var malAuthManager: MalAuthManager
+
+    @Inject
+    lateinit var aniListAuthManager: AniListAuthManager
+
+    @Inject
+    lateinit var sessionRecoveryManager: SessionRecoveryManager
+
+    @Inject
+    @ApplicationScope
+    lateinit var appScope: CoroutineScope
 
     override fun onCreate() {
         super.onCreate()
@@ -50,11 +61,35 @@ class AniArcApp :
         }
         appScope.launch {
             preferencesRepository.preferences
-                .map { prefs -> prefs.airingNotifications to prefs.isSignedIn }
+                .map { prefs -> prefs.airingNotifications to prefs.hasAnySignedInTracker }
                 .distinctUntilChanged()
                 .collect { (airingNotifications, isSignedIn) ->
                     workManagerSyncScheduler.scheduleAiringNotifications(airingNotifications)
                     workManagerSyncScheduler.schedulePeriodicSync(isSignedIn)
+                }
+        }
+        appScope.launch {
+            combine(
+                preferencesRepository.preferences,
+                malAuthManager.observeHasTokens().distinctUntilChanged(),
+            ) { prefs, hasTokens -> prefs to hasTokens }
+                .distinctUntilChanged()
+                .collect { (prefs, hasTokens) ->
+                    if (prefs.isSignedIn && !hasTokens) {
+                        sessionRecoveryManager.clearProviderSession(TrackerProvider.MAL)
+                    }
+                }
+        }
+        appScope.launch {
+            combine(
+                preferencesRepository.preferences,
+                aniListAuthManager.observeHasTokens().distinctUntilChanged(),
+            ) { prefs, hasTokens -> prefs to hasTokens }
+                .distinctUntilChanged()
+                .collect { (prefs, hasTokens) ->
+                    if (prefs.anilistSignedIn && !hasTokens) {
+                        sessionRecoveryManager.clearProviderSession(TrackerProvider.ANILIST)
+                    }
                 }
         }
     }

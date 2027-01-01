@@ -2,7 +2,6 @@ package com.quantavil.aniarc.core.designsystem.components
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,7 +51,7 @@ import java.util.Locale
  * a subtle hairline border, optional community/user score pills,
  * and the title cleanly beneath.
  */
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MediaPosterCard(
     malId: Int,
@@ -210,7 +209,7 @@ fun DiscoveryPosterCard(
  * Wide 16:9 landscape card used for Airing This Week — mirrors OpenStream's
  * "New episodes this week" rail with bold bottom-left title and compact top-right countdown pill.
  */
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LandscapeBannerCard(
     malId: Int,

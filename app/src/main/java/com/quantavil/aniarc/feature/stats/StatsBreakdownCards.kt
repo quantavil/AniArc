@@ -39,7 +39,7 @@ import com.quantavil.aniarc.core.designsystem.components.formatScore
 import com.quantavil.aniarc.core.domain.model.GenreStat
 import com.quantavil.aniarc.core.domain.model.LabeledStat
 import com.quantavil.aniarc.core.domain.model.LibraryItem
-import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 
 @Composable
@@ -279,7 +279,7 @@ internal fun LabeledBarsCard(
 internal fun TopRatedRailSection(
     items: List<LibraryItem>,
     titleLanguage: TitleLanguage,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
@@ -296,11 +296,18 @@ internal fun TopRatedRailSection(
         ) {
             items(
                 items = items,
-                key = { "${it.media.mediaType}_${it.media.malId}" },
+                key = { "${it.media.mediaType}_${it.media.mediaKey}" },
             ) { item ->
                 val title = item.media.displayTitle(titleLanguage)
                 Surface(
-                    onClick = { onOpenDetail(item.media.malId, item.media.mediaType) },
+                    onClick = {
+                        onOpenDetail(
+                            item.media.malId,
+                            item.media.mediaType,
+                            item.media.mediaKey,
+                            item.media.anilistId,
+                        )
+                    },
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),

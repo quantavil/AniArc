@@ -13,8 +13,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.domain.model.BadgeCorner
@@ -109,14 +113,20 @@ fun DubBadgePill(
     dubStatus: DubStatus,
     modifier: Modifier = Modifier,
 ) {
+    val isFullDub = dubStatus == DubStatus.DUBBED
+    val contentDescription = stringResource(
+        if (isFullDub) R.string.dub_badge else R.string.dub_badge_partial,
+    )
     Surface(
         shape = CircleShape,
         color = HeroScrimEnd.copy(alpha = 0.78f),
         contentColor = OnScrimColor,
-        modifier = modifier,
+        modifier = modifier.clearAndSetSemantics { this.contentDescription = contentDescription },
     ) {
         Text(
-            text = if (dubStatus == DubStatus.DUBBED) "DUB" else "DUB~",
+            text = stringResource(
+                if (isFullDub) R.string.dub_badge else R.string.dub_badge_partial_compact,
+            ),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = OnScrimColor,

@@ -15,8 +15,8 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.PermanentSyncException
 import com.quantavil.aniarc.core.domain.model.SyncState
 import com.quantavil.aniarc.core.domain.model.UserEntry
+import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.network.anilist.AniListEnrichmentClient
-import com.quantavil.aniarc.core.network.anilist.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.network.github.ReleaseUpdaterClient
 import com.quantavil.aniarc.core.sync.SyncWorker
 import io.ktor.client.HttpClient
@@ -260,12 +260,17 @@ class EnrichmentAndSyncTest {
     @Test
     fun aniListEnrichment_partialChunkFailureReportsFailedIds() = runTest {
         var call = 0
+        val fullFirstChunk = buildString {
+            append("""{"data":{"Page":{"media":[""")
+            append((1..50).joinToString(",") { id -> """{"id":${id + 100},"idMal":$id}""" })
+            append("]}}}")
+        }
         val client = HttpClient(
             MockEngine {
                 call += 1
                 if (call == 1) {
                     respond(
-                        content = """{"data":{"Page":{"media":[{"id":10,"idMal":1,"bannerImage":"https://img/b.jpg","coverImage":{"extraLarge":"https://img/c.jpg","color":"#123456"}}]}}}""",
+                        content = fullFirstChunk,
                         status = HttpStatusCode.OK,
                         headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
                     )
@@ -288,7 +293,7 @@ class EnrichmentAndSyncTest {
 
         val ids = (1..60).toList()
         val batch = enrichmentClient.fetchEnrichmentsDetailed(ids, MediaType.ANIME)
-        assertEquals(1, batch.enrichments.size)
+        assertEquals(50, batch.enrichments.size)
         assertEquals(50, batch.succeededIds.size)
         assertEquals(10, batch.failedIds.size)
 
@@ -332,9 +337,9 @@ class EnrichmentAndSyncTest {
             MediaMergePolicy.computeNextSyncFailure(0, SyncState.PENDING_UPDATE, IllegalStateException("503")),
         )
         assertEquals(
-            MediaRepositoryImpl.MAX_ENTRY_SYNC_RETRIES to SyncState.SYNC_FAILED,
+            MediaMergePolicy.MAX_TRACKED_RETRY_COUNT to SyncState.PENDING_DELETE,
             MediaMergePolicy.computeNextSyncFailure(
-                MediaRepositoryImpl.MAX_ENTRY_SYNC_RETRIES - 1,
+                MediaMergePolicy.MAX_TRACKED_RETRY_COUNT - 1,
                 SyncState.PENDING_DELETE,
                 IllegalStateException("503"),
             ),

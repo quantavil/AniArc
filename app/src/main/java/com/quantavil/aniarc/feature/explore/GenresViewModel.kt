@@ -51,7 +51,6 @@ data class GenresUiState(
     val selectedGenreId: Int? = null,
     val selectedGenreName: String? = null,
     val isResolvingGenre: Boolean = false,
-    val filterQuery: String = "",
     val genres: ImmutableList<MediaGenre> = persistentListOf(),
     val isLoadingGenres: Boolean = false,
     val isLoadingExplicitArtwork: Boolean = false,
@@ -65,11 +64,11 @@ data class GenresUiState(
     val isLoadingMore: Boolean = false,
     val hasItemsError: Boolean = false,
     val itemsError: String? = null,
-    val libraryEntriesMap: ImmutableMap<Int, UserEntry> = persistentMapOf(),
-    val enrichmentsMap: ImmutableMap<Pair<Int, MediaType>, AiringEnrichment> = persistentMapOf(),
+    val libraryEntriesMap: ImmutableMap<String, UserEntry> = persistentMapOf(),
+    val enrichmentsMap: ImmutableMap<Pair<String, MediaType>, AiringEnrichment> = persistentMapOf(),
     val cachedArtworkItems: ImmutableList<MediaItem> = persistentListOf(),
 ) {
-    fun enrichmentFor(item: MediaItem): AiringEnrichment? = enrichmentsMap[item.malId to item.mediaType]
+    fun enrichmentFor(item: MediaItem): AiringEnrichment? = enrichmentsMap[item.mediaKey to item.mediaType]
 }
 
 @HiltViewModel
@@ -264,10 +263,6 @@ class GenresViewModel @Inject constructor(
         loadGenres(current.mediaType, category, forceRefresh = false)
     }
 
-    fun onFilterQueryChange(query: String) {
-        _localState.update { it.copy(filterQuery = query) }
-    }
-
     fun selectGenre(genre: MediaGenre) {
         val current = _localState.value
         _localState.update {
@@ -371,7 +366,7 @@ class GenresViewModel @Inject constructor(
                 }
                 result
                     .onSuccess { page ->
-                        val merged = (latest.items + page.items).distinctBy { it.malId }
+                        val merged = (latest.items + page.items).distinctBy { it.mediaKey }
                         _localState.update {
                             it.copy(
                                 items = merged.toImmutableList(),
@@ -470,7 +465,6 @@ class GenresViewModel @Inject constructor(
                         selectedGenreName = null,
                         isResolvingGenre = false,
                         isLoadingItems = false,
-                        filterQuery = genreName,
                     )
                 }
                 loadGenres(
@@ -609,7 +603,7 @@ class GenresViewModel @Inject constructor(
                     .onSuccess { page ->
                         _localState.update {
                             it.copy(
-                                items = page.items.distinctBy { item -> item.malId }.toImmutableList(),
+                                items = page.items.distinctBy { item -> item.mediaKey }.toImmutableList(),
                                 currentPage = page.currentPage,
                                 hasNextPage = page.hasNextPage,
                                 isLoadingItems = false,
@@ -735,5 +729,5 @@ private fun mergeGenreArtworkPool(
                 it.equals("Hentai", ignoreCase = true) || it.equals("Erotica", ignoreCase = true)
             }
         }
-    return (basePool + extras).distinctBy { it.malId }.toImmutableList()
+    return (basePool + extras).distinctBy { it.mediaKey }.toImmutableList()
 }

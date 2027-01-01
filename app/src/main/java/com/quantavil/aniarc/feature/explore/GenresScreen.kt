@@ -84,6 +84,7 @@ import com.quantavil.aniarc.core.domain.model.GenreCategory
 import com.quantavil.aniarc.core.domain.model.MediaGenre
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 
@@ -103,7 +104,7 @@ fun GenresScreen(
     initialGenreId: Int?,
     initialGenreName: String?,
     onBack: () -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     modifier: Modifier = Modifier,
     viewModel: GenresViewModel = hiltViewModel(),
 ) {
@@ -498,14 +499,14 @@ private fun GenreBrowseContent(
     onOrderByChange: (String) -> Unit,
     onLoadNextPage: () -> Unit,
     onRetry: () -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     onQuickAdd: (MediaItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
     val listState = rememberLazyListState()
     val distinctItems = remember(uiState.items) {
-        uiState.items.distinctBy { it.mediaType to it.malId }
+        uiState.items.distinctBy { it.mediaKey to it.mediaType }
     }
     val showRanks = uiState.orderBy == GenresViewModel.ORDER_SCORE
     val scopeLabel = stringResource(
@@ -653,15 +654,15 @@ private fun GenreBrowseContent(
             else -> {
                 itemsIndexed(
                     items = distinctItems,
-                    key = { _, item -> "genre_${item.mediaType}_${item.malId}" },
+                    key = { _, item -> "genre_${item.mediaType}_${item.mediaKey}" },
                     contentType = { _, _ -> "genre_result" },
                 ) { index, item ->
                     BannerFadeMediaRow(
                         item = item,
                         enrichment = uiState.enrichmentFor(item),
-                        entry = uiState.libraryEntriesMap[item.malId],
+                        entry = uiState.libraryEntriesMap[item.mediaKey],
                         titleLanguage = uiState.titleLanguage,
-                        onClick = { onOpenDetail(item.malId, item.mediaType) },
+                        onClick = { onOpenDetail(item.malId, item.mediaType, item.mediaKey, item.anilistId) },
                         onQuickAdd = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onQuickAdd(item)

@@ -48,7 +48,7 @@ class HomeViewModel @Inject constructor(
     private val loadingTrailerMalId = MutableStateFlow<Int?>(null)
     private val fetchedGroups = mutableSetOf<HomeCatalogGroup>()
     private val inFlightGroups = mutableSetOf<HomeCatalogGroup>()
-    private val pendingAdds = mutableSetOf<Pair<Int, MediaType>>()
+    private val pendingAdds = mutableSetOf<Pair<String, MediaType>>()
     private var trailersPrefetched = false
     private var trailerJob: kotlinx.coroutines.Job? = null
     private val trailerRequestSeq = AtomicLong(0L)
@@ -102,8 +102,8 @@ class HomeViewModel @Inject constructor(
                         }.toSet()
                     ).toImmutableSet(),
                 sectionOrder = (initialPrefs?.resolvedHomeSectionOrder() ?: HomeSection.entries).toImmutableList(),
-                username = initialPrefs?.username,
-                avatarUrl = initialPrefs?.avatarUrl,
+                username = initialPrefs?.activeUsername(),
+                avatarUrl = initialPrefs?.activeAvatarUrl(),
             ),
         )
 
@@ -190,7 +190,7 @@ class HomeViewModel @Inject constructor(
     }
 
     fun quickAddToPlanning(media: MediaItem) {
-        val key = media.malId to media.mediaType
+        val key = media.mediaKey to media.mediaType
         if (!pendingAdds.add(key)) return
         viewModelScope.launch {
             try {
@@ -200,7 +200,7 @@ class HomeViewModel @Inject constructor(
                         _events.emit(HomeEvent.QuickAddSucceeded(title))
                     }
                     .onFailure { e ->
-                        Timber.w(e, "Failed to quick-add %s %d to planning", media.mediaType, media.malId)
+                        Timber.w(e, "Failed to quick-add %s %s to planning", media.mediaType, media.mediaKey)
                         _events.emit(HomeEvent.QuickAddFailed(title))
                     }
             } finally {

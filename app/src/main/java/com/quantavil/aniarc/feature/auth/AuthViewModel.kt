@@ -19,8 +19,11 @@ import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.network.anilist.AniListAuthCancelledException
 import com.quantavil.aniarc.core.network.anilist.AniListAuthManager
 import com.quantavil.aniarc.core.network.anilist.AniListGraphQlClient
+import com.quantavil.aniarc.core.network.anilist.AniListSessionExpiredException
+import com.quantavil.aniarc.core.network.anilist.AniListStateMismatchException
 import com.quantavil.aniarc.core.network.mal.AuthCancelledException
 import com.quantavil.aniarc.core.network.mal.MalAuthManager
+import com.quantavil.aniarc.core.network.mal.MalSessionExpiredException
 import com.quantavil.aniarc.core.network.mal.MalStateMismatchException
 import com.quantavil.aniarc.core.network.mal.MalTrackerRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -216,6 +219,12 @@ class AuthViewModel @Inject constructor(
         val noPendingCallback = malAuthManager.pendingCallbackUri.value == null &&
             aniListAuthManager.pendingCallbackUri.value == null
         if (current.phase == AuthPhase.AWAITING_BROWSER && noPendingCallback) {
+            viewModelScope.launch {
+                runCatchingNonCancel {
+                    malAuthManager.cancelAuthorization()
+                    aniListAuthManager.cancelAuthorization()
+                }
+            }
             _uiState.update { it.copy(phase = AuthPhase.IDLE) }
         }
     }
@@ -243,10 +252,10 @@ class AuthViewModel @Inject constructor(
                     _uiState.update { it.copy(phase = AuthPhase.IDLE, errorMessageRes = null) }
                     return@launch
                 }
-                val messageRes = if (error is MalStateMismatchException) {
-                    R.string.auth_error_state_mismatch
-                } else {
-                    R.string.auth_error_token_exchange
+                val messageRes = when (error) {
+                    is MalStateMismatchException -> R.string.auth_error_state_mismatch
+                    is MalSessionExpiredException -> R.string.auth_error_session_expired
+                    else -> R.string.auth_error_token_exchange
                 }
                 _uiState.update {
                     it.copy(
@@ -281,10 +290,11 @@ class AuthViewModel @Inject constructor(
 
             if (tokenResult.isFailure) {
                 val error = tokenResult.exceptionOrNull()
-                val messageRes = if (error is AniListAuthCancelledException) {
-                    R.string.auth_error_anilist_cancelled
-                } else {
-                    R.string.auth_error_anilist_sign_in
+                val messageRes = when (error) {
+                    is AniListAuthCancelledException -> R.string.auth_error_anilist_cancelled
+                    is AniListStateMismatchException -> R.string.auth_error_anilist_state_mismatch
+                    is AniListSessionExpiredException -> R.string.auth_error_session_expired
+                    else -> R.string.auth_error_anilist_sign_in
                 }
                 _uiState.update {
                     it.copy(
@@ -320,7 +330,13 @@ class AuthViewModel @Inject constructor(
     fun continueAsGuest() {
         if (_uiState.value.isBusy) return
         viewModelScope.launch {
-            preferencesRepository.setGuestMode(true)
+            runCatchingNonCancel {
+                malAuthManager.clearSession()
+                aniListAuthManager.signOut()
+                preferencesRepository.clearAuthSession()
+                preferencesRepository.clearAniListAuthSession()
+                preferencesRepository.setGuestMode(true)
+            }
             _events.send(AuthEvent.NavigateToHome)
         }
     }
@@ -394,7 +410,7 @@ class AuthViewModel @Inject constructor(
             }
             val profile = profileResult.getOrThrow()
 
-            val syncResult = mediaRepository.syncWithTracker()
+            val syncResult = mediaRepository.syncWithTracker(TrackerProvider.MAL)
             if (syncResult.isFailure) {
                 failInitialSync(R.string.auth_error_initial_sync)
                 return
@@ -427,8 +443,6 @@ class AuthViewModel @Inject constructor(
 
     private suspend fun completeAniListSignIn() {
         val aniListService = trackerRegistry.requireService(TrackerProvider.ANILIST)
-        val previousActiveTracker = preferencesRepository.currentPreferences?.activeTracker
-            ?: TrackerProvider.MAL
         aniListService.resetSyncProgress()
         _uiState.update {
             it.copy(
@@ -442,23 +456,12 @@ class AuthViewModel @Inject constructor(
             )
         }
 
-        var switchedActiveTracker = false
         var navigated = false
         try {
             val result = aniListGraphQlClient.fetchCurrentUser()
-            if (previousActiveTracker != TrackerProvider.ANILIST) {
-                preferencesRepository.setActiveTracker(TrackerProvider.ANILIST)
-                switchedActiveTracker = true
-            }
-
-            val syncResult = mediaRepository.syncWithTracker()
+            val syncResult = mediaRepository.syncWithTracker(TrackerProvider.ANILIST)
             if (syncResult.isFailure) {
-                if (switchedActiveTracker) {
-                    runCatchingNonCancel {
-                        preferencesRepository.setActiveTracker(previousActiveTracker)
-                    }
-                }
-                failInitialSync(R.string.auth_error_initial_sync)
+                failInitialSync(R.string.auth_error_anilist_initial_sync)
                 return
             }
 
@@ -467,18 +470,14 @@ class AuthViewModel @Inject constructor(
                 avatarUrl = result.profile.avatarUrl,
                 scoreFormat = result.scoreFormat,
             )
+            preferencesRepository.setActiveTracker(TrackerProvider.ANILIST)
             preferencesRepository.setLastSyncedEpochMs(System.currentTimeMillis())
             navigated = true
             _events.send(AuthEvent.NavigateToHome)
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Exception) {
-            if (switchedActiveTracker) {
-                runCatchingNonCancel {
-                    preferencesRepository.setActiveTracker(previousActiveTracker)
-                }
-            }
-            failInitialSync(R.string.auth_error_initial_sync)
+            failInitialSync(R.string.auth_error_anilist_initial_sync)
         } finally {
             if (!navigated) {
                 _uiState.update { state ->

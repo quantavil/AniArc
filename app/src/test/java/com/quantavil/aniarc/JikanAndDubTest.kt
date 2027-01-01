@@ -4,7 +4,7 @@ import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubLanguage
 import com.quantavil.aniarc.core.domain.model.DubStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
-import com.quantavil.aniarc.core.network.anilist.TokenBucketRateLimiter
+import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.network.dub.DubInfoClient
 import com.quantavil.aniarc.core.network.jikan.JikanApiClient
 import io.ktor.client.HttpClient
@@ -16,6 +16,10 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -210,7 +214,7 @@ class JikanAndDubTest {
     }
 
     @Test
-    fun fetchVideosThemesAndExternalLinks_parseCorrectly() = runTest {
+    fun fetchVideosAndThemes_parseCorrectly() = runTest {
         val engine = MockEngine { request ->
             val path = request.url.encodedPath
             val body = when {
@@ -276,10 +280,6 @@ class JikanAndDubTest {
         val themes = api.fetchThemes(52991).getOrThrow()
         assertEquals(1, themes.openings.size)
         assertEquals(1, themes.endings.size)
-
-        val links = api.fetchExternalLinks(52991, MediaType.ANIME).getOrThrow()
-        assertEquals(2, links.size)
-        assertEquals("Official Site", links[0].name)
     }
 
     @Test
@@ -543,5 +543,44 @@ class JikanAndDubTest {
         val badReq = client.fetchReviews(malId = 52991, type = MediaType.ANIME)
         assertTrue(badReq.isFailure)
         assertEquals(listOf("api.tenrai.org/v1/anime/52991/reviews"), requestedHosts)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun concurrentDuplicateRequests_coalesceToSingleNetworkCall() = runTest {
+        var attempts = 0
+        val firstStarted = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val engine = MockEngine {
+            attempts += 1
+            firstStarted.complete(Unit)
+            release.await()
+            respond(
+                content = """{"data":{"openings":["Shared OP"],"endings":[]}}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+        val api = JikanApiClient(
+            httpClient = createClient(engine),
+            rateLimiter = createNoOpLimiter(),
+            baseUrl = JikanApiClient.DEFAULT_BASE_URL,
+            clockMs = { 1_000L },
+            delayFn = { },
+        )
+
+        val first = async { api.fetchThemes(52991) }
+        firstStarted.await()
+        val second = async { api.fetchThemes(52991) }
+        runCurrent()
+        release.complete(Unit)
+
+        val firstResult = first.await()
+        val secondResult = second.await()
+        assertTrue(firstResult.isSuccess)
+        assertTrue(secondResult.isSuccess)
+        assertEquals(listOf("Shared OP"), firstResult.getOrThrow().openings)
+        assertEquals(listOf("Shared OP"), secondResult.getOrThrow().openings)
+        assertEquals(1, attempts)
     }
 }

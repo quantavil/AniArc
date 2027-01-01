@@ -1,6 +1,6 @@
 package com.quantavil.aniarc
 
-import com.quantavil.aniarc.core.network.anilist.TokenBucketRateLimiter
+import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

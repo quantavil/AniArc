@@ -43,9 +43,9 @@ data class HomeUiState(
     val extraRankingItems: ImmutableMap<HomeSection, ImmutableList<MediaItem>> = persistentMapOf(),
     val currentAnimeItems: ImmutableList<LibraryItem> = persistentListOf(),
     val planningItems: ImmutableList<LibraryItem> = persistentListOf(),
-    val entriesByAnimeId: ImmutableMap<Int, UserEntry> = persistentMapOf(),
-    val entriesByMangaId: ImmutableMap<Int, UserEntry> = persistentMapOf(),
-    val enrichmentsByKey: ImmutableMap<Pair<Int, MediaType>, AiringEnrichment> = persistentMapOf(),
+    val entriesByAnimeKey: ImmutableMap<String, UserEntry> = persistentMapOf(),
+    val entriesByMangaKey: ImmutableMap<String, UserEntry> = persistentMapOf(),
+    val enrichmentsByKey: ImmutableMap<Pair<String, MediaType>, AiringEnrichment> = persistentMapOf(),
     val loadingTrailerMalId: Int? = null,
     val username: String? = null,
     val avatarUrl: String? = null,
@@ -114,9 +114,9 @@ internal data class HomeRemoteState(
 internal data class HomeMediaSnapshot(
     val libraryItems: List<LibraryItem>,
     val airingItems: List<LibraryItem>,
-    val animeEntries: Map<Int, UserEntry>,
-    val mangaEntries: Map<Int, UserEntry>,
-    val allEnrichments: Map<Pair<Int, MediaType>, AiringEnrichment>,
+    val animeEntries: Map<String, UserEntry>,
+    val mangaEntries: Map<String, UserEntry>,
+    val allEnrichments: Map<Pair<String, MediaType>, AiringEnrichment>,
 )
 
 internal data class HomeTrailerState(

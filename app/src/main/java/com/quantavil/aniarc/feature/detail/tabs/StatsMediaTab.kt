@@ -1,5 +1,6 @@
 package com.quantavil.aniarc.feature.detail.tabs
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -64,7 +65,7 @@ internal fun StatsMediaTabContent(
     mediaType: MediaType,
     scoreStats: MediaScoreStats?,
     isScoreStatsLoading: Boolean,
-    scoreStatsError: String?,
+    @StringRes scoreStatsError: Int?,
     onRetryScoreStats: () -> Unit,
     onRetryAllFailed: () -> Unit,
     modifier: Modifier = Modifier,
@@ -89,7 +90,7 @@ internal fun StatsMediaTabContent(
         !anyContent && anyError -> {
             TabErrorStateCard(
                 title = stringResource(R.string.detail_stats_error_title),
-                message = scoreStatsError.orEmpty(),
+                message = stringResource(scoreStatsError),
                 onRetry = onRetryAllFailed,
                 modifier = modifier,
             )
@@ -132,7 +133,7 @@ private fun ScoreDistributionSection(
     hasScoreBuckets: Boolean,
     hasStatusCounts: Boolean,
     isScoreStatsLoading: Boolean,
-    scoreStatsError: String?,
+    @StringRes scoreStatsError: Int?,
     onRetryScoreStats: () -> Unit,
     mediaType: MediaType,
     modifier: Modifier = Modifier,

@@ -1,5 +1,6 @@
 package com.quantavil.aniarc.feature.detail.tabs
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -118,7 +119,7 @@ internal fun reviewsSectionItemCount(
     reviewsCount: Int,
     filteredCount: Int,
     isLoading: Boolean,
-    error: String?,
+    @StringRes error: Int?,
     expanded: Boolean,
     hasActiveFilter: Boolean,
 ): Int = when {
@@ -188,7 +189,7 @@ internal fun LazyListScope.reviewsSectionItems(
     reviews: List<MediaReview>,
     filteredReviews: List<MediaReview>,
     isLoading: Boolean,
-    error: String?,
+    @StringRes error: Int?,
     sort: ReviewSort,
     selectedScore: Int?,
     selectedTag: String?,
@@ -283,7 +284,7 @@ internal fun LazyListScope.reviewsSectionItems(
             item(key = "reviews_error") {
                 TabErrorStateCard(
                     title = stringResource(R.string.detail_reviews_error_title),
-                    message = error,
+                    message = stringResource(error),
                     onRetry = onRetry,
                 )
             }

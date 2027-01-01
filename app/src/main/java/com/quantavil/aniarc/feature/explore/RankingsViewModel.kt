@@ -40,10 +40,10 @@ data class RankingsUiState(
     val isLoading: Boolean = true,
     val hasError: Boolean = false,
     val errorMessage: String? = null,
-    val libraryEntriesMap: ImmutableMap<Int, UserEntry> = persistentMapOf(),
-    val enrichmentsMap: ImmutableMap<Pair<Int, MediaType>, AiringEnrichment> = persistentMapOf(),
+    val libraryEntriesMap: ImmutableMap<String, UserEntry> = persistentMapOf(),
+    val enrichmentsMap: ImmutableMap<Pair<String, MediaType>, AiringEnrichment> = persistentMapOf(),
 ) {
-    fun enrichmentFor(item: MediaItem): AiringEnrichment? = enrichmentsMap[item.malId to item.mediaType]
+    fun enrichmentFor(item: MediaItem): AiringEnrichment? = enrichmentsMap[item.mediaKey to item.mediaType]
 }
 
 @HiltViewModel
@@ -70,8 +70,8 @@ class RankingsViewModel @Inject constructor(
     )
     val events: Flow<QuickAddEvent> = itemActions.events
 
-    private val allEntriesByType = MutableStateFlow<Pair<Map<Int, UserEntry>, Map<Int, UserEntry>>>(
-        emptyMap<Int, UserEntry>() to emptyMap(),
+    private val allEntriesByType = MutableStateFlow<Pair<Map<String, UserEntry>, Map<String, UserEntry>>>(
+        emptyMap<String, UserEntry>() to emptyMap(),
     )
     private var loadJob: Job? = null
     private val loadRequestSeq = AtomicLong(0L)

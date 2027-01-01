@@ -11,7 +11,26 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_close">Close</string>
     <string name="action_back">Back</string>
+    <string name="cd_see_all">See all %1$s</string>
     <string name="offline_banner">No connection • Showing last synced data</string>
+    <string name="notification_channel_name">Upcoming Episodes</string>
+    <string name="notification_channel_description">Alerts when currently watching anime air soon</string>
+    <string name="notification_episode_airs">Episode %1$d airs in %2$s</string>
+    <string name="notification_new_episode_airs">New episode airs in %1$s</string>
+    <string name="notification_summary_header">Upcoming episodes</string>
+    <plurals name="notification_summary_title">
+        <item quantity="one">%1$d episode airing soon</item>
+        <item quantity="other">%1$d episodes airing soon</item>
+    </plurals>
+    <plurals name="notification_summary_text">
+        <item quantity="one">%1$d anime airing in the next 8 hours</item>
+        <item quantity="other">%1$d anime airing in the next 8 hours</item>
+    </plurals>
+    <string name="dub_badge">DUB</string>
+    <string name="dub_badge_partial">PARTIAL DUB</string>
+    <string name="dub_badge_partial_compact">DUB~</string>
+    <string name="sync_pending_cd">Pending sync</string>
+    <string name="time_just_now">Just now</string>
     <string name="media_anime">Anime</string>
     <string name="media_manga">Manga</string>
     <string name="status_all">All</string>

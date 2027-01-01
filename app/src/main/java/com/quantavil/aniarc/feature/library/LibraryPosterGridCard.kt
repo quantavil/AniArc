@@ -171,7 +171,7 @@ internal fun LibraryPosterGridCard(
                 MediaArtwork(
                     malId = item.media.malId,
                     imageUrl = posterUrl,
-                    contentDescription = displayTitle,
+                    contentDescription = null,
                     coverAccentHex = item.enrichment?.coverAccentHex,
                     crossfadeMs = 0,
                     modifier = Modifier.fillMaxSize(),
@@ -302,13 +302,13 @@ internal fun LibraryPosterGridCard(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 38.dp),
+                                .heightIn(min = 48.dp),
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 38.dp)
+                                    .heightIn(min = 48.dp)
                                     .clickable(enabled = canDecrement, onClick = onDecrement)
                                     .testTag("library_grid_minus_one_${item.media.malId}")
                                     .semantics { contentDescription = decrementContentDescription },
@@ -326,13 +326,13 @@ internal fun LibraryPosterGridCard(
                             }
                             VerticalDivider(
                                 color = dividerColor,
-                                modifier = Modifier.height(38.dp),
+                                modifier = Modifier.height(48.dp),
                             )
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 38.dp)
+                                    .heightIn(min = 48.dp)
                                     .clickable(enabled = canIncrement, onClick = onPlusOne)
                                     .testTag("library_grid_plus_one_${item.media.malId}")
                                     .semantics { contentDescription = plusOneContentDescription },
@@ -351,7 +351,7 @@ internal fun LibraryPosterGridCard(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(40.dp)
+                            .height(48.dp)
                             .clip(stepperShape)
                             .background(scheme.surfaceContainerHigh)
                             .border(1.dp, borderColor, stepperShape),
@@ -371,7 +371,7 @@ internal fun LibraryPosterGridCard(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .width(32.dp)
+                                    .width(40.dp)
                                     .fillMaxHeight()
                                     .clickable(enabled = canDecrement, onClick = onDecrement)
                                     .testTag("library_grid_minus_one_${item.media.malId}")
@@ -418,7 +418,7 @@ internal fun LibraryPosterGridCard(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .width(32.dp)
+                                    .width(40.dp)
                                     .fillMaxHeight()
                                     .clickable(enabled = canIncrement, onClick = onPlusOne)
                                     .testTag("library_grid_plus_one_${item.media.malId}")
@@ -461,7 +461,7 @@ internal fun LibrarySyncBadge(
         MaterialTheme.colorScheme.tertiary
     }
     val description = stringResource(
-        if (isFailed) R.string.library_sync_failed_cd else R.string.library_sync_pending_cd,
+        if (isFailed) R.string.library_sync_failed_cd else R.string.sync_pending_cd,
     )
     Surface(
         shape = CircleShape,

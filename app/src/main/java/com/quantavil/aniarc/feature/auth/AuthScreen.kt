@@ -72,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -89,6 +90,7 @@ import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
+import com.quantavil.aniarc.core.sync.AiringNotificationWorker
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
@@ -155,7 +157,11 @@ fun AuthScreen(
                         canRetrySync = uiState.canRetryInitialSync,
                         lastAttemptedProvider = uiState.lastAttemptedProvider,
                         onRetry = { viewModel.retry(context) },
-                        onSkip = { viewModel.continueAsGuest() },
+                        onSkip = {
+                            AiringNotificationWorker.clearAlertState(context)
+                            NotificationManagerCompat.from(context).cancelAll()
+                            viewModel.continueAsGuest()
+                        },
                     )
 
                     else -> AuthWelcomeHero()
@@ -211,7 +217,11 @@ fun AuthScreen(
                     }
 
                     FilledTonalButton(
-                        onClick = { viewModel.continueAsGuest() },
+                        onClick = {
+                            AiringNotificationWorker.clearAlertState(context)
+                            NotificationManagerCompat.from(context).cancelAll()
+                            viewModel.continueAsGuest()
+                        },
                         enabled = !uiState.isBusy,
                         shapes = ButtonDefaults.shapes(),
                         colors = ButtonDefaults.filledTonalButtonColors(

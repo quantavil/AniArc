@@ -5,6 +5,7 @@ import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.network.anilist.AniListEnrichmentClient
+import kotlinx.coroutines.flow.first
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,8 +24,19 @@ class SyncCoordinator @Inject constructor(
      * refresh. Enrichment errors never cause this call to fail.
      */
     suspend fun drainAndSync(): Result<Unit> {
-        val syncResult = mediaRepository.syncWithTracker()
+        var syncResult = mediaRepository.syncWithTracker()
         if (syncResult.isFailure) return syncResult
+
+        // Drain mutations queued while the full-list pull was in flight before exiting.
+        var pass = 0
+        while (pass < MAX_DRAIN_PASSES &&
+            runCatchingNonCancel { mediaRepository.observePendingSyncCount().first() > 0 }
+                .getOrDefault(false)
+        ) {
+            pass += 1
+            syncResult = mediaRepository.syncWithTracker()
+            if (syncResult.isFailure) return syncResult
+        }
 
         runCatchingNonCancel {
             refreshEnrichment(force = false)
@@ -150,5 +162,6 @@ class SyncCoordinator @Inject constructor(
     companion object {
         const val MAX_ENRICH_IDS_PER_PASS = 150
         const val MAX_EXPLORE_ENRICH_IDS = 50
+        const val MAX_DRAIN_PASSES = 2
     }
 }

@@ -25,11 +25,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.theme.AniArcSpacing
 
 /**
@@ -53,6 +55,7 @@ fun SectionHeader(
         animationSpec = ExpressiveMotion.spatialSpec(),
         label = "shelfArrowNudge",
     )
+    val resolvedActionLabel = actionLabel ?: stringResource(R.string.cd_see_all, title)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -64,7 +67,7 @@ fun SectionHeader(
                     Modifier.clickable(
                         interactionSource = interaction,
                         indication = null,
-                        onClickLabel = actionLabel ?: "See all $title",
+                        onClickLabel = resolvedActionLabel,
                         onClick = onActionClick,
                     )
                 } else {
@@ -109,7 +112,7 @@ fun SectionHeader(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                        contentDescription = actionLabel ?: "See all $title",
+                        contentDescription = resolvedActionLabel,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                             .graphicsLayer { translationX = nudge.toPx() }

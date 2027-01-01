@@ -80,6 +80,9 @@ class DubInfoClient internal constructor(
     private val _dubIndex = MutableStateFlow(DubIndex())
     val dubIndex: StateFlow<DubIndex> = _dubIndex.asStateFlow()
 
+    private var lastFailedRequest: Pair<DubLanguage, DubConfidence>? = null
+    private var failureBackoffUntilMs: Long = 0L
+
     fun statusFor(malId: Int, mediaType: MediaType): DubStatus = _dubIndex.value.statusFor(malId, mediaType)
 
     suspend fun ensureLoaded(
@@ -88,48 +91,78 @@ class DubInfoClient internal constructor(
         force: Boolean = false,
     ) {
         mutex.withLock {
-            val current = _dubIndex.value
-            if (!force && current.loaded && current.language == language && current.confidence == confidence) {
+            if (!force && serveCachedOrSkip(language, confidence)) return
+            refreshLocked(language, confidence)
+        }
+    }
+
+    private suspend fun serveCachedOrSkip(language: DubLanguage, confidence: DubConfidence): Boolean {
+        if (isCurrentSelection(_dubIndex.value, language, confidence)) return true
+        if (isInFailureBackoff(language, confidence)) return true
+        val cached = readFromDiskCache(language, confidence, allowStale = false) ?: return false
+        _dubIndex.value = cached
+        clearFailureBackoff()
+        return true
+    }
+
+    private fun isCurrentSelection(current: DubIndex, language: DubLanguage, confidence: DubConfidence): Boolean {
+        if (!current.loaded) return false
+        return current.language == language && current.confidence == confidence
+    }
+
+    private fun isInFailureBackoff(language: DubLanguage, confidence: DubConfidence): Boolean {
+        val failed = lastFailedRequest ?: return false
+        if (failed.first != language || failed.second != confidence) return false
+        return clockMs() < failureBackoffUntilMs
+    }
+
+    private suspend fun refreshLocked(language: DubLanguage, confidence: DubConfidence) {
+        try {
+            val raw = fetchPayload(language, confidence)
+            if (raw == null) {
+                fallbackToStale(language, confidence)
                 return
             }
-
-            if (!force) {
-                val cached = readFromDiskCache(language, confidence, allowStale = false)
-                if (cached != null) {
-                    _dubIndex.value = cached
-                    return
-                }
-            }
-
-            try {
-                val raw = withContext(Dispatchers.IO) {
-                    withTimeout(FETCH_TIMEOUT_MS) {
-                        val url = "${baseRoot.trimEnd('/')}/${confidence.slug}/dubbed_${language.code}.json"
-                        val response = httpClient.get(url)
-                        if (!response.status.isSuccess()) {
-                            return@withTimeout null
-                        }
-                        response.bodyAsText()
-                    }
-                }
-                if (raw == null) {
-                    applyStaleFallback(language, confidence)
-                    return
-                }
-                val parsed = parsePayload(raw, language, confidence)
-                _dubIndex.value = parsed
-                writeToDiskCache(language, confidence, raw)
-            } catch (timeout: TimeoutCancellationException) {
-                if (!coroutineContext.isActive) throw timeout
-                Timber.w(timeout, "Timed out refreshing dub info list for %s (%s)", language, confidence)
-                applyStaleFallback(language, confidence)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                Timber.w(e, "Failed to refresh dub info list for %s (%s)", language, confidence)
-                applyStaleFallback(language, confidence)
-            }
+            val parsed = parsePayload(raw, language, confidence)
+            _dubIndex.value = parsed
+            clearFailureBackoff()
+            writeToDiskCache(language, confidence, raw)
+        } catch (timeout: TimeoutCancellationException) {
+            if (!coroutineContext.isActive) throw timeout
+            Timber.w(timeout, "Timed out refreshing dub info list for %s (%s)", language, confidence)
+            fallbackToStale(language, confidence)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Timber.w(e, "Failed to refresh dub info list for %s (%s)", language, confidence)
+            fallbackToStale(language, confidence)
         }
+    }
+
+    private suspend fun fetchPayload(language: DubLanguage, confidence: DubConfidence): String? = withContext(Dispatchers.IO) {
+        withTimeout(FETCH_TIMEOUT_MS) {
+            val url = "${baseRoot.trimEnd('/')}/${confidence.slug}/dubbed_${language.code}.json"
+            val response = httpClient.get(url)
+            if (!response.status.isSuccess()) {
+                return@withTimeout null
+            }
+            response.bodyAsText()
+        }
+    }
+
+    private suspend fun fallbackToStale(language: DubLanguage, confidence: DubConfidence) {
+        recordFailureBackoff(language, confidence)
+        applyStaleFallback(language, confidence)
+    }
+
+    private fun recordFailureBackoff(language: DubLanguage, confidence: DubConfidence) {
+        lastFailedRequest = language to confidence
+        failureBackoffUntilMs = clockMs() + FAILURE_BACKOFF_MS
+    }
+
+    private fun clearFailureBackoff() {
+        lastFailedRequest = null
+        failureBackoffUntilMs = 0L
     }
 
     private suspend fun applyStaleFallback(
@@ -230,5 +263,6 @@ class DubInfoClient internal constructor(
         const val CACHE_DIR_NAME = "dub_info"
         const val CACHE_TTL_MS = 6L * 60L * 60L * 1_000L
         const val FETCH_TIMEOUT_MS = 15_000L
+        const val FAILURE_BACKOFF_MS = 60_000L
     }
 }

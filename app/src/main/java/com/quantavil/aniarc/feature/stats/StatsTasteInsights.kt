@@ -43,7 +43,7 @@ import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimStart
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
 import com.quantavil.aniarc.core.designsystem.theme.tabular
-import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import com.quantavil.aniarc.core.domain.model.RatingDeltaItem
 import com.quantavil.aniarc.core.domain.model.StatsSnapshot
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
@@ -54,7 +54,7 @@ internal fun TasteInsightsSection(
     mode: TasteInsightMode,
     titleLanguage: TitleLanguage,
     onModeChange: (TasteInsightMode) -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
 ) {
     val activeMode = when {
         mode == TasteInsightMode.LIKED_MORE && stats.likedMoreThanMal.isEmpty() -> TasteInsightMode.RATED_LOWER
@@ -100,12 +100,19 @@ internal fun TasteInsightsSection(
         ) {
             items(
                 items = items,
-                key = { "${it.item.media.mediaType}_${it.item.media.malId}" },
+                key = { "${it.item.media.mediaType}_${it.item.media.mediaKey}" },
             ) { entry ->
                 TasteDeltaCard(
                     deltaItem = entry,
                     titleLanguage = titleLanguage,
-                    onClick = { onOpenDetail(entry.item.media.malId, entry.item.media.mediaType) },
+                    onClick = {
+                        onOpenDetail(
+                            entry.item.media.malId,
+                            entry.item.media.mediaType,
+                            entry.item.media.mediaKey,
+                            entry.item.media.anilistId,
+                        )
+                    },
                 )
             }
         }

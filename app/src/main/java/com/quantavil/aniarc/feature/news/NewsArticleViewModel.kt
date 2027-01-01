@@ -8,6 +8,9 @@ import com.quantavil.aniarc.core.domain.model.NewsBodyBlock
 import com.quantavil.aniarc.core.domain.model.NewsRelatedMedia
 import com.quantavil.aniarc.core.domain.repository.NewsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,8 +30,8 @@ data class NewsArticleUiState(
     val source: String = "",
     val author: String? = null,
     val commentsCount: Int? = null,
-    val blocks: List<NewsBodyBlock> = emptyList(),
-    val relatedMedia: List<NewsRelatedMedia> = emptyList(),
+    val blocks: ImmutableList<NewsBodyBlock> = persistentListOf(),
+    val relatedMedia: ImmutableList<NewsRelatedMedia> = persistentListOf(),
     val isLoading: Boolean = false,
     val loadFailed: Boolean = false,
 )
@@ -85,28 +88,17 @@ class NewsArticleViewModel @Inject constructor(
             )
                 .onSuccess { detail ->
                     _uiState.update { state ->
-                        val mergedPublishedAt = when {
-                            detail.publishedLabel.isNullOrBlank() -> state.publishedAt
-
-                            state.publishedAt.isNullOrBlank() -> detail.publishedLabel
-
-                            state.publishedAt.contains(" · ") -> state.publishedAt
-
-                            detail.publishedLabel.contains(state.publishedAt, ignoreCase = true) -> detail.publishedLabel
-
-                            state.publishedAt == "Just now" || state.publishedAt.endsWith(" ago") ->
-                                "${detail.publishedLabel} · ${state.publishedAt}"
-
-                            else -> detail.publishedLabel
-                        }
+                        val mergedPublishedAt = detail.publishedLabel
+                            ?.takeIf { it.isNotBlank() }
+                            ?: state.publishedAt
                         state.copy(
                             title = state.title.ifBlank { detail.title.orEmpty() },
                             author = detail.author,
                             publishedAt = mergedPublishedAt,
                             commentsCount = detail.commentsCount,
                             imageUrl = state.imageUrl ?: detail.heroImageUrl,
-                            blocks = detail.blocks,
-                            relatedMedia = detail.relatedMedia,
+                            blocks = detail.blocks.toImmutableList(),
+                            relatedMedia = detail.relatedMedia.toImmutableList(),
                             isLoading = false,
                             loadFailed = detail.blocks.isEmpty(),
                         )

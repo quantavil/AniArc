@@ -47,7 +47,7 @@ colors:
   outline-light: "#797580"
   outline-variant-light: "#cac4d0"
   oled-background: "#000000"
-  oled-surface-low: "#0a0a0d"
+  oled-surface-container-low: "#0a0a0d"
   oled-surface: "#121216"
   oled-surface-high: "#1a1a20"
   oled-surface-highest: "#23232b"
@@ -69,7 +69,7 @@ colors:
   status-dropped-light: "#b91c1c"
   status-on-vibrant: "#131218"
   on-scrim: "#ffffff"
-  on-scrim-muted: "#d8d5e0"
+  hero-scrim-start: "#00000000"
   scrim-mid: "#00000073"
   scrim-end: "#000000e6"
 typography:
@@ -259,7 +259,7 @@ Brand violet anchors static palettes when dynamic color is disabled; wallpaper-d
 ### Neutral & OLED Black
 - **Charcoal Night** (`background-dark`) / **Lavender Paper** (`background-light`): Base app canvases for Dark and Light modes.
 - **True OLED Black** (`oled-background` through `oled-surface-highest`): Pure black canvas preserving tonal dark containers; disabled with an explanatory hint when Light mode is active.
-- **Scrims & Overlays** (`scrim-mid`, `scrim-end`, `on-scrim`, `on-scrim-muted`): Vertical artwork gradients protecting white labels and badges over photography.
+- **Scrims & Overlays** (`hero-scrim-start`, `scrim-mid`, `scrim-end`, `on-scrim`): Vertical artwork gradients protecting white labels and badges over photography.
 
 ### Semantic Status Palette
 - **Watching / Reading** (`status-current-dark` / `status-current-light`)
@@ -297,7 +297,7 @@ Display and headline roles widen slightly for editorial poster confidence while 
 - **Persistent tab chrome:** `AppRoute.MainTabs` hosts `Home`, `Library`, `Explore`, and `Stats` with ViewModels and scroll state kept alive across fast fade switches. Secondary destinations (`Detail`, `News`, `Entity`, `Settings`, `Rankings`, `Seasonal`) push cleanly over the dock with predictive Back support.
 - **Adaptive layouts:** Library poster grids respect the user's `3 Col` / `2 Col` preference on compact widths (`GridCells.Fixed`) and scale adaptively on foldables and tablets (`GridCells.Adaptive`); Detail switches between `CompactDetailLayout` and `WideDetailLayout` based on window width.
 - **Cold-start & loading posture:** Hold the splash screen briefly (up to 500ms) until `AppPreferences` hydrates so theme, OLED mode, dynamic color, and start route match on frame 0. Data-backed screens render matching skeletons instead of empty-state logos while loading.
-- **Minimum touch targets:** Interactive controls target `48dp × 48dp` (icon buttons, back buttons, dock tabs, segmented row steppers); tightly packed grid card steppers maintain at least `40dp` height and stack vertically automatically at `fontScale >= 1.3f`.
+- **Minimum touch targets:** Interactive controls target `48dp × 48dp` (icon buttons, back buttons, dock tabs, segmented row steppers). Tightly packed grid card steppers keep a `48dp`-tall pill with steppers at least `40dp` wide and stack vertically automatically at `fontScale >= 1.3f`. The floating dock folds to `46dp` height while scrolling only when TalkBack touch exploration is off.
 
 ## Elevation & Depth
 
@@ -329,7 +329,7 @@ Every anime/manga card reuses the shared components in `core/designsystem/compon
 | --- | --- | --- | --- | --- |
 | **Discovery Poster** (`MediaPosterCard`, Home / Seasonal / Recommendations) | `ScoreBadge` (MAL `meanScore`, when `> 0`) | Quiet `libraryStatusDot` (if in library) | None | Title (max 2 lines) + compact `format · year` |
 | **Library Grid Poster** (`LibraryPosterGridCard`) | `ScoreBadge` (MAL `meanScore`, default) | `UserScoreBadge` (color-coded `1–10`, default; configurable via **Settings > Library Cards**) | `DUB` / `DUB~` pill (default) + `LibrarySyncBadge` above flat `3dp` progress bar | Title (2 lines) + Fill-Meter bottom pill (`− | 9/12 | +`, check icon when completed) |
-| **Library List Row** (`LibrarySegmentedListRow`) | `LibrarySyncBadge` on thumb | — | — | Title, prominent `ScoreBadge` + color-coded `UserScoreBadge` pills + `Format · Year`, status/progress/Ch–Vol toggle/dub chips, flat `4dp` `LinearProgressIndicator`, vertical `-`/`+` pill (`48dp × 46dp` targets) |
+| **Library List Row** (`LibrarySegmentedListRow`) | `LibrarySyncBadge` on thumb | — | — | Title, prominent `ScoreBadge` + color-coded `UserScoreBadge` pills + `Format · Year`, status/progress/Ch–Vol toggle/dub chips, flat `4dp` `LinearProgressIndicator`, vertical `-`/`+` pill (`48dp × 48dp` targets) |
 | **Airing Landscape** (`LandscapeBannerCard`) | `ScoreBadge` (MAL `meanScore`) | `AiringCountdownPill` (`Ep 15 • 3h 24m`) | Title + `format · members` | — |
 | **Relation Card** (`OverviewTab`) | `ScoreBadge` (MAL `meanScore`, when `> 0`) | — | Relation pill + type + title | — |
 | **Rankings `#1` Spotlight & Banner-Fade Rows** (`RankSpotlightHeroCard`, shared `BannerFadeMediaRow` in Rankings & Genre Browse) | Shrikhand artwork-tinted cut-out `RankNumeral` (`#1` `104dp` on `192dp` spotlight banner; optional `#2+` `28dp` / `6dp` stroke overlapping `62×90dp` poster in adaptive `84`/`94`/`108dp` slot) | `StatusBadge` or `+ Add` pill (via `QuickAddOrStatusAction`) | Artwork banner fade scrim | Title, `format • year • units`, `★ score` pill + compact `members` (`1.2M`); no fake rank deltas |

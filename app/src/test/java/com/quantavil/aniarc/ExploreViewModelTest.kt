@@ -15,8 +15,8 @@ import com.quantavil.aniarc.core.domain.model.StatsSnapshot
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
+import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.network.anilist.AniListEnrichmentClient
-import com.quantavil.aniarc.core.network.anilist.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.sync.SyncCoordinator
 import com.quantavil.aniarc.feature.explore.ExploreViewModel
 import io.ktor.client.HttpClient
@@ -45,8 +45,8 @@ import org.junit.Test
 import java.io.IOException
 
 private class FakeExploreMediaRepository(
-    private val animeEntries: Map<Int, UserEntry> = emptyMap(),
-    private val mangaEntries: Map<Int, UserEntry> = emptyMap(),
+    private val animeEntries: Map<String, UserEntry> = emptyMap(),
+    private val mangaEntries: Map<String, UserEntry> = emptyMap(),
     private val seasonalItems: List<MediaItem> = emptyList(),
 ) : MediaRepository {
     var searchAttempts = 0
@@ -56,15 +56,17 @@ private class FakeExploreMediaRepository(
 
     override fun observeLibrary(type: MediaType?): Flow<List<LibraryItem>> = emptyFlow()
     override fun observeContinueTracking(type: MediaType?, limit: Int): Flow<List<LibraryItem>> = emptyFlow()
-    override fun observeAiringThisWeek(limit: Int): Flow<List<LibraryItem>> = emptyFlow()
     override fun observeUpcomingAiringCandidates(nowEpochSec: Long, horizonEpochSec: Long, limit: Int): Flow<List<LibraryItem>> = emptyFlow()
     override fun observeEntry(malId: Int, type: MediaType): Flow<UserEntry?> = emptyFlow()
     override fun observeMediaItem(malId: Int, type: MediaType): Flow<MediaItem?> = emptyFlow()
     override fun observeEnrichment(malId: Int, type: MediaType): Flow<AiringEnrichment?> = emptyFlow()
-    override fun observeAllEnrichmentsMap(): Flow<Map<Pair<Int, MediaType>, AiringEnrichment>> = flowOf(emptyMap())
+    override fun observeAllEnrichmentsMap(): Flow<Map<Pair<String, MediaType>, AiringEnrichment>> = flowOf(emptyMap())
     override fun observeCachedArtworkPool(type: MediaType, limit: Int): Flow<List<MediaItem>> = flowOf(emptyList())
     override fun observeRelations(malId: Int, type: MediaType): Flow<List<MediaRelation>> = emptyFlow()
-    override fun observeAllEntriesMap(type: MediaType): Flow<Map<Int, UserEntry>> = flowOf(if (type == MediaType.ANIME) animeEntries else mangaEntries)
+    override fun observeAllEntriesMap(type: MediaType): Flow<Map<String, UserEntry>> {
+        val entries = if (type == MediaType.ANIME) animeEntries else mangaEntries
+        return flowOf(entries)
+    }
     override fun observePendingSyncCount(): Flow<Int> = flowOf(0)
     override fun observeStats(type: MediaType?): Flow<StatsSnapshot> = flowOf(StatsSnapshot())
 
@@ -159,8 +161,8 @@ class ExploreViewModelTest {
             val animeEntry = UserEntry(101, MediaType.ANIME, ListStatus.CURRENT, progress = 3)
             val mangaEntry = UserEntry(101, MediaType.MANGA, ListStatus.PLANNING, progress = 0)
             val repo = FakeExploreMediaRepository(
-                animeEntries = mapOf(101 to animeEntry),
-                mangaEntries = mapOf(101 to mangaEntry),
+                animeEntries = mapOf("mal:101" to animeEntry),
+                mangaEntries = mapOf("mal:101" to mangaEntry),
             )
             val prefs = FakePreferencesRepository()
             val coordinator = SyncCoordinator(
@@ -177,7 +179,7 @@ class ExploreViewModelTest {
             advanceUntilIdle()
             assertEquals(
                 ListStatus.CURRENT,
-                vm.uiState.first { it.libraryEntriesMap[101]?.status == ListStatus.CURRENT }.libraryEntriesMap[101]?.status,
+                vm.uiState.first { it.libraryEntriesMap["mal:101"]?.status == ListStatus.CURRENT }.libraryEntriesMap["mal:101"]?.status,
             )
 
             vm.submitSearch("Frieren")
@@ -199,7 +201,7 @@ class ExploreViewModelTest {
             advanceUntilIdle()
             assertEquals(
                 ListStatus.PLANNING,
-                vm.uiState.first { it.libraryEntriesMap[101]?.status == ListStatus.PLANNING }.libraryEntriesMap[101]?.status,
+                vm.uiState.first { it.libraryEntriesMap["mal:101"]?.status == ListStatus.PLANNING }.libraryEntriesMap["mal:101"]?.status,
             )
             assertEquals(MediaType.MANGA, repo.lastSearchType)
 

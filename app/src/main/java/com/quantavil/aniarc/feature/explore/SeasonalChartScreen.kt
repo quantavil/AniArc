@@ -58,7 +58,7 @@ import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.tabular
-import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -66,7 +66,7 @@ fun SeasonalChartScreen(
     year: Int,
     season: String,
     onBack: () -> Unit,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     modifier: Modifier = Modifier,
     viewModel: SeasonalChartViewModel = hiltViewModel(),
 ) {
@@ -235,20 +235,22 @@ fun SeasonalChartScreen(
                 }
 
                 else -> {
-                    val distinctSeasonal = uiState.seasonalItems.distinctBy { it.malId }
+                    val distinctSeasonal = uiState.seasonalItems.distinctBy { it.mediaKey }
                     items(
                         items = distinctSeasonal,
-                        key = { "season_${it.malId}" },
+                        key = { "season_${it.mediaKey}" },
                     ) { item ->
                         val enrichment = uiState.enrichmentFor(item)
-                        val entry = uiState.libraryEntriesMap[item.malId]
+                        val entry = uiState.libraryEntriesMap[item.mediaKey]
                         DiscoveryPosterCard(
                             media = item,
                             title = item.displayTitle(uiState.titleLanguage),
                             posterUrl = enrichment?.hdCoverUrl ?: item.posterUrl,
                             coverAccentHex = enrichment?.coverAccentHex,
                             libraryStatus = entry?.status,
-                            onClick = { onOpenDetail(item.malId, MediaType.ANIME) },
+                            onClick = {
+                                onOpenDetail(item.malId, item.mediaType, item.mediaKey, item.anilistId)
+                            },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }

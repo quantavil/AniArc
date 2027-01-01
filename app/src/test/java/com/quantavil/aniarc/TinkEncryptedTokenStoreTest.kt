@@ -10,6 +10,7 @@ import com.quantavil.aniarc.core.security.decodePkceSessionFromPrefs
 import com.quantavil.aniarc.core.security.decodeTokenResultFromPrefs
 import com.quantavil.aniarc.core.security.resolveAeadWithRecovery
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,12 +45,34 @@ class TinkEncryptedTokenStoreTest {
         )
 
         assertEquals("healthy-aead", result)
-        assertTrue(!cleared)
-        assertTrue(!failed)
+        assertFalse(cleared)
+        assertFalse(failed)
     }
 
     @Test
-    fun resolveAeadWithRecovery_clearsCorruptKeysetAndRebuildsAfterRestoreFailure() {
+    fun resolveAeadWithRecovery_retriesTransientFailureWithoutClearingKeyset() {
+        var attempts = 0
+        var cleared = false
+        var capturedError: Throwable? = null
+
+        val result = resolveAeadWithRecovery(
+            buildAead = {
+                attempts += 1
+                if (attempts == 1) throw GeneralSecurityException("Transient keystore busy")
+                "recovered-aead"
+            },
+            clearCorruptKeyset = { cleared = true },
+            onRecoveredFailure = { capturedError = it },
+        )
+
+        assertEquals("recovered-aead", result)
+        assertEquals(2, attempts)
+        assertFalse(cleared)
+        assertTrue(capturedError is GeneralSecurityException)
+    }
+
+    @Test
+    fun resolveAeadWithRecovery_clearsCorruptKeysetAndRebuildsAfterPersistentFailure() {
         var attempts = 0
         var cleared = 0
         var capturedError: Throwable? = null
@@ -57,7 +80,7 @@ class TinkEncryptedTokenStoreTest {
         val result = resolveAeadWithRecovery(
             buildAead = {
                 attempts += 1
-                if (attempts == 1) {
+                if (attempts <= 2) {
                     throw GeneralSecurityException("Keyset master key missing after backup restore")
                 }
                 "rebuilt-aead"
@@ -67,17 +90,35 @@ class TinkEncryptedTokenStoreTest {
         )
 
         assertEquals("rebuilt-aead", result)
-        assertEquals(2, attempts)
+        assertEquals(3, attempts)
         assertEquals(1, cleared)
         assertTrue(capturedError is GeneralSecurityException)
     }
 
     @Test(expected = GeneralSecurityException::class)
     fun resolveAeadWithRecovery_propagatesIfRebuildStillFails() {
+        var capturedError: Throwable? = null
         resolveAeadWithRecovery(
             buildAead = { throw GeneralSecurityException("Unrecoverable keystore error") },
             clearCorruptKeyset = { },
+            onRecoveredFailure = { capturedError = it },
         )
+        assertEquals("Unrecoverable keystore error", capturedError?.message)
+    }
+
+    @Test
+    fun resolveAeadWithRecovery_rethrowsErrorsWithoutClearingKeyset() {
+        var cleared = false
+        val failure = AssertionError("unexpected")
+        val thrown = runCatching {
+            resolveAeadWithRecovery(
+                buildAead = { throw failure },
+                clearCorruptKeyset = { cleared = true },
+            )
+        }.exceptionOrNull()
+
+        assertEquals(failure, thrown)
+        assertFalse(cleared)
     }
 
     @Test
@@ -199,5 +240,29 @@ class TinkEncryptedTokenStoreTest {
 
         assertEquals(PkceSession(codeVerifier = "verifier-1", state = "state-1"), malSession)
         assertNull(anilistSession)
+    }
+
+    @Test
+    fun decodePkceSessionFromPrefs_restoresCreatedAtTimestampWhenPresent() {
+        val keys = TokenStoreKeyFactory.keysFor("mal")
+        val aad = TokenStoreKeyFactory.aadFor("mal")
+        val prefs = preferencesOf(
+            keys.pendingCodeVerifier to fakeEncrypt("verifier-2", aad.pkceVerifier),
+            keys.pendingState to fakeEncrypt("state-2", aad.pkceState),
+            keys.pendingCreatedAtEpochMs to fakeEncrypt("1700000000000", aad.pkceCreatedAt),
+        )
+
+        val session = decodePkceSessionFromPrefs(prefs, "mal") { cipher, associatedData ->
+            fakeDecrypt(cipher, associatedData).getOrNull()
+        }
+
+        assertEquals(
+            PkceSession(
+                codeVerifier = "verifier-2",
+                state = "state-2",
+                createdAtEpochMs = 1_700_000_000_000L,
+            ),
+            session,
+        )
     }
 }

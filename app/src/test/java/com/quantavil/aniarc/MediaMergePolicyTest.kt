@@ -1,7 +1,6 @@
 package com.quantavil.aniarc
 
 import com.quantavil.aniarc.core.database.MediaMergePolicy
-import com.quantavil.aniarc.core.database.MediaRepositoryImpl
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
@@ -54,11 +53,10 @@ class MediaMergePolicyTest {
     }
 
     @Test
-    fun computeNextSyncFailure_transientErrorRetriesUntilCapThenDeadLetters() {
+    fun computeNextSyncFailure_transientErrorStaysPendingAndCapsRetryCount() {
         val transient = IOException("Connection reset")
-        val maxRetries = MediaRepositoryImpl.MAX_ENTRY_SYNC_RETRIES
 
-        for (prev in 0 until maxRetries - 1) {
+        for (prev in 0 until 10) {
             assertEquals(
                 (prev + 1) to SyncState.PENDING_UPDATE,
                 MediaMergePolicy.computeNextSyncFailure(
@@ -70,17 +68,17 @@ class MediaMergePolicyTest {
         }
 
         assertEquals(
-            maxRetries to SyncState.SYNC_FAILED,
+            MediaMergePolicy.MAX_TRACKED_RETRY_COUNT to SyncState.PENDING_UPDATE,
             MediaMergePolicy.computeNextSyncFailure(
-                previousRetryCount = maxRetries - 1,
+                previousRetryCount = MediaMergePolicy.MAX_TRACKED_RETRY_COUNT - 1,
                 pendingState = SyncState.PENDING_UPDATE,
                 error = transient,
             ),
         )
         assertEquals(
-            (maxRetries + 1) to SyncState.SYNC_FAILED,
+            MediaMergePolicy.MAX_TRACKED_RETRY_COUNT to SyncState.PENDING_DELETE,
             MediaMergePolicy.computeNextSyncFailure(
-                previousRetryCount = maxRetries,
+                previousRetryCount = MediaMergePolicy.MAX_TRACKED_RETRY_COUNT,
                 pendingState = SyncState.PENDING_DELETE,
                 error = transient,
             ),
@@ -88,9 +86,7 @@ class MediaMergePolicyTest {
     }
 
     @Test
-    fun computeNextSyncFailure_handlesNullErrorUsingRetryCap() {
-        val maxRetries = MediaRepositoryImpl.MAX_ENTRY_SYNC_RETRIES
-
+    fun computeNextSyncFailure_transientDeleteStaysPendingDelete() {
         assertEquals(
             1 to SyncState.PENDING_DELETE,
             MediaMergePolicy.computeNextSyncFailure(
@@ -100,11 +96,11 @@ class MediaMergePolicyTest {
             ),
         )
         assertEquals(
-            maxRetries to SyncState.SYNC_FAILED,
+            2 to SyncState.PENDING_DELETE,
             MediaMergePolicy.computeNextSyncFailure(
-                previousRetryCount = maxRetries - 1,
+                previousRetryCount = 1,
                 pendingState = SyncState.PENDING_DELETE,
-                error = null,
+                error = IOException("timeout"),
             ),
         )
     }

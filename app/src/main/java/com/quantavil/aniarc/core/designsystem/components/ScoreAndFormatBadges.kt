@@ -22,12 +22,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.HeroScrimEnd
 import com.quantavil.aniarc.core.designsystem.theme.OnScrimColor
@@ -308,21 +310,23 @@ fun PendingSyncDot(
     size: Dp = 8.dp,
     borderColor: Color = MaterialTheme.colorScheme.surface,
 ) {
+    val description = stringResource(R.string.sync_pending_cd)
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.tertiary)
             .border(width = 1.dp, color = borderColor, shape = CircleShape)
-            .semantics { contentDescription = "Pending sync" },
+            .semantics { contentDescription = description },
     )
 }
 
 @Composable
 fun OfflineBannerPill(
     modifier: Modifier = Modifier,
-    message: String = "Offline — showing saved data",
+    message: String? = null,
 ) {
+    val resolvedMessage = message ?: stringResource(R.string.offline_banner)
     Surface(
         shape = AniArcShapeTokens.Pill,
         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -340,7 +344,7 @@ fun OfflineBannerPill(
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = message,
+                text = resolvedMessage,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,

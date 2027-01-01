@@ -1,5 +1,6 @@
 package com.quantavil.aniarc.feature.detail.tabs
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -88,7 +89,7 @@ internal fun charactersSectionItemCount(
     charactersCount: Int,
     filteredCount: Int,
     isLoading: Boolean,
-    error: String?,
+    @StringRes error: Int?,
     isGridMode: Boolean,
     expanded: Boolean,
     roleFilter: CharacterRoleFilter,
@@ -118,7 +119,7 @@ internal fun LazyListScope.charactersSectionItems(
     characters: List<MediaCharacter>,
     filteredCharacters: List<MediaCharacter>,
     isLoading: Boolean,
-    error: String?,
+    @StringRes error: Int?,
     roleFilter: CharacterRoleFilter,
     vaFilter: VaLanguageFilter,
     isGridMode: Boolean,
@@ -224,7 +225,7 @@ internal fun LazyListScope.charactersSectionItems(
             item(key = "characters_error") {
                 TabErrorStateCard(
                     title = stringResource(R.string.detail_characters_error_title),
-                    message = error,
+                    message = stringResource(error),
                     onRetry = onRetry,
                 )
             }

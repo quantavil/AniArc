@@ -15,6 +15,7 @@ import androidx.core.content.edit
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.quantavil.aniarc.AiringNotificationActivity
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.LibraryItem
@@ -122,10 +123,10 @@ class AiringNotificationWorker @AssistedInject constructor(
         val manager = applicationContext.getSystemService(NotificationManager::class.java) ?: return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            CHANNEL_NAME,
+            applicationContext.getString(R.string.notification_channel_name),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = CHANNEL_DESCRIPTION
+            description = applicationContext.getString(R.string.notification_channel_description)
             lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         }
         manager.createNotificationChannel(channel)
@@ -157,24 +158,25 @@ class AiringNotificationWorker @AssistedInject constructor(
                 val minutesUntil = ((airingAt - nowSec) / 60L).coerceAtLeast(1L)
                 val timeLabel = formatCountdown(minutesUntil)
                 val body = if (episode != null) {
-                    "Episode $episode airs in $timeLabel"
+                    applicationContext.getString(R.string.notification_episode_airs, episode, timeLabel)
                 } else {
-                    "New episode airs in $timeLabel"
+                    applicationContext.getString(R.string.notification_new_episode_airs, timeLabel)
                 }
                 lines.add("$title — $body")
 
-                val itemContentIntent = launchIntent?.let { intent ->
-                    val detailIntent = Intent(intent).apply {
-                        putExtra(EXTRA_MAL_ID, item.media.malId)
-                        putExtra(EXTRA_MEDIA_TYPE, item.media.mediaType.name)
-                    }
-                    PendingIntent.getActivity(
-                        applicationContext,
-                        item.media.malId,
-                        detailIntent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                    )
+                val notificationId = notificationIdFor(item.media.mediaKey)
+                val detailIntent = Intent(applicationContext, AiringNotificationActivity::class.java).apply {
+                    putExtra(EXTRA_MAL_ID, item.media.malId)
+                    putExtra(EXTRA_MEDIA_KEY, item.media.mediaKey)
+                    item.media.anilistId?.let { putExtra(EXTRA_ANILIST_ID, it) }
+                    putExtra(EXTRA_MEDIA_TYPE, item.media.mediaType.name)
                 }
+                val itemContentIntent = PendingIntent.getActivity(
+                    applicationContext,
+                    notificationId,
+                    detailIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
 
                 val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_stat_aniarc)
@@ -184,23 +186,36 @@ class AiringNotificationWorker @AssistedInject constructor(
                     .setAutoCancel(true)
                     .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                    .apply { itemContentIntent?.let(::setContentIntent) }
+                    .setContentIntent(itemContentIntent)
                     .build()
 
-                notificationManager.notify(item.media.malId, notification)
+                notificationManager.notify(notificationId, notification)
             }
 
             if (items.size > 1) {
+                val resources = applicationContext.resources
                 val inboxStyle = NotificationCompat.InboxStyle()
-                    .setBigContentTitle("${items.size} episodes airing soon")
+                    .setBigContentTitle(
+                        resources.getQuantityString(
+                            R.plurals.notification_summary_title,
+                            items.size,
+                            items.size,
+                        ),
+                    )
                 for (line in lines.take(MAX_SUMMARY_LINES)) {
                     inboxStyle.addLine(line)
                 }
 
                 val summary = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_stat_aniarc)
-                    .setContentTitle("Upcoming episodes")
-                    .setContentText("${items.size} anime airing in the next 8 hours")
+                    .setContentTitle(applicationContext.getString(R.string.notification_summary_header))
+                    .setContentText(
+                        resources.getQuantityString(
+                            R.plurals.notification_summary_text,
+                            items.size,
+                            items.size,
+                        ),
+                    )
                     .setStyle(inboxStyle)
                     .setGroup(GROUP_KEY)
                     .setGroupSummary(true)
@@ -220,7 +235,7 @@ class AiringNotificationWorker @AssistedInject constructor(
     private fun alertKey(item: LibraryItem): String {
         val ep = item.enrichment?.nextEpisodeNumber ?: 0
         val airingAt = item.enrichment?.nextAiringAtEpochSec ?: 0L
-        return "${item.media.malId}:$ep:$airingAt"
+        return "${item.media.mediaKey}:$ep:$airingAt"
     }
 
     private fun formatCountdown(minutesUntil: Long): String = if (minutesUntil < 60L) {
@@ -234,17 +249,26 @@ class AiringNotificationWorker @AssistedInject constructor(
     companion object {
         const val CHANNEL_ID = "aniarc_airing"
         const val EXTRA_MAL_ID = "com.quantavil.aniarc.extra.MAL_ID"
+        const val EXTRA_MEDIA_KEY = "com.quantavil.aniarc.extra.MEDIA_KEY"
+        const val EXTRA_ANILIST_ID = "com.quantavil.aniarc.extra.ANILIST_ID"
         const val EXTRA_MEDIA_TYPE = "com.quantavil.aniarc.extra.MEDIA_TYPE"
-        private const val CHANNEL_NAME = "Upcoming Episodes"
-        private const val CHANNEL_DESCRIPTION = "Alerts when currently watching anime air soon"
         private const val GROUP_KEY = "com.quantavil.aniarc.AIRING"
         private const val SUMMARY_NOTIFICATION_ID = 900_001
         private const val EIGHT_HOURS_SECONDS = 8L * 60L * 60L
         private const val MAX_CANDIDATES = 50
         private const val MAX_SUMMARY_LINES = 5
         private const val STATUS_CURRENTLY_AIRING = "currently_airing"
-        private const val ALERT_PREFS_NAME = "aniarc_airing_alerts"
+        const val ALERT_PREFS_NAME = "aniarc_airing_alerts"
         private const val KEY_NOTIFIED_ALERTS = "notified_keys"
+
+        fun clearAlertState(context: Context) {
+            context.getSharedPreferences(ALERT_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+        }
+
+        internal fun notificationIdFor(mediaKey: String): Int {
+            val id = mediaKey.hashCode() and Int.MAX_VALUE
+            return if (id == 0 || id == SUMMARY_NOTIFICATION_ID) id + 1 else id
+        }
         private const val MAX_TRACKED_KEYS = 100
         private const val MAX_ATTEMPTS = 5
     }

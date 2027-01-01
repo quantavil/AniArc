@@ -113,6 +113,7 @@ import com.quantavil.aniarc.core.designsystem.theme.GenreSeedSuspense
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.AnimeSeason
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 
 @Immutable
 private data class ExploreGenreTileData(
@@ -150,7 +151,7 @@ private val DOCK_CLEARANCE = 112.dp
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExploreScreen(
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     onOpenSeasonalChart: (Int, String) -> Unit,
     onOpenRankings: (MediaType, String) -> Unit,
     onOpenGenreBrowse: (MediaType, Int?, String?) -> Unit,
@@ -354,10 +355,10 @@ fun ExploreScreen(
                             )
                         }
 
-                        val distinctResults = uiState.searchResults.distinctBy { it.mediaType to it.malId }
+                        val distinctResults = uiState.searchResults.distinctBy { it.mediaKey to it.mediaType }
                         itemsIndexed(
                             items = distinctResults,
-                            key = { _, item -> "res_${item.mediaType}_${item.malId}" },
+                            key = { _, item -> "res_${item.mediaType}_${item.mediaKey}" },
                             contentType = { _, _ -> "search_result" },
                         ) { index, item ->
                             ExploreResultRow(
@@ -365,9 +366,9 @@ fun ExploreScreen(
                                 index = index,
                                 count = distinctResults.size,
                                 enrichment = uiState.enrichmentFor(item),
-                                entry = uiState.libraryEntriesMap[item.malId],
+                                entry = uiState.libraryEntriesMap[item.mediaKey],
                                 titleLanguage = uiState.titleLanguage,
-                                onClick = { onOpenDetail(item.malId, item.mediaType) },
+                                onClick = { onOpenDetail(item.malId, item.mediaType, item.mediaKey, item.anilistId) },
                                 onQuickAdd = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     viewModel.quickAdd(item)

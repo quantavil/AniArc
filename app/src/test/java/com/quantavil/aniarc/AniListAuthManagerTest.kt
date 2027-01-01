@@ -93,10 +93,13 @@ class AniListAuthManagerTest {
         assertTrue(manager.isClientIdConfigured)
         val url = manager.createAuthorizationUrl()
 
-        assertEquals("https://anilist.co/api/v2/oauth/authorize?client_id=98765&response_type=token", url)
-        assertFalse(url.contains("client_secret"))
         val savedSession = tokenStore.readPkceSession(TrackerProvider.ANILIST.id)
         assertNotNull(savedSession)
+        assertEquals(
+            "https://anilist.co/api/v2/oauth/authorize?client_id=98765&response_type=token&state=${savedSession?.state}",
+            url,
+        )
+        assertFalse(url.contains("client_secret"))
         assertEquals("implicit", savedSession?.codeVerifier)
         assertTrue(!savedSession?.state.isNullOrBlank())
     }
@@ -106,9 +109,10 @@ class AniListAuthManagerTest {
         val tokenStore = ProviderScopedInMemoryTokenStore()
         val manager = createManager(tokenStore = tokenStore)
         manager.createAuthorizationUrl()
+        val state = tokenStore.readPkceSession(TrackerProvider.ANILIST.id)?.state
 
         val result = manager.handleCallbackFragment(
-            rawFragment = "access_token=anilist_jwt_token&token_type=Bearer&expires_in=3600",
+            rawFragment = "access_token=anilist_jwt_token&token_type=Bearer&expires_in=3600&state=$state",
             rawQuery = null,
         )
 
@@ -127,8 +131,9 @@ class AniListAuthManagerTest {
         val manager = createManager(tokenStore = tokenStore)
 
         manager.createAuthorizationUrl()
+        val omittedState = tokenStore.readPkceSession(TrackerProvider.ANILIST.id)?.state
         val omittedResult = manager.handleCallbackFragment(
-            rawFragment = "access_token=token_one&token_type=Bearer",
+            rawFragment = "access_token=token_one&token_type=Bearer&state=$omittedState",
             rawQuery = null,
         )
         assertEquals(
@@ -137,8 +142,9 @@ class AniListAuthManagerTest {
         )
 
         manager.createAuthorizationUrl()
+        val invalidState = tokenStore.readPkceSession(TrackerProvider.ANILIST.id)?.state
         val invalidResult = manager.handleCallbackFragment(
-            rawFragment = "access_token=token_two&expires_in=not_a_number",
+            rawFragment = "access_token=token_two&expires_in=not_a_number&state=$invalidState",
             rawQuery = null,
         )
         assertEquals(
@@ -152,9 +158,10 @@ class AniListAuthManagerTest {
         val tokenStore = ProviderScopedInMemoryTokenStore()
         val manager = createManager(tokenStore = tokenStore)
         manager.createAuthorizationUrl()
+        val state = tokenStore.readPkceSession(TrackerProvider.ANILIST.id)?.state
 
         val result = manager.handleCallbackFragment(
-            rawFragment = "access_token=short_token&expires_in=5",
+            rawFragment = "access_token=short_token&expires_in=5&state=$state",
             rawQuery = null,
         )
 
@@ -170,16 +177,18 @@ class AniListAuthManagerTest {
         val manager = createManager(tokenStore = tokenStore)
 
         manager.createAuthorizationUrl()
+        val cancelledState = tokenStore.readPkceSession(TrackerProvider.ANILIST.id)?.state
         val cancelledResult = manager.handleCallbackFragment(
-            rawFragment = "error=access_denied",
+            rawFragment = "error=access_denied&state=$cancelledState",
             rawQuery = null,
         )
         assertTrue(cancelledResult.exceptionOrNull() is AniListAuthCancelledException)
 
         manager.createAuthorizationUrl()
+        val serverErrorState = tokenStore.readPkceSession(TrackerProvider.ANILIST.id)?.state
         val serverErrorResult = manager.handleCallbackFragment(
             rawFragment = null,
-            rawQuery = "error=server_error&error_description=Temporary+failure",
+            rawQuery = "error=server_error&error_description=Temporary+failure&state=$serverErrorState",
         )
         val exception = serverErrorResult.exceptionOrNull()
         assertTrue(exception is AniListAuthException)
@@ -213,8 +222,15 @@ class AniListAuthManagerTest {
         )
         assertTrue(mismatchResult.exceptionOrNull() is AniListAuthException)
         assertNull(tokenStore.readTokens(TrackerProvider.ANILIST.id))
+        assertNotNull(tokenStore.readPkceSession(TrackerProvider.ANILIST.id))
 
-        manager.createAuthorizationUrl()
+        val missingStateResult = manager.handleCallbackFragment(
+            rawFragment = "access_token=token",
+            rawQuery = null,
+        )
+        assertTrue(missingStateResult.exceptionOrNull() is AniListAuthException)
+        assertNull(tokenStore.readTokens(TrackerProvider.ANILIST.id))
+
         val expectedState = tokenStore.readPkceSession(TrackerProvider.ANILIST.id)?.state.orEmpty()
         val matchingResult = manager.handleCallbackFragment(
             rawFragment = "access_token=valid_token&state=$expectedState",
@@ -222,6 +238,7 @@ class AniListAuthManagerTest {
         )
         assertTrue(matchingResult.isSuccess)
         assertEquals("valid_token", matchingResult.getOrThrow().accessToken)
+        assertNull(tokenStore.readPkceSession(TrackerProvider.ANILIST.id))
     }
 
     @Test
@@ -229,9 +246,10 @@ class AniListAuthManagerTest {
         val tokenStore = ProviderScopedInMemoryTokenStore()
         val manager = createManager(tokenStore = tokenStore)
         manager.createAuthorizationUrl()
+        val state = tokenStore.readPkceSession(TrackerProvider.ANILIST.id)?.state
 
         val result = manager.handleCallbackFragment(
-            rawFragment = "token_type=Bearer",
+            rawFragment = "token_type=Bearer&state=$state",
             rawQuery = null,
         )
 
@@ -249,8 +267,9 @@ class AniListAuthManagerTest {
         }
 
         manager.createAuthorizationUrl()
+        val expiringState = tokenStore.readPkceSession(TrackerProvider.ANILIST.id)?.state
         manager.handleCallbackFragment(
-            rawFragment = "access_token=expiring_token&expires_in=120",
+            rawFragment = "access_token=expiring_token&expires_in=120&state=$expiringState",
             rawQuery = null,
         )
 
@@ -283,8 +302,9 @@ class AniListAuthManagerTest {
         }
 
         manager.createAuthorizationUrl()
+        val anilistState = tokenStore.readPkceSession(TrackerProvider.ANILIST.id)?.state
         manager.handleCallbackFragment(
-            rawFragment = "access_token=anilist_token&expires_in=3600",
+            rawFragment = "access_token=anilist_token&expires_in=3600&state=$anilistState",
             rawQuery = null,
         )
 

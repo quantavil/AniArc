@@ -63,6 +63,7 @@ import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.NewsArticle
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import java.util.Locale
@@ -72,23 +73,14 @@ internal val NEWS_CARD_WIDTH = 288.dp
 internal val LANDSCAPE_CARD_WIDTH = 286.dp
 internal val NEWS_CARD_SHAPE = RoundedCornerShape(20.dp)
 
-internal fun mediaKey(malId: Int, mediaType: MediaType): Long = (malId.toLong() shl 1) or if (mediaType == MediaType.MANGA) 1L else 0L
-
 @Immutable
 internal class EnrichmentLookup(
-    private val byKey: Map<Long, AiringEnrichment>,
+    private val byKey: Map<Pair<String, MediaType>, AiringEnrichment>,
 ) {
-    operator fun get(malId: Int, mediaType: MediaType): AiringEnrichment? = byKey[mediaKey(malId, mediaType)]
+    operator fun get(mediaKey: String, mediaType: MediaType): AiringEnrichment? = byKey[mediaKey to mediaType]
 
     companion object {
-        fun fromPairMap(map: Map<Pair<Int, MediaType>, AiringEnrichment>): EnrichmentLookup {
-            if (map.isEmpty()) return EnrichmentLookup(emptyMap())
-            val packed = HashMap<Long, AiringEnrichment>(map.size)
-            for ((key, value) in map) {
-                packed[mediaKey(key.first, key.second)] = value
-            }
-            return EnrichmentLookup(packed)
-        }
+        fun fromPairMap(map: Map<Pair<String, MediaType>, AiringEnrichment>): EnrichmentLookup = EnrichmentLookup(map)
     }
 }
 
@@ -397,10 +389,10 @@ internal fun HomePosterRail(
     mediaType: MediaType,
     titleLanguage: TitleLanguage,
     enrichmentLookup: EnrichmentLookup,
-    entriesById: Map<Int, UserEntry>,
+    entriesByKey: Map<String, UserEntry>,
     topPadding: Dp,
     onActionClick: (() -> Unit)?,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
     listState: LazyListState = rememberLazyListState(),
 ) {
     Column(
@@ -412,7 +404,7 @@ internal fun HomePosterRail(
             subtitle = subtitle,
             onActionClick = onActionClick,
         )
-        val distinctItems = remember(items) { items.distinctBy { it.malId } }
+        val distinctItems = remember(items) { items.distinctBy { it.mediaKey to it.mediaType } }
         LazyRow(
             state = listState,
             contentPadding = PaddingValues(horizontal = AniArcSpacing.ScreenHorizontal),
@@ -420,18 +412,18 @@ internal fun HomePosterRail(
         ) {
             items(
                 items = distinctItems,
-                key = { "${keyPrefix}_${it.malId}" },
+                key = { "${keyPrefix}_${it.mediaKey}_${it.mediaType}" },
                 contentType = { "poster_card" },
             ) { media ->
-                val enrichment = enrichmentLookup[media.malId, mediaType]
-                val entry = entriesById[media.malId]
+                val enrichment = enrichmentLookup[media.mediaKey, mediaType]
+                val entry = entriesByKey[media.mediaKey]
                 DiscoveryPosterCard(
                     media = media,
                     title = media.displayTitle(titleLanguage),
                     posterUrl = enrichment?.hdCoverUrl ?: media.posterUrl,
                     coverAccentHex = enrichment?.coverAccentHex,
                     libraryStatus = entry?.status,
-                    onClick = { onOpenDetail(media.malId, mediaType) },
+                    onClick = { onOpenDetail(media.malId, mediaType, media.mediaKey, media.anilistId) },
                     modifier = Modifier.width(RAIL_CARD_WIDTH),
                 )
             }

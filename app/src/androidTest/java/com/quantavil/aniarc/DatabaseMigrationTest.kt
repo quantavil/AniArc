@@ -46,7 +46,7 @@ class DatabaseMigrationTest {
             AppDatabase::class.java,
             TEST_DB_NAME,
         )
-            .addMigrations(AppDatabase.MIGRATION_3_4)
+            .addMigrations(AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
             .allowMainThreadQueries()
             .build()
 

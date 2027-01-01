@@ -21,7 +21,6 @@
     <string name="library_switch_to_chapters_cd">Switch to chapters for %1$s</string>
     <string name="library_switch_to_volumes_cd">Switch to volumes for %1$s</string>
     <string name="library_sync_failed_cd">Sync failed</string>
-    <string name="library_sync_pending_cd">Pending sync</string>
 
     <string name="library_empty_status_title">No items in this status</string>
     <string name="library_empty_status_body">Titles you add to this list will appear here and sync with MyAnimeList.</string>

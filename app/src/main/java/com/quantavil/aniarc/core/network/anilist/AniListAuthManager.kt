@@ -7,12 +7,11 @@ import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.security.TokenPair
 import com.quantavil.aniarc.core.security.TokenStore
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.net.URLDecoder
@@ -25,7 +24,11 @@ import javax.inject.Singleton
 
 class AniListAuthCancelledException(message: String = "AniList authorization cancelled") : Exception(message)
 
-class AniListAuthException(message: String) : Exception(message)
+open class AniListAuthException(message: String) : Exception(message)
+
+class AniListStateMismatchException : AniListAuthException("AniList OAuth state mismatch")
+
+class AniListSessionExpiredException : AniListAuthException("AniList sign-in session expired. Please try again.")
 
 @Singleton
 class AniListAuthManager internal constructor(
@@ -44,8 +47,10 @@ class AniListAuthManager internal constructor(
 
     private val callbackMutex = Mutex()
 
-    private val _sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val sessionExpired: SharedFlow<Unit> = _sessionExpired.asSharedFlow()
+    private val _sessionExpiredPending = MutableStateFlow(false)
+    val sessionExpired: Flow<Unit> = _sessionExpiredPending
+        .filter { it }
+        .map { }
 
     private val _pendingCallbackUri = MutableStateFlow<Uri?>(null)
     val pendingCallbackUri: StateFlow<Uri?> = _pendingCallbackUri.asStateFlow()
@@ -65,6 +70,10 @@ class AniListAuthManager internal constructor(
 
     fun observeHasTokens(): Flow<Boolean> = tokenStore.observeHasTokens(PROVIDER_ID)
 
+    fun acknowledgeSessionExpired() {
+        _sessionExpiredPending.value = false
+    }
+
     suspend fun createAuthorizationUrl(): String {
         val clientId = clientIdProvider()
         require(clientId.isNotBlank()) { "ANILIST_CLIENT_ID is not configured" }
@@ -74,7 +83,7 @@ class AniListAuthManager internal constructor(
             codeVerifier = IMPLICIT_FLOW_MARKER,
             state = nonce,
         )
-        return buildAuthorizeUrl(clientId = clientId)
+        return buildAuthorizeUrl(clientId = clientId, state = nonce)
     }
 
     suspend fun createAuthorizationUri(): Uri = createAuthorizationUrl().toUri()
@@ -88,8 +97,13 @@ class AniListAuthManager internal constructor(
         rawFragment: String?,
         rawQuery: String?,
     ): Result<TokenPair> = callbackMutex.withLock {
-        val pendingSession = tokenStore.consumePkceSession(PROVIDER_ID)
+        val pendingSession = tokenStore.readPkceSession(PROVIDER_ID)
             ?: return@withLock Result.failure(IllegalStateException("No pending AniList sign-in session"))
+        if (isPkceSessionExpired(pendingSession)) {
+            _pendingCallbackUri.value = null
+            tokenStore.clearPkceSession(PROVIDER_ID)
+            return@withLock Result.failure(AniListSessionExpiredException())
+        }
 
         val params = buildMap {
             putAll(parseParams(rawQuery))
@@ -97,9 +111,11 @@ class AniListAuthManager internal constructor(
         }
 
         val returnedState = params["state"]
-        if (!returnedState.isNullOrBlank() && !constantTimeEquals(returnedState, pendingSession.state)) {
-            return@withLock Result.failure(AniListAuthException("AniList OAuth state mismatch"))
+        if (returnedState.isNullOrBlank() || !constantTimeEquals(returnedState, pendingSession.state)) {
+            // Preserve the active sign-in session on unsolicited or mismatched callbacks.
+            return@withLock Result.failure(AniListStateMismatchException())
         }
+        tokenStore.clearPkceSession(PROVIDER_ID)
 
         val error = params["error"]
         if (!error.isNullOrBlank()) {
@@ -141,16 +157,24 @@ class AniListAuthManager internal constructor(
         return tokens.accessToken
     }
 
+    suspend fun cancelAuthorization() {
+        _pendingCallbackUri.value = null
+        tokenStore.clearPkceSession(PROVIDER_ID)
+    }
+
     suspend fun expireSession() {
         tokenStore.clearTokens(PROVIDER_ID)
         _pendingCallbackUri.value = null
-        _sessionExpired.tryEmit(Unit)
+        _sessionExpiredPending.value = true
     }
 
     suspend fun signOut() {
         tokenStore.clearTokens(PROVIDER_ID)
         _pendingCallbackUri.value = null
     }
+
+    private fun isPkceSessionExpired(session: com.quantavil.aniarc.core.security.PkceSession): Boolean = session.createdAtEpochMs > 0L &&
+        clockMs() - session.createdAtEpochMs > TokenStore.PKCE_SESSION_TTL_MS
 
     companion object {
         val PROVIDER_ID: String = TrackerProvider.ANILIST.id
@@ -169,9 +193,10 @@ class AniListAuthManager internal constructor(
 
         private val secureRandom = SecureRandom()
 
-        fun buildAuthorizeUrl(clientId: String): String {
+        fun buildAuthorizeUrl(clientId: String, state: String): String {
             val encodedClientId = encodeQuery(clientId)
-            return "$AUTHORIZE_URL?client_id=$encodedClientId&response_type=token"
+            val encodedState = encodeQuery(state)
+            return "$AUTHORIZE_URL?client_id=$encodedClientId&response_type=token&state=$encodedState"
         }
 
         internal fun generateNonce(length: Int = NONCE_LENGTH): String {

@@ -15,13 +15,16 @@ import com.google.crypto.tink.integration.android.AndroidKeysetManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.io.IOException
 import java.nio.charset.StandardCharsets
+import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.util.Locale
 import javax.inject.Inject
@@ -36,6 +39,7 @@ data class TokenPair(
 data class PkceSession(
     val codeVerifier: String,
     val state: String,
+    val createdAtEpochMs: Long = 0L,
 )
 
 sealed interface TokenReadResult {
@@ -97,6 +101,7 @@ interface TokenStore {
 
     companion object {
         const val DEFAULT_PROVIDER_ID = "mal"
+        const val PKCE_SESSION_TTL_MS: Long = 10L * 60L * 1000L
     }
 }
 
@@ -110,6 +115,7 @@ internal data class ProviderTokenKeys(
     val expiresAtEpochMs: Preferences.Key<String>,
     val pendingCodeVerifier: Preferences.Key<String>,
     val pendingState: Preferences.Key<String>,
+    val pendingCreatedAtEpochMs: Preferences.Key<String>,
 )
 
 internal data class ProviderAad(
@@ -118,6 +124,7 @@ internal data class ProviderAad(
     val expiresAt: ByteArray,
     val pkceVerifier: ByteArray,
     val pkceState: ByteArray,
+    val pkceCreatedAt: ByteArray,
 )
 
 internal object TokenStoreKeyFactory {
@@ -135,6 +142,7 @@ internal object TokenStoreKeyFactory {
             expiresAtEpochMs = stringPreferencesKey("${id}_expires_at_epoch_ms"),
             pendingCodeVerifier = stringPreferencesKey("${id}_pending_code_verifier"),
             pendingState = stringPreferencesKey("${id}_pending_state"),
+            pendingCreatedAtEpochMs = stringPreferencesKey("${id}_pending_created_at_epoch_ms"),
         )
     }
 
@@ -146,6 +154,7 @@ internal object TokenStoreKeyFactory {
             expiresAt = "aniarc:$id:expires_at".toByteArray(StandardCharsets.UTF_8),
             pkceVerifier = "aniarc:$id:pkce_verifier".toByteArray(StandardCharsets.UTF_8),
             pkceState = "aniarc:$id:pkce_state".toByteArray(StandardCharsets.UTF_8),
+            pkceCreatedAt = "aniarc:$id:pkce_created_at".toByteArray(StandardCharsets.UTF_8),
         )
     }
 
@@ -155,6 +164,7 @@ internal object TokenStoreKeyFactory {
         expiresAtEpochMs = stringPreferencesKey("expires_at_epoch_ms"),
         pendingCodeVerifier = stringPreferencesKey("pending_code_verifier"),
         pendingState = stringPreferencesKey("pending_state"),
+        pendingCreatedAtEpochMs = stringPreferencesKey("pending_created_at_epoch_ms"),
     )
 
     val legacyAad: ProviderAad = ProviderAad(
@@ -163,6 +173,7 @@ internal object TokenStoreKeyFactory {
         expiresAt = "aniarc:expires_at".toByteArray(StandardCharsets.UTF_8),
         pkceVerifier = "aniarc:pkce_verifier".toByteArray(StandardCharsets.UTF_8),
         pkceState = "aniarc:pkce_state".toByteArray(StandardCharsets.UTF_8),
+        pkceCreatedAt = "aniarc:pkce_created_at".toByteArray(StandardCharsets.UTF_8),
     )
 }
 
@@ -174,6 +185,9 @@ class TinkEncryptedTokenStore @Inject constructor(
 
     @Volatile
     private var cachedAead: Aead? = null
+
+    @Volatile
+    private var keysetResetPending: Boolean = false
 
     private fun buildAead(): Aead {
         val keysetHandle = AndroidKeysetManager.Builder()
@@ -193,6 +207,7 @@ class TinkEncryptedTokenStore @Inject constructor(
             resolveAeadWithRecovery(
                 buildAead = ::buildAead,
                 clearCorruptKeyset = {
+                    keysetResetPending = true
                     context.deleteSharedPreferences(KEYSET_PREF_FILE)
                     runCatching {
                         KeyStore.getInstance(ANDROID_KEYSTORE).apply {
@@ -213,6 +228,7 @@ class TinkEncryptedTokenStore @Inject constructor(
     override suspend fun readTokens(providerId: String): TokenPair? = (readTokenResult(providerId) as? TokenReadResult.Valid)?.tokens
 
     override suspend fun readTokenResult(providerId: String): TokenReadResult = withContext(Dispatchers.IO) {
+        prepareStore()
         decodeTokenResultFromPrefs(
             prefs = context.aniArcSecureTokenDataStore.data.first(),
             providerId = providerId,
@@ -220,11 +236,24 @@ class TinkEncryptedTokenStore @Inject constructor(
         )
     }
 
+    private suspend fun prepareStore() {
+        getAead()
+        if (keysetResetPending) {
+            context.aniArcSecureTokenDataStore.edit { prefs ->
+                if (keysetResetPending) {
+                    prefs.clear()
+                    keysetResetPending = false
+                }
+            }
+        }
+    }
+
     override suspend fun saveTokens(
         providerId: String,
         tokens: TokenPair,
         requireRefreshToken: Boolean,
     ): Unit = withContext(Dispatchers.IO) {
+        prepareStore()
         val normalizedProviderId = TokenStoreKeyFactory.normalizeProviderId(providerId)
         val keys = TokenStoreKeyFactory.keysFor(normalizedProviderId)
         val aad = TokenStoreKeyFactory.aadFor(normalizedProviderId)
@@ -257,6 +286,7 @@ class TinkEncryptedTokenStore @Inject constructor(
     }
 
     override suspend fun clearTokens(providerId: String): Unit = withContext(Dispatchers.IO) {
+        prepareStore()
         val normalizedProviderId = TokenStoreKeyFactory.normalizeProviderId(providerId)
         val keys = TokenStoreKeyFactory.keysFor(normalizedProviderId)
 
@@ -281,24 +311,29 @@ class TinkEncryptedTokenStore @Inject constructor(
         codeVerifier: String,
         state: String,
     ): Unit = withContext(Dispatchers.IO) {
+        prepareStore()
         val normalizedProviderId = TokenStoreKeyFactory.normalizeProviderId(providerId)
         val keys = TokenStoreKeyFactory.keysFor(normalizedProviderId)
         val aad = TokenStoreKeyFactory.aadFor(normalizedProviderId)
 
         val verifierCipher = encrypt(codeVerifier, aad.pkceVerifier)
         val stateCipher = encrypt(state, aad.pkceState)
+        val createdAtCipher = encrypt(System.currentTimeMillis().toString(), aad.pkceCreatedAt)
 
         context.aniArcSecureTokenDataStore.edit { prefs ->
             prefs[keys.pendingCodeVerifier] = verifierCipher
             prefs[keys.pendingState] = stateCipher
+            prefs[keys.pendingCreatedAtEpochMs] = createdAtCipher
             if (normalizedProviderId == TokenStore.DEFAULT_PROVIDER_ID) {
                 prefs.remove(TokenStoreKeyFactory.legacyKeys.pendingCodeVerifier)
                 prefs.remove(TokenStoreKeyFactory.legacyKeys.pendingState)
+                prefs.remove(TokenStoreKeyFactory.legacyKeys.pendingCreatedAtEpochMs)
             }
         }
     }
 
     override suspend fun readPkceSession(providerId: String): PkceSession? = withContext(Dispatchers.IO) {
+        prepareStore()
         decodePkceSessionFromPrefs(
             prefs = context.aniArcSecureTokenDataStore.data.first(),
             providerId = providerId,
@@ -307,51 +342,63 @@ class TinkEncryptedTokenStore @Inject constructor(
     }
 
     override suspend fun clearPkceSession(providerId: String): Unit = withContext(Dispatchers.IO) {
+        prepareStore()
         val normalizedProviderId = TokenStoreKeyFactory.normalizeProviderId(providerId)
         val keys = TokenStoreKeyFactory.keysFor(normalizedProviderId)
 
         context.aniArcSecureTokenDataStore.edit { prefs ->
             prefs.remove(keys.pendingCodeVerifier)
             prefs.remove(keys.pendingState)
+            prefs.remove(keys.pendingCreatedAtEpochMs)
             if (normalizedProviderId == TokenStore.DEFAULT_PROVIDER_ID) {
                 prefs.remove(TokenStoreKeyFactory.legacyKeys.pendingCodeVerifier)
                 prefs.remove(TokenStoreKeyFactory.legacyKeys.pendingState)
+                prefs.remove(TokenStoreKeyFactory.legacyKeys.pendingCreatedAtEpochMs)
             }
         }
     }
 
     override suspend fun consumePkceSession(providerId: String): PkceSession? = withContext(Dispatchers.IO) {
+        prepareStore()
         val normalizedProviderId = TokenStoreKeyFactory.normalizeProviderId(providerId)
         val keys = TokenStoreKeyFactory.keysFor(normalizedProviderId)
         val aad = TokenStoreKeyFactory.aadFor(normalizedProviderId)
 
         var verifierCipher: String? = null
         var stateCipher: String? = null
+        var createdAtCipher: String? = null
         var legacyVerifierCipher: String? = null
         var legacyStateCipher: String? = null
+        var legacyCreatedAtCipher: String? = null
 
         context.aniArcSecureTokenDataStore.edit { prefs ->
             verifierCipher = prefs[keys.pendingCodeVerifier]
             stateCipher = prefs[keys.pendingState]
+            createdAtCipher = prefs[keys.pendingCreatedAtEpochMs]
             prefs.remove(keys.pendingCodeVerifier)
             prefs.remove(keys.pendingState)
+            prefs.remove(keys.pendingCreatedAtEpochMs)
             if (normalizedProviderId == TokenStore.DEFAULT_PROVIDER_ID) {
                 legacyVerifierCipher = prefs[TokenStoreKeyFactory.legacyKeys.pendingCodeVerifier]
                 legacyStateCipher = prefs[TokenStoreKeyFactory.legacyKeys.pendingState]
+                legacyCreatedAtCipher = prefs[TokenStoreKeyFactory.legacyKeys.pendingCreatedAtEpochMs]
                 prefs.remove(TokenStoreKeyFactory.legacyKeys.pendingCodeVerifier)
                 prefs.remove(TokenStoreKeyFactory.legacyKeys.pendingState)
+                prefs.remove(TokenStoreKeyFactory.legacyKeys.pendingCreatedAtEpochMs)
             }
         }
 
         decodePkceSessionEntry(
             verifierCipher = verifierCipher,
             stateCipher = stateCipher,
+            createdAtCipher = createdAtCipher,
             aad = aad,
             decrypt = ::decrypt,
         ) ?: if (normalizedProviderId == TokenStore.DEFAULT_PROVIDER_ID) {
             decodePkceSessionEntry(
                 verifierCipher = legacyVerifierCipher,
                 stateCipher = legacyStateCipher,
+                createdAtCipher = legacyCreatedAtCipher,
                 aad = TokenStoreKeyFactory.legacyAad,
                 decrypt = ::decrypt,
             )
@@ -361,11 +408,19 @@ class TinkEncryptedTokenStore @Inject constructor(
     }
 
     override fun observeHasTokens(providerId: String): Flow<Boolean> = context.aniArcSecureTokenDataStore.data.map { prefs ->
+        prepareStore()
         decodeTokenResultFromPrefs(
             prefs = prefs,
             providerId = providerId,
             decrypt = ::decryptResult,
         ) is TokenReadResult.Valid
+    }.catch { error ->
+        if (error is IOException) {
+            Timber.w(error, "Failed to read encrypted token store for %s; treating as signed out", providerId)
+            emit(false)
+        } else {
+            throw error
+        }
     }.flowOn(Dispatchers.IO)
 
     private fun encrypt(plaintext: String, associatedData: ByteArray): String {
@@ -481,6 +536,7 @@ internal fun decodePkceSessionFromPrefs(
     val primary = decodePkceSessionEntry(
         verifierCipher = prefs[keys.pendingCodeVerifier],
         stateCipher = prefs[keys.pendingState],
+        createdAtCipher = prefs[keys.pendingCreatedAtEpochMs],
         aad = aad,
         decrypt = decrypt,
     )
@@ -491,6 +547,7 @@ internal fun decodePkceSessionFromPrefs(
     return decodePkceSessionEntry(
         verifierCipher = prefs[TokenStoreKeyFactory.legacyKeys.pendingCodeVerifier],
         stateCipher = prefs[TokenStoreKeyFactory.legacyKeys.pendingState],
+        createdAtCipher = prefs[TokenStoreKeyFactory.legacyKeys.pendingCreatedAtEpochMs],
         aad = TokenStoreKeyFactory.legacyAad,
         decrypt = decrypt,
     )
@@ -499,6 +556,7 @@ internal fun decodePkceSessionFromPrefs(
 private fun decodePkceSessionEntry(
     verifierCipher: String?,
     stateCipher: String?,
+    createdAtCipher: String?,
     aad: ProviderAad,
     decrypt: (encodedCiphertext: String, associatedData: ByteArray) -> String?,
 ): PkceSession? {
@@ -507,15 +565,40 @@ private fun decodePkceSessionEntry(
     val verifier = decrypt(vCipher, aad.pkceVerifier) ?: return null
     val state = decrypt(sCipher, aad.pkceState) ?: return null
     if (verifier.isBlank() || state.isBlank()) return null
-    return PkceSession(codeVerifier = verifier, state = state)
+    val createdAtEpochMs = createdAtCipher
+        ?.let { decrypt(it, aad.pkceCreatedAt) }
+        ?.toLongOrNull()
+        ?.takeIf { it > 0L }
+        ?: 0L
+    return PkceSession(
+        codeVerifier = verifier,
+        state = state,
+        createdAtEpochMs = createdAtEpochMs,
+    )
 }
 
 internal fun <T> resolveAeadWithRecovery(
     buildAead: () -> T,
     clearCorruptKeyset: () -> Unit,
     onRecoveredFailure: (Throwable) -> Unit = {},
-): T = runCatching { buildAead() }.getOrElse { err ->
-    onRecoveredFailure(err)
+): T {
+    val firstFailure = try {
+        return buildAead()
+    } catch (err: GeneralSecurityException) {
+        err
+    } catch (err: IOException) {
+        err
+    }
+    onRecoveredFailure(firstFailure)
+    val secondFailure = try {
+        return buildAead()
+    } catch (err: GeneralSecurityException) {
+        err
+    } catch (err: IOException) {
+        err
+    }
+    // Persistent keyset/provider failure: reset the keystore-backed keyset and rebuild once.
+    Timber.w(secondFailure, "Retrying Tink AEAD after clearing corrupt keyset")
     clearCorruptKeyset()
-    buildAead()
+    return buildAead()
 }

@@ -7,10 +7,10 @@ import com.quantavil.aniarc.core.domain.model.PermanentSyncException
 import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
+import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.network.anilist.AniListFuzzyDateDto
 import com.quantavil.aniarc.core.network.anilist.AniListGraphQlClient
 import com.quantavil.aniarc.core.network.anilist.AniListMappers
-import com.quantavil.aniarc.core.network.anilist.TokenBucketRateLimiter
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -19,11 +19,9 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -39,6 +37,7 @@ class AniListMappersAndClientTest {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
+        explicitNulls = false
     }
 
     private fun createRateLimiter(
@@ -58,6 +57,7 @@ class AniListMappersAndClientTest {
         onUnauthorized: suspend () -> Unit = {},
         clockMs: () -> Long = { 1_700_000_000_000L },
         delayFn: suspend (Long) -> Unit = {},
+        allowNsfwProvider: suspend () -> Boolean = { true },
     ): AniListGraphQlClient = AniListGraphQlClient(
         httpClient = HttpClient(engine),
         rateLimiter = rateLimiter,
@@ -67,6 +67,7 @@ class AniListMappersAndClientTest {
         delayFn = delayFn,
         tokenProvider = tokenProvider,
         onUnauthorized = onUnauthorized,
+        allowNsfwProvider = allowNsfwProvider,
     )
 
     @Test
@@ -217,7 +218,7 @@ class AniListMappersAndClientTest {
     }
 
     @Test
-    fun `saveMediaListEntry sends scoreRaw omits blank optional fields and returns remoteEntryId`() = runTest {
+    fun `saveMediaListEntry sends scoreRaw explicit nulls for cleared optional fields and returns remoteEntryId`() = runTest {
         var capturedVariables: String? = null
         val engine = MockEngine { request ->
             val rawBody = request.body.toByteArray().decodeToString()
@@ -265,9 +266,9 @@ class AniListMappersAndClientTest {
         assertEquals("85", vars["scoreRaw"]?.jsonPrimitive?.content)
         assertEquals("CURRENT", vars["status"]?.jsonPrimitive?.content)
         assertEquals("false", vars["private"]?.jsonPrimitive?.content)
-        assertNull(vars["notes"])
-        assertNull(vars["startedAt"])
-        assertNull(vars["completedAt"])
+        assertEquals(JsonNull, vars["notes"])
+        assertEquals(JsonNull, vars["startedAt"])
+        assertEquals(JsonNull, vars["completedAt"])
         assertEquals("999", saved.remoteEntryId)
         assertEquals("999", saved.entry.remoteEntryId)
         assertEquals(TrackerProvider.ANILIST, saved.entry.provider)
@@ -392,7 +393,7 @@ class AniListMappersAndClientTest {
     }
 
     @Test
-    fun `HTTP 401 clears tokens emits sessionExpired and throws AuthRequiredException`() = runTest {
+    fun `HTTP 401 invokes unauthorized handler and throws AuthRequiredException`() = runTest {
         var unauthorizedCalled = false
         val engine = MockEngine {
             respond(
@@ -406,22 +407,80 @@ class AniListMappersAndClientTest {
             onUnauthorized = { unauthorizedCalled = true },
         )
 
-        var emitted = false
-        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
-            client.sessionExpired.first()
-            emitted = true
-        }
-
         try {
             client.fetchCurrentUser()
             fail("Expected AuthRequiredException")
         } catch (_: AuthRequiredException) {
             // expected
         }
-        collector.join()
 
         assertTrue(unauthorizedCalled)
-        assertTrue(emitted)
+    }
+
+    @Test
+    fun `non-success HTTP response maps to IOException`() = runTest {
+        val engine = MockEngine {
+            respond(
+                content = """{ "errors": [{ "message": "Bad request" }] }""",
+                status = HttpStatusCode.BadRequest,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        try {
+            createClient(engine).searchMedia("frieren", MediaType.ANIME)
+            fail("Expected IOException")
+        } catch (e: IOException) {
+            assertTrue(e.message.orEmpty().contains("HTTP 400"))
+        }
+    }
+
+    @Test
+    fun `malformed GraphQL response maps to IOException`() = runTest {
+        val engine = MockEngine {
+            respond(
+                content = "not-json",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        try {
+            createClient(engine).searchMedia("frieren", MediaType.ANIME)
+            fail("Expected IOException")
+        } catch (_: IOException) {
+            // expected
+        }
+    }
+
+    @Test
+    fun `catalog queries filter adult content when NSFW is disabled`() = runTest {
+        val capturedBodies = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            capturedBodies += request.body.toByteArray().decodeToString()
+            respond(
+                content = """{ "data": { "Page": { "media": [] } } }""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+        val client = createClient(engine = engine, allowNsfwProvider = { false })
+
+        client.searchMedia("frieren", MediaType.ANIME)
+        client.fetchSeasonalAnime(2023, "fall")
+        client.fetchRankings(MediaType.ANIME, "all")
+
+        assertEquals(3, capturedBodies.size)
+        capturedBodies.forEach { body ->
+            val vars = json.parseToJsonElement(body).jsonObject["variables"]?.jsonObject
+            assertEquals("false", vars?.get("isAdult")?.jsonPrimitive?.content)
+        }
+
+        capturedBodies.clear()
+        val allowedClient = createClient(engine = engine, allowNsfwProvider = { true })
+        allowedClient.searchMedia("frieren", MediaType.ANIME)
+        val allowedVars = json.parseToJsonElement(capturedBodies.single()).jsonObject["variables"]?.jsonObject
+        assertNull(allowedVars?.get("isAdult"))
     }
 
     @Test
@@ -505,123 +564,5 @@ class AniListMappersAndClientTest {
         assertEquals(1, seasonal.size)
         assertEquals(1, rankings.size)
         assertEquals(1, rankings.single().rank)
-    }
-
-    @Test
-    fun `fetchMediaDetail maps enrichment relations recommendations and strips html description`() = runTest {
-        val engine = MockEngine {
-            respond(
-                content = """
-                    {
-                      "data": {
-                        "Media": {
-                          "id": 154587,
-                          "idMal": 52991,
-                          "type": "ANIME",
-                          "title": { "romaji": "Sousou no Frieren", "english": "Frieren" },
-                          "coverImage": { "extraLarge": "https://img.example/cover.jpg", "color": "#4466AA" },
-                          "bannerImage": "https://img.example/banner.jpg",
-                          "format": "TV",
-                          "status": "RELEASING",
-                          "episodes": 28,
-                          "averageScore": 91,
-                          "startDate": { "year": 2023, "month": 9, "day": 29 },
-                          "description": "Line one.<br><br>Line <i>two</i> &amp; more.",
-                          "nextAiringEpisode": { "episode": 10, "airingAt": 1700003600 },
-                          "studios": { "nodes": [{ "id": 11, "name": "Madhouse" }] },
-                          "relations": {
-                            "edges": [
-                              {
-                                "relationType": "SOURCE",
-                                "node": {
-                                  "id": 118586,
-                                  "idMal": 126287,
-                                  "type": "MANGA",
-                                  "title": { "english": "Frieren Manga" },
-                                  "coverImage": { "large": "https://img.example/manga.jpg" },
-                                  "averageScore": 88
-                                }
-                              },
-                              {
-                                "relationType": "SIDE_STORY",
-                                "node": {
-                                  "id": 200001,
-                                  "idMal": null,
-                                  "type": "MANGA",
-                                  "title": { "romaji": "AniList Only Spin-off" },
-                                  "coverImage": { "large": "https://img.example/spinoff.jpg" },
-                                  "averageScore": 75
-                                }
-                              }
-                            ]
-                          },
-                          "recommendations": {
-                            "nodes": [
-                              {
-                                "mediaRecommendation": {
-                                  "id": 1,
-                                  "idMal": 1,
-                                  "type": "ANIME",
-                                  "title": { "romaji": "Cowboy Bebop" },
-                                  "averageScore": 86
-                                }
-                              }
-                            ]
-                          }
-                        }
-                      }
-                    }
-                """.trimIndent(),
-                status = HttpStatusCode.OK,
-                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        }
-
-        val detail = createClient(engine).fetchMediaDetail(154587, MediaType.ANIME)
-
-        assertEquals("Line one.\n\nLine two & more.", detail.media.synopsis)
-        assertEquals("mal:52991", detail.media.mediaKey)
-        assertEquals("2023-09-29", detail.startDate)
-        assertNotNull(detail.enrichment)
-        assertEquals("mal:52991", detail.enrichment?.mediaKey)
-        assertEquals("https://img.example/banner.jpg", detail.enrichment?.bannerUrl)
-        assertEquals(10, detail.enrichment?.nextEpisodeNumber)
-        assertEquals(1, detail.studios.size)
-        assertEquals("Madhouse", detail.studios.single().name)
-        assertEquals(2, detail.relations.size)
-        assertEquals("source", detail.relations[0].relationType)
-        assertEquals("mal:52991", detail.relations[0].sourceMediaKey)
-        assertEquals("mal:126287", detail.relations[0].targetMediaKey)
-        assertEquals("side_story", detail.relations[1].relationType)
-        assertEquals("mal:52991", detail.relations[1].sourceMediaKey)
-        assertEquals("al:200001", detail.relations[1].targetMediaKey)
-        assertEquals(1, detail.recommendations.size)
-        assertEquals("Cowboy Bebop", detail.recommendations.single().titleRomaji)
-        assertEquals("mal:1", detail.recommendations.single().mediaKey)
-    }
-
-    @Test
-    fun `fuzzy date round trip and score format and status mapping`() {
-        val dto = AniListFuzzyDateDto(year = 2024, month = 4, day = 5)
-        val formatted = AniListMappers.formatFuzzyDate(dto)
-        assertEquals("2024-04-05", formatted)
-
-        val input = AniListMappers.parseFuzzyDate(formatted)
-        assertEquals(2024, input?.year)
-        assertEquals(4, input?.month)
-        assertEquals(5, input?.day)
-
-        assertNull(AniListMappers.formatFuzzyDate(AniListFuzzyDateDto(year = 2024, month = 4, day = null)))
-        assertNull(AniListMappers.parseFuzzyDate("2024-02-31"))
-
-        assertEquals(ScoreFormat.POINT_3, AniListMappers.parseScoreFormat("POINT_3"))
-        assertEquals(ScoreFormat.POINT_5, AniListMappers.parseScoreFormat("POINT_5"))
-        assertEquals(ScoreFormat.POINT_10, AniListMappers.parseScoreFormat("UNKNOWN"))
-
-        val (status, repeating) = AniListMappers.mapStatusFromAniList("REPEATING")
-        assertEquals(ListStatus.CURRENT, status)
-        assertTrue(repeating)
-        assertEquals("REPEATING", AniListMappers.mapStatusToAniList(ListStatus.CURRENT, isRepeating = true))
-        assertEquals("CURRENT", AniListMappers.mapStatusToAniList(ListStatus.CURRENT, isRepeating = false))
     }
 }

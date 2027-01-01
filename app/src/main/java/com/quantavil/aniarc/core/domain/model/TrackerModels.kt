@@ -71,6 +71,11 @@ value class MediaKey(
             anilistId != null && anilistId > 0 -> forAniList(anilistId)
             else -> throw IllegalArgumentException("At least one positive external ID is required (malId=$malId, anilistId=$anilistId)")
         }
+
+        fun parseOrNull(value: String?): MediaKey? = value
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let(::MediaKey)
     }
 }
 

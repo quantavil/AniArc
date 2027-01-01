@@ -35,6 +35,9 @@ sealed interface AppRoute : NavKey {
     data object LibraryCardsSettings : AppRoute
 
     @Serializable
+    data object About : AppRoute
+
+    @Serializable
     data class Detail(
         val malId: Int,
         val mediaType: MediaType,

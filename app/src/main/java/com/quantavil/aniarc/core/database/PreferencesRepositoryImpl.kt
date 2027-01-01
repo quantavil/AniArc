@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.quantavil.aniarc.core.di.ApplicationScope
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.BadgeCorner
 import com.quantavil.aniarc.core.domain.model.DubConfidence
@@ -24,10 +25,7 @@ import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -52,12 +50,9 @@ private val Context.aniArcPrefsDataStore: DataStore<Preferences> by preferencesD
 @Singleton
 class PreferencesRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
+    @ApplicationScope private val scope: CoroutineScope,
 ) : PreferencesRepository {
     private val json = Json { ignoreUnknownKeys = true }
-    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
-        Timber.w(throwable, "Uncaught error in PreferencesRepositoryImpl scope")
-    }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -335,6 +330,9 @@ class PreferencesRepositoryImpl @Inject constructor(
                 it[Keys.IS_SIGNED_IN] = false
                 it.remove(Keys.USERNAME)
                 it.remove(Keys.AVATAR_URL)
+                it.remove(Keys.LAST_ACTIVE_TAB)
+                it.remove(Keys.RECENT_SEARCHES)
+                it[Keys.LAST_SYNCED_MS] = 0L
             }
         }
     }
@@ -380,6 +378,7 @@ class PreferencesRepositoryImpl @Inject constructor(
             it.remove(Keys.USERNAME)
             it.remove(Keys.AVATAR_URL)
             it.remove(Keys.LAST_ACTIVE_TAB)
+            it.remove(Keys.RECENT_SEARCHES)
             it[Keys.LAST_SYNCED_MS] = 0L
         }
     }

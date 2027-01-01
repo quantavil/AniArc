@@ -107,7 +107,9 @@ class CoreCommonAndRankingsTest {
     @Test
     fun externalLinks_validatesHttpAndGithubReleaseUrls() {
         assertTrue(isSafeHttpUrl("https://myanimelist.net/anime/52991"))
-        assertTrue(isSafeHttpUrl("http://example.com/path"))
+        assertFalse(isSafeHttpUrl("http://example.com/path"))
+        assertFalse(isSafeHttpUrl("https://user:pass@example.com/path"))
+        assertFalse(isSafeHttpUrl("https://example.com:8443/path"))
         assertFalse(isSafeHttpUrl(""))
         assertFalse(isSafeHttpUrl("   "))
         assertFalse(isSafeHttpUrl("intent://evil/#Intent;end"))
@@ -117,7 +119,10 @@ class CoreCommonAndRankingsTest {
         assertFalse(isSafeHttpUrl("https://"))
 
         assertTrue(isSafeGithubReleaseUrl("https://github.com/quantavil/AniArc/releases/latest"))
-        assertTrue(isSafeGithubReleaseUrl("https://objects.githubusercontent.com/file"))
+        assertTrue(isSafeGithubReleaseUrl("https://github.com/quantavil/AniArc/releases/download/v1.1.1/AniArc.apk"))
+        assertFalse(isSafeGithubReleaseUrl("https://objects.githubusercontent.com/file"))
+        assertFalse(isSafeGithubReleaseUrl("https://github.com/other/AniArc/releases/latest"))
+        assertFalse(isSafeGithubReleaseUrl("https://github.com/quantavil/AniArc/releases-evil/asset"))
         assertFalse(isSafeGithubReleaseUrl("http://github.com/quantavil/AniArc/releases/latest"))
         assertFalse(isSafeGithubReleaseUrl("https://github.com.evil.example/app.apk"))
         assertFalse(isSafeGithubReleaseUrl("https://evil.example/app.apk"))

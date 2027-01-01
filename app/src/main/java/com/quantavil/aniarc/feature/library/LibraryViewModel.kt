@@ -347,7 +347,7 @@ class LibraryViewModel @Inject constructor(
 
     fun incrementProgress(item: LibraryItem) {
         viewModelScope.launch {
-            val result = mediaRepository.incrementProgress(item.media.malId, item.media.mediaType)
+            val result = mediaRepository.incrementProgressByKey(item.media.mediaKey, item.media.mediaType)
             result.onSuccess { update ->
                 if (update.autoCompleted) {
                     val title = item.media.displayTitle(uiState.value.titleLanguage)
@@ -437,8 +437,14 @@ class LibraryViewModel @Inject constructor(
     fun updateScore(item: LibraryItem, score: Int) {
         val bounded = score.coerceIn(0, 10)
         if (item.entry.score == bounded) return
+        val nextScoreRaw = if (bounded > 0) bounded * 10f else null
         viewModelScope.launch {
-            val result = mediaRepository.saveEntry(item.entry.copy(score = bounded))
+            val result = mediaRepository.saveEntry(
+                item.entry.copy(
+                    score = bounded,
+                    scoreRaw = nextScoreRaw,
+                ),
+            )
             result.onFailure { error ->
                 _events.emit(LibraryUiEvent.ShowMessage(error.message.orEmpty()))
             }
@@ -447,7 +453,7 @@ class LibraryViewModel @Inject constructor(
 
     fun deleteEntry(item: LibraryItem) {
         viewModelScope.launch {
-            val result = mediaRepository.markForDeletion(item.media.malId, item.media.mediaType)
+            val result = mediaRepository.markForDeletionByKey(item.media.mediaKey, item.media.mediaType)
             result.onFailure { error ->
                 _events.emit(LibraryUiEvent.ShowMessage(error.message.orEmpty()))
             }

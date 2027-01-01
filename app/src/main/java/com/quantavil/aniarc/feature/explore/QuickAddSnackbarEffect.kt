@@ -10,6 +10,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalResources
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import kotlinx.coroutines.flow.Flow
 
 sealed interface QuickAddEvent {
@@ -17,6 +18,8 @@ sealed interface QuickAddEvent {
         val title: String,
         val malId: Int,
         val mediaType: MediaType,
+        val mediaKey: String? = null,
+        val anilistId: Int? = null,
     ) : QuickAddEvent
 
     data class AddFailed(
@@ -28,7 +31,7 @@ sealed interface QuickAddEvent {
 fun QuickAddSnackbarEffect(
     events: Flow<QuickAddEvent>,
     snackbarHostState: SnackbarHostState,
-    onOpenDetail: (Int, MediaType) -> Unit,
+    onOpenDetail: OpenDetailCallback,
 ) {
     val resources = LocalResources.current
     val currentOnOpenDetail by rememberUpdatedState(onOpenDetail)
@@ -43,7 +46,7 @@ fun QuickAddSnackbarEffect(
                         duration = SnackbarDuration.Short,
                     )
                     if (result == SnackbarResult.ActionPerformed) {
-                        currentOnOpenDetail(event.malId, event.mediaType)
+                        currentOnOpenDetail(event.malId, event.mediaType, event.mediaKey, event.anilistId)
                     }
                 }
 

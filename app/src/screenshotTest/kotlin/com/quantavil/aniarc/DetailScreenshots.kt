@@ -122,7 +122,7 @@ fun DetailDarkPreview() {
                         effectiveTitleLanguage = TitleLanguage.ENGLISH,
                         isSynopsisExpanded = false,
                         onToggleSynopsis = {},
-                        onOpenDetail = { _, _ -> },
+                        onOpenDetail = { _, _, _, _ -> },
                         showMetadata = true,
                         videos = listOf(
                             MediaVideo(
