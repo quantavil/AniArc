@@ -72,8 +72,7 @@ class AniListTrackerService @Inject constructor(private val graphQlClient: AniLi
 
     override suspend fun deleteEntry(mediaKey: MediaKey, externalIds: ExternalIds, remoteEntryId: String?, type: MediaType): Result<Unit> =
         runCatchingNonCancel {
-            val entryId = remoteEntryId?.takeIf { it.isNotBlank() }
-                ?: throw IllegalArgumentException("AniList remoteEntryId is required to delete ${mediaKey.value}")
+            val entryId = remoteEntryId?.takeIf { it.isNotBlank() } ?: return@runCatchingNonCancel
             graphQlClient.deleteMediaListEntry(entryId)
         }
 

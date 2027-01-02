@@ -81,7 +81,7 @@ class MalAuthManager internal constructor(
         return current
     }
 
-    fun observeHasTokens(): Flow<Boolean> = tokenStore.observeHasTokens()
+    fun observeHasTokens(): Flow<Boolean?> = tokenStore.observeHasTokens()
 
     fun acknowledgeSessionExpired() {
         _sessionExpiredPending.value = false

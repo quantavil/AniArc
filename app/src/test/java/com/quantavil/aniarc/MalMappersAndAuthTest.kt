@@ -79,7 +79,7 @@ private class InMemoryTokenStore : TokenStore {
         return current
     }
 
-    override fun observeHasTokens(): Flow<Boolean> = tokensFlow.map { it != null }
+    override fun observeHasTokens(): Flow<Boolean?> = tokensFlow.map { it != null }
 }
 
 class MalMappersAndAuthTest {

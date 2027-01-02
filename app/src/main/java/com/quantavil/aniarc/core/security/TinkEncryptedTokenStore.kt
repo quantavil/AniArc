@@ -49,7 +49,7 @@ interface TokenStore {
     suspend fun readPkceSession(): PkceSession? = readPkceSession(DEFAULT_PROVIDER_ID)
     suspend fun clearPkceSession() = clearPkceSession(DEFAULT_PROVIDER_ID)
     suspend fun consumePkceSession(): PkceSession? = consumePkceSession(DEFAULT_PROVIDER_ID)
-    fun observeHasTokens(): Flow<Boolean> = observeHasTokens(DEFAULT_PROVIDER_ID)
+    fun observeHasTokens(): Flow<Boolean?> = observeHasTokens(DEFAULT_PROVIDER_ID)
 
     suspend fun readTokens(providerId: String): TokenPair? = if (providerId == DEFAULT_PROVIDER_ID) readTokens() else null
 
@@ -85,7 +85,7 @@ interface TokenStore {
 
     suspend fun consumePkceSession(providerId: String): PkceSession? = if (providerId == DEFAULT_PROVIDER_ID) consumePkceSession() else null
 
-    fun observeHasTokens(providerId: String): Flow<Boolean> = if (providerId == DEFAULT_PROVIDER_ID) observeHasTokens() else flowOf(false)
+    fun observeHasTokens(providerId: String): Flow<Boolean?> = if (providerId == DEFAULT_PROVIDER_ID) observeHasTokens() else flowOf(false)
 
     companion object {
         const val DEFAULT_PROVIDER_ID = "mal"
@@ -388,21 +388,19 @@ class TinkEncryptedTokenStore @Inject constructor(@ApplicationContext private va
         }
     }
 
-    override fun observeHasTokens(providerId: String): Flow<Boolean> = context.aniArcSecureTokenDataStore.data.map { prefs ->
-        prepareStore()
-        decodeTokenResultFromPrefs(
-            prefs = prefs,
-            providerId = providerId,
-            decrypt = ::decryptResult,
-        ) is TokenReadResult.Valid
-    }.catch { error ->
-        if (error is IOException) {
-            Timber.w(error, "Failed to read encrypted token store for %s; treating as signed out", providerId)
-            emit(false)
-        } else {
-            throw error
-        }
-    }.flowOn(Dispatchers.IO)
+    override fun observeHasTokens(providerId: String): Flow<Boolean?> =
+        context.aniArcSecureTokenDataStore.data.map<Preferences, Boolean?> { prefs ->
+            prepareStore()
+            decodeTokenResultFromPrefs(
+                prefs = prefs,
+                providerId = providerId,
+                decrypt = ::decryptResult,
+            ) is TokenReadResult.Valid
+        }.catch { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            Timber.w(error, "Failed to read encrypted token store for %s; preserving session state", providerId)
+            emit(null)
+        }.flowOn(Dispatchers.IO)
 
     private fun encrypt(plaintext: String, associatedData: ByteArray): String {
         val ciphertext = getAead().encrypt(

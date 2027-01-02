@@ -508,7 +508,9 @@ class BackupManager @Inject constructor(@ApplicationContext private val context:
                     exceeds(item.synopsis, MAX_SYNOPSIS_CHARS) ||
                     exceeds(item.posterUrl, MAX_URL_CHARS) ||
                     item.studiosOrAuthors.size > MAX_NAME_LIST_SIZE ||
-                    item.genres.size > MAX_NAME_LIST_SIZE
+                    item.studiosOrAuthors.any { exceeds(it, MAX_TITLE_CHARS) } ||
+                    item.genres.size > MAX_NAME_LIST_SIZE ||
+                    item.genres.any { exceeds(it, MAX_TITLE_CHARS) }
             }
             ensureBackupLimit(!oversized) { "Backup contains an oversized media field" }
         }
@@ -524,7 +526,9 @@ class BackupManager @Inject constructor(@ApplicationContext private val context:
             val oversized = entries.any { item ->
                 exceeds(item.notes, MAX_NOTES_CHARS) ||
                     exceeds(item.remoteEntryId, MAX_REMOTE_ID_CHARS) ||
-                    exceeds(item.mediaKey, MAX_REMOTE_ID_CHARS)
+                    exceeds(item.mediaKey, MAX_REMOTE_ID_CHARS) ||
+                    exceeds(item.startDate, MAX_DATE_CHARS) ||
+                    exceeds(item.finishDate, MAX_DATE_CHARS)
             }
             ensureBackupLimit(!oversized) { "Backup contains an oversized entry field" }
         }
@@ -555,6 +559,7 @@ class BackupManager @Inject constructor(@ApplicationContext private val context:
         internal const val MAX_URL_CHARS = 2_048
         internal const val MAX_NOTES_CHARS = 8_000
         internal const val MAX_REMOTE_ID_CHARS = 256
+        internal const val MAX_DATE_CHARS = 32
         internal const val MAX_NAME_LIST_SIZE = 100
         internal const val MAX_RECENT_SEARCHES = 8
         internal const val MAX_HOME_SECTIONS = 100

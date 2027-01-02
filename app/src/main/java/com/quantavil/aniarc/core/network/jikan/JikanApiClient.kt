@@ -67,6 +67,7 @@ class JikanApiClient internal constructor(
         refillWindowMs = DEFAULT_RATE_WINDOW_MS,
         clockMs = clockMs,
         delayFn = delayFn,
+        monotonicClockMs = { System.nanoTime() / 1_000_000L },
     ),
 ) {
     @Inject
@@ -79,6 +80,7 @@ class JikanApiClient internal constructor(
             refillWindowMs = DEFAULT_RATE_WINDOW_MS,
             clockMs = { System.currentTimeMillis() },
             delayFn = { ms -> delay(ms) },
+            monotonicClockMs = { System.nanoTime() / 1_000_000L },
         ),
         baseUrl = DEFAULT_BASE_URL,
         fallbackBaseUrl = FALLBACK_BASE_URL,
@@ -89,6 +91,7 @@ class JikanApiClient internal constructor(
             refillWindowMs = DEFAULT_RATE_WINDOW_MS,
             clockMs = { System.currentTimeMillis() },
             delayFn = { ms -> delay(ms) },
+            monotonicClockMs = { System.nanoTime() / 1_000_000L },
         ),
     )
 
@@ -109,6 +112,7 @@ class JikanApiClient internal constructor(
             refillWindowMs = DEFAULT_RATE_WINDOW_MS,
             clockMs = { System.currentTimeMillis() },
             delayFn = { ms -> delay(ms) },
+            monotonicClockMs = { System.nanoTime() / 1_000_000L },
         ),
     )
 

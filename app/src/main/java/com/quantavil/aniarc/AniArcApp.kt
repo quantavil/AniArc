@@ -75,7 +75,7 @@ class AniArcApp :
             ) { prefs, hasTokens -> prefs to hasTokens }
                 .distinctUntilChanged()
                 .collect { (prefs, hasTokens) ->
-                    if (prefs.isSignedIn && !hasTokens) {
+                    if (prefs.isSignedIn && hasTokens == false) {
                         sessionRecoveryManager.clearProviderSession(TrackerProvider.MAL)
                     }
                 }
@@ -87,7 +87,7 @@ class AniArcApp :
             ) { prefs, hasTokens -> prefs to hasTokens }
                 .distinctUntilChanged()
                 .collect { (prefs, hasTokens) ->
-                    if (prefs.anilistSignedIn && !hasTokens) {
+                    if (prefs.anilistSignedIn && hasTokens == false) {
                         sessionRecoveryManager.clearProviderSession(TrackerProvider.ANILIST)
                     }
                 }

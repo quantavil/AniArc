@@ -33,11 +33,17 @@ class SessionRecoveryManager @Inject constructor(
 
     suspend fun recoverStaleSessions() {
         val malHasTokens = runCatchingNonCancel { malAuthManager.observeHasTokens().first() }
-            .getOrDefault(false)
-        recoverIfStale(TrackerProvider.MAL, malHasTokens)
+            .onFailure { Timber.w(it, "Failed to check MAL token availability during recovery") }
+            .getOrNull()
+        if (malHasTokens == false) {
+            recoverIfStale(TrackerProvider.MAL, hasTokens = false)
+        }
         val aniListHasTokens = runCatchingNonCancel { aniListAuthManager.observeHasTokens().first() }
-            .getOrDefault(false)
-        recoverIfStale(TrackerProvider.ANILIST, aniListHasTokens)
+            .onFailure { Timber.w(it, "Failed to check AniList token availability during recovery") }
+            .getOrNull()
+        if (aniListHasTokens == false) {
+            recoverIfStale(TrackerProvider.ANILIST, hasTokens = false)
+        }
     }
 
     suspend fun recoverIfStale(provider: TrackerProvider, hasTokens: Boolean) {

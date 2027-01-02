@@ -675,8 +675,7 @@ private suspend fun restoreBackupEntries(
             existingEntries[Triple(provider, pairKey.first, pairKey.second)] = entity
         }
     }
-    val toUpsert = ArrayList<UserEntryEntity>(validEntries.size)
-    var restoredCount = 0
+    val toUpsert = LinkedHashMap<Triple<TrackerProvider, String, MediaType>, UserEntryEntity>(validEntries.size)
     val failed = mutableListOf<String>()
     for (entry in entries) {
         if (entry.mediaKey.isBlank() && entry.malId <= 0) {
@@ -701,16 +700,13 @@ private suspend fun restoreBackupEntries(
             retryCount = 0,
             lastSyncError = null,
         )
-        val entity = UserEntryEntity.fromDomain(normalized)
-        existingEntries[key] = entity
-        toUpsert.add(entity)
-        restoredCount += 1
+        toUpsert[key] = UserEntryEntity.fromDomain(normalized)
     }
     if (toUpsert.isNotEmpty()) {
-        userEntryDao.upsertAll(toUpsert)
+        userEntryDao.upsertAll(toUpsert.values.toList())
     }
     return BackupRestoreSummary(
-        restoredCount = restoredCount,
+        restoredCount = toUpsert.size,
         skippedCount = failed.size,
         failedEntries = failed,
     )

@@ -98,6 +98,7 @@ class AuthViewModel @Inject constructor(
             malAuthManager.pendingCallbackUri
                 .filterNotNull()
                 .collect {
+                    if (_uiState.value.isBusy) return@collect
                     val uri = malAuthManager.consumePendingCallbackUri() ?: return@collect
                     handleCallbackUri(uri)
                 }
@@ -106,6 +107,7 @@ class AuthViewModel @Inject constructor(
             aniListAuthManager.pendingCallbackUri
                 .filterNotNull()
                 .collect {
+                    if (_uiState.value.isBusy) return@collect
                     val uri = aniListAuthManager.consumePendingCallbackUri() ?: return@collect
                     handleAniListCallbackUri(uri)
                 }

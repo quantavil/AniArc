@@ -117,6 +117,7 @@ class MalApiClient internal constructor(
             refillWindowMs = MAL_RATE_LIMIT_WINDOW_MS,
             clockMs = { System.currentTimeMillis() },
             delayFn = { ms -> delay(ms) },
+            monotonicClockMs = { System.nanoTime() / 1_000_000L },
         ),
     )
 

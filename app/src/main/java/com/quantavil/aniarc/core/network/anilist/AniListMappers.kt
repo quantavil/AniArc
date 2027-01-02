@@ -152,7 +152,7 @@ object AniListMappers {
             averageDurationMin = duration,
             meanScore = dto.averageScore?.takeIf { it > 0 }?.div(10f),
             rank = fallbackRank,
-            popularity = dto.popularity?.takeIf { it > 0 },
+            popularity = null,
             memberCount = dto.popularity?.takeIf { it > 0 },
             releaseYear = dto.seasonYear ?: dto.startDate?.year?.takeIf { it > 0 },
             season = dto.season?.lowercase(Locale.ROOT),

@@ -3,6 +3,7 @@ package com.quantavil.aniarc.core.database
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -11,6 +12,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.di.ApplicationScope
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.BadgeCorner
@@ -177,92 +179,92 @@ class PreferencesRepositoryImpl @Inject constructor(
     override val preferences: Flow<AppPreferences> = prefsState.filterNotNull()
 
     override suspend fun setThemeMode(mode: ThemeMode) {
-        context.aniArcPrefsDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+        safeEdit { it[Keys.THEME_MODE] = mode.name }
     }
 
     override suspend fun setDynamicColor(enabled: Boolean) {
-        context.aniArcPrefsDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+        safeEdit { it[Keys.DYNAMIC_COLOR] = enabled }
     }
 
     override suspend fun setOledBlack(enabled: Boolean) {
-        context.aniArcPrefsDataStore.edit { it[Keys.OLED_BLACK] = enabled }
+        safeEdit { it[Keys.OLED_BLACK] = enabled }
     }
 
     override suspend fun setPerTitleAccent(enabled: Boolean) {
-        context.aniArcPrefsDataStore.edit { it[Keys.PER_TITLE_ACCENT] = enabled }
+        safeEdit { it[Keys.PER_TITLE_ACCENT] = enabled }
     }
 
     override suspend fun setTitleLanguage(language: TitleLanguage) {
-        context.aniArcPrefsDataStore.edit { it[Keys.TITLE_LANGUAGE] = language.name }
+        safeEdit { it[Keys.TITLE_LANGUAGE] = language.name }
     }
 
     override suspend fun setShowDubBadge(enabled: Boolean) {
-        context.aniArcPrefsDataStore.edit { it[Keys.SHOW_DUB_BADGE] = enabled }
+        safeEdit { it[Keys.SHOW_DUB_BADGE] = enabled }
     }
 
     override suspend fun setDubLanguage(language: DubLanguage) {
-        context.aniArcPrefsDataStore.edit { it[Keys.DUB_LANGUAGE] = language.name }
+        safeEdit { it[Keys.DUB_LANGUAGE] = language.name }
     }
 
     override suspend fun setDubConfidence(confidence: DubConfidence) {
-        context.aniArcPrefsDataStore.edit { it[Keys.DUB_CONFIDENCE] = confidence.name }
+        safeEdit { it[Keys.DUB_CONFIDENCE] = confidence.name }
     }
 
     override suspend fun setAutoStartDate(enabled: Boolean) {
-        context.aniArcPrefsDataStore.edit { it[Keys.AUTO_START_DATE] = enabled }
+        safeEdit { it[Keys.AUTO_START_DATE] = enabled }
     }
 
     override suspend fun setAutoComplete(enabled: Boolean) {
-        context.aniArcPrefsDataStore.edit { it[Keys.AUTO_COMPLETE] = enabled }
+        safeEdit { it[Keys.AUTO_COMPLETE] = enabled }
     }
 
     override suspend fun setAiringNotifications(enabled: Boolean) {
-        context.aniArcPrefsDataStore.edit { it[Keys.AIRING_NOTIFICATIONS] = enabled }
+        safeEdit { it[Keys.AIRING_NOTIFICATIONS] = enabled }
     }
 
     override suspend fun setAllowNsfw(enabled: Boolean) {
-        context.aniArcPrefsDataStore.edit { it[Keys.ALLOW_NSFW] = enabled }
+        safeEdit { it[Keys.ALLOW_NSFW] = enabled }
     }
 
     override suspend fun setLastLibraryMediaType(type: MediaType) {
-        context.aniArcPrefsDataStore.edit { it[Keys.LAST_LIBRARY_MEDIA_TYPE] = type.name }
+        safeEdit { it[Keys.LAST_LIBRARY_MEDIA_TYPE] = type.name }
     }
 
     override suspend fun setLastActiveTab(tab: MainTab) {
-        context.aniArcPrefsDataStore.edit { it[Keys.LAST_ACTIVE_TAB] = tab.name }
+        safeEdit { it[Keys.LAST_ACTIVE_TAB] = tab.name }
     }
 
     override suspend fun setLibraryGridMode(gridMode: Boolean) {
-        context.aniArcPrefsDataStore.edit { it[Keys.LIBRARY_GRID_MODE] = gridMode }
+        safeEdit { it[Keys.LIBRARY_GRID_MODE] = gridMode }
     }
 
     override suspend fun setLibraryGridColumns(columns: Int) {
         val normalized = if (columns == 2) 2 else 3
-        context.aniArcPrefsDataStore.edit { it[Keys.LIBRARY_GRID_COLUMNS] = normalized }
+        safeEdit { it[Keys.LIBRARY_GRID_COLUMNS] = normalized }
     }
 
     override suspend fun setShowMalScoreBadge(enabled: Boolean) {
-        context.aniArcPrefsDataStore.edit { it[Keys.SHOW_MAL_SCORE_BADGE] = enabled }
+        safeEdit { it[Keys.SHOW_MAL_SCORE_BADGE] = enabled }
     }
 
     override suspend fun setMalScoreBadgeCorner(corner: BadgeCorner) {
-        context.aniArcPrefsDataStore.edit { it[Keys.MAL_SCORE_BADGE_CORNER] = corner.name }
+        safeEdit { it[Keys.MAL_SCORE_BADGE_CORNER] = corner.name }
     }
 
     override suspend fun setShowUserScoreBadge(enabled: Boolean) {
-        context.aniArcPrefsDataStore.edit { it[Keys.SHOW_USER_SCORE_BADGE] = enabled }
+        safeEdit { it[Keys.SHOW_USER_SCORE_BADGE] = enabled }
     }
 
     override suspend fun setUserScoreBadgeCorner(corner: BadgeCorner) {
-        context.aniArcPrefsDataStore.edit { it[Keys.USER_SCORE_BADGE_CORNER] = corner.name }
+        safeEdit { it[Keys.USER_SCORE_BADGE_CORNER] = corner.name }
     }
 
     override suspend fun setDubBadgeCorner(corner: BadgeCorner) {
-        context.aniArcPrefsDataStore.edit { it[Keys.DUB_BADGE_CORNER] = corner.name }
+        safeEdit { it[Keys.DUB_BADGE_CORNER] = corner.name }
     }
 
     override suspend fun resetLibraryCardSettings() {
-        context.aniArcPrefsDataStore.edit { prefs ->
+        safeEdit { prefs ->
             prefs[Keys.LIBRARY_GRID_COLUMNS] = AppPreferences.DEFAULT_LIBRARY_GRID_COLUMNS
             prefs[Keys.SHOW_MAL_SCORE_BADGE] = true
             prefs[Keys.MAL_SCORE_BADGE_CORNER] = BadgeCorner.TOP_START.name
@@ -274,7 +276,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     }
 
     override suspend fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean) {
-        context.aniArcPrefsDataStore.edit { prefs ->
+        safeEdit { prefs ->
             val current = decodePrefsJson(
                 raw = prefs[Keys.DISABLED_HOME_SECTIONS],
                 keyName = "disabled_home_sections",
@@ -287,13 +289,13 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setHomeSectionOrder(order: List<HomeSection>) {
         val normalized = (order.distinct() + HomeSection.entries.filterNot { it in order }).map { it.name }
-        context.aniArcPrefsDataStore.edit { prefs ->
+        safeEdit { prefs ->
             prefs[Keys.HOME_SECTION_ORDER] = json.encodeToString(normalized)
         }
     }
 
     override suspend fun resetHomeFeedSettings() {
-        context.aniArcPrefsDataStore.edit { prefs ->
+        safeEdit { prefs ->
             prefs[Keys.DISABLED_HOME_SECTIONS] = json.encodeToString(AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS)
             prefs.remove(Keys.HOME_SECTION_ORDER)
         }
@@ -302,7 +304,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     override suspend fun addRecentSearch(query: String) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
-        context.aniArcPrefsDataStore.edit { prefs ->
+        safeEdit { prefs ->
             val current = decodePrefsJson<List<String>>(
                 raw = prefs[Keys.RECENT_SEARCHES],
                 keyName = "recent_searches",
@@ -314,7 +316,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     }
 
     override suspend fun removeRecentSearch(query: String) {
-        context.aniArcPrefsDataStore.edit { prefs ->
+        safeEdit { prefs ->
             val current = decodePrefsJson<List<String>>(
                 raw = prefs[Keys.RECENT_SEARCHES],
                 keyName = "recent_searches",
@@ -325,7 +327,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     }
 
     override suspend fun clearRecentSearches() {
-        context.aniArcPrefsDataStore.edit { it[Keys.RECENT_SEARCHES] = "[]" }
+        safeEdit { it[Keys.RECENT_SEARCHES] = "[]" }
     }
 
     override suspend fun setAuthSession(username: String, avatarUrl: String?) {
@@ -431,6 +433,14 @@ class PreferencesRepositoryImpl @Inject constructor(
                 it.remove(Keys.RECENT_SEARCHES)
                 it[Keys.LAST_SYNCED_MS] = 0L
             }
+        }
+    }
+
+    private suspend fun safeEdit(action: suspend (MutablePreferences) -> Unit) {
+        runCatchingNonCancel {
+            context.aniArcPrefsDataStore.edit(action)
+        }.onFailure { error ->
+            Timber.w(error, "Failed to persist preference update")
         }
     }
 

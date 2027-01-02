@@ -563,7 +563,7 @@ class MediaRepositorySyncTest {
             ?.let { TokenReadResult.Valid(it) }
             ?: TokenReadResult.Missing
 
-        override fun observeHasTokens(providerId: String): Flow<Boolean> {
+        override fun observeHasTokens(providerId: String): Flow<Boolean?> {
             val provider = TrackerProvider.fromId(providerId)
             return flowOf(provider != null && provider in authenticatedProviders)
         }

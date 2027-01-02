@@ -63,6 +63,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import timber.log.Timber
 import java.io.IOException
 import java.util.Locale
 import javax.inject.Inject
@@ -185,15 +186,34 @@ class AniListGraphQlClient internal constructor(
         val variables = buildJsonObject {
             put("id", entryId)
         }
-        val data = execute<AniListDeleteMediaListEntryData>(
-            query = DELETE_MEDIA_LIST_ENTRY_MUTATION,
-            variables = variables,
-            requireAuth = true,
-            isMutation = true,
-        )
-        if (data.deleteMediaListEntry?.deleted != true) {
-            throw IOException("AniList DeleteMediaListEntry did not confirm deletion for entry $entryId")
+        val data = runCatchingNonCancel {
+            execute<AniListDeleteMediaListEntryData>(
+                query = DELETE_MEDIA_LIST_ENTRY_MUTATION,
+                variables = variables,
+                requireAuth = true,
+                isMutation = true,
+            )
+        }.getOrElse { e ->
+            val alreadyDeleted = when (e) {
+                is PermanentSyncException -> isAlreadyDeletedError(e.statusCode, e.message)
+                is IOException -> isAlreadyDeletedError(statusCode = null, message = e.message)
+                else -> false
+            }
+            if (alreadyDeleted) {
+                Timber.d("AniList entry %d already deleted remotely; treating delete as success", entryId)
+                return
+            }
+            throw e
         }
+        if (data.deleteMediaListEntry?.deleted != true) {
+            failGraphQl("AniList DeleteMediaListEntry did not confirm deletion for entry $entryId")
+        }
+    }
+
+    private fun isAlreadyDeletedError(statusCode: Int?, message: String?): Boolean {
+        if (statusCode == HttpStatusCode.NotFound.value) return true
+        val normalized = message?.lowercase(Locale.ROOT) ?: return false
+        return normalized.contains("not found") || normalized.contains("does not exist")
     }
 
     suspend fun searchMedia(query: String, type: MediaType, limit: Int = DEFAULT_SEARCH_LIMIT, page: Int = 1): List<MediaItem> {

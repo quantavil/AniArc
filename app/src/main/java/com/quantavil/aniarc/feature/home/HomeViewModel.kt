@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -260,12 +261,12 @@ class HomeViewModel @Inject constructor(
                             prefetchHeroTrailers(gen)
                         }
                     } else {
-                        remoteState.update { it.copy(isOffline = true) }
+                        remoteState.update { it.copy(isOffline = syncResult.exceptionOrNull() is IOException) }
                     }
                 }.onFailure { e ->
                     Timber.w(e, "Home refresh failed")
                     if (providerGeneration.get() == gen) {
-                        remoteState.update { it.copy(isOffline = true) }
+                        remoteState.update { it.copy(isOffline = e is IOException) }
                     }
                 }
             } finally {

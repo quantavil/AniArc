@@ -261,6 +261,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             preferencesRepository.setActiveTracker(provider)
             widgetRefresher.refreshContinueWidget()
+            workManagerSyncScheduler.enqueuePendingSync()
         }
     }
 

@@ -80,7 +80,7 @@ private class AuthTestTokenStore : TokenStore {
         pkceSession = null
         return current
     }
-    override fun observeHasTokens(): Flow<Boolean> = tokensFlow.map { it != null }
+    override fun observeHasTokens(): Flow<Boolean?> = tokensFlow.map { it != null }
 }
 
 private class FakeAuthMediaRepository : MediaRepository {

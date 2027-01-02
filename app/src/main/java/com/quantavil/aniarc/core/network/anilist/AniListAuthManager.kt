@@ -68,7 +68,7 @@ class AniListAuthManager internal constructor(
         return current
     }
 
-    fun observeHasTokens(): Flow<Boolean> = tokenStore.observeHasTokens(PROVIDER_ID)
+    fun observeHasTokens(): Flow<Boolean?> = tokenStore.observeHasTokens(PROVIDER_ID)
 
     fun acknowledgeSessionExpired() {
         _sessionExpiredPending.value = false
@@ -183,7 +183,6 @@ class AniListAuthManager internal constructor(
         const val REDIRECT_SCHEME = "aniarc"
         const val REDIRECT_HOST = "auth"
         const val REDIRECT_PATH = "/anilist"
-        const val REDIRECT_URI = "$REDIRECT_SCHEME://$REDIRECT_HOST$REDIRECT_PATH"
         const val DEFAULT_EXPIRES_IN_SEC = 31_536_000L
         const val MIN_EXPIRES_IN_SEC = 60L
         const val MAX_EXPIRES_IN_SEC = 31_536_000L * 10L

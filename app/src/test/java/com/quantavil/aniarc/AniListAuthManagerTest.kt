@@ -56,7 +56,7 @@ private class ProviderScopedInMemoryTokenStore : TokenStore {
 
     override suspend fun consumePkceSession(providerId: String): PkceSession? = pkceByProvider.remove(providerId)
 
-    override fun observeHasTokens(providerId: String): Flow<Boolean> = tokensByProvider.map { it.containsKey(providerId) }
+    override fun observeHasTokens(providerId: String): Flow<Boolean?> = tokensByProvider.map { it.containsKey(providerId) }
 }
 
 class AniListAuthManagerTest {

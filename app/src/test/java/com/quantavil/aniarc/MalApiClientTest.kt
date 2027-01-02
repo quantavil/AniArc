@@ -57,7 +57,7 @@ private class MalTestTokenStore : TokenStore {
         return current
     }
 
-    override fun observeHasTokens(): Flow<Boolean> = tokensFlow.map { it != null }
+    override fun observeHasTokens(): Flow<Boolean?> = tokensFlow.map { it != null }
 }
 
 class MalApiClientTest {
