@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -54,13 +55,14 @@ class HomeViewModel @Inject constructor(
     private val remoteState = MutableStateFlow(HomeRemoteState())
     private val trailerCache = MutableStateFlow<Map<String, HeroTrailerInfo>>(emptyMap())
     private val loadingTrailerKey = MutableStateFlow<String?>(null)
-    private val fetchedGroups = mutableSetOf<HomeCatalogKey>()
-    private val inFlightGroups = mutableSetOf<HomeCatalogKey>()
-    private val pendingAdds = mutableSetOf<Pair<String, MediaType>>()
+    private val fetchedGroups: MutableSet<HomeCatalogKey> = ConcurrentHashMap.newKeySet()
+    private val inFlightGroups: MutableSet<HomeCatalogKey> = ConcurrentHashMap.newKeySet()
+    private val pendingAdds: MutableSet<Pair<String, MediaType>> = ConcurrentHashMap.newKeySet()
     private var trailersPrefetched = false
     private var activeProviderJob: Job? = null
     private var refreshJob: Job? = null
     private var trailerJob: Job? = null
+    private var trailerPrefetchJob: Job? = null
     private var enrichmentJob: Job? = null
     private val trailerRequestSeq = AtomicLong(0L)
     private val providerGeneration = AtomicLong(0L)
@@ -137,6 +139,7 @@ class HomeViewModel @Inject constructor(
         refreshJob?.cancel()
         enrichmentJob?.cancel()
         trailerJob?.cancel()
+        trailerPrefetchJob?.cancel()
         fetchedGroups.clear()
         inFlightGroups.clear()
         trailersPrefetched = false
@@ -411,6 +414,8 @@ class HomeViewModel @Inject constructor(
                     )
                 }
                 val mediaType = HomeCatalogLoader.mediaTypeForGroup(group) ?: return
+                // AniList batch responses already return all available banners/covers/colors/airing inline.
+                if (provider == TrackerProvider.ANILIST) return
                 val known = mediaRepository.observeAllEnrichmentsMap().first()
                 val missing = HomeCatalogLoader.missingEnrichmentIdsForItems(
                     items = payload.items,
@@ -453,7 +458,8 @@ class HomeViewModel @Inject constructor(
         if (candidateItems.isEmpty()) return
         trailersPrefetched = true
 
-        viewModelScope.launch {
+        trailerPrefetchJob?.cancel()
+        trailerPrefetchJob = viewModelScope.launch {
             val fetched = mutableMapOf<String, HeroTrailerInfo>()
             candidateItems.forEach { item ->
                 if (providerGeneration.get() != generation) return@launch

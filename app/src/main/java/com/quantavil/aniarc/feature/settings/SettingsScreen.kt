@@ -374,7 +374,7 @@ fun SettingsScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(
                                 onClick = viewModel::syncNow,
-                                enabled = !uiState.isSyncing,
+                                enabled = prefs.hasAnySignedInTracker && !uiState.isSyncing,
                                 shapes = ButtonDefaults.shapes(),
                                 modifier = Modifier
                                     .weight(1f)
@@ -425,11 +425,11 @@ fun SettingsScreen(
                     isConnectingMal = uiState.isConnectingMal,
                     isMalClientIdConfigured = uiState.isMalClientIdConfigured,
                     onConnectMal = { viewModel.startMalLogin(context) },
-                    onDisconnectMal = viewModel::disconnectMal,
+                    onDisconnectMal = { viewModel.requestDisconnect(TrackerProvider.MAL) },
                     isConnectingAniList = uiState.isConnectingAniList,
                     isAniListClientIdConfigured = uiState.isAniListClientIdConfigured,
                     onConnectAniList = { viewModel.startAniListLogin(context) },
-                    onDisconnectAniList = viewModel::disconnectAniList,
+                    onDisconnectAniList = { viewModel.requestDisconnect(TrackerProvider.ANILIST) },
                     onSelectActiveTracker = viewModel::setActiveTracker,
                     onSelectScoreFormat = viewModel::setAniListScoreFormat,
                 )
@@ -757,8 +757,17 @@ fun SettingsScreen(
     if (uiState.showSignOutDialog) {
         SignOutConfirmDialog(
             providerDisplayName = prefs.activeTracker.displayName,
+            isGuestMode = !prefs.hasAnySignedInTracker,
             onConfirm = viewModel::confirmSignOut,
             onDismiss = viewModel::dismissSignOutDialog,
+        )
+    }
+
+    uiState.pendingDisconnectProvider?.let { provider ->
+        DisconnectConfirmDialog(
+            providerDisplayName = provider.displayName,
+            onConfirm = viewModel::confirmDisconnect,
+            onDismiss = viewModel::dismissDisconnectDialog,
         )
     }
 
@@ -791,7 +800,7 @@ private fun ConnectedTrackersGroup(
     onSelectActiveTracker: (TrackerProvider) -> Unit,
     onSelectScoreFormat: (ScoreFormat) -> Unit,
 ) {
-    val showActiveTracker = prefs.hasAnySignedInTracker
+    val showActiveTracker = prefs.isSignedIn && prefs.anilistSignedIn
     val showScoreFormat = prefs.anilistSignedIn || prefs.activeTracker == TrackerProvider.ANILIST
     val rowCount = 2 + (if (showActiveTracker) 1 else 0) + (if (showScoreFormat) 1 else 0)
 
@@ -804,8 +813,11 @@ private fun ConnectedTrackersGroup(
             count = rowCount,
             icon = Icons.Rounded.Link,
             title = stringResource(R.string.settings_tracker_mal),
-            supporting = prefs.username?.takeIf { prefs.isSignedIn && it.isNotBlank() }
-                ?: stringResource(R.string.settings_account_guest),
+            supporting = when {
+                prefs.isSignedIn && !prefs.username.isNullOrBlank() -> prefs.username
+                !isMalClientIdConfigured -> stringResource(R.string.settings_tracker_not_configured)
+                else -> stringResource(R.string.settings_account_guest)
+            },
             active = prefs.isSignedIn,
             trailing = {
                 TrackerActionButton(
@@ -822,8 +834,11 @@ private fun ConnectedTrackersGroup(
             count = rowCount,
             icon = Icons.Rounded.Link,
             title = stringResource(R.string.settings_tracker_anilist),
-            supporting = prefs.anilistUsername?.takeIf { prefs.anilistSignedIn && it.isNotBlank() }
-                ?: stringResource(R.string.settings_account_guest),
+            supporting = when {
+                prefs.anilistSignedIn && !prefs.anilistUsername.isNullOrBlank() -> prefs.anilistUsername
+                !isAniListClientIdConfigured -> stringResource(R.string.settings_tracker_not_configured)
+                else -> stringResource(R.string.settings_account_guest)
+            },
             active = prefs.anilistSignedIn,
             trailing = {
                 TrackerActionButton(
@@ -1207,7 +1222,7 @@ private fun <T> SettingsFlowChoiceRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                MorphingRowIcon(icon, active = enabled)
+                MorphingRowIcon(icon)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,

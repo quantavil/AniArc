@@ -68,6 +68,7 @@ data class SettingsUiState(
     val isCheckingUpdate: Boolean = false,
     val statusMessage: String? = null,
     val showSignOutDialog: Boolean = false,
+    val pendingDisconnectProvider: TrackerProvider? = null,
 )
 
 sealed interface SettingsEvent {
@@ -86,6 +87,7 @@ private data class SettingsTransientState(
     val isCheckingUpdate: Boolean = false,
     val statusMessage: String? = null,
     val showSignOutDialog: Boolean = false,
+    val pendingDisconnectProvider: TrackerProvider? = null,
 )
 
 @HiltViewModel
@@ -135,6 +137,7 @@ class SettingsViewModel @Inject constructor(
             isCheckingUpdate = transient.isCheckingUpdate,
             statusMessage = transient.statusMessage,
             showSignOutDialog = transient.showSignOutDialog,
+            pendingDisconnectProvider = transient.pendingDisconnectProvider,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -181,6 +184,23 @@ class SettingsViewModel @Inject constructor(
             }
         } finally {
             transientState.update { it.copy(isConnectingMal = false) }
+        }
+    }
+
+    fun requestDisconnect(provider: TrackerProvider) {
+        transientState.update { it.copy(pendingDisconnectProvider = provider) }
+    }
+
+    fun dismissDisconnectDialog() {
+        transientState.update { it.copy(pendingDisconnectProvider = null) }
+    }
+
+    fun confirmDisconnect() {
+        val provider = transientState.value.pendingDisconnectProvider ?: return
+        transientState.update { it.copy(pendingDisconnectProvider = null) }
+        when (provider) {
+            TrackerProvider.MAL -> disconnectMal()
+            TrackerProvider.ANILIST -> disconnectAniList()
         }
     }
 
@@ -236,8 +256,15 @@ class SettingsViewModel @Inject constructor(
 
     fun setActiveTracker(provider: TrackerProvider) {
         viewModelScope.launch {
+            val prefs = preferencesRepository.preferences.first()
+            val isProviderSignedIn = when (provider) {
+                TrackerProvider.MAL -> prefs.isSignedIn
+                TrackerProvider.ANILIST -> prefs.anilistSignedIn
+            }
+            if (!isProviderSignedIn && prefs.hasAnySignedInTracker) return@launch
             preferencesRepository.setActiveTracker(provider)
             widgetRefresher.refreshContinueWidget()
+            if (!isProviderSignedIn) return@launch
             workManagerSyncScheduler.enqueuePendingSync()
             runCatchingNonCancel {
                 mediaRepository.syncWithTracker(provider)
@@ -489,6 +516,12 @@ class SettingsViewModel @Inject constructor(
     fun setHomeSectionOrder(order: List<HomeSection>) {
         viewModelScope.launch {
             preferencesRepository.setHomeSectionOrder(order)
+        }
+    }
+
+    fun setHomeSectionOrderAndEnabled(order: List<HomeSection>, section: HomeSection, enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setHomeSectionOrderAndEnabled(order, section, enabled)
         }
     }
 

@@ -91,12 +91,30 @@ internal fun NotificationDeniedDialog(blocked: Boolean, onConfirm: () -> Unit, o
 }
 
 @Composable
-internal fun SignOutConfirmDialog(providerDisplayName: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun SignOutConfirmDialog(
+    providerDisplayName: String,
+    isGuestMode: Boolean = false,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_sign_out_title), fontWeight = FontWeight.Black) },
+        title = {
+            Text(
+                text = stringResource(
+                    if (isGuestMode) R.string.settings_leave_guest_title else R.string.settings_sign_out_title,
+                ),
+                fontWeight = FontWeight.Black,
+            )
+        },
         text = {
-            Text(stringResource(R.string.settings_sign_out_message, providerDisplayName))
+            Text(
+                text = if (isGuestMode) {
+                    stringResource(R.string.settings_leave_guest_message)
+                } else {
+                    stringResource(R.string.settings_sign_out_message, providerDisplayName)
+                },
+            )
         },
         confirmButton = {
             Button(
@@ -106,7 +124,44 @@ internal fun SignOutConfirmDialog(providerDisplayName: String, onConfirm: () -> 
                     contentColor = MaterialTheme.colorScheme.onError,
                 ),
             ) {
-                Text(stringResource(R.string.settings_sign_out_confirm), fontWeight = FontWeight.Bold)
+                Text(
+                    text = stringResource(
+                        if (isGuestMode) R.string.settings_leave_guest_confirm else R.string.settings_sign_out_confirm,
+                    ),
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+internal fun DisconnectConfirmDialog(providerDisplayName: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(R.string.settings_disconnect_title, providerDisplayName),
+                fontWeight = FontWeight.Black,
+            )
+        },
+        text = {
+            Text(stringResource(R.string.settings_disconnect_message, providerDisplayName))
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) {
+                Text(stringResource(R.string.settings_tracker_disconnect), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

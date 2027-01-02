@@ -192,7 +192,7 @@ internal fun LibraryCardsSettingsContent(
                     trailing = {
                         FilledTonalButton(
                             onClick = onReset,
-                            modifier = Modifier.heightIn(min = 42.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.RestartAlt,

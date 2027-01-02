@@ -93,7 +93,7 @@ import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.groupedPageBackground
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.HomeSection
-import com.quantavil.aniarc.core.domain.model.capabilities
+import com.quantavil.aniarc.core.domain.model.isSupportedOn
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -117,6 +117,7 @@ fun HomeFeedSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, vi
         onReset = viewModel::resetHomeFeedSettings,
         onToggleSection = viewModel::setHomeSectionEnabled,
         onReorder = viewModel::setHomeSectionOrder,
+        onReorderAndToggle = viewModel::setHomeSectionOrderAndEnabled,
         snackbarHostState = snackbarHostState,
         modifier = modifier,
     )
@@ -131,6 +132,10 @@ internal fun HomeFeedSettingsContent(
     onToggleSection: (HomeSection, Boolean) -> Unit,
     onReorder: (List<HomeSection>) -> Unit,
     modifier: Modifier = Modifier,
+    onReorderAndToggle: (List<HomeSection>, HomeSection, Boolean) -> Unit = { order, section, enabled ->
+        onReorder(order)
+        onToggleSection(section, enabled)
+    },
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val haptics = LocalHapticFeedback.current
@@ -174,23 +179,15 @@ internal fun HomeFeedSettingsContent(
         }
     }
 
-    val supportsNativeNews = preferences.activeTracker.capabilities.supportsNativeNews
-    val supportsSuggestions = preferences.activeTracker.capabilities.supportsSuggestions
-    val isSupportedSection: (HomeSection) -> Boolean = { section ->
-        when (section) {
-            HomeSection.NEWS -> supportsNativeNews
-            HomeSection.SUGGESTED_ANIME -> supportsSuggestions
-            else -> true
+    val activeTracker = preferences.activeTracker
+    val activeSections = remember(localOrder, localDisabled, activeTracker) {
+        localOrder.filter { section ->
+            section.name !in localDisabled && section.isSupportedOn(activeTracker)
         }
     }
-    val activeSections = remember(localOrder, localDisabled, supportsNativeNews, supportsSuggestions) {
+    val hiddenSections = remember(localOrder, localDisabled, activeTracker) {
         localOrder.filter { section ->
-            section.name !in localDisabled && isSupportedSection(section)
-        }
-    }
-    val hiddenSections = remember(localOrder, localDisabled, supportsNativeNews, supportsSuggestions) {
-        localOrder.filter { section ->
-            section.name in localDisabled && isSupportedSection(section)
+            section.name in localDisabled && section.isSupportedOn(activeTracker)
         }
     }
 
@@ -243,23 +240,29 @@ internal fun HomeFeedSettingsContent(
         localDisabled = updatedDisabled
         pendingDisabled = updatedDisabled
 
+        var handledAtomically = false
         if (checked) {
-            // Place newly enabled section at the end of Active Sections while keeping existing order intact.
+            // Place newly enabled section at the end of visible Active Sections while keeping existing order intact.
             val currentOrder = localOrder
             val fromIndex = currentOrder.indexOf(section)
             if (fromIndex != -1) {
                 val reordered = currentOrder.toMutableList().apply { removeAt(fromIndex) }
-                val lastActiveAfterRemove = reordered.indexOfLast { it.name !in previousDisabled }
+                val lastActiveAfterRemove = reordered.indexOfLast {
+                    it.name !in previousDisabled && it.isSupportedOn(activeTracker)
+                }
                 val insertIndex = (lastActiveAfterRemove + 1).coerceIn(0, reordered.size)
                 if (insertIndex != fromIndex) {
                     reordered.add(insertIndex, section)
                     localOrder = reordered
                     pendingOrder = reordered.toList()
-                    onReorder(reordered.toList())
+                    onReorderAndToggle(reordered.toList(), section, true)
+                    handledAtomically = true
                 }
             }
         }
-        onToggleSection(section, checked)
+        if (!handledAtomically) {
+            onToggleSection(section, checked)
+        }
     }
 
     Scaffold(

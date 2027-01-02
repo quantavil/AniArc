@@ -224,17 +224,20 @@ class HomeCatalogLoader @Inject constructor(
                     if (rail.items.isNotEmpty()) patchMediaGroup(state, group, rail.items) else state
                 }
             }
-            val hasData = state.newsItems.isNotEmpty() ||
-                state.seasonalAnime.isNotEmpty() ||
-                state.airingAnime.isNotEmpty() ||
-                state.upcomingAnime.isNotEmpty() ||
-                state.topAnime.isNotEmpty() ||
-                state.popularAnime.isNotEmpty() ||
-                state.topManga.isNotEmpty() ||
-                state.popularManga.isNotEmpty() ||
-                state.extraRankings.isNotEmpty()
-            return if (hasData) state.copy(isInitialized = true) else state
+            return if (hasAnyCatalogData(state)) state.copy(isInitialized = true) else state
         }
+
+        private fun hasAnyCatalogData(state: HomeRemoteState): Boolean = listOf(
+            state.newsItems,
+            state.seasonalAnime,
+            state.airingAnime,
+            state.suggestedAnime,
+            state.upcomingAnime,
+            state.topAnime,
+            state.popularAnime,
+            state.topManga,
+            state.popularManga,
+        ).any { it.isNotEmpty() } || state.extraRankings.isNotEmpty()
 
         private fun patchMediaGroup(current: HomeRemoteState, group: HomeCatalogKey, items: List<MediaItem>): HomeRemoteState =
             when (group) {

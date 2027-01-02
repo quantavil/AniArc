@@ -338,13 +338,13 @@ data class AppPreferences(
         get() = isSignedIn || anilistSignedIn
 
     fun activeUsername(): String? = when (activeTracker) {
-        TrackerProvider.MAL -> username ?: anilistUsername
-        TrackerProvider.ANILIST -> anilistUsername ?: username
+        TrackerProvider.MAL -> username?.takeIf { isSignedIn } ?: anilistUsername?.takeIf { anilistSignedIn }
+        TrackerProvider.ANILIST -> anilistUsername?.takeIf { anilistSignedIn } ?: username?.takeIf { isSignedIn }
     }
 
     fun activeAvatarUrl(): String? = when (activeTracker) {
-        TrackerProvider.MAL -> avatarUrl ?: anilistAvatarUrl
-        TrackerProvider.ANILIST -> anilistAvatarUrl ?: avatarUrl
+        TrackerProvider.MAL -> avatarUrl?.takeIf { isSignedIn } ?: anilistAvatarUrl?.takeIf { anilistSignedIn }
+        TrackerProvider.ANILIST -> anilistAvatarUrl?.takeIf { anilistSignedIn } ?: avatarUrl?.takeIf { isSignedIn }
     }
 
     fun isHomeSectionEnabled(section: HomeSection): Boolean = section.name !in disabledHomeSections

@@ -284,8 +284,14 @@ class AniListGraphQlClient internal constructor(
             requireAuth = false,
             isMutation = false,
         )
+        val normalizedRanking = rankingType.trim().lowercase(Locale.ROOT)
+        val assignRank = normalizedRanking !in NON_SCORED_RANKING_TYPES
         return data.page?.media.orEmpty().mapIndexed { index, dto ->
-            AniListMappers.mapMediaItem(dto, fallbackType = type, fallbackRank = index + 1)
+            AniListMappers.mapMediaItem(
+                dto,
+                fallbackType = type,
+                fallbackRank = if (assignRank) index + 1 else null,
+            )
         }
     }
 
@@ -662,6 +668,7 @@ class AniListGraphQlClient internal constructor(
     private fun failGraphQl(message: String): Nothing = throw IOException(message)
 
     companion object {
+        private val NON_SCORED_RANKING_TYPES = setOf("bypopularity", "upcoming", "favorite", "airing")
         private const val MAX_RETRIES = 3
         private const val MAX_PAGE_SIZE = 50
         private const val DEFAULT_SEARCH_LIMIT = 25

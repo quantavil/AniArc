@@ -26,6 +26,7 @@ data class EnrichmentBatchResult(
     val enrichments: List<AiringEnrichment>,
     val succeededIds: Set<Int>,
     val failedIds: Set<Int>,
+    val unmappedIds: Set<Int> = emptySet(),
     val lastError: Throwable? = null,
 )
 
@@ -73,6 +74,7 @@ class AniListEnrichmentClient internal constructor(
         val collected = mutableListOf<AiringEnrichment>()
         val succeededIds = mutableSetOf<Int>()
         val failedIds = mutableSetOf<Int>()
+        val unmappedIds = mutableSetOf<Int>()
         var lastFailure: Throwable? = null
 
         for (chunk in chunks) {
@@ -81,9 +83,9 @@ class AniListEnrichmentClient internal constructor(
                 .onSuccess { items ->
                     val returnedIds = items.mapTo(mutableSetOf()) { it.malId }
                     succeededIds.addAll(returnedIds)
-                    // Requested IDs absent from an otherwise clean response are retried next pass
-                    // instead of being negative-cached as permanently unmapped.
-                    failedIds.addAll(chunk.filter { it !in returnedIds })
+                    // IDs absent from a clean HTTP 200 response are recorded as unmapped so
+                    // SyncCoordinator can negative-cache them until TTL expires.
+                    unmappedIds.addAll(chunk.filter { it !in returnedIds })
                     collected.addAll(items)
                 }
                 .onFailure { error ->
@@ -97,6 +99,7 @@ class AniListEnrichmentClient internal constructor(
             enrichments = collected,
             succeededIds = succeededIds,
             failedIds = failedIds,
+            unmappedIds = unmappedIds,
             lastError = lastFailure,
         )
     }

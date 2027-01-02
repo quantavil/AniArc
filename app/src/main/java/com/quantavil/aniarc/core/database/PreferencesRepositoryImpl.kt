@@ -294,6 +294,20 @@ class PreferencesRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun setHomeSectionOrderAndEnabled(order: List<HomeSection>, section: HomeSection, enabled: Boolean) {
+        val normalized = (order.distinct() + HomeSection.entries.filterNot { it in order }).map { it.name }
+        safeEdit { prefs ->
+            prefs[Keys.HOME_SECTION_ORDER] = json.encodeToString(normalized)
+            val current = decodePrefsJson(
+                raw = prefs[Keys.DISABLED_HOME_SECTIONS],
+                keyName = "disabled_home_sections",
+                fallback = AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS,
+            )
+            val updated = if (enabled) current - section.name else current + section.name
+            prefs[Keys.DISABLED_HOME_SECTIONS] = json.encodeToString(updated)
+        }
+    }
+
     override suspend fun resetHomeFeedSettings() {
         safeEdit { prefs ->
             prefs[Keys.DISABLED_HOME_SECTIONS] = json.encodeToString(AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS)
@@ -331,16 +345,19 @@ class PreferencesRepositoryImpl @Inject constructor(
     }
 
     override suspend fun setAuthSession(username: String, avatarUrl: String?) {
-        context.aniArcPrefsDataStore.edit {
+        safeEdit {
             it[Keys.IS_SIGNED_IN] = true
             it[Keys.IS_GUEST_MODE] = false
             it[Keys.USERNAME] = username
             if (avatarUrl != null) it[Keys.AVATAR_URL] = avatarUrl else it.remove(Keys.AVATAR_URL)
+            if (it[Keys.ANILIST_SIGNED_IN] != true) {
+                it[Keys.ACTIVE_TRACKER] = TrackerProvider.MAL.id
+            }
         }
     }
 
     override suspend fun setGuestMode(enabled: Boolean) {
-        context.aniArcPrefsDataStore.edit {
+        safeEdit {
             it[Keys.IS_GUEST_MODE] = enabled
             if (enabled) {
                 it[Keys.IS_SIGNED_IN] = false
@@ -357,11 +374,11 @@ class PreferencesRepositoryImpl @Inject constructor(
     }
 
     override suspend fun setLastSyncedEpochMs(epochMs: Long) {
-        context.aniArcPrefsDataStore.edit { it[Keys.LAST_SYNCED_MS] = epochMs }
+        safeEdit { it[Keys.LAST_SYNCED_MS] = epochMs }
     }
 
     override suspend fun applyBackupPreferences(imported: AppPreferences) {
-        context.aniArcPrefsDataStore.edit { prefs ->
+        safeEdit { prefs ->
             prefs[Keys.THEME_MODE] = imported.themeMode.name
             prefs[Keys.DYNAMIC_COLOR] = imported.dynamicColor
             prefs[Keys.OLED_BLACK] = imported.oledBlack
@@ -382,16 +399,18 @@ class PreferencesRepositoryImpl @Inject constructor(
             prefs[Keys.SHOW_USER_SCORE_BADGE] = imported.showUserScoreBadge
             prefs[Keys.USER_SCORE_BADGE_CORNER] = imported.userScoreBadgeCorner.name
             prefs[Keys.DUB_BADGE_CORNER] = imported.dubBadgeCorner.name
-            val validOrder = imported.homeSectionOrder.distinct()
-            val normalizedOrder = validOrder + HomeSection.entries.map { it.name }.filterNot { it in validOrder }
-            prefs[Keys.DISABLED_HOME_SECTIONS] = json.encodeToString(imported.disabledHomeSections)
+            val knownSectionNames = HomeSection.entries.map { it.name }.toSet()
+            val validOrder = imported.homeSectionOrder.filter { it in knownSectionNames }.distinct()
+            val normalizedOrder = validOrder + knownSectionNames.filterNot { it in validOrder }
+            val validDisabled = imported.disabledHomeSections.filter { it in knownSectionNames }.toSet()
+            prefs[Keys.DISABLED_HOME_SECTIONS] = json.encodeToString(validDisabled)
             prefs[Keys.HOME_SECTION_ORDER] = json.encodeToString(normalizedOrder)
             prefs[Keys.RECENT_SEARCHES] = json.encodeToString(imported.recentSearches.take(8))
         }
     }
 
     override suspend fun clearAuthSession() {
-        context.aniArcPrefsDataStore.edit {
+        safeEdit {
             it[Keys.IS_SIGNED_IN] = false
             it.remove(Keys.USERNAME)
             it.remove(Keys.AVATAR_URL)
@@ -405,25 +424,28 @@ class PreferencesRepositoryImpl @Inject constructor(
     }
 
     override suspend fun setActiveTracker(provider: TrackerProvider) {
-        context.aniArcPrefsDataStore.edit { it[Keys.ACTIVE_TRACKER] = provider.id }
+        safeEdit { it[Keys.ACTIVE_TRACKER] = provider.id }
     }
 
     override suspend fun setAniListAuthSession(username: String, avatarUrl: String?, scoreFormat: ScoreFormat) {
-        context.aniArcPrefsDataStore.edit {
+        safeEdit {
             it[Keys.ANILIST_SIGNED_IN] = true
             it[Keys.IS_GUEST_MODE] = false
             it[Keys.ANILIST_USERNAME] = username
             it[Keys.ANILIST_SCORE_FORMAT] = scoreFormat.name
             if (avatarUrl != null) it[Keys.ANILIST_AVATAR_URL] = avatarUrl else it.remove(Keys.ANILIST_AVATAR_URL)
+            if (it[Keys.IS_SIGNED_IN] != true) {
+                it[Keys.ACTIVE_TRACKER] = TrackerProvider.ANILIST.id
+            }
         }
     }
 
     override suspend fun setAniListScoreFormat(format: ScoreFormat) {
-        context.aniArcPrefsDataStore.edit { it[Keys.ANILIST_SCORE_FORMAT] = format.name }
+        safeEdit { it[Keys.ANILIST_SCORE_FORMAT] = format.name }
     }
 
     override suspend fun clearAniListAuthSession() {
-        context.aniArcPrefsDataStore.edit {
+        safeEdit {
             it[Keys.ANILIST_SIGNED_IN] = false
             it.remove(Keys.ANILIST_USERNAME)
             it.remove(Keys.ANILIST_AVATAR_URL)

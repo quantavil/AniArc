@@ -14,6 +14,12 @@
     <string name="settings_tracker_anilist">AniList</string>
     <string name="settings_tracker_connect">Connect</string>
     <string name="settings_tracker_disconnect">Disconnect</string>
+    <string name="settings_tracker_not_configured">Client ID not configured in this build</string>
+    <string name="settings_disconnect_title">Disconnect %1$s?</string>
+    <string name="settings_disconnect_message">This clears your %1$s session and removes its local cached entries from this device.</string>
+    <string name="settings_leave_guest_title">Exit guest mode?</string>
+    <string name="settings_leave_guest_message">This returns you to the sign-in screen so you can connect a MyAnimeList or AniList account.</string>
+    <string name="settings_leave_guest_confirm">Exit Guest Mode</string>
     <string name="settings_score_format">Score Display Format</string>
     <string name="settings_score_format_point_100">100-Point (85)</string>
     <string name="settings_score_format_point_10_decimal">10-Point Decimal (8.5)</string>

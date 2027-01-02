@@ -162,6 +162,10 @@ interface PreferencesRepository {
     suspend fun resetLibraryCardSettings()
     suspend fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean)
     suspend fun setHomeSectionOrder(order: List<HomeSection>)
+    suspend fun setHomeSectionOrderAndEnabled(order: List<HomeSection>, section: HomeSection, enabled: Boolean) {
+        setHomeSectionOrder(order)
+        setHomeSectionEnabled(section, enabled)
+    }
     suspend fun resetHomeFeedSettings()
     suspend fun addRecentSearch(query: String)
     suspend fun removeRecentSearch(query: String)

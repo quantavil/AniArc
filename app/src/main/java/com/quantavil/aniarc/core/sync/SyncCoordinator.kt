@@ -137,10 +137,8 @@ class SyncCoordinator @Inject constructor(
 
     private suspend fun enrichAndRecord(ids: List<Int>, type: MediaType, nowMs: Long): Triple<Int, Int, Throwable?> {
         val batch = aniListEnrichmentClient.fetchEnrichmentsDetailed(ids, type)
-        val returnedIds = batch.enrichments.map { it.malId }.toSet()
-        // Record negative enrichment entries for succeeded IDs absent from AniList so they wait for TTL.
-        val missingMarkers = batch.succeededIds
-            .filter { it !in returnedIds }
+        // Record negative enrichment entries for IDs absent from a clean AniList response so they wait for TTL.
+        val missingMarkers = batch.unmappedIds
             .map { malId ->
                 AiringEnrichment(
                     malId = malId,

@@ -68,7 +68,6 @@ internal object AniListGraphQlQueries {
             format = "NOVEL",
             assignRank = true,
         ),
-        HomeCatalogKey.TOP_NOVELS to HomeBatchSpec("topNovels", MediaType.MANGA, "SCORE_DESC", format = "NOVEL", assignRank = true),
         HomeCatalogKey.TOP_MANHWA to HomeBatchSpec(
             "topManhwa",
             MediaType.MANGA,

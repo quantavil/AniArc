@@ -12,7 +12,7 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.UserEntry
-import com.quantavil.aniarc.core.domain.model.capabilities
+import com.quantavil.aniarc.core.domain.model.isSupportedOn
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
@@ -22,12 +22,9 @@ internal const val MAX_HERO_ITEMS = 6
 internal const val RAIL_LIMIT = 18
 private val ALLOWED_HERO_FORMATS = setOf("tv", "movie")
 
-internal fun computeEnabledSections(prefs: AppPreferences): Set<HomeSection> {
-    val supportsNews = prefs.activeTracker.capabilities.supportsNativeNews
-    return HomeSection.entries.filter { section ->
-        prefs.isHomeSectionEnabled(section) && (section != HomeSection.NEWS || supportsNews)
-    }.toSet()
-}
+internal fun computeEnabledSections(prefs: AppPreferences): Set<HomeSection> = HomeSection.entries.filter { section ->
+    prefs.isHomeSectionEnabled(section) && section.isSupportedOn(prefs.activeTracker)
+}.toSet()
 
 internal fun buildHomeMediaSnapshot(
     library: List<LibraryItem>,
@@ -98,10 +95,11 @@ internal fun buildHomeUiState(
     val titleLang = prefs.titleLanguage
     val enabledSections = computeEnabledSections(prefs)
     val sectionOrder = prefs.resolvedHomeSectionOrder()
-    val libraryByKey = snapshot.libraryItems.associateBy { it.media.mediaKey to it.media.mediaType }
+    val providerLibraryItems = snapshot.libraryItems.filter { it.entry.provider == prefs.activeTracker }
+    val libraryByKey = providerLibraryItems.associateBy { it.media.mediaKey to it.media.mediaType }
 
     val topSeasonal = remote.seasonalAnime.ifEmpty {
-        snapshot.libraryItems
+        providerLibraryItems
             .asSequence()
             .filter { it.media.mediaType == MediaType.ANIME }
             .map { it.media }
@@ -112,9 +110,13 @@ internal fun buildHomeUiState(
 
     val watchingAiringMedia = snapshot.airingItems
         .asSequence()
-        .filter { it.entry.status == ListStatus.CURRENT }
+        .filter { it.entry.provider == prefs.activeTracker && it.entry.status == ListStatus.CURRENT }
         .map { it.media }
-    val baseAiring = remote.airingAnime.ifEmpty { snapshot.airingItems.map { it.media } }
+    val baseAiring = remote.airingAnime.ifEmpty {
+        snapshot.airingItems
+            .filter { it.entry.provider == prefs.activeTracker }
+            .map { it.media }
+    }
     val airingCatalog = buildList {
         val seen = HashSet<Pair<String, MediaType>>()
         watchingAiringMedia.forEach { media ->
@@ -133,10 +135,10 @@ internal fun buildHomeUiState(
             val nextAiring = snapshot.allEnrichments[media.mediaKey to MediaType.ANIME]?.nextAiringAtEpochSec
             if (nextAiring != null && nextAiring > nowSec) nextAiring else Long.MAX_VALUE
         },
-    )
+    ).take(RAIL_LIMIT)
 
     val upcomingAnime = remote.upcomingAnime.ifEmpty {
-        snapshot.libraryItems
+        providerLibraryItems
             .asSequence()
             .filter {
                 it.media.mediaType == MediaType.ANIME &&
@@ -149,7 +151,7 @@ internal fun buildHomeUiState(
     }
 
     val topAnime = remote.topAnime.ifEmpty {
-        snapshot.libraryItems
+        providerLibraryItems
             .asSequence()
             .filter { it.media.mediaType == MediaType.ANIME }
             .map { it.media }
@@ -162,12 +164,13 @@ internal fun buildHomeUiState(
     }
 
     val popularAnime = remote.popularAnime.ifEmpty {
-        snapshot.libraryItems
+        providerLibraryItems
             .asSequence()
             .filter { it.media.mediaType == MediaType.ANIME }
             .map { it.media }
             .sortedWith(
                 compareBy<MediaItem> { it.popularity ?: Int.MAX_VALUE }
+                    .thenByDescending { it.memberCount ?: 0 }
                     .thenByDescending { it.meanScore ?: 0f },
             )
             .take(RAIL_LIMIT)
@@ -175,7 +178,7 @@ internal fun buildHomeUiState(
     }
 
     val topManga = remote.topManga.ifEmpty {
-        snapshot.libraryItems
+        providerLibraryItems
             .asSequence()
             .filter { it.media.mediaType == MediaType.MANGA }
             .map { it.media }
@@ -188,12 +191,13 @@ internal fun buildHomeUiState(
     }
 
     val popularManga = remote.popularManga.ifEmpty {
-        snapshot.libraryItems
+        providerLibraryItems
             .asSequence()
             .filter { it.media.mediaType == MediaType.MANGA }
             .map { it.media }
             .sortedWith(
                 compareBy<MediaItem> { it.popularity ?: Int.MAX_VALUE }
+                    .thenByDescending { it.memberCount ?: 0 }
                     .thenByDescending { it.meanScore ?: 0f },
             )
             .take(RAIL_LIMIT)
@@ -214,13 +218,13 @@ internal fun buildHomeUiState(
         emptyList()
     }
 
-    val currentAnimeItems = snapshot.libraryItems
+    val currentAnimeItems = providerLibraryItems
         .asSequence()
         .filter { it.media.mediaType == MediaType.ANIME && it.entry.status == ListStatus.CURRENT }
         .sortedByDescending { it.entry.updatedAtEpochMs }
         .toList()
 
-    val planningItems = snapshot.libraryItems
+    val planningItems = providerLibraryItems
         .asSequence()
         .filter { it.entry.status == ListStatus.PLANNING }
         .sortedByDescending { it.entry.updatedAtEpochMs }
@@ -228,9 +232,16 @@ internal fun buildHomeUiState(
 
     val stillCold = enabledSections.isNotEmpty() &&
         !remote.isInitialized &&
-        snapshot.libraryItems.isEmpty() &&
+        providerLibraryItems.isEmpty() &&
         remote.seasonalAnime.isEmpty() &&
         remote.airingAnime.isEmpty() &&
+        remote.upcomingAnime.isEmpty() &&
+        remote.topAnime.isEmpty() &&
+        remote.popularAnime.isEmpty() &&
+        remote.topManga.isEmpty() &&
+        remote.popularManga.isEmpty() &&
+        remote.suggestedAnime.isEmpty() &&
+        remote.extraRankings.isEmpty() &&
         newsItems.isEmpty()
 
     return HomeUiState(
@@ -308,7 +319,7 @@ internal fun selectHeroCandidates(
         isEligibleHeroCandidate(it, allEnrichments, libraryByKey)
     }
 
-    // Interleave seasonal + upcoming TV/Movie candidates with HD banners, preserving MAL order.
+    // Interleave seasonal + upcoming TV/Movie candidates with HD banners, preserving source order.
     val maxLen = maxOf(eligibleSeasonal.size, eligibleUpcoming.size)
     for (i in 0 until maxLen) {
         eligibleSeasonal.getOrNull(i)?.let(::addCandidate)

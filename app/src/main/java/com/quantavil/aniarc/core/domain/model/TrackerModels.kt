@@ -177,6 +177,16 @@ val TrackerProvider.capabilities: TrackerCapabilities
         )
     }
 
+fun HomeSection.isSupportedOn(provider: TrackerProvider): Boolean {
+    val caps = provider.capabilities
+    return when (this) {
+        HomeSection.NEWS -> caps.supportsNativeNews
+        HomeSection.SUGGESTED_ANIME -> caps.supportsSuggestions
+        HomeSection.TOP_DOUJINSHI, HomeSection.TOP_NOVELS -> provider != TrackerProvider.ANILIST
+        else -> true
+    }
+}
+
 enum class HomeCatalogKey {
     SEASONAL,
     AIRING,
