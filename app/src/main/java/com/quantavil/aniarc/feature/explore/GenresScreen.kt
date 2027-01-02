@@ -227,8 +227,12 @@ private fun GenresDirectoryContent(
             enrichmentsMap = uiState.enrichmentsMap,
         )
     }
-    val (artGenres, chipGenres) = remember(allGenres, genreArtwork) {
-        allGenres.partition { genreArtwork.containsKey(it.key) }
+    val (artGenres, chipGenres) = remember(allGenres, genreArtwork, uiState.selectedCategory) {
+        if (uiState.selectedCategory == GenreCategory.EXPLICIT) {
+            allGenres to emptyList()
+        } else {
+            allGenres.partition { genreArtwork.containsKey(it.key) }
+        }
     }
     val artColors = remember(artGenres) {
         resolveGenreDirectoryColors(artGenres)
@@ -539,7 +543,11 @@ private fun GenreBrowseContent(
 
     val heroItem = distinctItems.firstOrNull()
     val heroEnrichment = heroItem?.let { uiState.enrichmentFor(it) }
-    val heroImageUrl = heroEnrichment?.bannerUrl ?: heroItem?.posterUrl ?: heroEnrichment?.hdCoverUrl
+    val heroImageUrl = if (uiState.isLoadingItems && distinctItems.isEmpty()) {
+        null
+    } else {
+        heroEnrichment?.bannerUrl ?: heroItem?.posterUrl ?: heroEnrichment?.hdCoverUrl
+    }
     val genreName = uiState.selectedGenreName ?: stringResource(R.string.genres_title)
     val dark = isDarkPage
     val genreSeed = remember(genreName, heroEnrichment?.coverAccentHex) {
@@ -733,7 +741,7 @@ private fun GenreHeroBanner(
             val request = remember(context, imageUrl) {
                 ImageRequest.Builder(context)
                     .data(imageUrl)
-                    .crossfade(250)
+                    .crossfade(false)
                     .build()
             }
             AsyncImage(

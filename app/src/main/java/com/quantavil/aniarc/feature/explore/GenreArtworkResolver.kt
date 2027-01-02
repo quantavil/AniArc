@@ -459,7 +459,7 @@ internal fun GenreBentoTile(
                 val imageRequest = remember(context, imageUrl) {
                     ImageRequest.Builder(context)
                         .data(imageUrl)
-                        .crossfade(200)
+                        .crossfade(false)
                         .build()
                 }
                 AsyncImage(

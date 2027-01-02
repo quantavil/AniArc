@@ -422,6 +422,10 @@ fun SettingsScreen(
             item(key = "group_trackers") {
                 ConnectedTrackersGroup(
                     prefs = prefs,
+                    isConnectingMal = uiState.isConnectingMal,
+                    isMalClientIdConfigured = uiState.isMalClientIdConfigured,
+                    onConnectMal = { viewModel.startMalLogin(context) },
+                    onDisconnectMal = viewModel::disconnectMal,
                     isConnectingAniList = uiState.isConnectingAniList,
                     isAniListClientIdConfigured = uiState.isAniListClientIdConfigured,
                     onConnectAniList = { viewModel.startAniListLogin(context) },
@@ -776,6 +780,10 @@ fun SettingsScreen(
 @Composable
 private fun ConnectedTrackersGroup(
     prefs: AppPreferences,
+    isConnectingMal: Boolean,
+    isMalClientIdConfigured: Boolean,
+    onConnectMal: () -> Unit,
+    onDisconnectMal: () -> Unit,
     isConnectingAniList: Boolean,
     isAniListClientIdConfigured: Boolean,
     onConnectAniList: () -> Unit,
@@ -789,7 +797,7 @@ private fun ConnectedTrackersGroup(
 
     ExpressiveSettingsGroup(
         title = stringResource(R.string.settings_section_trackers),
-        busy = isConnectingAniList,
+        busy = isConnectingMal || isConnectingAniList,
     ) {
         TrackerAccountRow(
             index = 0,
@@ -799,7 +807,15 @@ private fun ConnectedTrackersGroup(
             supporting = prefs.username?.takeIf { prefs.isSignedIn && it.isNotBlank() }
                 ?: stringResource(R.string.settings_account_guest),
             active = prefs.isSignedIn,
-            trailing = null,
+            trailing = {
+                TrackerActionButton(
+                    isSignedIn = prefs.isSignedIn,
+                    isConnecting = isConnectingMal,
+                    isClientIdConfigured = isMalClientIdConfigured,
+                    onConnect = onConnectMal,
+                    onDisconnect = onDisconnectMal,
+                )
+            },
         )
         TrackerAccountRow(
             index = 1,
@@ -810,7 +826,7 @@ private fun ConnectedTrackersGroup(
                 ?: stringResource(R.string.settings_account_guest),
             active = prefs.anilistSignedIn,
             trailing = {
-                AniListActionButton(
+                TrackerActionButton(
                     isSignedIn = prefs.anilistSignedIn,
                     isConnecting = isConnectingAniList,
                     isClientIdConfigured = isAniListClientIdConfigured,
@@ -854,7 +870,7 @@ private fun ConnectedTrackersGroup(
 }
 
 @Composable
-private fun AniListActionButton(
+private fun TrackerActionButton(
     isSignedIn: Boolean,
     isConnecting: Boolean,
     isClientIdConfigured: Boolean,

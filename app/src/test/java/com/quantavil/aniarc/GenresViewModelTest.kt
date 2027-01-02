@@ -54,7 +54,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class StubGenreExtrasRepository(private val genresGate: CompletableDeferred<Unit>? = null) : DetailExtrasRepository {
+private open class StubGenreExtrasRepository(private val genresGate: CompletableDeferred<Unit>? = null) : DetailExtrasRepository {
     val genreCalls = mutableListOf<Pair<MediaType, GenreCategory>>()
     val itemCalls = mutableListOf<Pair<MediaType, String>>()
 
@@ -330,6 +330,51 @@ class GenresViewModelTest {
             assertEquals(listOf(MediaType.MANGA to "45"), mangaExtras.itemCalls)
 
             mangaCollector.cancel()
+            advanceTimeBy(5_100L)
+            advanceUntilIdle()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun initializeWithGenreName_mapsSuspenseToThrillerWhenUnavailable() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val anilistLikeExtras = object : StubGenreExtrasRepository() {
+                override suspend fun fetchGenres(
+                    type: MediaType,
+                    category: GenreCategory,
+                    forceRefresh: Boolean,
+                ): Result<List<MediaGenre>> = if (category == GenreCategory.GENRES) {
+                    Result.success(
+                        listOf(
+                            MediaGenre(1, "Action", 0, GenreCategory.GENRES, key = "Action"),
+                            MediaGenre(2, "Thriller", 0, GenreCategory.GENRES, key = "Thriller"),
+                        ),
+                    )
+                } else {
+                    Result.success(emptyList())
+                }
+            }
+            val mediaRepo = StubGenreMediaRepository()
+            val vm = GenresViewModel(
+                detailExtrasRepository = anilistLikeExtras,
+                mediaRepository = mediaRepo,
+                preferencesRepository = FakePreferencesRepository(),
+                syncCoordinator = createSyncCoordinator(mediaRepo),
+            )
+            val collector = backgroundScope.launch { vm.uiState.collect {} }
+
+            vm.initialize(MediaType.MANGA, initialGenreId = null, initialGenreName = "Suspense")
+            advanceUntilIdle()
+            val resolved = vm.uiState.first { !it.isResolvingGenre && it.selectedGenreKey != null }
+            assertEquals("Thriller", resolved.selectedGenreKey)
+            assertEquals("Thriller", resolved.selectedGenreName)
+            assertEquals(listOf(MediaType.MANGA to "Thriller"), anilistLikeExtras.itemCalls)
+
+            collector.cancel()
             advanceTimeBy(5_100L)
             advanceUntilIdle()
         } finally {

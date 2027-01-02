@@ -215,6 +215,9 @@
     <string name="settings_sign_out_message">This clears your %1$s session, cancels background sync jobs, and removes local user entries from this device.</string>
     <string name="settings_sign_out_confirm">Sign Out</string>
 
+    <string name="settings_msg_mal_connected">Connected to MyAnimeList as %1$s</string>
+    <string name="settings_msg_mal_sign_in_failed">MyAnimeList sign-in failed: %1$s</string>
+    <string name="settings_msg_mal_disconnected">Disconnected from MyAnimeList</string>
     <string name="settings_msg_anilist_connected">Connected to AniList as %1$s</string>
     <string name="settings_msg_anilist_sign_in_failed">AniList sign-in failed: %1$s</string>
     <string name="settings_msg_anilist_disconnected">Disconnected from AniList</string>

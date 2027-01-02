@@ -702,6 +702,11 @@ private fun GenresUiState.withLoadedGenres(list: List<MediaGenre>): GenresUiStat
     genresError = null,
 )
 
+private val GENRE_NAME_ALIASES: Map<String, List<String>> = mapOf(
+    "suspense" to listOf("thriller"),
+    "thriller" to listOf("suspense"),
+)
+
 private suspend fun findGenreByName(
     type: MediaType,
     genreName: String,
@@ -715,6 +720,11 @@ private suspend fun findGenreByName(
         add(GenreCategory.DEMOGRAPHICS)
         if (allowNsfw) add(GenreCategory.EXPLICIT)
     }
+    val candidateNames = buildList {
+        add(genreName)
+        GENRE_NAME_ALIASES[genreName.trim().lowercase()]?.let(::addAll)
+    }
+    val loadedLists = mutableListOf<List<MediaGenre>>()
     for (category in categories) {
         val cacheKey = type to category
         val list = genreCache[cacheKey] ?: detailExtrasRepository
@@ -722,8 +732,15 @@ private suspend fun findGenreByName(
             .getOrNull()
             ?.also { fetched -> genreCache[cacheKey] = fetched }
             .orEmpty()
-        val match = list.firstOrNull { it.name.equals(genreName, ignoreCase = true) }
-        if (match != null) return match
+        loadedLists.add(list)
+        val exactMatch = list.firstOrNull { it.name.equals(genreName, ignoreCase = true) }
+        if (exactMatch != null) return exactMatch
+    }
+    for (alias in candidateNames.drop(1)) {
+        for (list in loadedLists) {
+            val aliasMatch = list.firstOrNull { it.name.equals(alias, ignoreCase = true) }
+            if (aliasMatch != null) return aliasMatch
+        }
     }
     return null
 }

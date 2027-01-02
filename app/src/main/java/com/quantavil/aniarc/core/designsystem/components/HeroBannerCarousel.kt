@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -129,6 +130,12 @@ fun HeroBannerCarousel(
 ) {
     if (items.isEmpty()) return
 
+    LaunchedEffect(items.size) {
+        if (pagerState.currentPage >= items.size) {
+            pagerState.scrollToPage((items.size - 1).coerceAtLeast(0))
+        }
+    }
+
     val density = LocalDensity.current
     val wide = with(density) { LocalWindowInfo.current.containerSize.width.toDp() } >= 600.dp
     val height = heroBannerHeight
@@ -147,10 +154,14 @@ fun HeroBannerCarousel(
             state = pagerState,
             contentPadding = contentPadding,
             pageSpacing = pageSpacing,
-            key = { heroSlideKey(items[it].mediaKey, items[it].malId, items[it].mediaType) },
+            key = { index ->
+                items.getOrNull(index)
+                    ?.let { heroSlideKey(it.mediaKey, it.malId, it.mediaType) }
+                    ?: "hero_placeholder_$index"
+            },
             modifier = Modifier.fillMaxSize(),
         ) { page ->
-            val item = items[page]
+            val item = items.getOrNull(page) ?: return@HorizontalPager
             val isTrailerLoading = if (loadingTrailerKey != null) {
                 loadingTrailerKey == item.mediaKey
             } else {

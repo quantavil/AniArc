@@ -116,7 +116,11 @@ class AniListGraphQlClient internal constructor(
 
     private val responseCache = AniListInFlightCache(clockMs = clockMs, ttlMs = CACHE_TTL_MS, maxEntries = MAX_CACHE_ENTRIES)
 
+    @Volatile
+    private var cachedViewerForToken: Pair<String, AniListViewerResult>? = null
+
     suspend fun fetchCurrentUser(): AniListViewerResult {
+        val token = resolveBearerToken(requireAuth = true)
         val data = execute<AniListViewerData>(
             query = VIEWER_QUERY,
             variables = JsonObject(emptyMap()),
@@ -124,15 +128,23 @@ class AniListGraphQlClient internal constructor(
             isMutation = false,
         )
         val viewer = data.viewer ?: throw IOException("AniList Viewer response was empty")
-        return AniListViewerResult(
+        val result = AniListViewerResult(
             profile = AniListMappers.mapViewerProfile(viewer),
             userId = viewer.id,
             scoreFormat = AniListMappers.parseScoreFormat(viewer.mediaListOptions?.scoreFormat),
         )
+        if (token != null) {
+            cachedViewerForToken = token to result
+        }
+        return result
     }
 
     suspend fun fetchFullUserList(type: MediaType, onProgress: (Int) -> Unit = {}): List<Pair<MediaItem, AniListRemoteEntry>> {
-        val viewer = fetchCurrentUser()
+        val token = resolveBearerToken(requireAuth = true)
+        val viewer = cachedViewerForToken
+            ?.takeIf { (cachedToken, _) -> cachedToken == token }
+            ?.second
+            ?: fetchCurrentUser()
         val variables = buildJsonObject {
             put("userId", viewer.userId)
             put("type", type.name)
@@ -596,6 +608,7 @@ class AniListGraphQlClient internal constructor(
         val statusCode = response.status.value
         return when {
             statusCode == HttpStatusCode.Unauthorized.value -> {
+                cachedViewerForToken = null
                 onUnauthorized()
                 failUnauthorized()
             }

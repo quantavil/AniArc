@@ -1,9 +1,7 @@
 package com.quantavil.aniarc.feature.settings
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.Immutable
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.ViewModel
@@ -24,10 +22,7 @@ import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
-import com.quantavil.aniarc.core.network.anilist.AniListAuthCancelledException
 import com.quantavil.aniarc.core.network.anilist.AniListAuthManager
-import com.quantavil.aniarc.core.network.anilist.AniListGraphQlClient
-import com.quantavil.aniarc.core.network.anilist.AniListStateMismatchException
 import com.quantavil.aniarc.core.network.github.ReleaseInfo
 import com.quantavil.aniarc.core.network.github.ReleaseUpdaterClient
 import com.quantavil.aniarc.core.network.mal.MalAuthManager
@@ -63,6 +58,8 @@ data class SettingsUiState(
     val failedSyncCount: Int = 0,
     val isSyncing: Boolean = false,
     val isRefreshingEnrichment: Boolean = false,
+    val isConnectingMal: Boolean = false,
+    val isMalClientIdConfigured: Boolean = BuildConfig.MAL_CLIENT_ID.isNotBlank(),
     val isConnectingAniList: Boolean = false,
     val isAniListClientIdConfigured: Boolean = BuildConfig.ANILIST_CLIENT_ID.isNotBlank(),
     val imageCacheSizeBytes: Long = 0L,
@@ -81,6 +78,7 @@ sealed interface SettingsEvent {
 private data class SettingsTransientState(
     val isSyncing: Boolean = false,
     val isRefreshingEnrichment: Boolean = false,
+    val isConnectingMal: Boolean = false,
     val isConnectingAniList: Boolean = false,
     val imageCacheSizeBytes: Long = 0L,
     val latestRelease: ReleaseInfo? = null,
@@ -101,7 +99,7 @@ class SettingsViewModel @Inject constructor(
     private val widgetRefresher: GlanceWidgetRefresher,
     private val malAuthManager: MalAuthManager,
     private val aniListAuthManager: AniListAuthManager,
-    private val aniListGraphQlClient: AniListGraphQlClient,
+    private val trackerAuthHandler: SettingsTrackerAuthHandler,
     private val releaseUpdaterClient: ReleaseUpdaterClient,
     private val backupManager: BackupManager,
     private val imageLoader: ImageLoader,
@@ -127,6 +125,8 @@ class SettingsViewModel @Inject constructor(
             failedSyncCount = failedCount,
             isSyncing = transient.isSyncing,
             isRefreshingEnrichment = transient.isRefreshingEnrichment,
+            isConnectingMal = transient.isConnectingMal,
+            isMalClientIdConfigured = malAuthManager.isClientIdConfigured,
             isConnectingAniList = transient.isConnectingAniList,
             isAniListClientIdConfigured = aniListAuthManager.isClientIdConfigured,
             imageCacheSizeBytes = transient.imageCacheSizeBytes,
@@ -141,13 +141,56 @@ class SettingsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = SettingsUiState(
             preferences = initialPrefs ?: AppPreferences(),
+            isMalClientIdConfigured = malAuthManager.isClientIdConfigured,
             isAniListClientIdConfigured = aniListAuthManager.isClientIdConfigured,
         ),
     )
 
     init {
         refreshImageCacheSize()
+        observeMalCallbacks()
         observeAniListCallbacks()
+    }
+
+    private fun observeMalCallbacks() {
+        viewModelScope.launch {
+            malAuthManager.pendingCallbackUri
+                .filterNotNull()
+                .collect {
+                    val uri = malAuthManager.consumePendingCallbackUri() ?: return@collect
+                    handleMalCallbackUri(uri)
+                }
+        }
+    }
+
+    fun startMalLogin(context: Context) {
+        if (transientState.value.isConnectingMal || !malAuthManager.isClientIdConfigured) return
+        viewModelScope.launch {
+            trackerAuthHandler.launchMalLogin(context)?.let { message ->
+                transientState.update { it.copy(statusMessage = message) }
+            }
+        }
+    }
+
+    private suspend fun handleMalCallbackUri(uri: Uri) {
+        if (transientState.value.isConnectingMal) return
+        transientState.update { it.copy(isConnectingMal = true) }
+        try {
+            trackerAuthHandler.completeMalCallback(context, uri)?.let { message ->
+                transientState.update { it.copy(statusMessage = message) }
+            }
+        } finally {
+            transientState.update { it.copy(isConnectingMal = false) }
+        }
+    }
+
+    fun disconnectMal() {
+        viewModelScope.launch {
+            sessionRecoveryManager.clearProviderSession(TrackerProvider.MAL)
+            transientState.update {
+                it.copy(statusMessage = context.getString(R.string.settings_msg_mal_disconnected))
+            }
+        }
     }
 
     private fun observeAniListCallbacks() {
@@ -162,33 +205,10 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun startAniListLogin(context: Context) {
-        if (transientState.value.isConnectingAniList) return
-        if (!aniListAuthManager.isClientIdConfigured) return
+        if (transientState.value.isConnectingAniList || !aniListAuthManager.isClientIdConfigured) return
         viewModelScope.launch {
-            val authUri = runCatchingNonCancel {
-                aniListAuthManager.createAuthorizationUri()
-            }.getOrElse { error ->
-                Timber.w(error, "Failed to create AniList authorization URI")
-                transientState.update {
-                    it.copy(
-                        statusMessage = context.getString(
-                            R.string.settings_msg_anilist_sign_in_failed,
-                            error.message ?: context.getString(R.string.auth_error_anilist_sign_in),
-                        ),
-                    )
-                }
-                return@launch
-            }
-            try {
-                val customTabsIntent = CustomTabsIntent.Builder()
-                    .setShowTitle(true)
-                    .build()
-                customTabsIntent.launchUrl(context, authUri)
-            } catch (e: ActivityNotFoundException) {
-                Timber.w(e, "No browser available for AniList OAuth")
-                transientState.update {
-                    it.copy(statusMessage = context.getString(R.string.auth_error_browser_unavailable))
-                }
+            trackerAuthHandler.launchAniListLogin(context)?.let { message ->
+                transientState.update { it.copy(statusMessage = message) }
             }
         }
     }
@@ -197,51 +217,8 @@ class SettingsViewModel @Inject constructor(
         if (transientState.value.isConnectingAniList) return
         transientState.update { it.copy(isConnectingAniList = true) }
         try {
-            val tokenResult = aniListAuthManager.handleCallbackUri(uri)
-            if (tokenResult.isFailure) {
-                val error = tokenResult.exceptionOrNull()
-                if (error !is AniListAuthCancelledException) {
-                    Timber.w(error, "AniList OAuth callback failed")
-                    val message = if (error is AniListStateMismatchException) {
-                        context.getString(R.string.auth_error_anilist_state_mismatch)
-                    } else {
-                        context.getString(
-                            R.string.settings_msg_anilist_sign_in_failed,
-                            error?.message ?: context.getString(R.string.auth_error_anilist_sign_in),
-                        )
-                    }
-                    transientState.update { it.copy(statusMessage = message) }
-                }
-                return
-            }
-
-            runCatchingNonCancel {
-                aniListGraphQlClient.fetchCurrentUser()
-            }.onSuccess { viewer ->
-                preferencesRepository.setAniListAuthSession(
-                    username = viewer.profile.username,
-                    avatarUrl = viewer.profile.avatarUrl,
-                    scoreFormat = viewer.scoreFormat,
-                )
-                transientState.update {
-                    it.copy(
-                        statusMessage = context.getString(
-                            R.string.settings_msg_anilist_connected,
-                            viewer.profile.username,
-                        ),
-                    )
-                }
-            }.onFailure { error ->
-                Timber.w(error, "Failed to fetch AniList Viewer profile")
-                runCatchingNonCancel { aniListAuthManager.signOut() }
-                transientState.update {
-                    it.copy(
-                        statusMessage = context.getString(
-                            R.string.settings_msg_anilist_sign_in_failed,
-                            error.message ?: error.javaClass.simpleName,
-                        ),
-                    )
-                }
+            trackerAuthHandler.completeAniListCallback(context, uri)?.let { message ->
+                transientState.update { it.copy(statusMessage = message) }
             }
         } finally {
             transientState.update { it.copy(isConnectingAniList = false) }
@@ -262,6 +239,11 @@ class SettingsViewModel @Inject constructor(
             preferencesRepository.setActiveTracker(provider)
             widgetRefresher.refreshContinueWidget()
             workManagerSyncScheduler.enqueuePendingSync()
+            runCatchingNonCancel {
+                mediaRepository.syncWithTracker(provider)
+            }.onFailure { error ->
+                Timber.w(error, "Sync after switching active tracker to %s failed", provider)
+            }
         }
     }
 
@@ -404,7 +386,14 @@ class SettingsViewModel @Inject constructor(
                 prefs.activeTracker == TrackerProvider.ANILIST && prefs.anilistSignedIn -> TrackerProvider.ANILIST
                 prefs.isSignedIn -> TrackerProvider.MAL
                 prefs.anilistSignedIn -> TrackerProvider.ANILIST
-                else -> return@launch
+                else -> null
+            }
+            if (providerToSignOut == null) {
+                preferencesRepository.setGuestMode(false)
+                AiringNotificationWorker.clearAlertState(context)
+                NotificationManagerCompat.from(context).cancelAll()
+                eventChannel.send(SettingsEvent.SignedOut)
+                return@launch
             }
             val remainingProvider = when (providerToSignOut) {
                 TrackerProvider.MAL -> TrackerProvider.ANILIST.takeIf { prefs.anilistSignedIn }
