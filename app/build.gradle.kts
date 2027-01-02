@@ -65,8 +65,8 @@ android {
         applicationId = "com.quantavil.aniarc"
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
-        versionName = "1.3.0"
+        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 9
+        versionName = providers.gradleProperty("versionName").orNull?.takeIf { it.isNotBlank() } ?: "1.3.0"
 
         buildConfigField("String", "MAL_CLIENT_ID", "\"$malClientId\"")
         buildConfigField("String", "MAL_REDIRECT_URI", "\"aniarc://auth/callback\"")
