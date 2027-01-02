@@ -4,6 +4,8 @@
         <exclude domain="sharedpref" path="aniarc_token_keyset_prefs.xml" />
         <exclude domain="file" path="datastore/aniarc_secure_tokens.preferences_pb" />
         <exclude domain="database" path="aniarc.db" />
+        <exclude domain="database" path="aniarc.db-wal" />
+        <exclude domain="database" path="aniarc.db-shm" />
         <exclude domain="file" path="datastore/aniarc_preferences.preferences_pb" />
         <exclude domain="sharedpref" path="aniarc_airing_alerts.xml" />
     </cloud-backup>
@@ -11,6 +13,8 @@
         <exclude domain="sharedpref" path="aniarc_token_keyset_prefs.xml" />
         <exclude domain="file" path="datastore/aniarc_secure_tokens.preferences_pb" />
         <exclude domain="database" path="aniarc.db" />
+        <exclude domain="database" path="aniarc.db-wal" />
+        <exclude domain="database" path="aniarc.db-shm" />
         <exclude domain="file" path="datastore/aniarc_preferences.preferences_pb" />
         <exclude domain="sharedpref" path="aniarc_airing_alerts.xml" />
     </device-transfer>

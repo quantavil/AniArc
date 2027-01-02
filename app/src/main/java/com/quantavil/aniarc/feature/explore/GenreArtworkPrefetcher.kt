@@ -7,7 +7,10 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.repository.DetailExtrasRepository
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,8 +34,13 @@ internal class GenreArtworkPrefetcher(
 
     private val prefetchedGenres: MutableSet<Pair<MediaType, String>> = ConcurrentHashMap.newKeySet()
     private val semaphore = Semaphore(MAX_CONCURRENT_ARTWORK_PREFETCH)
+    private var prefetchParentJob: Job = SupervisorJob(scope.coroutineContext[Job])
+    private var prefetchScope: CoroutineScope = CoroutineScope(scope.coroutineContext + prefetchParentJob)
 
     fun clear() {
+        prefetchParentJob.cancel()
+        prefetchParentJob = SupervisorJob(scope.coroutineContext[Job])
+        prefetchScope = CoroutineScope(scope.coroutineContext + prefetchParentJob)
         prefetchedGenres.clear()
         _prefetchedArtworkByKey.value = emptyMap()
         _prefetchingArtworkKeys.value = emptySet()
@@ -63,7 +71,7 @@ internal class GenreArtworkPrefetcher(
             val key = type to genre.key
             prefetchedGenres.add(key)
             _prefetchingArtworkKeys.update { it + key }
-            scope.launch {
+            prefetchScope.launch {
                 try {
                     semaphore.withPermit {
                         val result = detailExtrasRepository.fetchMediaByGenre(
@@ -88,6 +96,9 @@ internal class GenreArtworkPrefetcher(
                                 Timber.w(err, "Failed to prefetch genre artwork for %s genre=%s", type, genre.key)
                             }
                     }
+                } catch (e: CancellationException) {
+                    prefetchedGenres.remove(key)
+                    throw e
                 } finally {
                     _prefetchingArtworkKeys.update { it - key }
                 }

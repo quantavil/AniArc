@@ -25,6 +25,7 @@ class RetryAfterParserTest {
         assertEquals(10_000L, RetryAfterParser.parseMs("60", nowMs = 1_000L, maxMs = 10_000L))
         assertEquals(1_000L, RetryAfterParser.parseMs("1", nowMs = 1_000L, maxMs = 10_000L, minimumMs = 500L))
         assertEquals(500L, RetryAfterParser.parseMs("0", nowMs = 1_000L, maxMs = 10_000L, minimumMs = 500L))
+        assertEquals(10_000L, RetryAfterParser.parseMs(Long.MAX_VALUE.toString(), nowMs = 1_000L, maxMs = 10_000L, minimumMs = 500L))
     }
 
     @Test

@@ -253,21 +253,28 @@ class MediaRepositoryImpl @Inject constructor(
         return incrementProgressByKey(mediaKey = mediaKey, type = type)
     }
 
-    override suspend fun incrementProgressByKey(mediaKey: String, type: MediaType): Result<ProgressUpdateResult> {
+    override suspend fun incrementProgressByKey(mediaKey: String, type: MediaType): Result<ProgressUpdateResult> =
+        incrementProgressByKey(mediaKey = mediaKey, type = type, provider = null)
+
+    override suspend fun incrementProgressByKey(
+        mediaKey: String,
+        type: MediaType,
+        provider: TrackerProvider?,
+    ): Result<ProgressUpdateResult> {
         val capturedEpoch = syncEngine.currentSessionEpoch()
         val prefs = preferencesRepository.preferences.first()
-        val provider = prefs.activeTracker
+        val targetProvider = provider ?: prefs.activeTracker
         if (syncEngine.currentSessionEpoch() != capturedEpoch) {
             return Result.failure(AuthRequiredException("Session changed"))
         }
         val today = LocalDate.now().format(DateFormatters.STRICT_ISO_DATE)
-        val result = syncEngine.withEntryLock(provider, mediaKey, type) {
+        val result = syncEngine.withEntryLock(targetProvider, mediaKey, type) {
             database.withTransaction {
                 if (syncEngine.currentSessionEpoch() != capturedEpoch) {
                     return@withTransaction null
                 }
-                syncEngine.recordMutatedKeyDuringSync(provider, mediaKey, type)
-                val existingEntity = userEntryDao.getByKeyIncludingPending(provider, mediaKey, type)
+                syncEngine.recordMutatedKeyDuringSync(targetProvider, mediaKey, type)
+                val existingEntity = userEntryDao.getByKeyIncludingPending(targetProvider, mediaKey, type)
                     ?: return@withTransaction null
                 if (existingEntity.syncState == SyncState.PENDING_DELETE) {
                     return@withTransaction null
@@ -278,7 +285,7 @@ class MediaRepositoryImpl @Inject constructor(
                     previous = previous,
                     existingEntity = existingEntity,
                     totalUnits = media?.totalUnits?.takeIf { it > 0 },
-                    provider = provider,
+                    provider = targetProvider,
                     today = today,
                     autoStartDate = prefs.autoStartDate,
                     autoCompleteEnabled = prefs.autoComplete,
@@ -523,6 +530,8 @@ class MediaRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getAllEntriesSnapshot(): List<UserEntry> = userEntryDao.getVisibleAllProvidersSnapshot().map { it.toDomain() }
+
     override suspend fun getMediaSnapshot(entries: List<UserEntry>): List<MediaItem> {
         if (entries.isEmpty()) return emptyList()
         return chunkedStore.loadMediaMapByKeys(
@@ -572,16 +581,20 @@ class MediaRepositoryImpl @Inject constructor(
     override suspend fun getReleasingAnimeIdsNeedingAiring(staleBeforeMs: Long, limit: Int): List<Int> =
         enrichmentDao.getStaleReleasingAnimeIds(staleBeforeMs, limit)
 
-    override suspend fun cancelAndClearSession(clearAuthPrefs: suspend () -> Unit) {
-        clearProviderSession(TrackerProvider.MAL, clearAuthPrefs)
-    }
-
     override suspend fun clearProviderSession(provider: TrackerProvider, clearAuthPrefs: suspend () -> Unit) {
         syncEngine.nextSessionEpoch()
-        syncScheduler.cancelAllSyncWork()
+        val prefs = preferencesRepository.currentPreferences ?: preferencesRepository.preferences.first()
+        val hasRemainingSignedInTracker = when (provider) {
+            TrackerProvider.MAL -> prefs.anilistSignedIn
+            TrackerProvider.ANILIST -> prefs.isSignedIn
+        }
+        if (!hasRemainingSignedInTracker) {
+            syncScheduler.cancelAllSyncWork()
+        }
         syncEngine.withSyncLock {
             database.withTransaction {
                 userEntryDao.clearByProvider(provider)
+                homeFeedCacheDao.clearByProvider(provider.name)
             }
             clearAuthPrefs()
         }
@@ -680,6 +693,7 @@ private suspend fun restoreBackupEntries(
             progress = entry.progress.coerceAtLeast(0),
             volumesProgress = if (entry.mediaType == MediaType.MANGA) entry.volumesProgress.coerceAtLeast(0) else 0,
             score = entry.score.coerceIn(0, 10),
+            scoreRaw = entry.scoreRaw?.takeIf { it.isFinite() }?.coerceIn(0f, 100f),
             repeatCount = entry.repeatCount.coerceAtLeast(0),
             updatedAtEpochMs = if (entry.updatedAtEpochMs > 0L) entry.updatedAtEpochMs else now,
             syncState = SyncState.SYNCED,

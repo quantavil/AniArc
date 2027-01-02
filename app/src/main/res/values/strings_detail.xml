@@ -193,7 +193,10 @@
     <string name="editor_volumes_label">Volumes</string>
     <string name="editor_score_label">Your Score</string>
     <string name="editor_score_summary">%1$d · %2$s</string>
+    <string name="editor_score_summary_formatted">%1$s · %2$s</string>
     <string name="editor_score_out_of"> / 10</string>
+    <string name="editor_score_out_of_100"> / 100</string>
+    <string name="editor_score_out_of_5"> / 5</string>
     <string name="editor_score_unrated">Unrated</string>
     <string name="editor_score_word_1">Appalling</string>
     <string name="editor_score_word_2">Horrible</string>

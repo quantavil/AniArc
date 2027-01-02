@@ -97,7 +97,7 @@ app/src/main/java/com/quantavil/aniarc/
 ├── core/
 │   ├── common/            # runCatchingNonCancel, DateFormatters (strict ISO dates, relative time, compact counts), ExternalLinks, TimeSources
 │   ├── data/              # TrackerRegistry, SessionRecoveryManager, DefaultSupplementalRepositories
-│   ├── database/          # Room 2.8.5 AppDatabase (multi-tracker v5: MIGRATION_1_2..MIGRATION_4_5, (mediaKey, mediaType, provider) keys, media_details snapshots), DAOs, entities, MediaRepositoryImpl, MediaSyncEngine, MediaMergePolicy, MediaChunkedStore, PreferencesRepositoryImpl
+│   ├── database/          # Room 2.8.5 AppDatabase (multi-tracker v6: MIGRATION_1_2..MIGRATION_5_6, (mediaKey, mediaType, provider) keys, media_details snapshots, home_feed_cache), DAOs, entities, HomeFeedCacheStore, MediaRepositoryImpl, MediaSyncEngine, MediaMergePolicy, MediaChunkedStore, PreferencesRepositoryImpl
 │   ├── designsystem/
 │   │   ├── components/    # M3 Expressive cards, MediaOmnibox, RankNumeral, FullscreenImageViewer (Telephoto), badges, format labels, sliders, shimmer
 │   │   └── theme/         # Dynamic color, OLED dark scheme, artwork schemes, shapes, typography

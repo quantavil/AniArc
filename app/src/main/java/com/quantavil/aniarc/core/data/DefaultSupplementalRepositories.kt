@@ -1,6 +1,7 @@
 package com.quantavil.aniarc.core.data
 
 import com.quantavil.aniarc.core.common.normalizeArticleUrl
+import com.quantavil.aniarc.core.domain.model.DetailExtrasBundle
 import com.quantavil.aniarc.core.domain.model.DubConfidence
 import com.quantavil.aniarc.core.domain.model.DubIndex
 import com.quantavil.aniarc.core.domain.model.DubLanguage
@@ -30,10 +31,12 @@ import com.quantavil.aniarc.core.network.anilist.AniListGraphQlClient
 import com.quantavil.aniarc.core.network.dub.DubInfoClient
 import com.quantavil.aniarc.core.network.jikan.JikanApiClient
 import com.quantavil.aniarc.core.network.mal.MalNewsClient
+import io.github.reactivecircus.cache4k.Cache
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Single provider-routed [DetailExtrasRepository] codifying the Provider Priority Policy:
@@ -49,6 +52,11 @@ class ProviderRoutedDetailExtrasRepository @Inject constructor(
     private val jikanApiClient: JikanApiClient,
 ) : DetailExtrasRepository {
 
+    private val failedDetailExtrasCache = Cache.Builder<String, Throwable>()
+        .expireAfterWrite(DETAIL_EXTRAS_FAILURE_TTL)
+        .maximumCacheSize(MAX_FAILED_DETAIL_EXTRAS_ENTRIES)
+        .build()
+
     private suspend fun activeTracker(): TrackerProvider = preferencesRepository.currentPreferences?.activeTracker
         ?: preferencesRepository.preferences.first().activeTracker
 
@@ -57,6 +65,30 @@ class ProviderRoutedDetailExtrasRepository @Inject constructor(
 
     private fun resolveAniListId(mediaKey: MediaKey, externalIds: ExternalIds): Int? = externalIds.anilistId?.takeIf { it > 0 }
         ?: mediaKey.anilistIdOrNull()
+
+    private suspend fun fetchAniListDetailExtras(
+        anilistId: Int?,
+        malId: Int?,
+        type: MediaType,
+        forceRefresh: Boolean,
+    ): Result<DetailExtrasBundle> {
+        val cacheKey = "${type.name}:${anilistId ?: 0}:${malId ?: 0}"
+        if (forceRefresh) {
+            failedDetailExtrasCache.invalidate(cacheKey)
+        } else {
+            failedDetailExtrasCache.get(cacheKey)?.let { cachedError ->
+                return Result.failure(cachedError)
+            }
+        }
+        return aniListGraphQlClient.fetchDetailExtras(
+            anilistId = anilistId,
+            malId = malId,
+            type = type,
+            forceRefresh = forceRefresh,
+        ).onFailure { error ->
+            failedDetailExtrasCache.put(cacheKey, error)
+        }
+    }
 
     override suspend fun fetchReviews(
         mediaKey: MediaKey,
@@ -78,7 +110,7 @@ class ProviderRoutedDetailExtrasRepository @Inject constructor(
 
             TrackerProvider.ANILIST -> {
                 // Never fall back to MAL/Jikan reviews on AniList failure to avoid mixing community reviews.
-                aniListGraphQlClient.fetchDetailExtras(
+                fetchAniListDetailExtras(
                     anilistId = anilistId,
                     malId = malId,
                     type = type,
@@ -107,7 +139,7 @@ class ProviderRoutedDetailExtrasRepository @Inject constructor(
             }
 
             TrackerProvider.ANILIST -> {
-                val primary = aniListGraphQlClient.fetchDetailExtras(
+                val primary = fetchAniListDetailExtras(
                     anilistId = anilistId,
                     malId = malId,
                     type = type,
@@ -142,7 +174,7 @@ class ProviderRoutedDetailExtrasRepository @Inject constructor(
 
             TrackerProvider.ANILIST -> {
                 // Never fall back to MAL/Jikan score distributions on AniList failure.
-                aniListGraphQlClient.fetchDetailExtras(
+                fetchAniListDetailExtras(
                     anilistId = anilistId,
                     malId = malId,
                     type = type,
@@ -179,7 +211,7 @@ class ProviderRoutedDetailExtrasRepository @Inject constructor(
             }
 
             TrackerProvider.ANILIST -> {
-                val primary = aniListGraphQlClient.fetchDetailExtras(
+                val primary = fetchAniListDetailExtras(
                     anilistId = anilistId,
                     malId = malId,
                     type = mediaType,
@@ -267,6 +299,11 @@ class ProviderRoutedDetailExtrasRepository @Inject constructor(
             fallbackName = fallbackName,
             forceRefresh = forceRefresh,
         )
+    }
+
+    private companion object {
+        val DETAIL_EXTRAS_FAILURE_TTL = 15.seconds
+        const val MAX_FAILED_DETAIL_EXTRAS_ENTRIES = 64L
     }
 }
 

@@ -93,7 +93,7 @@ fun FilterBottomSheet(
     onApply: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    providerLabel: String = "MAL",
+    providerLabel: String,
 ) {
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,

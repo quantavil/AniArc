@@ -216,7 +216,7 @@ class MediaRepositorySyncTest {
     }
 
     @Test
-    fun cancelAndClearSession_clearsEntriesAndPreservesMediaCache() = runTest {
+    fun clearProviderSession_clearsEntriesAndPreservesMediaCache() = runTest {
         val repo = repoWith(
             FakeTrackerService(
                 remoteAnime = listOf(sampleMedia(1, MediaType.ANIME) to sampleEntry(1, MediaType.ANIME)),
@@ -227,7 +227,7 @@ class MediaRepositorySyncTest {
         assertTrue(db.mediaDao().count() > 0)
 
         var authCleared = false
-        repo.cancelAndClearSession { authCleared = true }
+        repo.clearProviderSession(TrackerProvider.MAL) { authCleared = true }
         assertTrue(authCleared)
         assertEquals(1, scheduler.cancelledCount)
         assertEquals(0, db.userEntryDao().countAll())

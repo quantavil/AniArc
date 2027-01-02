@@ -223,7 +223,11 @@ class EnrichmentAndSyncTest {
         assertTrue(ReleaseUpdaterClient.isNewerVersion("0.2.0", "v0.10.0"))
         assertFalse(ReleaseUpdaterClient.isNewerVersion("1.0", "1.0.0"))
         assertTrue(ReleaseUpdaterClient.isNewerVersion("1.0.0", "1.0.1"))
-        assertFalse(ReleaseUpdaterClient.isNewerVersion("v0.2.0-debug", "0.2.0"))
+        assertTrue(ReleaseUpdaterClient.isNewerVersion("v0.2.0-debug", "0.2.0"))
+        assertFalse(ReleaseUpdaterClient.isNewerVersion("0.2.0", "v0.2.0-debug"))
+        assertTrue(ReleaseUpdaterClient.isNewerVersion("1.2.1-alpha", "1.2.1-beta"))
+        assertTrue(ReleaseUpdaterClient.isNewerVersion("1.2.0", "1.2.1-alpha"))
+        assertTrue(ReleaseUpdaterClient.isNewerVersion("1.2.0", "1.2.1"))
         assertFalse(ReleaseUpdaterClient.isNewerVersion("", "v0.2.0"))
         assertFalse(ReleaseUpdaterClient.isNewerVersion("invalid", "v0.2.0"))
     }

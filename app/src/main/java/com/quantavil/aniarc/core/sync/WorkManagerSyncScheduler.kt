@@ -1,6 +1,7 @@
 package com.quantavil.aniarc.core.sync
 
 import android.content.Context
+import android.os.Build
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -28,16 +29,19 @@ class WorkManagerSyncScheduler @Inject constructor(@ApplicationContext private v
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
 
-        val request = OneTimeWorkRequestBuilder<SyncWorker>()
+        val requestBuilder = OneTimeWorkRequestBuilder<SyncWorker>()
             .setConstraints(constraints)
-            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setBackoffCriteria(
                 BackoffPolicy.EXPONENTIAL,
                 WorkRequest.MIN_BACKOFF_MILLIS,
                 TimeUnit.MILLISECONDS,
             )
             .addTag(SYNC_WORK_TAG)
-            .build()
+        // Expedited work requires getForegroundInfo() below API 31 (Android 12).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            requestBuilder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        }
+        val request = requestBuilder.build()
 
         workManager.enqueueUniqueWork(
             SYNC_WORK_NAME,

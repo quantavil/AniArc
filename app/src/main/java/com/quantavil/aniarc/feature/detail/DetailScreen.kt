@@ -805,6 +805,7 @@ fun DetailScreen(
                     bannerUrl = state.enrichment?.bannerUrl,
                     posterUrl = state.enrichment?.hdCoverUrl ?: media.posterUrl,
                     coverAccentHex = state.enrichment?.coverAccentHex,
+                    scoreFormat = state.anilistScoreFormat,
                 )
             }
 

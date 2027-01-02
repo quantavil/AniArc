@@ -12,6 +12,7 @@ import coil3.ImageLoader
 import com.quantavil.aniarc.BuildConfig
 import com.quantavil.aniarc.R
 import com.quantavil.aniarc.core.common.runCatchingNonCancel
+import com.quantavil.aniarc.core.data.SessionRecoveryManager
 import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.BadgeCorner
 import com.quantavil.aniarc.core.domain.model.DubConfidence
@@ -33,6 +34,7 @@ import com.quantavil.aniarc.core.network.mal.MalAuthManager
 import com.quantavil.aniarc.core.sync.AiringNotificationWorker
 import com.quantavil.aniarc.core.sync.SyncCoordinator
 import com.quantavil.aniarc.core.sync.WorkManagerSyncScheduler
+import com.quantavil.aniarc.widget.GlanceWidgetRefresher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -95,6 +97,8 @@ class SettingsViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
     private val syncCoordinator: SyncCoordinator,
     private val workManagerSyncScheduler: WorkManagerSyncScheduler,
+    private val sessionRecoveryManager: SessionRecoveryManager,
+    private val widgetRefresher: GlanceWidgetRefresher,
     private val malAuthManager: MalAuthManager,
     private val aniListAuthManager: AniListAuthManager,
     private val aniListGraphQlClient: AniListGraphQlClient,
@@ -246,29 +250,7 @@ class SettingsViewModel @Inject constructor(
 
     fun disconnectAniList() {
         viewModelScope.launch {
-            val prefs = preferencesRepository.preferences.first()
-            runCatchingNonCancel {
-                mediaRepository.clearProviderSession(TrackerProvider.ANILIST) {
-                    aniListAuthManager.signOut()
-                    preferencesRepository.clearAniListAuthSession()
-                    if (prefs.activeTracker == TrackerProvider.ANILIST && prefs.isSignedIn) {
-                        preferencesRepository.setActiveTracker(TrackerProvider.MAL)
-                    }
-                }
-            }.onFailure { error ->
-                Timber.w(error, "Database cleanup failed during AniList disconnect; clearing session prefs")
-                runCatchingNonCancel { aniListAuthManager.signOut() }
-                    .onFailure { Timber.w(it, "Failed to clear AniList tokens") }
-                runCatchingNonCancel { preferencesRepository.clearAniListAuthSession() }
-                    .onFailure { Timber.w(it, "Failed to clear AniList session preferences") }
-                if (prefs.activeTracker == TrackerProvider.ANILIST && prefs.isSignedIn) {
-                    runCatchingNonCancel { preferencesRepository.setActiveTracker(TrackerProvider.MAL) }
-                }
-            }
-            if (!prefs.isSignedIn) {
-                AiringNotificationWorker.clearAlertState(context)
-                NotificationManagerCompat.from(context).cancelAll()
-            }
+            sessionRecoveryManager.clearProviderSession(TrackerProvider.ANILIST)
             transientState.update {
                 it.copy(statusMessage = context.getString(R.string.settings_msg_anilist_disconnected))
             }
@@ -278,6 +260,7 @@ class SettingsViewModel @Inject constructor(
     fun setActiveTracker(provider: TrackerProvider) {
         viewModelScope.launch {
             preferencesRepository.setActiveTracker(provider)
+            widgetRefresher.refreshContinueWidget()
         }
     }
 
@@ -615,7 +598,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val prefs = preferencesRepository.preferences.first()
-                val entries = mediaRepository.getEntriesSnapshot(null)
+                val entries = mediaRepository.getAllEntriesSnapshot()
                 val media = mediaRepository.getMediaSnapshot(entries)
                 val enrichments = mediaRepository.getEnrichmentsSnapshot(entries)
                 backupManager.exportToUri(uri, prefs, media, enrichments, entries)

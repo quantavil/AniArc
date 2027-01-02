@@ -8,6 +8,7 @@ import com.quantavil.aniarc.core.domain.model.AnimeSeason
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
@@ -53,6 +54,8 @@ data class ExploreUiState(
     val seasonalSeason: String = AnimeSeason.current().season,
     val seasonalItems: ImmutableList<MediaItem> = persistentListOf(),
     val isLoadingSeasonal: Boolean = false,
+    val hasSeasonalError: Boolean = false,
+    val seasonalError: String? = null,
     val libraryEntriesMap: ImmutableMap<String, UserEntry> = persistentMapOf(),
     val enrichmentsMap: ImmutableMap<Pair<String, MediaType>, AiringEnrichment> = persistentMapOf(),
     val cachedArtworkItems: ImmutableList<MediaItem> = persistentListOf(),
@@ -128,6 +131,7 @@ class ExploreViewModel @Inject constructor(
     private val seasonalRequestSeq = AtomicLong(0L)
     private val searchRequestSeq = AtomicLong(0L)
     private var lastObservedAllowNsfw: Boolean = initialPrefs?.allowNsfw ?: true
+    private var lastObservedTracker: TrackerProvider = initialPrefs?.activeTracker ?: TrackerProvider.MAL
 
     init {
         // Single cancellable search pipeline: immediate submits bypass debounce; typing debounces 300ms.
@@ -161,6 +165,42 @@ class ExploreViewModel @Inject constructor(
                     if (!changed) return@collect
 
                     val current = _localState.value
+                    if (current.seasonalItems.isNotEmpty() || current.isLoadingSeasonal) {
+                        loadSeasonalChart(current.seasonalYear, current.seasonalSeason)
+                    }
+                    val trimmed = current.query.trim()
+                    if (trimmed.isNotEmpty()) {
+                        searchRequests.value = SearchRequest(
+                            query = trimmed,
+                            mediaType = current.mediaType,
+                            immediate = true,
+                            requestId = requestSeq.incrementAndGet(),
+                        )
+                    }
+                }
+        }
+
+        // Reload search and seasonal chart when the active tracker changes.
+        viewModelScope.launch {
+            preferencesRepository.preferences
+                .map { it.activeTracker }
+                .distinctUntilChanged()
+                .collect { tracker ->
+                    val changed = tracker != lastObservedTracker
+                    lastObservedTracker = tracker
+                    if (!changed) return@collect
+
+                    val current = _localState.value
+                    _localState.update {
+                        it.copy(
+                            searchResults = persistentListOf(),
+                            seasonalItems = persistentListOf(),
+                            hasSearchError = false,
+                            searchError = null,
+                            hasSeasonalError = false,
+                            seasonalError = null,
+                        )
+                    }
                     if (current.seasonalItems.isNotEmpty() || current.isLoadingSeasonal) {
                         loadSeasonalChart(current.seasonalYear, current.seasonalSeason)
                     }
@@ -294,6 +334,8 @@ class ExploreViewModel @Inject constructor(
                 seasonalYear = clampedYear,
                 seasonalSeason = normalizedSeason,
                 isLoadingSeasonal = true,
+                hasSeasonalError = false,
+                seasonalError = null,
             )
         }
         seasonalJob = viewModelScope.launch {
@@ -306,14 +348,18 @@ class ExploreViewModel @Inject constructor(
                             it.copy(
                                 seasonalItems = items.toImmutableList(),
                                 isLoadingSeasonal = false,
+                                hasSeasonalError = false,
+                                seasonalError = null,
                             )
                         }
                         itemActions.enrichMissingItems(items, MediaType.ANIME, uiState.value.enrichmentsMap)
                     }
-                    .onFailure {
+                    .onFailure { err ->
                         _localState.update {
                             it.copy(
                                 isLoadingSeasonal = false,
+                                hasSeasonalError = true,
+                                seasonalError = err.message?.takeIf { msg -> msg.isNotBlank() },
                             )
                         }
                     }

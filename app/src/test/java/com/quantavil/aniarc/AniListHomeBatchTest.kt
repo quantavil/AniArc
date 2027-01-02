@@ -2,9 +2,7 @@ package com.quantavil.aniarc
 
 import com.quantavil.aniarc.core.domain.model.HomeCatalogKey
 import com.quantavil.aniarc.core.domain.model.MediaType
-import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.network.anilist.AniListGraphQlClient
-import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
@@ -13,7 +11,6 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -22,27 +19,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AniListHomeBatchTest {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        explicitNulls = false
-    }
+    private val json = aniListTestJson
 
     private fun createClient(engine: MockEngine, allowNsfwProvider: suspend () -> Boolean = { true }): AniListGraphQlClient =
-        AniListGraphQlClient(
-            httpClient = HttpClient(engine),
-            rateLimiter = TokenBucketRateLimiter(
-                capacity = 50,
-                refillWindowMs = 60_000L,
-                clockMs = { 1_000L },
-                delayFn = {},
-            ),
-            json = json,
-            endpoint = "https://graphql.anilist.co",
-            clockMs = { 1_700_000_000_000L },
-            delayFn = {},
+        createAniListTestClient(
+            engine = engine,
             tokenProvider = { null },
-            onUnauthorized = {},
             allowNsfwProvider = allowNsfwProvider,
         )
 

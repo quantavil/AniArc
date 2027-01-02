@@ -39,7 +39,15 @@ data class AniListMediaDto(
 )
 
 @Serializable
-data class AniListCoverImageDto(val extraLarge: String? = null, val color: String? = null)
+data class AniListCoverImageDto(
+    val extraLarge: String? = null,
+    val large: String? = null,
+    val medium: String? = null,
+    val color: String? = null,
+)
+
+@Serializable
+data class AniListImageDto(val large: String? = null, val medium: String? = null)
 
 @Serializable
 data class AniListNextAiringDto(val episode: Int? = null, val airingAt: Long? = null)

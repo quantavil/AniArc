@@ -13,6 +13,7 @@ import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.repository.CachedHomeRail
 import com.quantavil.aniarc.core.domain.repository.HomeCatalogBatchResponse
 import kotlinx.serialization.encodeToString
+import timber.log.Timber
 
 internal object HomeFeedCacheStore {
     suspend fun persistBatch(
@@ -49,11 +50,17 @@ internal object HomeFeedCacheStore {
         val result = LinkedHashMap<HomeCatalogKey, CachedHomeRail>(rows.size)
 
         for (row in rows) {
-            val group = runCatching { HomeCatalogKey.valueOf(row.groupKey) }.getOrNull() ?: continue
+            val group = runCatching { HomeCatalogKey.valueOf(row.groupKey) }
+                .onFailure { Timber.w(it, "Unknown cached home groupKey: %s", row.groupKey) }
+                .getOrNull() ?: continue
             if (group == HomeCatalogKey.NEWS) {
                 val articles = row.payloadJson
                     ?.takeIf { it.isNotBlank() }
-                    ?.let { raw -> runCatching { roomJson.decodeFromString<List<NewsArticle>>(raw) }.getOrNull() }
+                    ?.let { raw ->
+                        runCatching { roomJson.decodeFromString<List<NewsArticle>>(raw) }
+                            .onFailure { Timber.w(it, "Failed to decode cached NEWS payload") }
+                            .getOrNull()
+                    }
                     .orEmpty()
                 result[group] = CachedHomeRail(newsItems = articles, updatedAtEpochMs = row.updatedAtEpochMs)
             } else {
@@ -108,12 +115,16 @@ internal object HomeFeedCacheStore {
 
     private fun decodeOrderedHomeRefs(raw: String): List<Pair<String, MediaType>> {
         if (raw.isBlank()) return emptyList()
-        val entries = runCatching { roomJson.decodeFromString<List<String>>(raw) }.getOrNull() ?: return emptyList()
+        val entries = runCatching { roomJson.decodeFromString<List<String>>(raw) }
+            .onFailure { Timber.w(it, "Failed to decode cached home refs") }
+            .getOrNull() ?: return emptyList()
         return entries.mapNotNull { token ->
             val sep = token.lastIndexOf('|')
             if (sep <= 0 || sep >= token.lastIndex) return@mapNotNull null
             val key = token.substring(0, sep)
-            val mediaType = runCatching { MediaType.valueOf(token.substring(sep + 1)) }.getOrNull()
+            val mediaType = runCatching { MediaType.valueOf(token.substring(sep + 1)) }
+                .onFailure { Timber.w(it, "Unknown MediaType in cached home ref: %s", token) }
+                .getOrNull()
                 ?: return@mapNotNull null
             key to mediaType
         }

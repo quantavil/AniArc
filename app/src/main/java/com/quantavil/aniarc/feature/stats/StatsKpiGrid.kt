@@ -43,7 +43,7 @@ internal fun StatsKpiGrid(
     stats: StatsSnapshot,
     totalTitles: Int,
     modifier: Modifier = Modifier,
-    providerLabel: String = "MAL",
+    providerLabel: String,
 ) {
     val completed = stats.statusCounts[ListStatus.COMPLETED] ?: 0
     val completedPct = if (totalTitles > 0) ((completed * 100f) / totalTitles).roundToInt() else 0

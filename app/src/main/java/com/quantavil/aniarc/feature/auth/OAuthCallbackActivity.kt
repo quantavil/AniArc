@@ -54,11 +54,15 @@ class OAuthCallbackActivity : ComponentActivity() {
         else -> false
     }
 
-    private fun isMalCallback(uri: Uri): Boolean = uri.scheme == MalAuthManager.REDIRECT_SCHEME &&
+    private fun isMalCallback(uri: Uri): Boolean = hasValidCallbackAuthority(uri) &&
+        uri.scheme == MalAuthManager.REDIRECT_SCHEME &&
         uri.host == MalAuthManager.REDIRECT_HOST &&
         uri.path == MalAuthManager.REDIRECT_PATH
 
-    private fun isAniListCallback(uri: Uri): Boolean = uri.scheme == AniListAuthManager.REDIRECT_SCHEME &&
+    private fun isAniListCallback(uri: Uri): Boolean = hasValidCallbackAuthority(uri) &&
+        uri.scheme == AniListAuthManager.REDIRECT_SCHEME &&
         uri.host == AniListAuthManager.REDIRECT_HOST &&
         uri.path == AniListAuthManager.REDIRECT_PATH
+
+    private fun hasValidCallbackAuthority(uri: Uri): Boolean = uri.port == -1 && uri.userInfo == null
 }

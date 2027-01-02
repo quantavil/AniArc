@@ -229,6 +229,7 @@ data class UserEntryEntity(
             retryCount = entry.retryCount,
             lastSyncError = entry.lastSyncError,
             syncGenerationId = syncGenerationId,
+            // Persistence-only flag managed exclusively by UserEntryDao sync failure/delete/retry queries.
             failedDelete = false,
         )
     }

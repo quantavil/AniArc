@@ -83,8 +83,10 @@ class DetailSupplementalLoader @Inject constructor(
         dubJob?.cancel()
         dubJob = scope.launch {
             var retryDelayMs = DUB_RETRY_INITIAL_MS
+            var attempts = 0
             var ready = false
-            while (isActive && !ready) {
+            while (isActive && !ready && attempts < MAX_DUB_RETRY_ATTEMPTS) {
+                attempts += 1
                 runCatchingNonCancel {
                     dubRepository.ensureLoaded(
                         language = language,
@@ -95,7 +97,7 @@ class DetailSupplementalLoader @Inject constructor(
                 }
                 val index = dubRepository.observeDubIndex().first()
                 ready = index.loaded && index.language == language && index.confidence == confidence
-                if (!ready) {
+                if (!ready && attempts < MAX_DUB_RETRY_ATTEMPTS) {
                     delay(retryDelayMs)
                     retryDelayMs = (retryDelayMs * 2L).coerceAtMost(DUB_RETRY_MAX_MS)
                 }
@@ -501,5 +503,6 @@ class DetailSupplementalLoader @Inject constructor(
         const val WAVE_DELAY_MS = 120L
         const val DUB_RETRY_INITIAL_MS = 5_000L
         const val DUB_RETRY_MAX_MS = 60_000L
+        const val MAX_DUB_RETRY_ATTEMPTS = 5
     }
 }

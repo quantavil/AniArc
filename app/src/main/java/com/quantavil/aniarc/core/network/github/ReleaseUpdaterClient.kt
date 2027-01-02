@@ -27,7 +27,10 @@ data class ReleaseInfo(
     val apkDownloadUrl: String?,
     val apkSizeBytes: Long?,
     val apkSha256: String? = null,
-)
+) {
+    val isDirectlyInstallable: Boolean
+        get() = apkDownloadUrl != null && apkSha256 != null
+}
 
 @Serializable
 private data class GitHubReleaseDto(
@@ -78,16 +81,18 @@ class ReleaseUpdaterClient internal constructor(private val httpClient: HttpClie
                 asset.contentType == APK_CONTENT_TYPE ||
                     asset.name.endsWith(".apk", ignoreCase = true)
             }
+            val apkSha256 = apkAsset?.digest
+                ?.removePrefix("sha256:")
+                ?.takeIf { SHA256_HEX_REGEX.matches(it) }
             ReleaseInfo(
                 tagName = dto.tagName,
                 name = dto.name?.takeIf { it.isNotBlank() } ?: dto.tagName,
                 body = dto.body.orEmpty(),
                 htmlUrl = dto.htmlUrl.takeIf { isAllowedReleasePageUrl(it, repo) }.orEmpty(),
-                apkDownloadUrl = apkAsset?.browserDownloadUrl?.takeIf { isAllowedReleaseAssetUrl(it, repo) },
+                apkDownloadUrl = apkAsset?.browserDownloadUrl
+                    ?.takeIf { apkSha256 != null && isAllowedReleaseAssetUrl(it, repo) },
                 apkSizeBytes = apkAsset?.size?.takeIf { it > 0L },
-                apkSha256 = apkAsset?.digest
-                    ?.removePrefix("sha256:")
-                    ?.takeIf { SHA256_HEX_REGEX.matches(it) },
+                apkSha256 = apkSha256,
             )
         }
     }
@@ -143,32 +148,65 @@ class ReleaseUpdaterClient internal constructor(private val httpClient: HttpClie
         private val MULTIPLE_BLANK_LINES_REGEX = Regex("\n{3,}")
 
         /**
-         * Compares two semver strings after stripping leading `v`/`V` prefixes and any
-         * pre-release or build metadata suffixes (such as `-debug` or `+build1`).
+         * Compares two semver strings after stripping leading `v`/`V` prefixes and build metadata
+         * (`+...`), respecting pre-release precedence (e.g. `1.2.0 < 1.2.1-alpha < 1.2.1`).
          */
         fun isNewerVersion(current: String, latest: String): Boolean {
-            val currentParts = parseVersionParts(current) ?: return false
-            val latestParts = parseVersionParts(latest) ?: return false
-            val maxLen = maxOf(currentParts.size, latestParts.size)
+            val currentParsed = parseSemver(current) ?: return false
+            val latestParsed = parseSemver(latest) ?: return false
+            val maxLen = maxOf(currentParsed.core.size, latestParsed.core.size)
             for (index in 0 until maxLen) {
-                val c = currentParts.getOrElse(index) { 0 }
-                val l = latestParts.getOrElse(index) { 0 }
+                val c = currentParsed.core.getOrElse(index) { 0 }
+                val l = latestParsed.core.getOrElse(index) { 0 }
                 if (l != c) return l > c
             }
-            return false
+            return comparePreRelease(currentParsed.preRelease, latestParsed.preRelease) < 0
         }
 
-        private fun parseVersionParts(raw: String): List<Int>? {
-            val cleaned = raw.trim()
+        private data class ParsedSemver(val core: List<Int>, val preRelease: List<String>?)
+
+        private fun parseSemver(raw: String): ParsedSemver? {
+            val withoutMeta = raw.trim()
                 .removePrefix("v")
                 .removePrefix("V")
-                .substringBefore('-')
                 .substringBefore('+')
                 .trim()
-            if (cleaned.isEmpty()) return null
-            val segments = cleaned.split('.')
-            val parsed = segments.map { it.toIntOrNull() ?: return null }
-            return if (parsed.isEmpty()) null else parsed
+            if (withoutMeta.isEmpty()) return null
+            val corePart = withoutMeta.substringBefore('-').trim()
+            if (corePart.isEmpty()) return null
+            val core = corePart.split('.').map { it.toIntOrNull() ?: return null }
+            if (core.isEmpty()) return null
+            val preRelease = if ('-' in withoutMeta) {
+                withoutMeta.substringAfter('-')
+                    .split('.')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+            return ParsedSemver(core = core, preRelease = preRelease)
+        }
+
+        private fun comparePreRelease(left: List<String>?, right: List<String>?): Int {
+            if (left == null && right == null) return 0
+            if (left == null) return 1
+            if (right == null) return -1
+            val minLen = minOf(left.size, right.size)
+            for (index in 0 until minLen) {
+                val l = left[index]
+                val r = right[index]
+                if (l == r) continue
+                val lNum = l.toIntOrNull()
+                val rNum = r.toIntOrNull()
+                return when {
+                    lNum != null && rNum != null -> lNum.compareTo(rNum)
+                    lNum != null -> -1
+                    rNum != null -> 1
+                    else -> l.compareTo(r)
+                }
+            }
+            return left.size.compareTo(right.size)
         }
     }
 }

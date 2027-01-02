@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -21,6 +22,7 @@ import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import dagger.assisted.Assisted
@@ -160,7 +162,7 @@ class AiringNotificationWorker @AssistedInject constructor(
                 }
                 lines.add("$title — $body")
 
-                val notificationId = notificationIdFor(item.media.mediaKey)
+                val notificationId = notificationIdFor(item.entry.provider, item.media.mediaKey)
                 val detailIntent = Intent(applicationContext, AiringNotificationActivity::class.java).apply {
                     putExtra(EXTRA_MAL_ID, item.media.malId)
                     putExtra(EXTRA_MEDIA_KEY, item.media.mediaKey)
@@ -182,6 +184,7 @@ class AiringNotificationWorker @AssistedInject constructor(
                     .setAutoCancel(true)
                     .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .addExtras(Bundle().apply { putString(EXTRA_PROVIDER, item.entry.provider.name) })
                     .setContentIntent(itemContentIntent)
                     .build()
 
@@ -231,7 +234,7 @@ class AiringNotificationWorker @AssistedInject constructor(
     private fun alertKey(item: LibraryItem): String {
         val ep = item.enrichment?.nextEpisodeNumber ?: 0
         val airingAt = item.enrichment?.nextAiringAtEpochSec ?: 0L
-        return "${item.media.mediaKey}:$ep:$airingAt"
+        return "${item.entry.provider.name}:${item.media.mediaKey}:$ep:$airingAt"
     }
 
     private fun formatCountdown(minutesUntil: Long): String = if (minutesUntil < 60L) {
@@ -248,6 +251,7 @@ class AiringNotificationWorker @AssistedInject constructor(
         const val EXTRA_MEDIA_KEY = "com.quantavil.aniarc.extra.MEDIA_KEY"
         const val EXTRA_ANILIST_ID = "com.quantavil.aniarc.extra.ANILIST_ID"
         const val EXTRA_MEDIA_TYPE = "com.quantavil.aniarc.extra.MEDIA_TYPE"
+        const val EXTRA_PROVIDER = "com.quantavil.aniarc.extra.PROVIDER"
         private const val GROUP_KEY = "com.quantavil.aniarc.AIRING"
         private const val SUMMARY_NOTIFICATION_ID = 900_001
         private const val EIGHT_HOURS_SECONDS = 8L * 60L * 60L
@@ -260,6 +264,31 @@ class AiringNotificationWorker @AssistedInject constructor(
         fun clearAlertState(context: Context) {
             context.getSharedPreferences(ALERT_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
         }
+
+        fun clearAlertState(context: Context, provider: TrackerProvider) {
+            val prefs = context.getSharedPreferences(ALERT_PREFS_NAME, Context.MODE_PRIVATE)
+            val prefix = "${provider.name}:"
+            val existing = prefs.getStringSet(KEY_NOTIFIED_ALERTS, emptySet()).orEmpty()
+            val remaining = existing.filterNot { it.startsWith(prefix) }.toSet()
+            prefs.edit { putStringSet(KEY_NOTIFIED_ALERTS, remaining) }
+
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            val active = manager.activeNotifications.filter { it.notification.channelId == CHANNEL_ID }
+            for (sbn in active) {
+                if (sbn.id == SUMMARY_NOTIFICATION_ID) continue
+                if (sbn.notification.extras?.getString(EXTRA_PROVIDER) == provider.name) {
+                    manager.cancel(sbn.id)
+                }
+            }
+            val remainingActive = manager.activeNotifications.filter {
+                it.notification.channelId == CHANNEL_ID && it.id != SUMMARY_NOTIFICATION_ID
+            }
+            if (remainingActive.isEmpty()) {
+                manager.cancel(SUMMARY_NOTIFICATION_ID)
+            }
+        }
+
+        internal fun notificationIdFor(provider: TrackerProvider, mediaKey: String): Int = notificationIdFor("${provider.name}:$mediaKey")
 
         internal fun notificationIdFor(mediaKey: String): Int {
             val id = mediaKey.hashCode() and Int.MAX_VALUE

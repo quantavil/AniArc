@@ -154,15 +154,15 @@ class AuthViewModel @Inject constructor(
             return
         }
 
+        _uiState.update {
+            it.copy(
+                phase = AuthPhase.AWAITING_BROWSER,
+                errorMessageRes = null,
+                canRetryInitialSync = false,
+                lastAttemptedProvider = TrackerProvider.MAL,
+            )
+        }
         viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    phase = AuthPhase.AWAITING_BROWSER,
-                    errorMessageRes = null,
-                    canRetryInitialSync = false,
-                    lastAttemptedProvider = TrackerProvider.MAL,
-                )
-            }
             val authUri = createAuthUriOrShowError(
                 missingClientIdRes = R.string.auth_error_missing_client_id,
                 fallbackErrorRes = R.string.auth_error_token_exchange,
@@ -192,15 +192,15 @@ class AuthViewModel @Inject constructor(
             return
         }
 
+        _uiState.update {
+            it.copy(
+                phase = AuthPhase.AWAITING_BROWSER,
+                errorMessageRes = null,
+                canRetryInitialSync = false,
+                lastAttemptedProvider = TrackerProvider.ANILIST,
+            )
+        }
         viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    phase = AuthPhase.AWAITING_BROWSER,
-                    errorMessageRes = null,
-                    canRetryInitialSync = false,
-                    lastAttemptedProvider = TrackerProvider.ANILIST,
-                )
-            }
             val authUri = createAuthUriOrShowError(
                 missingClientIdRes = R.string.auth_error_missing_anilist_client_id,
                 fallbackErrorRes = R.string.auth_error_anilist_sign_in,

@@ -61,6 +61,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.quantavil.aniarc.R
+import com.quantavil.aniarc.core.common.ReviewBodyBlock
+import com.quantavil.aniarc.core.common.parseReviewBodyBlocks
+import com.quantavil.aniarc.core.designsystem.components.FullscreenImageViewerDialog
 import com.quantavil.aniarc.core.designsystem.theme.AniArcShapeTokens
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.MediaItem
@@ -482,11 +485,52 @@ internal fun ReviewReaderSheet(
                             }
                         }
                     } else {
-                        SelectionContainer {
-                            Text(
-                                text = review.reviewText,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
+                        val bodyBlocks = remember(review.reviewText) { parseReviewBodyBlocks(review.reviewText) }
+                        val bodyImageUrls = remember(bodyBlocks) {
+                            bodyBlocks.filterIsInstance<ReviewBodyBlock.Image>().map { it.url }
+                        }
+                        var viewerImageIndex by remember(review.reviewText) { mutableStateOf<Int?>(null) }
+
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            bodyBlocks.forEach { block ->
+                                when (block) {
+                                    is ReviewBodyBlock.Paragraph -> SelectionContainer {
+                                        Text(
+                                            text = block.text,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+
+                                    is ReviewBodyBlock.Image -> {
+                                        val imageIdx = bodyImageUrls.indexOf(block.url).coerceAtLeast(0)
+                                        AsyncImage(
+                                            model = block.url,
+                                            contentDescription = block.caption,
+                                            contentScale = ContentScale.FillWidth,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(AniArcShapeTokens.PosterCard)
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                                .clickable { viewerImageIndex = imageIdx },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        viewerImageIndex?.let { initialIndex ->
+                            FullscreenImageViewerDialog(
+                                imageUrls = bodyImageUrls,
+                                initialIndex = initialIndex,
+                                closeContentDescription = stringResource(R.string.action_close),
+                                imageContentDescription = { index, total ->
+                                    stringResource(R.string.detail_gallery_image_cd, index + 1, total)
+                                },
+                                onDismiss = { viewerImageIndex = null },
                             )
                         }
                     }

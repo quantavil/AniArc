@@ -77,8 +77,9 @@ internal class MediaSyncEngine(
 
                 EntryDrainOutcome.Skipped, is EntryDrainOutcome.AuthRequired -> normalized
 
-                EntryDrainOutcome.DeadLettered -> normalized.copy(
+                is EntryDrainOutcome.DeadLettered -> normalized.copy(
                     retryCount = normalized.retryCount + 1,
+                    lastSyncError = outcome.error?.message?.take(MediaMergePolicy.MAX_SYNC_ERROR_LEN),
                     syncState = SyncState.SYNC_FAILED,
                 )
 
@@ -280,7 +281,7 @@ internal class MediaSyncEngine(
             pendingState = SyncState.PENDING_UPDATE,
             error = err,
         )
-        return if (deadLettered) EntryDrainOutcome.DeadLettered else EntryDrainOutcome.RetryableFailure(err)
+        return if (deadLettered) EntryDrainOutcome.DeadLettered(err) else EntryDrainOutcome.RetryableFailure(err)
     }
 
     private suspend fun persistSyncedPushResult(
@@ -366,7 +367,7 @@ internal class MediaSyncEngine(
             pendingState = SyncState.PENDING_DELETE,
             error = err,
         )
-        return if (deadLettered) EntryDrainOutcome.DeadLettered else EntryDrainOutcome.RetryableFailure(err)
+        return if (deadLettered) EntryDrainOutcome.DeadLettered(err) else EntryDrainOutcome.RetryableFailure(err)
     }
 
     private suspend fun reconcileRemoteLists(
@@ -520,7 +521,7 @@ internal class MediaSyncEngine(
         data object Succeeded : EntryDrainOutcome
         data class Updated(val entry: UserEntry) : EntryDrainOutcome
         data object Skipped : EntryDrainOutcome
-        data object DeadLettered : EntryDrainOutcome
+        data class DeadLettered(val error: Throwable?) : EntryDrainOutcome
         data class RetryableFailure(val error: Throwable?) : EntryDrainOutcome
         data class AuthRequired(val error: AuthRequiredException) : EntryDrainOutcome
     }

@@ -14,6 +14,7 @@ import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
+import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.StudioRef
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
@@ -96,6 +97,7 @@ data class DetailUiState(
     val perTitleAccentEnabled: Boolean = true,
     val showDubBadge: Boolean = true,
     val activeTracker: TrackerProvider = TrackerProvider.MAL,
+    val anilistScoreFormat: ScoreFormat = ScoreFormat.POINT_10,
     val selectedTab: DetailTab = DetailTab.OVERVIEW,
     val dubStatus: DubStatus = DubStatus.UNKNOWN,
     // Reviews

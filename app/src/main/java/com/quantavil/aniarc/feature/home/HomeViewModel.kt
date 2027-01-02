@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -57,6 +58,7 @@ class HomeViewModel @Inject constructor(
     private val pendingAdds = mutableSetOf<Pair<String, MediaType>>()
     private var trailersPrefetched = false
     private var activeProviderJob: Job? = null
+    private var refreshJob: Job? = null
     private var trailerJob: Job? = null
     private var enrichmentJob: Job? = null
     private val trailerRequestSeq = AtomicLong(0L)
@@ -131,6 +133,7 @@ class HomeViewModel @Inject constructor(
     private fun restartForProvider(provider: TrackerProvider) {
         val gen = providerGeneration.incrementAndGet()
         activeProviderJob?.cancel()
+        refreshJob?.cancel()
         enrichmentJob?.cancel()
         trailerJob?.cancel()
         fetchedGroups.clear()
@@ -205,6 +208,7 @@ class HomeViewModel @Inject constructor(
             preferencesRepository.preferences
                 .map(::computeEnabledSections)
                 .distinctUntilChanged()
+                .drop(1)
                 .collect { enabledSections ->
                     if (providerGeneration.get() != gen) return@collect
                     val missingGroups = HomeCatalogLoader.requiredGroupsFor(enabledSections) -
@@ -233,7 +237,8 @@ class HomeViewModel @Inject constructor(
         }
         if (!acquired) return
         val gen = providerGeneration.get()
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             try {
                 runCatchingNonCancel {
                     val prefs = preferencesRepository.preferences.first()
@@ -264,7 +269,9 @@ class HomeViewModel @Inject constructor(
                     }
                 }
             } finally {
-                remoteState.update { it.copy(isRefreshing = false) }
+                if (providerGeneration.get() == gen) {
+                    remoteState.update { it.copy(isRefreshing = false) }
+                }
             }
         }
     }

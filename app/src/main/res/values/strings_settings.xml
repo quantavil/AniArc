@@ -21,7 +21,7 @@
     <string name="settings_score_format_point_5">5-Star (4)</string>
     <string name="settings_score_format_point_3">3-Point Smiley</string>
 
-    <string name="settings_account_connected">Connected to MyAnimeList</string>
+    <string name="settings_account_connected">Connected to %1$s</string>
     <string name="settings_account_guest">Not signed in</string>
     <string name="settings_account_last_synced">Last synced %1$s</string>
     <string name="settings_account_never_synced">Not synced yet</string>
@@ -212,7 +212,7 @@
     <string name="about_license_load_error">Unable to load license text.</string>
 
     <string name="settings_sign_out_title">Sign out of AniArc?</string>
-    <string name="settings_sign_out_message">This clears your MyAnimeList session, cancels background sync jobs, and removes local user entries from this device.</string>
+    <string name="settings_sign_out_message">This clears your %1$s session, cancels background sync jobs, and removes local user entries from this device.</string>
     <string name="settings_sign_out_confirm">Sign Out</string>
 
     <string name="settings_msg_anilist_connected">Connected to AniList as %1$s</string>

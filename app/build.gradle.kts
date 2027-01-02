@@ -65,8 +65,8 @@ android {
         applicationId = "com.quantavil.aniarc"
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.3.0-beta.2"
+        versionCode = 7
+        versionName = "1.3.0-beta.3"
 
         buildConfigField("String", "MAL_CLIENT_ID", "\"$malClientId\"")
         buildConfigField("String", "MAL_REDIRECT_URI", "\"aniarc://auth/callback\"")
@@ -192,7 +192,6 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.ktor3)
 
-    implementation(libs.androidx.datastore)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.google.tink.android)
     implementation(libs.androidx.work.runtime.ktx)

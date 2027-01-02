@@ -86,6 +86,8 @@ interface MediaRepository {
         val malId = mediaKey.removePrefix("mal:").toIntOrNull() ?: 0
         return incrementProgress(malId, type)
     }
+    suspend fun incrementProgressByKey(mediaKey: String, type: MediaType, provider: TrackerProvider?): Result<ProgressUpdateResult> =
+        incrementProgressByKey(mediaKey, type)
     suspend fun restoreEntry(entry: UserEntry): Result<Unit>
     suspend fun saveEntry(entry: UserEntry): Result<UserEntry>
     suspend fun addToLibrary(media: MediaItem, status: ListStatus = ListStatus.PLANNING): Result<UserEntry>
@@ -97,6 +99,7 @@ interface MediaRepository {
     suspend fun upsertMediaItems(items: List<MediaItem>)
     suspend fun upsertEnrichments(enrichments: List<AiringEnrichment>)
     suspend fun getEntriesSnapshot(type: MediaType? = null): List<UserEntry>
+    suspend fun getAllEntriesSnapshot(): List<UserEntry> = getEntriesSnapshot(null)
     suspend fun getMediaSnapshot(entries: List<UserEntry>): List<MediaItem>
     suspend fun getEnrichmentsSnapshot(entries: List<UserEntry>): List<AiringEnrichment>
     suspend fun restoreBackupAtomic(
@@ -107,8 +110,7 @@ interface MediaRepository {
     ): Result<BackupRestoreSummary>
     suspend fun getMediaIdsNeedingEnrichment(type: MediaType, staleBeforeMs: Long, limit: Int = 50): List<Int>
     suspend fun getReleasingAnimeIdsNeedingAiring(staleBeforeMs: Long, limit: Int = 50): List<Int>
-    suspend fun cancelAndClearSession(clearAuthPrefs: suspend () -> Unit)
-    suspend fun clearProviderSession(provider: TrackerProvider, clearAuthPrefs: suspend () -> Unit) = cancelAndClearSession(clearAuthPrefs)
+    suspend fun clearProviderSession(provider: TrackerProvider, clearAuthPrefs: suspend () -> Unit)
     suspend fun syncWithTracker(): Result<Unit>
     suspend fun syncWithTracker(provider: TrackerProvider): Result<Unit> = syncWithTracker()
     suspend fun searchMedia(query: String, type: MediaType): Result<List<MediaItem>>

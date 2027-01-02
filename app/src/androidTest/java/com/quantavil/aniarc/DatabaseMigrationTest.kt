@@ -36,10 +36,87 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    fun migrate1To2_preservesExistingRowsAndInitializesNewColumns() {
+        migrationTestHelper.createDatabase(TEST_DB_NAME, 1).apply {
+            seedVersion1Data(this)
+            close()
+        }
+
+        val db = migrationTestHelper.runMigrationsAndValidate(TEST_DB_NAME, 2, true, AppDatabase.MIGRATION_1_2)
+        try {
+            db.query("SELECT memberCount FROM media_items WHERE malId = 52991").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertTrue(cursor.isNull(0))
+            }
+            db.query(
+                "SELECT mutationVersion, retryCount, lastSyncError, syncGenerationId FROM user_entries WHERE malId = 52991",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0L, cursor.getLong(0))
+                assertEquals(0, cursor.getInt(1))
+                assertNull(cursor.getString(2))
+                assertEquals(0L, cursor.getLong(3))
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun migrate1To6_validatesFullChainAgainstSchemaAndPreservesData() {
+        migrationTestHelper.createDatabase(TEST_DB_NAME, 1).apply {
+            seedVersion1Data(this)
+            close()
+        }
+
+        val db = migrationTestHelper.runMigrationsAndValidate(
+            TEST_DB_NAME,
+            6,
+            true,
+            AppDatabase.MIGRATION_1_2,
+            AppDatabase.MIGRATION_2_3,
+            AppDatabase.MIGRATION_3_4,
+            AppDatabase.MIGRATION_4_5,
+            AppDatabase.MIGRATION_5_6,
+        )
+        try {
+            db.query("SELECT mediaKey, memberCount FROM media_items WHERE malId = 52991").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("mal:52991", cursor.getString(0))
+                assertTrue(cursor.isNull(1))
+            }
+            db.query("SELECT mediaKey, provider, scoreRaw, failedDelete FROM user_entries WHERE malId = 52991").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("mal:52991", cursor.getString(0))
+                assertEquals("MAL", cursor.getString(1))
+                assertEquals(100.0, cursor.getDouble(2), 0.001)
+                assertEquals(0, cursor.getInt(3))
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun migrate3To4_backfillsMediaKeysProviderScoreRawAndPreservesData() = runTest {
         migrationTestHelper.createDatabase(TEST_DB_NAME, 3).apply {
             seedVersion3Data(this)
             close()
+        }
+
+        val validatedDb = migrationTestHelper.runMigrationsAndValidate(
+            TEST_DB_NAME,
+            4,
+            true,
+            AppDatabase.MIGRATION_3_4,
+        )
+        try {
+            assertMediaItemsMigrated(validatedDb)
+            assertUserEntriesMigrated(validatedDb)
+            assertAiringEnrichmentMigrated(validatedDb)
+            assertMediaRelationsMigrated(validatedDb)
+        } finally {
+            validatedDb.close()
         }
 
         val migratedRoomDb = Room.databaseBuilder(
@@ -52,14 +129,7 @@ class DatabaseMigrationTest {
             .build()
 
         try {
-            val sqlDb = migratedRoomDb.openHelper.writableDatabase
-
-            assertMediaItemsMigrated(sqlDb)
-            assertUserEntriesMigrated(sqlDb)
-            assertAiringEnrichmentMigrated(sqlDb)
-            assertMediaRelationsMigrated(sqlDb)
-
-            // Verify Room v4 DAOs read migrated rows cleanly.
+            // Verify Room DAOs read migrated rows cleanly.
             val animeItem = checkNotNull(migratedRoomDb.mediaDao().getByKey("mal:42", MediaType.ANIME))
             assertEquals(42, animeItem.malId)
             assertEquals("Test Anime", animeItem.titleRomaji)
@@ -103,6 +173,14 @@ class DatabaseMigrationTest {
             close()
         }
 
+        val validatedDb = migrationTestHelper.runMigrationsAndValidate(
+            TEST_DB_NAME,
+            6,
+            true,
+            AppDatabase.MIGRATION_5_6,
+        )
+        validatedDb.close()
+
         val migratedRoomDb = Room.databaseBuilder(
             context,
             AppDatabase::class.java,
@@ -132,6 +210,35 @@ class DatabaseMigrationTest {
         } finally {
             migratedRoomDb.close()
         }
+    }
+
+    private fun seedVersion1Data(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            INSERT INTO media_items (
+                malId, anilistId, mediaType, titleRomaji, titleEnglish, titleNative,
+                posterUrl, format, airingStatus, totalUnits, totalVolumes, averageDurationMin,
+                meanScore, rank, popularity, releaseYear, season, studiosOrAuthorsJson,
+                genresJson, synopsis, updatedAtEpochMs
+            ) VALUES (
+                52991, NULL, 'ANIME', 'Sousou no Frieren', 'Frieren', NULL,
+                NULL, 'tv', 'finished_airing', 28, NULL, 24,
+                9.3, 1, 100, 2023, 'fall', '["Madhouse"]',
+                '["Adventure"]', 'Test', 1000
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT INTO user_entries (
+                malId, mediaType, status, progress, volumesProgress, score, scoreRaw,
+                repeatCount, startDate, finishDate, notes, isFavorite, updatedAtEpochMs, syncState
+            ) VALUES (
+                52991, 'ANIME', 'CURRENT', 12, 0, 10, NULL,
+                0, NULL, NULL, NULL, 0, 2000, 'SYNCED'
+            )
+            """.trimIndent(),
+        )
     }
 
     private fun seedVersion3Data(db: SupportSQLiteDatabase) {

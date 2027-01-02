@@ -29,5 +29,5 @@ class DatabaseConverters {
     fun fromTrackerProvider(value: TrackerProvider): String = value.name
 
     @TypeConverter
-    fun toTrackerProvider(value: String): TrackerProvider = runCatching { TrackerProvider.valueOf(value) }.getOrDefault(TrackerProvider.MAL)
+    fun toTrackerProvider(value: String): TrackerProvider = TrackerProvider.valueOf(value)
 }

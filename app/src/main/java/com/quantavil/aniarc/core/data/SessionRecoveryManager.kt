@@ -69,6 +69,8 @@ class SessionRecoveryManager @Inject constructor(
         }
         if (!hasRemainingSignedInTracker) {
             clearLocalAlertState()
+        } else {
+            AiringNotificationWorker.clearAlertState(context, provider)
         }
         runCatchingNonCancel {
             mediaRepository.clearProviderSession(provider, clearAuth)

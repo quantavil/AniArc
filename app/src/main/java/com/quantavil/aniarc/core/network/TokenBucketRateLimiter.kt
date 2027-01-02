@@ -21,13 +21,28 @@ class TokenBucketRateLimiter(
     private val refillWindowMs: Long,
     private val clockMs: () -> Long,
     private val delayFn: suspend (Long) -> Unit,
+    private val monotonicClockMs: () -> Long,
 ) {
+    constructor(
+        capacity: Int,
+        refillWindowMs: Long,
+        clockMs: () -> Long,
+        delayFn: suspend (Long) -> Unit,
+    ) : this(
+        capacity = capacity,
+        refillWindowMs = refillWindowMs,
+        clockMs = clockMs,
+        delayFn = delayFn,
+        monotonicClockMs = clockMs,
+    )
+
     @Inject
     constructor() : this(
         capacity = DEFAULT_CAPACITY,
         refillWindowMs = DEFAULT_REFILL_WINDOW_MS,
         clockMs = { System.currentTimeMillis() },
         delayFn = { ms -> delay(ms) },
+        monotonicClockMs = { System.nanoTime() / NANOS_PER_MS },
     )
 
     init {
@@ -38,8 +53,8 @@ class TokenBucketRateLimiter(
     private val mutex = Mutex()
     private val refillRatePerMs: Double = capacity.toDouble() / refillWindowMs.toDouble()
     private var availableTokens: Double = capacity.toDouble()
-    private var lastRefillMs: Long = clockMs()
-    private var retryAfterUntilMs: Long = 0L
+    private var lastRefillMs: Long = monotonicClockMs()
+    private var retryAfterUntilMs: Long = Long.MIN_VALUE
 
     private var limit: Int = DEFAULT_SERVER_LIMIT
     private var remaining: Int = DEFAULT_SERVER_LIMIT
@@ -53,24 +68,29 @@ class TokenBucketRateLimiter(
     suspend fun acquire() {
         while (true) {
             val waitMs = mutex.withLock {
-                computeWaitOrConsumeLocked(clockMs())
+                computeWaitOrConsumeLocked(
+                    monoNowMs = monotonicClockMs(),
+                    wallNowMs = clockMs(),
+                )
             }
             if (waitMs <= 0L) return
             delayFn(waitMs)
         }
     }
 
-    private fun computeWaitOrConsumeLocked(now: Long): Long {
-        refillLocked(now)
-        resetWindowIfElapsedLocked(now)
+    private fun computeWaitOrConsumeLocked(monoNowMs: Long, wallNowMs: Long): Long {
+        refillLocked(monoNowMs)
+        resetWindowIfElapsedLocked(wallNowMs)
 
-        if (now < retryAfterUntilMs) return retryAfterUntilMs - now
+        if (retryAfterUntilMs != Long.MIN_VALUE && monoNowMs < retryAfterUntilMs) {
+            return retryAfterUntilMs - monoNowMs
+        }
 
-        adaptiveWaitMsLocked(now)?.let { return it }
+        adaptiveWaitMsLocked(monoNowMs = monoNowMs, wallNowMs = wallNowMs)?.let { return it }
 
         if (availableTokens >= 1.0) {
             availableTokens -= 1.0
-            lastDispatchedMs = now
+            lastDispatchedMs = monoNowMs
             return 0L
         }
 
@@ -78,32 +98,32 @@ class TokenBucketRateLimiter(
         return ceil(deficit / refillRatePerMs).toLong().coerceAtLeast(1L)
     }
 
-    private fun resetWindowIfElapsedLocked(now: Long) {
-        if (resetAtEpochMs > 0L && now >= resetAtEpochMs) {
+    private fun resetWindowIfElapsedLocked(wallNowMs: Long) {
+        if (resetAtEpochMs > 0L && wallNowMs >= resetAtEpochMs) {
             remaining = limit
             resetAtEpochMs = 0L
         }
     }
 
-    private fun adaptiveWaitMsLocked(now: Long): Long? {
+    private fun adaptiveWaitMsLocked(monoNowMs: Long, wallNowMs: Long): Long? {
         if (remaining <= CRITICAL_REMAINING_THRESHOLD) {
-            if (resetAtEpochMs > now) {
-                return (resetAtEpochMs - now).coerceIn(CRITICAL_WAIT_MIN_MS, CRITICAL_WAIT_MAX_MS)
+            if (resetAtEpochMs > wallNowMs) {
+                return (resetAtEpochMs - wallNowMs).coerceIn(CRITICAL_WAIT_MIN_MS, CRITICAL_WAIT_MAX_MS)
             }
-            spacingRemainingMsLocked(now, CRITICAL_WAIT_FALLBACK_MS)?.let { return it }
+            spacingRemainingMsLocked(monoNowMs, CRITICAL_WAIT_FALLBACK_MS)?.let { return it }
         }
         val minSpacingMs = when {
             limit <= DEGRADED_LIMIT_THRESHOLD -> DEGRADED_SPACING_MS
             remaining <= LOW_REMAINING_THRESHOLD -> LOW_REMAINING_SPACING_MS
             else -> 0L
         }
-        return if (minSpacingMs > 0L) spacingRemainingMsLocked(now, minSpacingMs) else null
+        return if (minSpacingMs > 0L) spacingRemainingMsLocked(monoNowMs, minSpacingMs) else null
     }
 
-    private fun spacingRemainingMsLocked(now: Long, minSpacingMs: Long): Long? {
+    private fun spacingRemainingMsLocked(monoNowMs: Long, minSpacingMs: Long): Long? {
         if (lastDispatchedMs == NO_DISPATCH_MS) return null
         val nextAllowed = lastDispatchedMs + minSpacingMs
-        return if (now < nextAllowed) nextAllowed - now else null
+        return if (monoNowMs < nextAllowed) nextAllowed - monoNowMs else null
     }
 
     /**
@@ -113,7 +133,7 @@ class TokenBucketRateLimiter(
     suspend fun recordRetryAfter(delayMs: Long) {
         if (delayMs <= 0L) return
         mutex.withLock {
-            recordRetryAfterLocked(nowMs = clockMs(), delayMs = delayMs)
+            recordRetryAfterLocked(monoNowMs = monotonicClockMs(), delayMs = delayMs)
         }
     }
 
@@ -135,33 +155,37 @@ class TokenBucketRateLimiter(
                 remaining = parsed
             }
             resetEpochHeader?.trim()?.toLongOrNull()?.takeIf { it > 0L }?.let { epochSec ->
-                resetAtEpochMs = epochSec * 1_000L
+                val maxEpochSec = Long.MAX_VALUE / 1_000L
+                resetAtEpochMs = epochSec.coerceAtMost(maxEpochSec) * 1_000L
             }
 
             if (statusCode == HTTP_TOO_MANY_REQUESTS) {
                 remaining = 0
-                val retryAfterSec = retryAfterHeader?.trim()?.toLongOrNull()
-                    ?.takeIf { it > 0L }
-                    ?.coerceIn(MIN_RETRY_AFTER_SEC, MAX_RETRY_AFTER_SEC)
-                    ?: DEFAULT_RETRY_AFTER_SEC
-                recordRetryAfterLocked(nowMs = clockMs(), delayMs = retryAfterSec * 1_000L)
+                val wallNowMs = clockMs()
+                val delayMs = RetryAfterParser.parseMs(
+                    headerValue = retryAfterHeader,
+                    nowMs = wallNowMs,
+                    maxMs = MAX_RETRY_AFTER_SEC * 1_000L,
+                    minimumMs = MIN_RETRY_AFTER_SEC * 1_000L,
+                ) ?: (DEFAULT_RETRY_AFTER_SEC * 1_000L)
+                recordRetryAfterLocked(monoNowMs = monotonicClockMs(), delayMs = delayMs)
             }
         }
     }
 
-    private fun recordRetryAfterLocked(nowMs: Long, delayMs: Long) {
-        val penaltyUntil = nowMs + delayMs
-        if (penaltyUntil > retryAfterUntilMs) {
+    private fun recordRetryAfterLocked(monoNowMs: Long, delayMs: Long) {
+        val penaltyUntil = monoNowMs + delayMs
+        if (retryAfterUntilMs == Long.MIN_VALUE || penaltyUntil > retryAfterUntilMs) {
             retryAfterUntilMs = penaltyUntil
         }
     }
 
-    private fun refillLocked(nowMs: Long) {
-        val elapsedMs = nowMs - lastRefillMs
+    private fun refillLocked(monoNowMs: Long) {
+        val elapsedMs = monoNowMs - lastRefillMs
         if (elapsedMs > 0L) {
             availableTokens = (availableTokens + elapsedMs * refillRatePerMs)
                 .coerceAtMost(capacity.toDouble())
-            lastRefillMs = nowMs
+            lastRefillMs = monoNowMs
         }
     }
 
@@ -184,5 +208,6 @@ class TokenBucketRateLimiter(
 
         private const val HTTP_TOO_MANY_REQUESTS = 429
         private const val NO_DISPATCH_MS = Long.MIN_VALUE
+        private const val NANOS_PER_MS = 1_000_000L
     }
 }

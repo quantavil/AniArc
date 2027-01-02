@@ -12,6 +12,8 @@ object RetryAfterParser {
         val raw = headerValue?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val seconds = raw.toLongOrNull()
         if (seconds != null) {
+            val maxSeconds = maxMs / 1_000L
+            if (seconds >= maxSeconds) return maxMs
             return (seconds.coerceAtLeast(0L) * 1_000L).coerceIn(minimumMs, maxMs)
         }
         val parsedAtMs = runCatching {

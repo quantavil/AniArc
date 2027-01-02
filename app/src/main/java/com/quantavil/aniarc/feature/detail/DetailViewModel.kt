@@ -14,6 +14,7 @@ import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
@@ -58,6 +59,7 @@ class DetailViewModel @Inject constructor(
                 perTitleAccentEnabled = prefs?.perTitleAccent ?: true,
                 showDubBadge = prefs?.showDubBadge ?: true,
                 activeTracker = prefs?.activeTracker ?: TrackerProvider.MAL,
+                anilistScoreFormat = prefs?.anilistScoreFormat ?: ScoreFormat.POINT_10,
             )
         },
     )
@@ -95,6 +97,7 @@ class DetailViewModel @Inject constructor(
                 perTitleAccentEnabled = it.perTitleAccentEnabled,
                 showDubBadge = it.showDubBadge,
                 activeTracker = it.activeTracker,
+                anilistScoreFormat = it.anilistScoreFormat,
             )
         }
 
@@ -107,6 +110,7 @@ class DetailViewModel @Inject constructor(
                             perTitleAccentEnabled = prefs.perTitleAccent,
                             showDubBadge = prefs.showDubBadge,
                             activeTracker = prefs.activeTracker,
+                            anilistScoreFormat = prefs.anilistScoreFormat,
                         )
                     }
                     if (!hasStartedInitialSupplemental) {

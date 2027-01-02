@@ -340,6 +340,9 @@ interface UserEntryDao {
     @Query("SELECT * FROM user_entries WHERE provider = :provider AND syncState != 'PENDING_DELETE' ORDER BY updatedAtEpochMs DESC")
     suspend fun getVisibleAllSnapshot(provider: TrackerProvider): List<UserEntryEntity>
 
+    @Query("SELECT * FROM user_entries WHERE syncState != 'PENDING_DELETE' ORDER BY updatedAtEpochMs DESC")
+    suspend fun getVisibleAllProvidersSnapshot(): List<UserEntryEntity>
+
     @Query(
         """
         SELECT * FROM user_entries

@@ -186,7 +186,7 @@ internal data class BackupMediaDto(
         genres = genres,
         synopsis = synopsis,
         updatedAtEpochMs = updatedAtEpochMs,
-        mediaKey = mediaKey?.takeIf { it.isNotBlank() } ?: defaultMediaKey(malId, anilistId),
+        mediaKey = mediaKey?.takeIf { it.isNotBlank() } ?: defaultMediaKey(malId, null),
     )
 
     companion object {
@@ -241,7 +241,7 @@ internal data class BackupEnrichmentDto(
         nextEpisodeNumber = nextEpisodeNumber,
         nextAiringAtEpochSec = nextAiringAtEpochSec,
         fetchedAtEpochMs = fetchedAtEpochMs,
-        mediaKey = mediaKey?.takeIf { it.isNotBlank() } ?: defaultMediaKey(malId, anilistId),
+        mediaKey = mediaKey?.takeIf { it.isNotBlank() } ?: defaultMediaKey(malId, null),
     )
 
     companion object {
@@ -281,7 +281,6 @@ internal data class BackupEntryDto(
     val isRepeating: Boolean = false,
     val isPrivate: Boolean = false,
     val mediaKey: String? = null,
-    val anilistId: Int? = null,
 ) {
     fun toDomain(): UserEntry = UserEntry(
         malId = malId,
@@ -302,7 +301,7 @@ internal data class BackupEntryDto(
         remoteEntryId = remoteEntryId,
         isRepeating = isRepeating,
         isPrivate = isPrivate,
-        mediaKey = mediaKey?.takeIf { it.isNotBlank() } ?: defaultMediaKey(malId, anilistId),
+        mediaKey = mediaKey?.takeIf { it.isNotBlank() } ?: defaultMediaKey(malId, null),
     )
 
     companion object {

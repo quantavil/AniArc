@@ -136,15 +136,21 @@ class PreferencesRepositoryImpl @Inject constructor(
                     raw = prefs[Keys.DUB_BADGE_CORNER],
                     fallback = BadgeCorner.BOTTOM_START,
                 ),
-                disabledHomeSections = prefs[Keys.DISABLED_HOME_SECTIONS]?.let { raw ->
-                    runCatching { json.decodeFromString<Set<String>>(raw) }.getOrDefault(AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS)
-                } ?: AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS,
-                homeSectionOrder = prefs[Keys.HOME_SECTION_ORDER]?.let { raw ->
-                    runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
-                } ?: emptyList(),
-                recentSearches = prefs[Keys.RECENT_SEARCHES]?.let { raw ->
-                    runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
-                } ?: emptyList(),
+                disabledHomeSections = decodePrefsJson(
+                    raw = prefs[Keys.DISABLED_HOME_SECTIONS],
+                    keyName = "disabled_home_sections",
+                    fallback = AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS,
+                ),
+                homeSectionOrder = decodePrefsJson(
+                    raw = prefs[Keys.HOME_SECTION_ORDER],
+                    keyName = "home_section_order",
+                    fallback = emptyList(),
+                ),
+                recentSearches = decodePrefsJson(
+                    raw = prefs[Keys.RECENT_SEARCHES],
+                    keyName = "recent_searches",
+                    fallback = emptyList(),
+                ),
                 isSignedIn = prefs[Keys.IS_SIGNED_IN] ?: false,
                 isGuestMode = prefs[Keys.IS_GUEST_MODE] ?: false,
                 username = prefs[Keys.USERNAME],
@@ -269,9 +275,11 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setHomeSectionEnabled(section: HomeSection, enabled: Boolean) {
         context.aniArcPrefsDataStore.edit { prefs ->
-            val current = prefs[Keys.DISABLED_HOME_SECTIONS]?.let { raw ->
-                runCatching { json.decodeFromString<Set<String>>(raw) }.getOrDefault(AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS)
-            } ?: AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS
+            val current = decodePrefsJson(
+                raw = prefs[Keys.DISABLED_HOME_SECTIONS],
+                keyName = "disabled_home_sections",
+                fallback = AppPreferences.DEFAULT_DISABLED_HOME_SECTIONS,
+            )
             val updated = if (enabled) current - section.name else current + section.name
             prefs[Keys.DISABLED_HOME_SECTIONS] = json.encodeToString(updated)
         }
@@ -295,9 +303,11 @@ class PreferencesRepositoryImpl @Inject constructor(
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
         context.aniArcPrefsDataStore.edit { prefs ->
-            val current = prefs[Keys.RECENT_SEARCHES]?.let { raw ->
-                runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
-            } ?: emptyList()
+            val current = decodePrefsJson<List<String>>(
+                raw = prefs[Keys.RECENT_SEARCHES],
+                keyName = "recent_searches",
+                fallback = emptyList(),
+            )
             val updated = (listOf(trimmed) + current.filterNot { it.equals(trimmed, ignoreCase = true) }).take(8)
             prefs[Keys.RECENT_SEARCHES] = json.encodeToString(updated)
         }
@@ -305,9 +315,11 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun removeRecentSearch(query: String) {
         context.aniArcPrefsDataStore.edit { prefs ->
-            val current = prefs[Keys.RECENT_SEARCHES]?.let { raw ->
-                runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
-            } ?: emptyList()
+            val current = decodePrefsJson<List<String>>(
+                raw = prefs[Keys.RECENT_SEARCHES],
+                keyName = "recent_searches",
+                fallback = emptyList(),
+            )
             prefs[Keys.RECENT_SEARCHES] = json.encodeToString(current.filterNot { it == query })
         }
     }
@@ -413,7 +425,20 @@ class PreferencesRepositoryImpl @Inject constructor(
             it[Keys.ANILIST_SIGNED_IN] = false
             it.remove(Keys.ANILIST_USERNAME)
             it.remove(Keys.ANILIST_AVATAR_URL)
+            if (it[Keys.IS_SIGNED_IN] != true) {
+                it[Keys.IS_GUEST_MODE] = false
+                it.remove(Keys.LAST_ACTIVE_TAB)
+                it.remove(Keys.RECENT_SEARCHES)
+                it[Keys.LAST_SYNCED_MS] = 0L
+            }
         }
+    }
+
+    private inline fun <reified T> decodePrefsJson(raw: String?, keyName: String, fallback: T): T {
+        if (raw == null) return fallback
+        return runCatching { json.decodeFromString<T>(raw) }
+            .onFailure { Timber.w(it, "Failed to decode preference %s", keyName) }
+            .getOrDefault(fallback)
     }
 
     private fun parseBadgeCorner(raw: String?, fallback: BadgeCorner): BadgeCorner = raw

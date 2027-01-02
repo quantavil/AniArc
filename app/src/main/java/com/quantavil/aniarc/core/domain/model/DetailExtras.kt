@@ -79,10 +79,18 @@ data class MediaReview(
     val episodesWatched: Int?,
     val url: String?,
     val reactions: ReviewReactions = ReviewReactions(),
+    val anilistId: Int? = null,
 )
 
 @Immutable
-data class VoiceActorCredit(val malId: Int, val name: String, val imageUrl: String?, val language: String, val url: String? = null)
+data class VoiceActorCredit(
+    val malId: Int,
+    val name: String,
+    val imageUrl: String?,
+    val language: String,
+    val url: String? = null,
+    val anilistId: Int? = null,
+)
 
 @Immutable
 data class MediaCharacter(
@@ -93,6 +101,7 @@ data class MediaCharacter(
     val favorites: Int,
     val voiceActors: List<VoiceActorCredit> = emptyList(),
     val url: String? = null,
+    val anilistId: Int? = null,
 )
 
 @Immutable

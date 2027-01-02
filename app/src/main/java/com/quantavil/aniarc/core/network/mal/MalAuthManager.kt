@@ -180,7 +180,7 @@ class MalAuthManager internal constructor(
                 },
             )
             if (!response.status.isSuccess()) {
-                val body = runCatchingNonCancel { response.bodyAsText() }.getOrDefault("")
+                val body = runCatchingNonCancel { response.bodyAsText() }.getOrDefault("").take(MAX_ERROR_BODY_CHARS)
                 throw MalApiException(response.status.value, body.ifBlank { response.status.description })
             }
             val tokenDto: MalTokenResponse = response.body()
@@ -220,7 +220,7 @@ class MalAuthManager internal constructor(
                 },
             )
             if (!response.status.isSuccess()) {
-                val body = runCatchingNonCancel { response.bodyAsText() }.getOrDefault("")
+                val body = runCatchingNonCancel { response.bodyAsText() }.getOrDefault("").take(MAX_ERROR_BODY_CHARS)
                 val statusCode = response.status.value
                 val errorMsg = body.ifBlank { response.status.description }
                 val isTerminalAuthFailure = statusCode == 401 ||
@@ -304,5 +304,7 @@ class MalAuthManager internal constructor(
         )
 
         private fun encodeQuery(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("%7E", "~")
+
+        private const val MAX_ERROR_BODY_CHARS = 240
     }
 }

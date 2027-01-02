@@ -69,7 +69,6 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -87,7 +86,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.toShape
@@ -135,7 +133,6 @@ import com.quantavil.aniarc.core.domain.model.ThemeMode
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.shortName
-import com.quantavil.aniarc.core.network.github.ReleaseUpdaterClient
 import timber.log.Timber
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -244,7 +241,7 @@ fun SettingsScreen(
     }
     val accountStatusText = when {
         !prefs.hasAnySignedInTracker -> stringResource(R.string.settings_account_guest)
-        else -> stringResource(R.string.settings_account_connected)
+        else -> stringResource(R.string.settings_account_connected, prefs.activeTracker.displayName)
     }
 
     Scaffold(
@@ -729,183 +726,48 @@ fun SettingsScreen(
     }
 
     if (showNotificationRationale) {
-        AlertDialog(
-            onDismissRequest = { showNotificationRationale = false },
-            title = {
-                Text(
-                    text = stringResource(R.string.settings_airing_notifications_rationale_title),
-                    fontWeight = FontWeight.Black,
-                )
+        NotificationRationaleDialog(
+            onAllow = {
+                showNotificationRationale = false
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             },
-            text = { Text(stringResource(R.string.settings_airing_notifications_rationale_message)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showNotificationRationale = false
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_airing_notifications_allow),
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showNotificationRationale = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { showNotificationRationale = false },
         )
     }
 
     if (showNotificationDeniedDialog) {
-        AlertDialog(
-            onDismissRequest = { showNotificationDeniedDialog = false },
-            title = {
-                Text(
-                    text = stringResource(
-                        if (notificationPermissionBlocked) {
-                            R.string.settings_airing_notifications_blocked_title
-                        } else {
-                            R.string.settings_airing_notifications_denied_title
-                        },
-                    ),
-                    fontWeight = FontWeight.Black,
-                )
-            },
-            text = {
-                Text(
-                    stringResource(
-                        if (notificationPermissionBlocked) {
-                            R.string.settings_airing_notifications_blocked_message
-                        } else {
-                            R.string.settings_airing_notifications_denied_message
-                        },
-                    ),
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showNotificationDeniedDialog = false
-                        if (notificationPermissionBlocked) {
-                            context.openAppNotificationSettings()
-                        } else {
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    },
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (notificationPermissionBlocked) {
-                                R.string.settings_airing_notifications_open_settings
-                            } else {
-                                R.string.settings_airing_notifications_allow
-                            },
-                        ),
-                        fontWeight = FontWeight.Bold,
-                    )
+        NotificationDeniedDialog(
+            blocked = notificationPermissionBlocked,
+            onConfirm = {
+                showNotificationDeniedDialog = false
+                if (notificationPermissionBlocked) {
+                    context.openAppNotificationSettings()
+                } else {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showNotificationDeniedDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            },
+            onDismiss = { showNotificationDeniedDialog = false },
         )
     }
 
     if (uiState.showSignOutDialog) {
-        AlertDialog(
-            onDismissRequest = viewModel::dismissSignOutDialog,
-            title = { Text(stringResource(R.string.settings_sign_out_title), fontWeight = FontWeight.Black) },
-            text = { Text(stringResource(R.string.settings_sign_out_message)) },
-            confirmButton = {
-                Button(
-                    onClick = viewModel::confirmSignOut,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) {
-                    Text(stringResource(R.string.settings_sign_out_confirm), fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissSignOutDialog) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+        SignOutConfirmDialog(
+            providerDisplayName = prefs.activeTracker.displayName,
+            onConfirm = viewModel::confirmSignOut,
+            onDismiss = viewModel::dismissSignOutDialog,
         )
     }
 
     if (showReleaseDialog) {
-        val release = uiState.latestRelease
-        AlertDialog(
-            onDismissRequest = { showReleaseDialog = false },
-            title = {
-                Text(
-                    text = if (uiState.updateAvailable && release != null) {
-                        stringResource(R.string.settings_update_available_title, release.tagName)
-                    } else {
-                        stringResource(R.string.settings_up_to_date_title)
-                    },
-                    fontWeight = FontWeight.Black,
-                )
-            },
-            text = {
-                val releaseText = if (uiState.updateAvailable && release != null) {
-                    val notes = ReleaseUpdaterClient.formatReleaseBody(release.body).ifBlank { release.tagName }
-                    val digest = release.apkSha256
-                    if (digest != null) {
-                        val digestLabel = stringResource(R.string.settings_release_sha256, digest)
-                        "$notes\n\n$digestLabel"
-                    } else {
-                        notes
-                    }
-                } else {
-                    stringResource(R.string.settings_up_to_date_message, BuildConfig.VERSION_NAME)
-                }
-                Text(text = releaseText)
-            },
-            confirmButton = {
-                if (uiState.updateAvailable && release != null) {
-                    val targetUrl = release.apkDownloadUrl ?: release.htmlUrl
-                    Button(
-                        onClick = {
-                            showReleaseDialog = false
-                            if (isSafeGithubReleaseUrl(targetUrl)) {
-                                openUrlSafely(context, targetUrl)
-                            }
-                        },
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (release.apkDownloadUrl != null) {
-                                    R.string.settings_download_apk
-                                } else {
-                                    R.string.settings_open_release
-                                },
-                            ),
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                } else {
-                    TextButton(onClick = { showReleaseDialog = false }) {
-                        Text(stringResource(R.string.action_close))
-                    }
+        ReleaseUpdateDialog(
+            updateAvailable = uiState.updateAvailable,
+            release = uiState.latestRelease,
+            onOpenUrl = { targetUrl ->
+                if (isSafeGithubReleaseUrl(targetUrl)) {
+                    openUrlSafely(context, targetUrl)
                 }
             },
-            dismissButton = if (uiState.updateAvailable) {
-                {
-                    TextButton(onClick = { showReleaseDialog = false }) {
-                        Text(stringResource(R.string.action_close))
-                    }
-                }
-            } else {
-                null
-            },
+            onDismiss = { showReleaseDialog = false },
         )
     }
 }

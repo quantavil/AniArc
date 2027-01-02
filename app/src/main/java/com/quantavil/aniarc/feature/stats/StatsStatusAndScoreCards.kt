@@ -196,7 +196,7 @@ internal fun ScoreDistributionCard(
     selectedScore: Int?,
     onBarClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    providerLabel: String = "MAL",
+    providerLabel: String,
 ) {
     val totalRated = stats.scoreDistribution.values.sum()
     Surface(

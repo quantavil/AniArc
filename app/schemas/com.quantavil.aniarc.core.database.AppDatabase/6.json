@@ -1,0 +1,720 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 6,
+    "identityHash": "d0798d90b1bf197c1c169eb73baaac50",
+    "entities": [
+      {
+        "tableName": "media_items",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`mediaKey` TEXT NOT NULL, `malId` INTEGER, `anilistId` INTEGER, `mediaType` TEXT NOT NULL, `titleRomaji` TEXT NOT NULL, `titleEnglish` TEXT, `titleNative` TEXT, `posterUrl` TEXT, `format` TEXT NOT NULL, `airingStatus` TEXT NOT NULL, `totalUnits` INTEGER, `totalVolumes` INTEGER, `averageDurationMin` INTEGER, `meanScore` REAL, `rank` INTEGER, `popularity` INTEGER, `memberCount` INTEGER, `releaseYear` INTEGER, `season` TEXT, `studiosOrAuthorsJson` TEXT NOT NULL, `genresJson` TEXT NOT NULL, `synopsis` TEXT, `updatedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`mediaKey`, `mediaType`))",
+        "fields": [
+          {
+            "fieldPath": "mediaKey",
+            "columnName": "mediaKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "malId",
+            "columnName": "malId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "anilistId",
+            "columnName": "anilistId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "mediaType",
+            "columnName": "mediaType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titleRomaji",
+            "columnName": "titleRomaji",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titleEnglish",
+            "columnName": "titleEnglish",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "titleNative",
+            "columnName": "titleNative",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "posterUrl",
+            "columnName": "posterUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "format",
+            "columnName": "format",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "airingStatus",
+            "columnName": "airingStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "totalUnits",
+            "columnName": "totalUnits",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "totalVolumes",
+            "columnName": "totalVolumes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "averageDurationMin",
+            "columnName": "averageDurationMin",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "meanScore",
+            "columnName": "meanScore",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "rank",
+            "columnName": "rank",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "popularity",
+            "columnName": "popularity",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "memberCount",
+            "columnName": "memberCount",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "releaseYear",
+            "columnName": "releaseYear",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "season",
+            "columnName": "season",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "studiosOrAuthorsJson",
+            "columnName": "studiosOrAuthorsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "genresJson",
+            "columnName": "genresJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "synopsis",
+            "columnName": "synopsis",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedAtEpochMs",
+            "columnName": "updatedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "mediaKey",
+            "mediaType"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_media_items_mediaType_meanScore",
+            "unique": false,
+            "columnNames": [
+              "mediaType",
+              "meanScore"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_media_items_mediaType_meanScore` ON `${TABLE_NAME}` (`mediaType`, `meanScore`)"
+          },
+          {
+            "name": "index_media_items_mediaType_releaseYear",
+            "unique": false,
+            "columnNames": [
+              "mediaType",
+              "releaseYear"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_media_items_mediaType_releaseYear` ON `${TABLE_NAME}` (`mediaType`, `releaseYear`)"
+          },
+          {
+            "name": "index_media_items_mediaType_airingStatus",
+            "unique": false,
+            "columnNames": [
+              "mediaType",
+              "airingStatus"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_media_items_mediaType_airingStatus` ON `${TABLE_NAME}` (`mediaType`, `airingStatus`)"
+          },
+          {
+            "name": "index_media_items_malId_mediaType",
+            "unique": false,
+            "columnNames": [
+              "malId",
+              "mediaType"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_media_items_malId_mediaType` ON `${TABLE_NAME}` (`malId`, `mediaType`)"
+          },
+          {
+            "name": "index_media_items_anilistId_mediaType",
+            "unique": false,
+            "columnNames": [
+              "anilistId",
+              "mediaType"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_media_items_anilistId_mediaType` ON `${TABLE_NAME}` (`anilistId`, `mediaType`)"
+          }
+        ]
+      },
+      {
+        "tableName": "user_entries",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`mediaKey` TEXT NOT NULL, `malId` INTEGER, `mediaType` TEXT NOT NULL, `provider` TEXT NOT NULL, `remoteEntryId` TEXT, `status` TEXT NOT NULL, `progress` INTEGER NOT NULL, `volumesProgress` INTEGER NOT NULL, `score` INTEGER NOT NULL, `scoreRaw` REAL, `repeatCount` INTEGER NOT NULL, `isRepeating` INTEGER NOT NULL, `isPrivate` INTEGER NOT NULL, `startDate` TEXT, `finishDate` TEXT, `notes` TEXT, `isFavorite` INTEGER NOT NULL, `updatedAtEpochMs` INTEGER NOT NULL, `syncState` TEXT NOT NULL, `mutationVersion` INTEGER NOT NULL, `retryCount` INTEGER NOT NULL, `lastSyncError` TEXT, `syncGenerationId` INTEGER NOT NULL, `failedDelete` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`mediaKey`, `mediaType`, `provider`))",
+        "fields": [
+          {
+            "fieldPath": "mediaKey",
+            "columnName": "mediaKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "malId",
+            "columnName": "malId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "mediaType",
+            "columnName": "mediaType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "provider",
+            "columnName": "provider",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "remoteEntryId",
+            "columnName": "remoteEntryId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "progress",
+            "columnName": "progress",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "volumesProgress",
+            "columnName": "volumesProgress",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "score",
+            "columnName": "score",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scoreRaw",
+            "columnName": "scoreRaw",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "repeatCount",
+            "columnName": "repeatCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isRepeating",
+            "columnName": "isRepeating",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isPrivate",
+            "columnName": "isPrivate",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startDate",
+            "columnName": "startDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "finishDate",
+            "columnName": "finishDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isFavorite",
+            "columnName": "isFavorite",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtEpochMs",
+            "columnName": "updatedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncState",
+            "columnName": "syncState",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mutationVersion",
+            "columnName": "mutationVersion",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "retryCount",
+            "columnName": "retryCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastSyncError",
+            "columnName": "lastSyncError",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "syncGenerationId",
+            "columnName": "syncGenerationId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "failedDelete",
+            "columnName": "failedDelete",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "mediaKey",
+            "mediaType",
+            "provider"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_user_entries_provider_mediaType_status_updatedAtEpochMs",
+            "unique": false,
+            "columnNames": [
+              "provider",
+              "mediaType",
+              "status",
+              "updatedAtEpochMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_user_entries_provider_mediaType_status_updatedAtEpochMs` ON `${TABLE_NAME}` (`provider`, `mediaType`, `status`, `updatedAtEpochMs`)"
+          },
+          {
+            "name": "index_user_entries_provider_syncState",
+            "unique": false,
+            "columnNames": [
+              "provider",
+              "syncState"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_user_entries_provider_syncState` ON `${TABLE_NAME}` (`provider`, `syncState`)"
+          },
+          {
+            "name": "index_user_entries_malId_mediaType",
+            "unique": false,
+            "columnNames": [
+              "malId",
+              "mediaType"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_user_entries_malId_mediaType` ON `${TABLE_NAME}` (`malId`, `mediaType`)"
+          }
+        ]
+      },
+      {
+        "tableName": "airing_enrichment",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`mediaKey` TEXT NOT NULL, `malId` INTEGER, `mediaType` TEXT NOT NULL, `anilistId` INTEGER, `bannerUrl` TEXT, `hdCoverUrl` TEXT, `coverAccentHex` INTEGER, `nextEpisodeNumber` INTEGER, `nextAiringAtEpochSec` INTEGER, `fetchedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`mediaKey`, `mediaType`))",
+        "fields": [
+          {
+            "fieldPath": "mediaKey",
+            "columnName": "mediaKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "malId",
+            "columnName": "malId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "mediaType",
+            "columnName": "mediaType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "anilistId",
+            "columnName": "anilistId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "bannerUrl",
+            "columnName": "bannerUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "hdCoverUrl",
+            "columnName": "hdCoverUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "coverAccentHex",
+            "columnName": "coverAccentHex",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "nextEpisodeNumber",
+            "columnName": "nextEpisodeNumber",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "nextAiringAtEpochSec",
+            "columnName": "nextAiringAtEpochSec",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fetchedAtEpochMs",
+            "columnName": "fetchedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "mediaKey",
+            "mediaType"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_airing_enrichment_malId_mediaType",
+            "unique": false,
+            "columnNames": [
+              "malId",
+              "mediaType"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_airing_enrichment_malId_mediaType` ON `${TABLE_NAME}` (`malId`, `mediaType`)"
+          }
+        ]
+      },
+      {
+        "tableName": "media_relations",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`sourceMediaKey` TEXT NOT NULL, `sourceMalId` INTEGER, `sourceType` TEXT NOT NULL, `targetMediaKey` TEXT NOT NULL, `targetMalId` INTEGER, `targetType` TEXT NOT NULL, `relationType` TEXT NOT NULL, `targetTitle` TEXT NOT NULL, `targetPosterUrl` TEXT, `meanScore` REAL, PRIMARY KEY(`sourceMediaKey`, `sourceType`, `targetMediaKey`, `targetType`))",
+        "fields": [
+          {
+            "fieldPath": "sourceMediaKey",
+            "columnName": "sourceMediaKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceMalId",
+            "columnName": "sourceMalId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sourceType",
+            "columnName": "sourceType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetMediaKey",
+            "columnName": "targetMediaKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetMalId",
+            "columnName": "targetMalId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "targetType",
+            "columnName": "targetType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "relationType",
+            "columnName": "relationType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetTitle",
+            "columnName": "targetTitle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetPosterUrl",
+            "columnName": "targetPosterUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "meanScore",
+            "columnName": "meanScore",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "sourceMediaKey",
+            "sourceType",
+            "targetMediaKey",
+            "targetType"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_media_relations_sourceMalId_sourceType",
+            "unique": false,
+            "columnNames": [
+              "sourceMalId",
+              "sourceType"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_media_relations_sourceMalId_sourceType` ON `${TABLE_NAME}` (`sourceMalId`, `sourceType`)"
+          }
+        ]
+      },
+      {
+        "tableName": "media_details",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`mediaKey` TEXT NOT NULL, `mediaType` TEXT NOT NULL, `studiosIdsCsv` TEXT NOT NULL, `studiosNamesCsv` TEXT NOT NULL, `broadcastInfo` TEXT, `sourceMaterial` TEXT, `serialization` TEXT, `startDate` TEXT, `endDate` TEXT, `numScoringUsers` INTEGER, `ageRating` TEXT, `background` TEXT, `picturesCsv` TEXT NOT NULL, `recommendationKeysCsv` TEXT NOT NULL, `scoreWatching` INTEGER, `scoreCompleted` INTEGER, `scoreOnHold` INTEGER, `scoreDropped` INTEGER, `scorePlanToWatch` INTEGER, `scoreTotal` INTEGER, `scoreBucketsCsv` TEXT, `cachedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`mediaKey`, `mediaType`))",
+        "fields": [
+          {
+            "fieldPath": "mediaKey",
+            "columnName": "mediaKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mediaType",
+            "columnName": "mediaType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "studiosIdsCsv",
+            "columnName": "studiosIdsCsv",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "studiosNamesCsv",
+            "columnName": "studiosNamesCsv",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "broadcastInfo",
+            "columnName": "broadcastInfo",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sourceMaterial",
+            "columnName": "sourceMaterial",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "serialization",
+            "columnName": "serialization",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "startDate",
+            "columnName": "startDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "endDate",
+            "columnName": "endDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "numScoringUsers",
+            "columnName": "numScoringUsers",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "ageRating",
+            "columnName": "ageRating",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "background",
+            "columnName": "background",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "picturesCsv",
+            "columnName": "picturesCsv",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recommendationKeysCsv",
+            "columnName": "recommendationKeysCsv",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scoreWatching",
+            "columnName": "scoreWatching",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "scoreCompleted",
+            "columnName": "scoreCompleted",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "scoreOnHold",
+            "columnName": "scoreOnHold",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "scoreDropped",
+            "columnName": "scoreDropped",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "scorePlanToWatch",
+            "columnName": "scorePlanToWatch",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "scoreTotal",
+            "columnName": "scoreTotal",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "scoreBucketsCsv",
+            "columnName": "scoreBucketsCsv",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cachedAtEpochMs",
+            "columnName": "cachedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "mediaKey",
+            "mediaType"
+          ]
+        }
+      },
+      {
+        "tableName": "home_feed_cache",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`provider` TEXT NOT NULL, `groupKey` TEXT NOT NULL, `orderedKeysJson` TEXT NOT NULL, `payloadJson` TEXT, `updatedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`provider`, `groupKey`))",
+        "fields": [
+          {
+            "fieldPath": "provider",
+            "columnName": "provider",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "groupKey",
+            "columnName": "groupKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "orderedKeysJson",
+            "columnName": "orderedKeysJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payloadJson",
+            "columnName": "payloadJson",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedAtEpochMs",
+            "columnName": "updatedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "provider",
+            "groupKey"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd0798d90b1bf197c1c169eb73baaac50')"
+    ]
+  }
+}

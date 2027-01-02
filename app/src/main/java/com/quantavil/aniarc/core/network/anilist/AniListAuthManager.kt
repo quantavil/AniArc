@@ -102,9 +102,13 @@ class AniListAuthManager internal constructor(
             return@withLock Result.failure(AniListSessionExpiredException())
         }
 
-        val params = buildMap {
-            putAll(parseParams(rawQuery))
-            putAll(parseParams(rawFragment))
+        val params = runCatching {
+            buildMap {
+                putAll(parseParams(rawQuery))
+                putAll(parseParams(rawFragment))
+            }
+        }.getOrElse {
+            return@withLock Result.failure(AniListAuthException("Malformed AniList callback URI"))
         }
 
         val returnedState = params["state"]
@@ -129,7 +133,7 @@ class AniListAuthManager internal constructor(
 
         val expiresInSec = params["expires_in"]
             ?.toLongOrNull()
-            ?.coerceAtLeast(MIN_EXPIRES_IN_SEC)
+            ?.coerceIn(MIN_EXPIRES_IN_SEC, MAX_EXPIRES_IN_SEC)
             ?: DEFAULT_EXPIRES_IN_SEC
 
         val pair = TokenPair(
@@ -182,6 +186,7 @@ class AniListAuthManager internal constructor(
         const val REDIRECT_URI = "$REDIRECT_SCHEME://$REDIRECT_HOST$REDIRECT_PATH"
         const val DEFAULT_EXPIRES_IN_SEC = 31_536_000L
         const val MIN_EXPIRES_IN_SEC = 60L
+        const val MAX_EXPIRES_IN_SEC = 31_536_000L * 10L
 
         private const val IMPLICIT_FLOW_MARKER = "implicit"
         private const val NONCE_LENGTH = 32

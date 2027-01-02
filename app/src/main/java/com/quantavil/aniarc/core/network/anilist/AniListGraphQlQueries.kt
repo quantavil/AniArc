@@ -62,7 +62,7 @@ internal object AniListGraphQlQueries {
             assignRank = true,
         ),
         HomeCatalogKey.TOP_LIGHT_NOVELS to HomeBatchSpec(
-            "topLightNovels",
+            "topNovels",
             MediaType.MANGA,
             "SCORE_DESC",
             format = "NOVEL",
@@ -92,9 +92,11 @@ internal object AniListGraphQlQueries {
     fun buildHomeCatalogBatchQuery(groups: Set<HomeCatalogKey>, year: Int, season: String, limit: Int, allowNsfw: Boolean): String {
         val header = if (allowNsfw) "query" else "query (${'$'}isAdult: Boolean)"
         val adultArg = if (allowNsfw) "" else ", isAdult: ${'$'}isAdult"
+        val emittedAliases = mutableSetOf<String>()
         val body = buildString {
             groups.forEach { group ->
                 val spec = HOME_BATCH_SPECS.getValue(group)
+                if (!emittedAliases.add(spec.alias)) return@forEach
                 val args = buildList {
                     if (group == HomeCatalogKey.SEASONAL) {
                         add("season: $season")

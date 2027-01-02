@@ -213,16 +213,20 @@ class MalApiClientTest {
         apiClient.fetchRankings(MediaType.ANIME, "all")
         apiClient.searchMedia("frieren", MediaType.ANIME)
         apiClient.fetchSeasonalAnime(2026, "winter")
-        apiClient.fetchSuggestions()
         apiClient.fetchMediaDetail(52991, MediaType.ANIME)
+        apiClient.fetchSuggestions()
         apiClient.fetchCurrentUser()
 
-        val publicRequests = recorded.dropLast(1)
-        assertEquals(5, publicRequests.size)
+        val publicRequests = recorded.dropLast(2)
+        assertEquals(4, publicRequests.size)
         publicRequests.forEach { request ->
             assertNull("Public catalog request ${request.path} must not send bearer", request.authorization)
             assertEquals("test-client-id", request.clientIdHeader)
         }
+        val suggestions = recorded[recorded.size - 2]
+        assertEquals("/v2/anime/suggestions", suggestions.path)
+        assertEquals("Bearer user-access", suggestions.authorization)
+        assertNull(suggestions.clientIdHeader)
         val authenticated = recorded.last()
         assertEquals("/v2/users/@me", authenticated.path)
         assertEquals("Bearer user-access", authenticated.authorization)

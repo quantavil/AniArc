@@ -155,8 +155,7 @@ class BackupManagerTest {
                 "retryCount",
                 "lastSyncError",
             ),
-            // anilistId is an optional legacy fallback field for AniList-only entries lacking mediaKey.
-            instanceFieldNames(BackupEntryDto::class.java) - setOf("anilistId"),
+            instanceFieldNames(BackupEntryDto::class.java),
         )
         assertEquals(
             instanceFieldNames(AppPreferences::class.java) - setOf(

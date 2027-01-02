@@ -195,12 +195,14 @@ class AniListEnrichmentClient internal constructor(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: IOException) {
                 lastError = e
                 if (attempt < MAX_RETRIES) {
                     delayFn(exponentialBackoffMs(attempt))
                     continue
                 }
+                return Result.failure(e)
+            } catch (e: Exception) {
                 return Result.failure(e)
             }
         }

@@ -30,6 +30,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
@@ -345,21 +347,27 @@ class JikanApiClient internal constructor(
         return mapCharacterEntityDetail(dto, malId, fallbackName)
     }
 
-    private suspend fun fetchProducerDetail(malId: Int, fallbackName: String): MalEntityDetail {
-        val infoResult = runCatchingNonCancel {
-            getWithRetry<JikanProducerFullResponseDto>(path = "producers/$malId/full").data
+    private suspend fun fetchProducerDetail(malId: Int, fallbackName: String): MalEntityDetail = coroutineScope {
+        val infoDeferred = async {
+            runCatchingNonCancel {
+                getWithRetry<JikanProducerFullResponseDto>(path = "producers/$malId/full").data
+            }
         }
-        val animeResult = runCatchingNonCancel {
-            getWithRetry<JikanTopAnimeResponseDto>(
-                path = "anime",
-                queryParams = mapOf(
-                    "producers" to malId.toString(),
-                    "order_by" to "score",
-                    "sort" to "desc",
-                    "limit" to MAX_ENTITY_CATALOG.toString(),
-                ),
-            ).data
+        val animeDeferred = async {
+            runCatchingNonCancel {
+                getWithRetry<JikanTopAnimeResponseDto>(
+                    path = "anime",
+                    queryParams = mapOf(
+                        "producers" to malId.toString(),
+                        "order_by" to "score",
+                        "sort" to "desc",
+                        "limit" to MAX_ENTITY_CATALOG.toString(),
+                    ),
+                ).data
+            }
         }
+        val infoResult = infoDeferred.await()
+        val animeResult = animeDeferred.await()
         val info = infoResult.getOrNull()
         val animeList = animeResult.getOrNull().orEmpty()
         if (info == null && animeList.isEmpty()) {
@@ -367,7 +375,7 @@ class JikanApiClient internal constructor(
                 ?: animeResult.exceptionOrNull()
                 ?: JikanApiException(HttpStatusCode.NotFound.value, "Producer $malId not found")
         }
-        return mapProducerEntityDetail(info, animeList, malId, fallbackName)
+        mapProducerEntityDetail(info, animeList, malId, fallbackName)
     }
 
     private suspend fun fetchMagazineDetail(malId: Int, fallbackName: String): MalEntityDetail {

@@ -13,6 +13,7 @@ import com.quantavil.aniarc.core.domain.model.FilterState
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.ListStatus
 import com.quantavil.aniarc.core.domain.model.MediaType
+import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.SortField
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
@@ -65,6 +66,7 @@ data class LibraryUiState(
     val draftFilter: FilterState = FilterState(status = ListStatus.CURRENT),
     val draftMatchCount: Int = 0,
     val activeTracker: TrackerProvider = TrackerProvider.MAL,
+    val anilistScoreFormat: ScoreFormat = ScoreFormat.POINT_10_DECIMAL,
 )
 
 sealed interface LibraryUiEvent {
@@ -108,6 +110,7 @@ class LibraryViewModel @Inject constructor(
                     dubLanguage = prefs.dubLanguage,
                     dubConfidence = prefs.dubConfidence,
                     activeTracker = prefs.activeTracker,
+                    anilistScoreFormat = prefs.anilistScoreFormat,
                 )
             }
             .distinctUntilChanged(),
@@ -214,6 +217,7 @@ class LibraryViewModel @Inject constructor(
             draftFilter = effectiveDraft,
             draftMatchCount = draftCount,
             activeTracker = prefs.activeTracker,
+            anilistScoreFormat = prefs.anilistScoreFormat,
         )
     }.flowOn(Dispatchers.Default)
         .stateIn(
@@ -235,6 +239,7 @@ class LibraryViewModel @Inject constructor(
                     dubBadgeCorner = initialPrefs?.dubBadgeCorner ?: BadgeCorner.BOTTOM_START,
                 ),
                 activeTracker = initialPrefs?.activeTracker ?: TrackerProvider.MAL,
+                anilistScoreFormat = initialPrefs?.anilistScoreFormat ?: ScoreFormat.POINT_10_DECIMAL,
             ),
         )
 
@@ -451,6 +456,23 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    fun updateScoreRaw(item: LibraryItem, scoreRaw: Float?) {
+        val normalizedRaw = scoreRaw?.coerceIn(0f, 100f)?.takeIf { it > 0f }
+        if (item.entry.scoreRaw == normalizedRaw) return
+        val derivedScore = ScoreFormat.toMalInt10(normalizedRaw)
+        viewModelScope.launch {
+            val result = mediaRepository.saveEntry(
+                item.entry.copy(
+                    score = derivedScore,
+                    scoreRaw = normalizedRaw,
+                ),
+            )
+            result.onFailure { error ->
+                _events.emit(LibraryUiEvent.ShowMessage(error.message.orEmpty()))
+            }
+        }
+    }
+
     fun deleteEntry(item: LibraryItem) {
         viewModelScope.launch {
             val result = mediaRepository.markForDeletionByKey(item.media.mediaKey, item.media.mediaType)
@@ -477,6 +499,7 @@ class LibraryViewModel @Inject constructor(
         val dubLanguage: DubLanguage,
         val dubConfidence: DubConfidence,
         val activeTracker: TrackerProvider,
+        val anilistScoreFormat: ScoreFormat,
     )
 
     companion object {

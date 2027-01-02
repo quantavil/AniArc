@@ -99,7 +99,7 @@ Without a Client ID, the app still builds and supports News and Genres browsing 
 | Language & Build | Kotlin `2.4.21`, AGP `9.5.3`, KSP `2.3.16`, Gradle version catalog |
 | Architecture | Single-module UDF (`Room Flow -> Repository -> StateFlow -> Compose`), Hilt, online-first live sync |
 | Networking & Cache | Ktor Client `3.6.3` (OkHttp), `kotlinx.serialization`, Jsoup, `cache4k`, Coil 3 |
-| Storage & Security | Room `2.8.5` (v5 multi-tracker schema with persisted detail cache), DataStore, Google Tink AEAD (Android Keystore) |
+| Storage & Security | Room `2.8.5` (v6 multi-tracker schema with `MIGRATION_5_6`, persisted detail cache, and `home_feed_cache`), DataStore, Google Tink AEAD (Android Keystore) |
 | Background & Widget | WorkManager `2.12.0`, Jetpack Glance `1.2.0` |
 
 Architecture notes, signing setup, and engineering rules live in [AGENTS.md](AGENTS.md) and [DESIGN.md](DESIGN.md).

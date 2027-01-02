@@ -11,6 +11,7 @@ import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ProgressUpdateResult
 import com.quantavil.aniarc.core.domain.model.StatsSnapshot
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
@@ -76,7 +77,7 @@ private class FakeSeasonalChartMediaRepository(private val itemsBySeason: Map<Pa
     ): Result<BackupRestoreSummary> = Result.success(BackupRestoreSummary(0, 0))
     override suspend fun getMediaIdsNeedingEnrichment(type: MediaType, staleBeforeMs: Long, limit: Int): List<Int> = emptyList()
     override suspend fun getReleasingAnimeIdsNeedingAiring(staleBeforeMs: Long, limit: Int): List<Int> = emptyList()
-    override suspend fun cancelAndClearSession(clearAuthPrefs: suspend () -> Unit) = clearAuthPrefs()
+    override suspend fun clearProviderSession(provider: TrackerProvider, clearAuthPrefs: suspend () -> Unit) = clearAuthPrefs()
     override suspend fun syncWithTracker(): Result<Unit> = Result.success(Unit)
     override suspend fun searchMedia(query: String, type: MediaType): Result<List<MediaItem>> = Result.success(emptyList())
     override suspend fun fetchSuggestions(limit: Int): Result<List<MediaItem>> = Result.success(emptyList())

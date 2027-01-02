@@ -23,12 +23,9 @@ data class AniListViewerData(
 data class AniListViewerDto(
     val id: Int,
     val name: String,
-    val avatar: AniListAvatarDto? = null,
+    val avatar: AniListImageDto? = null,
     val mediaListOptions: AniListMediaListOptionsDto? = null,
 )
-
-@Serializable
-data class AniListAvatarDto(val large: String? = null, val medium: String? = null)
 
 @Serializable
 data class AniListMediaListOptionsDto(val scoreFormat: String? = null)
@@ -41,14 +38,6 @@ data class AniListFuzzyDateInput(val year: Int, val month: Int, val day: Int)
 
 @Serializable
 data class AniListMediaTitleDto(val romaji: String? = null, val english: String? = null, val native: String? = null)
-
-@Serializable
-data class AniListTrackerCoverImageDto(
-    val extraLarge: String? = null,
-    val large: String? = null,
-    val medium: String? = null,
-    val color: String? = null,
-)
 
 @Serializable
 data class AniListStudioNodeDto(val id: Int, val name: String)
@@ -74,7 +63,7 @@ data class AniListTrackerMediaDto(
     val idMal: Int? = null,
     val type: String? = null,
     val title: AniListMediaTitleDto? = null,
-    val coverImage: AniListTrackerCoverImageDto? = null,
+    val coverImage: AniListCoverImageDto? = null,
     val bannerImage: String? = null,
     val format: String? = null,
     val status: String? = null,
@@ -172,7 +161,7 @@ data class AniListGenreCollectionData(
 )
 
 @Serializable
-data class AniListReviewUserDto(val name: String? = null, val avatar: AniListAvatarDto? = null)
+data class AniListReviewUserDto(val name: String? = null, val avatar: AniListImageDto? = null)
 
 @Serializable
 data class AniListReviewNodeDto(
@@ -192,9 +181,6 @@ data class AniListReviewConnectionDto(val nodes: List<AniListReviewNodeDto> = em
 
 @Serializable
 data class AniListNameDto(val full: String? = null)
-
-@Serializable
-data class AniListImageDto(val large: String? = null, val medium: String? = null)
 
 @Serializable
 data class AniListStaffNodeDto(
@@ -267,7 +253,7 @@ data class AniListTrailerData(
 /**
  * Lightweight wrapper pairing a tracker-agnostic [UserEntry] with AniList-specific
  * metadata (`remoteEntryId`, `isRepeating`, `isPrivate`, and `anilistMediaId`) so
- * Room v5 can persist them without losing `REPEATING` or entry-level IDs needed for deletion.
+ * Room v6 can persist them without losing `REPEATING` or entry-level IDs needed for deletion.
  */
 data class AniListRemoteEntry(
     val entry: UserEntry,

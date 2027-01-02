@@ -273,7 +273,7 @@ internal fun LazyListScope.charactersSectionItems(
                 val rows = visibleCharacters.chunked(2)
                 itemsIndexed(
                     items = rows,
-                    key = { idx, rowItems -> "char_row_${idx}_${rowItems.joinToString("_") { it.malId.toString() }}" },
+                    key = { idx, rowItems -> "char_row_${idx}_${rowItems.joinToString("_") { characterListKey(it) }}" },
                 ) { _, rowItems ->
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -288,7 +288,9 @@ internal fun LazyListScope.charactersSectionItems(
                                 showVoiceActors = showVoiceActors,
                                 vaFilter = vaFilter,
                                 onCharacterClick = {
-                                    resolveCharacterUrl(character, activeTracker)?.let(onOpenUrl)
+                                    if (character.malId > 0) {
+                                        resolveCharacterUrl(character, activeTracker)?.let(onOpenUrl)
+                                    }
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -301,17 +303,21 @@ internal fun LazyListScope.charactersSectionItems(
             } else {
                 itemsIndexed(
                     items = visibleCharacters,
-                    key = { idx, character -> "char_${character.malId}_$idx" },
+                    key = { idx, character -> "char_${characterListKey(character)}_$idx" },
                 ) { _, character ->
                     CharacterVaCard(
                         character = character,
                         showVoiceActors = showVoiceActors,
                         vaFilter = vaFilter,
                         onCharacterClick = {
-                            resolveCharacterUrl(character, activeTracker)?.let(onOpenUrl)
+                            if (character.malId > 0) {
+                                resolveCharacterUrl(character, activeTracker)?.let(onOpenUrl)
+                            }
                         },
                         onPersonClick = { actor ->
-                            resolveVoiceActorUrl(actor, activeTracker)?.let(onOpenUrl)
+                            if (actor.malId > 0) {
+                                resolveVoiceActorUrl(actor, activeTracker)?.let(onOpenUrl)
+                            }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -416,7 +422,7 @@ private fun CharacterVaCard(
     val extraVas = remember(matchingVas) {
         if (matchingVas.size > 1) matchingVas.drop(1) else emptyList()
     }
-    var expandedExtraVas by remember(character.malId, vaFilter) { mutableStateOf(false) }
+    var expandedExtraVas by remember(character.malId, character.anilistId, vaFilter) { mutableStateOf(false) }
 
     Surface(
         shape = AniArcShapeTokens.PosterCard,
@@ -788,6 +794,9 @@ private fun selectVoiceActors(actors: List<VoiceActorCredit>, filter: VaLanguage
         }
     }
 }
+
+private fun characterListKey(character: MediaCharacter): String =
+    if (character.malId > 0) "m${character.malId}" else "a${character.anilistId ?: 0}"
 
 private fun compactLangLabel(language: String): String = when (language.lowercase(Locale.US)) {
     "japanese" -> "JP"

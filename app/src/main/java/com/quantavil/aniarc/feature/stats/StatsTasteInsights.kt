@@ -55,7 +55,7 @@ internal fun TasteInsightsSection(
     titleLanguage: TitleLanguage,
     onModeChange: (TasteInsightMode) -> Unit,
     onOpenDetail: OpenDetailCallback,
-    providerLabel: String = "MAL",
+    providerLabel: String,
 ) {
     val activeMode = when {
         mode == TasteInsightMode.LIKED_MORE && stats.likedMoreThanMal.isEmpty() -> TasteInsightMode.RATED_LOWER

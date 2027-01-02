@@ -338,7 +338,8 @@ object AniListMappers {
             }.getOrNull()
         }
         return MediaReview(
-            malId = dto.id,
+            malId = 0,
+            anilistId = dto.id,
             username = dto.user?.name?.takeIf { it.isNotBlank() } ?: "AniList User",
             avatarUrl = dto.user?.avatar?.large?.takeIf { it.isNotBlank() }
                 ?: dto.user?.avatar?.medium?.takeIf { it.isNotBlank() },
@@ -363,7 +364,8 @@ object AniListMappers {
         val voiceActors = edge.voiceActors.mapNotNull { staff ->
             val staffName = staff.name?.full?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             VoiceActorCredit(
-                malId = staff.id,
+                malId = 0,
+                anilistId = staff.id,
                 name = staffName,
                 imageUrl = staff.image?.large?.takeIf { it.isNotBlank() }
                     ?: staff.image?.medium?.takeIf { it.isNotBlank() },
@@ -372,7 +374,8 @@ object AniListMappers {
             )
         }
         return MediaCharacter(
-            malId = node.id,
+            malId = 0,
+            anilistId = node.id,
             name = name,
             imageUrl = node.image?.large?.takeIf { it.isNotBlank() }
                 ?: node.image?.medium?.takeIf { it.isNotBlank() },

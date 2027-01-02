@@ -8,6 +8,7 @@ import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
+import com.quantavil.aniarc.core.network.RetryAfterParser
 import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.security.TokenStore
 import io.ktor.client.HttpClient
@@ -26,6 +27,7 @@ import io.ktor.client.request.patch
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Parameters
 import io.ktor.http.URLProtocol
@@ -133,10 +135,34 @@ class MalApiClient internal constructor(
         attributes.put(MalPublicCatalogRequest, true)
     }
 
+    private suspend fun executeGetWithRetry(block: suspend () -> HttpResponse): HttpResponse {
+        var attempt = 0
+        while (true) {
+            pace()
+            val response = block()
+            val statusCode = response.status.value
+            val isRetryable = statusCode == HttpStatusCode.TooManyRequests.value || statusCode in SERVER_ERROR_RANGE
+            if (!isRetryable || attempt >= MAX_GET_RETRIES) {
+                return response
+            }
+            val delayMs = RetryAfterParser.parseMs(
+                headerValue = response.headers[HttpHeaders.RetryAfter],
+                nowMs = System.currentTimeMillis(),
+                maxMs = MAX_RETRY_BACKOFF_MS,
+            ) ?: (INITIAL_RETRY_BACKOFF_MS * (1L shl attempt))
+            if (statusCode == HttpStatusCode.TooManyRequests.value) {
+                rateLimiter?.recordRetryAfter(delayMs)
+            }
+            delay(delayMs)
+            attempt += 1
+        }
+    }
+
     suspend fun fetchCurrentUser(): MalUserProfileDto {
-        pace()
-        val response = client.get("$BASE_URL/users/@me") {
-            parameter("fields", "id,name,picture")
+        val response = executeGetWithRetry {
+            client.get("$BASE_URL/users/@me") {
+                parameter("fields", "id,name,picture")
+            }
         }
         ensureSuccess(response)
         return response.body()
@@ -152,13 +178,14 @@ class MalApiClient internal constructor(
         var isFirstPage = true
 
         while (isFirstPage || (nextUrl != null && visitedUrls.add(nextUrl))) {
-            pace()
             val response = if (isFirstPage) {
                 isFirstPage = false
-                val firstPageResponse = client.get("$BASE_URL/users/@me/$listPath") {
-                    parameter("limit", 1000)
-                    parameter("nsfw", true)
-                    parameter("fields", fields)
+                val firstPageResponse = executeGetWithRetry {
+                    client.get("$BASE_URL/users/@me/$listPath") {
+                        parameter("limit", 1000)
+                        parameter("nsfw", true)
+                        parameter("fields", fields)
+                    }
                 }
                 visitedUrls += firstPageResponse.call.request.url.toString()
                 firstPageResponse
@@ -167,7 +194,9 @@ class MalApiClient internal constructor(
                 if (!isPinnedMalApiUrl(cursorUrl)) {
                     throw SecurityException("Rejected unexpected MAL paging URL")
                 }
-                client.get(cursorUrl)
+                executeGetWithRetry {
+                    client.get(cursorUrl)
+                }
             }
             ensureSuccess(response)
             val page: MalPagedResponse<MalListEdgeDto> = response.body()
@@ -213,22 +242,24 @@ class MalApiClient internal constructor(
         if (response.status == HttpStatusCode.Unauthorized) {
             throw AuthRequiredException("MyAnimeList authentication expired (401)")
         }
-        val body = runCatchingNonCancel { response.bodyAsText() }.getOrDefault("")
+        val body = runCatchingNonCancel { response.bodyAsText() }.getOrDefault("").take(MAX_ERROR_BODY_CHARS)
         throw MalApiException(response.status.value, body.ifBlank { response.status.description })
     }
 
     suspend fun searchMedia(query: String, type: MediaType, limit: Int = 25, offset: Int = 0): List<MediaItem> {
-        pace()
         val mediaPath = mediaPathSegment(type)
         val fields = if (type == MediaType.ANIME) ANIME_SUMMARY_FIELDS else MANGA_SUMMARY_FIELDS
-        val response = client.get("$BASE_URL/$mediaPath") {
-            markPublicCatalogRequest()
-            attachClientId()
-            parameter("q", query)
-            parameter("limit", limit.coerceIn(1, 100))
-            parameter("offset", offset.coerceAtLeast(0))
-            parameter("nsfw", allowNsfwProvider())
-            parameter("fields", fields)
+        val allowNsfw = allowNsfwProvider()
+        val response = executeGetWithRetry {
+            client.get("$BASE_URL/$mediaPath") {
+                markPublicCatalogRequest()
+                attachClientId()
+                parameter("q", query)
+                parameter("limit", limit.coerceIn(1, 100))
+                parameter("offset", offset.coerceAtLeast(0))
+                parameter("nsfw", allowNsfw)
+                parameter("fields", fields)
+            }
         }
         ensureSuccess(response)
         val page: MalPagedResponse<MalListEdgeDto> = response.body()
@@ -236,14 +267,16 @@ class MalApiClient internal constructor(
     }
 
     suspend fun fetchSeasonalAnime(year: Int, season: String, limit: Int = 50): List<MediaItem> {
-        pace()
-        val response = client.get("$BASE_URL/anime/season/$year/${season.lowercase()}") {
-            markPublicCatalogRequest()
-            attachClientId()
-            parameter("sort", "anime_num_list_users")
-            parameter("limit", limit.coerceIn(1, 500))
-            parameter("nsfw", allowNsfwProvider())
-            parameter("fields", ANIME_SUMMARY_FIELDS)
+        val allowNsfw = allowNsfwProvider()
+        val response = executeGetWithRetry {
+            client.get("$BASE_URL/anime/season/$year/${season.lowercase()}") {
+                markPublicCatalogRequest()
+                attachClientId()
+                parameter("sort", "anime_num_list_users")
+                parameter("limit", limit.coerceIn(1, 500))
+                parameter("nsfw", allowNsfw)
+                parameter("fields", ANIME_SUMMARY_FIELDS)
+            }
         }
         ensureSuccess(response)
         val page: MalPagedResponse<MalListEdgeDto> = response.body()
@@ -251,13 +284,13 @@ class MalApiClient internal constructor(
     }
 
     suspend fun fetchSuggestions(limit: Int = 20): List<MediaItem> {
-        pace()
-        val response = client.get("$BASE_URL/anime/suggestions") {
-            markPublicCatalogRequest()
-            attachClientId()
-            parameter("limit", limit.coerceIn(1, 100))
-            parameter("nsfw", allowNsfwProvider())
-            parameter("fields", ANIME_SUMMARY_FIELDS)
+        val allowNsfw = allowNsfwProvider()
+        val response = executeGetWithRetry {
+            client.get("$BASE_URL/anime/suggestions") {
+                parameter("limit", limit.coerceIn(1, 100))
+                parameter("nsfw", allowNsfw)
+                parameter("fields", ANIME_SUMMARY_FIELDS)
+            }
         }
         ensureSuccess(response)
         val page: MalPagedResponse<MalListEdgeDto> = response.body()
@@ -265,16 +298,18 @@ class MalApiClient internal constructor(
     }
 
     suspend fun fetchRankings(type: MediaType, rankingType: String, limit: Int = 30): List<MediaItem> {
-        pace()
         val mediaPath = mediaPathSegment(type)
         val fields = if (type == MediaType.ANIME) ANIME_SUMMARY_FIELDS else MANGA_SUMMARY_FIELDS
-        val response = client.get("$BASE_URL/$mediaPath/ranking") {
-            markPublicCatalogRequest()
-            attachClientId()
-            parameter("ranking_type", rankingType)
-            parameter("limit", limit.coerceIn(1, 500))
-            parameter("nsfw", allowNsfwProvider())
-            parameter("fields", fields)
+        val allowNsfw = allowNsfwProvider()
+        val response = executeGetWithRetry {
+            client.get("$BASE_URL/$mediaPath/ranking") {
+                markPublicCatalogRequest()
+                attachClientId()
+                parameter("ranking_type", rankingType)
+                parameter("limit", limit.coerceIn(1, 500))
+                parameter("nsfw", allowNsfw)
+                parameter("fields", fields)
+            }
         }
         ensureSuccess(response)
         val page: MalPagedResponse<MalRankingEdgeDto> = response.body()
@@ -282,13 +317,14 @@ class MalApiClient internal constructor(
     }
 
     suspend fun fetchMediaDetail(malId: Int, type: MediaType): MediaDetail {
-        pace()
         val mediaPath = mediaPathSegment(type)
         val fields = if (type == MediaType.ANIME) ANIME_DETAIL_FIELDS else MANGA_DETAIL_FIELDS
-        val response = client.get("$BASE_URL/$mediaPath/$malId") {
-            markPublicCatalogRequest()
-            attachClientId()
-            parameter("fields", fields)
+        val response = executeGetWithRetry {
+            client.get("$BASE_URL/$mediaPath/$malId") {
+                markPublicCatalogRequest()
+                attachClientId()
+                parameter("fields", fields)
+            }
         }
         ensureSuccess(response)
         val node: MalMediaNodeDto = response.body()
@@ -297,7 +333,7 @@ class MalApiClient internal constructor(
 
     private suspend fun ensureSuccess(response: HttpResponse) {
         if (!response.status.isSuccess()) {
-            val body = runCatchingNonCancel { response.bodyAsText() }.getOrDefault("")
+            val body = runCatchingNonCancel { response.bodyAsText() }.getOrDefault("").take(MAX_ERROR_BODY_CHARS)
             val message = body.ifBlank { response.status.description }
             if (response.status == HttpStatusCode.Unauthorized) {
                 throw AuthRequiredException(
@@ -312,6 +348,11 @@ class MalApiClient internal constructor(
     private fun mediaPathSegment(type: MediaType): String = if (type == MediaType.ANIME) "anime" else "manga"
 
     companion object {
+        private const val MAX_ERROR_BODY_CHARS = 240
+        private const val MAX_GET_RETRIES = 2
+        private const val INITIAL_RETRY_BACKOFF_MS = 500L
+        private const val MAX_RETRY_BACKOFF_MS = 5_000L
+        private val SERVER_ERROR_RANGE = 500..599
         private const val MAL_RATE_LIMIT_CAPACITY = 3
         private const val MAL_RATE_LIMIT_WINDOW_MS = 1_000L
 

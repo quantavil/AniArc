@@ -47,6 +47,7 @@ import com.quantavil.aniarc.core.common.runCatchingNonCancel
 import com.quantavil.aniarc.core.domain.model.LibraryItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -69,10 +70,11 @@ class ContinueTrackingWidget : GlanceAppWidget() {
         val items = entryPoint.mediaRepository()
             .observeContinueTracking(type = null, limit = MAX_ITEMS_WIDE)
             .first()
-        val titleLanguage = entryPoint.preferencesRepository()
+        val prefs = entryPoint.preferencesRepository()
             .preferences
             .first()
-            .titleLanguage
+        val titleLanguage = prefs.titleLanguage
+        val activeProvider = prefs.activeTracker
         val imageLoader = entryPoint.imageLoader()
         val posterBitmaps: Map<String, Bitmap> = coroutineScope {
             items.mapNotNull { item ->
@@ -99,6 +101,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
                     items = items,
                     posterBitmaps = posterBitmaps,
                     titleLanguage = titleLanguage,
+                    activeProvider = activeProvider,
                     headerTitle = headerTitle,
                     emptyTitle = emptyTitle,
                     emptySubtitle = emptySubtitle,
@@ -126,6 +129,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
         items: List<LibraryItem>,
         posterBitmaps: Map<String, Bitmap>,
         titleLanguage: TitleLanguage,
+        activeProvider: TrackerProvider,
         headerTitle: String,
         emptyTitle: String,
         emptySubtitle: String,
@@ -203,6 +207,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
                             item = item,
                             posterBitmap = posterBitmaps[item.media.mediaKey],
                             titleLanguage = titleLanguage,
+                            activeProvider = activeProvider,
                             plusOneLabel = plusOneLabel,
                         )
                     }
@@ -212,7 +217,13 @@ class ContinueTrackingWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun TrackingItemRow(item: LibraryItem, posterBitmap: Bitmap?, titleLanguage: TitleLanguage, plusOneLabel: String) {
+    private fun TrackingItemRow(
+        item: LibraryItem,
+        posterBitmap: Bitmap?,
+        titleLanguage: TitleLanguage,
+        activeProvider: TrackerProvider,
+        plusOneLabel: String,
+    ) {
         val progressLabel = formatWidgetProgress(item)
 
         Row(
@@ -286,6 +297,7 @@ class ContinueTrackingWidget : GlanceAppWidget() {
                                 IncrementProgressAction.KEY_MEDIA_KEY to item.media.mediaKey,
                                 IncrementProgressAction.KEY_MAL_ID to item.media.malId,
                                 IncrementProgressAction.KEY_MEDIA_TYPE to item.media.mediaType.name,
+                                IncrementProgressAction.KEY_PROVIDER to activeProvider.name,
                             ),
                         ),
                     ),

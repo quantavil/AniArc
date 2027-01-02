@@ -18,6 +18,7 @@ import java.util.EnumMap
 import java.util.Locale
 import org.jsoup.nodes.Node as JsoupNode
 
+private const val MAX_DEPTH = 64
 private const val MAL_BASE_URL = "https://myanimelist.net"
 private const val BOILERPLATE_SELECTOR =
     "noscript, div.tags, div.sns-unit, div.social-share, div.share-buttons, button, script, style"
@@ -167,19 +168,26 @@ private class ArticleBodyBuilder {
     private val listStack = ArrayDeque<ListContext>()
     private var blockMode: PendingBlockMode = PendingBlockMode.Paragraph
     private var quoteDepth = 0
+    private var currentDepth = 0
     private var pendingSpace = false
     private var pendingNewline = false
 
     fun walkChildren(parent: Element) {
-        val nodes = parent.childNodes()
-        var idx = 0
-        while (idx < nodes.size) {
-            val node: JsoupNode = nodes[idx]
-            when (node) {
-                is TextNode -> appendPlainText(node.text())
-                is Element -> idx = handleElement(node, nodes, idx)
+        if (currentDepth >= MAX_DEPTH) return
+        currentDepth += 1
+        try {
+            val nodes = parent.childNodes()
+            var idx = 0
+            while (idx < nodes.size) {
+                val node: JsoupNode = nodes[idx]
+                when (node) {
+                    is TextNode -> appendPlainText(node.text())
+                    is Element -> idx = handleElement(node, nodes, idx)
+                }
+                idx += 1
             }
-            idx += 1
+        } finally {
+            currentDepth -= 1
         }
     }
 

@@ -305,17 +305,20 @@ class AniListGraphQlClient internal constructor(
         )
         val fetchedAtMs = clockMs()
         val results = LinkedHashMap<HomeCatalogKey, Result<List<MediaItem>>>(requestableGroups.size)
+        val decodedByAlias = HashMap<String, Result<List<MediaItem>>>(requestableGroups.size)
         val enrichments = LinkedHashMap<Pair<String, MediaType>, AiringEnrichment>()
 
         for (group in requestableGroups) {
             val spec = HOME_BATCH_SPECS.getValue(group)
-            results[group] = decodeAniListHomeBatchGroup(
-                json = json,
-                spec = spec,
-                pageJson = data[spec.alias],
-                fetchedAtMs = fetchedAtMs,
-                enrichments = enrichments,
-            )
+            results[group] = decodedByAlias.getOrPut(spec.alias) {
+                decodeAniListHomeBatchGroup(
+                    json = json,
+                    spec = spec,
+                    pageJson = data[spec.alias],
+                    fetchedAtMs = fetchedAtMs,
+                    enrichments = enrichments,
+                )
+            }
         }
         return AniListHomeBatchResult(
             results = results,
@@ -461,7 +464,7 @@ class AniListGraphQlClient internal constructor(
         genreKey: String,
         page: Int = 1,
         orderBy: String = "members",
-        allowNsfw: Boolean = true,
+        allowNsfw: Boolean? = null,
         forceRefresh: Boolean = false,
     ): Result<GenreMediaPage> {
         val trimmed = genreKey.trim()
@@ -469,12 +472,13 @@ class AniListGraphQlClient internal constructor(
         if (trimmed.isEmpty()) {
             return Result.success(GenreMediaPage(items = emptyList(), hasNextPage = false, currentPage = safePage))
         }
+        val resolvedAllowNsfw = allowNsfw ?: allowNsfwProvider()
         val sortKey = when (orderBy) {
             "score" -> "SCORE_DESC"
             "start_date" -> "START_DATE_DESC"
             else -> "POPULARITY_DESC"
         }
-        val cacheKey = "genre_media:${type.name}:$trimmed:$sortKey:$safePage:${if (allowNsfw) "nsfw" else "sfw"}"
+        val cacheKey = "genre_media:${type.name}:$trimmed:$sortKey:$safePage:${if (resolvedAllowNsfw) "nsfw" else "sfw"}"
         return cachedCall(
             key = cacheKey,
             forceRefresh = forceRefresh,
@@ -485,7 +489,7 @@ class AniListGraphQlClient internal constructor(
                 put("type", type.name)
                 putJsonArray("genreIn") { add(JsonPrimitive(trimmed)) }
                 putJsonArray("sort") { add(JsonPrimitive(sortKey)) }
-                if (!allowNsfw) put("isAdult", false)
+                if (!resolvedAllowNsfw) put("isAdult", false)
                 put("page", safePage)
                 put("perPage", GENRE_PAGE_LIMIT)
             }
@@ -592,6 +596,7 @@ class AniListGraphQlClient internal constructor(
             }
 
             statusCode in SERVER_ERROR_RANGE -> {
+                if (isMutation) failRequest(statusCode)
                 retryOrThrow(
                     attempt = attempt,
                     delayMs = AniListEnrichmentClient.exponentialBackoffMs(attempt),

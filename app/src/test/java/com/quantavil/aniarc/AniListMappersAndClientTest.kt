@@ -8,10 +8,7 @@ import com.quantavil.aniarc.core.domain.model.ScoreFormat
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
 import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
-import com.quantavil.aniarc.core.network.anilist.AniListFuzzyDateDto
 import com.quantavil.aniarc.core.network.anilist.AniListGraphQlClient
-import com.quantavil.aniarc.core.network.anilist.AniListMappers
-import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
@@ -20,13 +17,11 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -34,19 +29,10 @@ import org.junit.Test
 import java.io.IOException
 
 class AniListMappersAndClientTest {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        explicitNulls = false
-    }
+    private val json = aniListTestJson
 
     private fun createRateLimiter(clockMs: () -> Long = { 1_000L }, delayFn: suspend (Long) -> Unit = {}): TokenBucketRateLimiter =
-        TokenBucketRateLimiter(
-            capacity = 50,
-            refillWindowMs = 60_000L,
-            clockMs = clockMs,
-            delayFn = delayFn,
-        )
+        createAniListTestRateLimiter(clockMs = clockMs, delayFn = delayFn)
 
     private fun createClient(
         engine: MockEngine,
@@ -56,15 +42,13 @@ class AniListMappersAndClientTest {
         clockMs: () -> Long = { 1_700_000_000_000L },
         delayFn: suspend (Long) -> Unit = {},
         allowNsfwProvider: suspend () -> Boolean = { true },
-    ): AniListGraphQlClient = AniListGraphQlClient(
-        httpClient = HttpClient(engine),
+    ): AniListGraphQlClient = createAniListTestClient(
+        engine = engine,
         rateLimiter = rateLimiter,
-        json = json,
-        endpoint = "https://graphql.anilist.co",
-        clockMs = clockMs,
-        delayFn = delayFn,
         tokenProvider = tokenProvider,
         onUnauthorized = onUnauthorized,
+        clockMs = clockMs,
+        delayFn = delayFn,
         allowNsfwProvider = allowNsfwProvider,
     )
 
