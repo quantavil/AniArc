@@ -40,6 +40,12 @@ jobs:
           --no-daemon
           -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8"
 
+      - name: Print lint report on failure
+        if: failure()
+        run: |
+          report="app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt"
+          if [ -f "$report" ]; then cat "$report"; fi
+
       - name: Validate screenshot baselines
         run: >-
           ./gradlew :app:testDebugScreenshotTestDefaultTestSuite

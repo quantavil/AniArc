@@ -306,53 +306,58 @@ private fun Point3ScoreRow(scoreRaw: Float, scoreWord: String, onSelect: (Float)
         scoreRaw >= 35f -> POINT_3_NEUTRAL
         else -> POINT_3_NEGATIVE
     }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        listOf(
-            POINT_3_NEGATIVE to ":(",
-            POINT_3_NEUTRAL to ":|",
-            POINT_3_POSITIVE to ":)",
-        ).forEach { (value, label) ->
-            val selected = active == value
-            Surface(
-                shape = AniArcShapeTokens.Pill,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
-                },
-                contentColor = if (selected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .clip(AniArcShapeTokens.Pill)
-                    .clickable {
-                        onSelect(if (selected) 0f else value)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            listOf(
+                POINT_3_NEGATIVE to ":(",
+                POINT_3_NEUTRAL to ":|",
+                POINT_3_POSITIVE to ":)",
+            ).forEach { (value, label) ->
+                val selected = active == value
+                Surface(
+                    shape = AniArcShapeTokens.Pill,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
                     },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Black,
-                    )
+                    contentColor = if (selected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(AniArcShapeTokens.Pill)
+                        .clickable {
+                            onSelect(if (selected) 0f else value)
+                        },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Black,
+                        )
+                    }
                 }
             }
         }
+        Text(
+            text = scoreWord,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
-    Text(
-        text = scoreWord,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 @Composable

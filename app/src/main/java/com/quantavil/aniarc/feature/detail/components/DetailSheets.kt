@@ -322,7 +322,7 @@ internal fun ReviewReaderSheet(
                     .weight(1f, fill = false),
             ) { page ->
                 val review = reviews.getOrNull(page) ?: return@HorizontalPager
-                var spoilerRevealed by remember(review.malId) { mutableStateOf(!review.isSpoiler) }
+                var spoilerRevealed by remember(review.malId, review.anilistId) { mutableStateOf(!review.isSpoiler) }
                 Column(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier
