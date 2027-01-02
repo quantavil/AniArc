@@ -93,9 +93,9 @@ internal fun NotificationDeniedDialog(blocked: Boolean, onConfirm: () -> Unit, o
 @Composable
 internal fun SignOutConfirmDialog(
     providerDisplayName: String,
-    isGuestMode: Boolean = false,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    isGuestMode: Boolean = false,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
