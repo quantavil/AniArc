@@ -123,12 +123,13 @@ class DetailSupplementalLoader @Inject constructor(
         val needScores = !snapshot.scoreStatsLoaded && !snapshot.isScoreStatsLoading
         val needVideos = isAnime && !snapshot.videosLoaded && !snapshot.isVideosLoading
         val needThemes = isAnime && !snapshot.themesLoaded && !snapshot.isThemesLoading
+        val needTags = !snapshot.mediaTagsLoaded
 
         if (!isAnime) {
             markNonAnimeFieldsLoaded(uiState)
         }
 
-        val hasMissingSections = listOf(needReviews, needCharacters, needScores, needVideos, needThemes).any { it }
+        val hasMissingSections = listOf(needReviews, needCharacters, needScores, needVideos, needThemes, needTags).any { it }
         if (!hasMissingSections) return
 
         // Mark queued sections loading upfront so fast-scrolling users see skeletons instead of empty states.
@@ -172,9 +173,12 @@ class DetailSupplementalLoader @Inject constructor(
                     }
                     delay(WAVE_DELAY_MS)
                 }
-                // Wave 3: Theme songs (anime only).
+                // Wave 3: Theme songs (anime only) + community tags (reuses cached AniList bundle).
                 if (needThemes) {
                     fetchThemes(key, uiState)
+                }
+                if (needTags) {
+                    fetchTags(key, uiState)
                 }
                 completed = true
             } finally {
@@ -339,6 +343,23 @@ class DetailSupplementalLoader @Inject constructor(
         } finally {
             if (!finished) {
                 uiState.update(clearLoading)
+            }
+        }
+    }
+
+    private suspend fun fetchTags(key: DetailKey, uiState: MutableStateFlow<DetailUiState>, forceRefresh: Boolean = false) {
+        val result = detailExtrasRepository.fetchTags(
+            mediaKey = MediaKey(key.effectiveMediaKey),
+            externalIds = key.externalIds(),
+            type = key.mediaType,
+            forceRefresh = forceRefresh,
+        )
+        result.onSuccess { tags ->
+            uiState.update { state ->
+                state.copy(
+                    mediaTags = tags.toImmutableList(),
+                    mediaTagsLoaded = true,
+                )
             }
         }
     }

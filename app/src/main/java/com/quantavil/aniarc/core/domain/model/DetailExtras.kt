@@ -146,11 +146,15 @@ data class NewsArticle(
 )
 
 @Immutable
+data class MediaTag(val id: Int, val name: String, val rank: Int = 0, val isAdult: Boolean = false, val isSpoiler: Boolean = false)
+
+@Immutable
 data class DetailExtrasBundle(
     val reviews: List<MediaReview> = emptyList(),
     val characters: List<MediaCharacter> = emptyList(),
     val scoreStats: MediaScoreStats = MediaScoreStats(),
     val videos: List<MediaVideo> = emptyList(),
+    val tags: List<MediaTag> = emptyList(),
 )
 
 @Serializable

@@ -2,6 +2,7 @@ package com.quantavil.aniarc.feature.explore
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,8 +42,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -84,18 +87,22 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 
 private val FEATURED_GENRE_HEIGHT = 128.dp
 private val FEATURED_GENRE_CORNER = 30.dp
 private val PAIR_GENRE_HEIGHT = 108.dp
 private val PAIR_GENRE_CORNER = 24.dp
-private val TAG_BOX_HEIGHT = 72.dp
-private val TAG_BOX_CORNER = 22.dp
+private val TAG_BOX_HEIGHT = 56.dp
+private val TAG_BOX_CORNER = 16.dp
 private val BENTO_GAP = 8.dp
 private val GENRE_HERO_HEIGHT = 310.dp
 private val FEATURED_SKELETON_SHAPE = RoundedCornerShape(FEATURED_GENRE_CORNER)
 private val PAIR_SKELETON_SHAPE = RoundedCornerShape(PAIR_GENRE_CORNER)
 private val TAG_BOX_SHAPE = RoundedCornerShape(TAG_BOX_CORNER)
+private val ALPHA_RAIL_SHAPE = RoundedCornerShape(12.dp)
+private val ALPHA_RAIL_END_PADDING = 28.dp
+private val ALPHA_RAIL_WIDTH = 22.dp
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -214,15 +221,14 @@ private fun GenresDirectoryContent(
 
     val dark = isDarkPage
     val isTagsCategory = uiState.selectedCategory == GenreCategory.TAGS
-    val bentoColors = remember(allGenres, isTagsCategory) {
-        if (isTagsCategory) emptyList() else resolveGenreDirectoryColors(allGenres)
+    val bentoColors = remember(allGenres) {
+        resolveGenreDirectoryColors(allGenres)
     }
-    val tagRows = remember(allGenres, isTagsCategory) {
+    val tagRows = remember(allGenres, bentoColors, isTagsCategory) {
         if (!isTagsCategory) {
             emptyList()
         } else {
-            val colors = resolveGenreDirectoryColors(allGenres)
-            val colorByKey = allGenres.indices.associate { allGenres[it].key to colors[it] }
+            val colorByKey = allGenres.indices.associate { allGenres[it].key to bentoColors[it] }
             buildList {
                 allGenres
                     .groupBy { genre ->
@@ -247,213 +253,93 @@ private fun GenresDirectoryContent(
     val remainingRows = remember(allGenres, isTagsCategory) {
         if (isTagsCategory || allGenres.size <= 1) emptyList() else allGenres.drop(1).chunked(2)
     }
-
-    LazyColumn(
-        contentPadding = PaddingValues(bottom = navBottomInset + 32.dp),
-        modifier = modifier,
-    ) {
-        item(key = "header", contentType = "header") {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp),
-            ) {
-                ExpressivePageHeader(
-                    title = stringResource(R.string.genres_title),
-                    subtitle = subtitle,
-                    onBackClick = onBack,
-                    backContentDescription = stringResource(R.string.genres_back_cd),
-                )
-
-                ConnectedChoiceGroup(
-                    options = listOf(MediaType.ANIME, MediaType.MANGA),
-                    selected = uiState.mediaType,
-                    label = { type ->
-                        stringResource(
-                            if (type == MediaType.ANIME) {
-                                R.string.explore_scope_anime
-                            } else {
-                                R.string.explore_scope_manga
-                            },
-                        )
-                    },
-                    onSelect = onMediaTypeChange,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                )
-
-                ConnectedChoiceGroup(
-                    options = categories,
-                    selected = uiState.selectedCategory,
-                    label = { categoryLabel(it) },
-                    onSelect = onCategoryChange,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
+    val letterIndices = remember(tagRows) {
+        tagRows.mapIndexedNotNull { index, row ->
+            if (row is TagDirectoryRow.Header) row.letter to (index + 1) else null
+        }
+    }
+    val showAlphaRail = isTagsCategory && letterIndices.size > 1
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val activeLetter by remember(letterIndices) {
+        derivedStateOf {
+            if (letterIndices.isEmpty()) {
+                null
+            } else {
+                val firstVisible = listState.firstVisibleItemIndex
+                letterIndices.lastOrNull { it.second <= firstVisible }?.first ?: letterIndices.first().first
             }
         }
+    }
+    val itemEndPadding = if (showAlphaRail) ALPHA_RAIL_END_PADDING else 16.dp
 
-        when {
-            uiState.isLoadingGenres && uiState.genres.isEmpty() -> {
-                item(key = "genre_skel_featured", contentType = "skeleton_featured") {
-                    SkeletonBox(
-                        shape = FEATURED_SKELETON_SHAPE,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .height(FEATURED_GENRE_HEIGHT),
+    Box(modifier = modifier) {
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(bottom = navBottomInset + 32.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item(key = "header", contentType = "header") {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp),
+                ) {
+                    ExpressivePageHeader(
+                        title = stringResource(R.string.genres_title),
+                        subtitle = subtitle,
+                        onBackClick = onBack,
+                        backContentDescription = stringResource(R.string.genres_back_cd),
                     )
-                }
-                itemsIndexed(
-                    items = List(5) { it },
-                    key = { _, rowIndex -> "genre_skel_row_$rowIndex" },
-                    contentType = { _, _ -> "skeleton_pair" },
-                ) { rowIndex, _ ->
-                    val leftWeight = if (rowIndex % 2 == 0) 1.25f else 1f
-                    val rightWeight = if (rowIndex % 2 == 0) 1f else 1.25f
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(BENTO_GAP),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .padding(top = BENTO_GAP),
-                    ) {
-                        SkeletonBox(
-                            shape = PAIR_SKELETON_SHAPE,
-                            modifier = Modifier
-                                .weight(leftWeight)
-                                .height(PAIR_GENRE_HEIGHT),
-                        )
-                        SkeletonBox(
-                            shape = PAIR_SKELETON_SHAPE,
-                            modifier = Modifier
-                                .weight(rightWeight)
-                                .height(PAIR_GENRE_HEIGHT),
-                        )
-                    }
-                }
-            }
 
-            uiState.hasGenresError && uiState.genres.isEmpty() -> {
-                item(key = "genres_error", contentType = "error") {
-                    ExpressiveEmptyState(
-                        icon = Icons.Rounded.ErrorOutline,
-                        title = stringResource(R.string.genres_error_title),
-                        body = uiState.genresError ?: stringResource(R.string.genres_error_body),
-                        action = {
-                            Button(
-                                onClick = onRetry,
-                                shapes = ButtonDefaults.shapes(),
-                            ) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.explore_retry), fontWeight = FontWeight.Bold)
-                            }
-                        },
-                    )
-                }
-            }
-
-            allGenres.isEmpty() -> {
-                item(key = "genres_empty", contentType = "empty") {
-                    ExpressiveEmptyState(
-                        icon = Icons.Rounded.Category,
-                        title = stringResource(R.string.genres_empty_title),
-                        body = stringResource(R.string.genres_empty_body),
-                    )
-                }
-            }
-
-            isTagsCategory -> {
-                itemsIndexed(
-                    items = tagRows,
-                    key = { _, row ->
-                        when (row) {
-                            is TagDirectoryRow.Header -> "tag_hdr_${uiState.mediaType}_${row.letter}"
-                            is TagDirectoryRow.Pair -> "tag_row_${uiState.mediaType}_${row.letter}_${row.rowIndex}"
-                        }
-                    },
-                    contentType = { _, row ->
-                        when (row) {
-                            is TagDirectoryRow.Header -> "tag_header"
-                            is TagDirectoryRow.Pair -> "tag_bento_row"
-                        }
-                    },
-                ) { index, row ->
-                    when (row) {
-                        is TagDirectoryRow.Header -> {
-                            Text(
-                                text = row.letter,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp)
-                                    .padding(top = if (index == 0) 0.dp else 18.dp, bottom = 6.dp)
-                                    .semantics { heading() },
+                    ConnectedChoiceGroup(
+                        options = listOf(MediaType.ANIME, MediaType.MANGA),
+                        selected = uiState.mediaType,
+                        label = { type ->
+                            stringResource(
+                                if (type == MediaType.ANIME) {
+                                    R.string.explore_scope_anime
+                                } else {
+                                    R.string.explore_scope_manga
+                                },
                             )
-                        }
+                        },
+                        onSelect = onMediaTypeChange,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    )
 
-                        is TagDirectoryRow.Pair -> {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(BENTO_GAP),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                                    .padding(top = if (row.rowIndex == 0) 0.dp else BENTO_GAP),
-                            ) {
-                                row.genres.forEach { (genre, seedColor) ->
-                                    TagBentoBox(
-                                        name = genre.name,
-                                        seedColor = seedColor,
-                                        dark = dark,
-                                        onClick = { onSelectGenre(genre) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                if (row.genres.size == 1) {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
+                    ConnectedChoiceGroup(
+                        options = categories,
+                        selected = uiState.selectedCategory,
+                        label = { categoryLabel(it) },
+                        onSelect = onCategoryChange,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
                 }
             }
 
-            else -> {
-                if (featuredGenre != null) {
-                    item(
-                        key = "featured_${uiState.mediaType}_${featuredGenre.category}_${featuredGenre.key}",
-                        contentType = "genre_featured",
-                    ) {
-                        GenreBentoTile(
-                            title = featuredGenre.name,
-                            seedColor = bentoColors[0],
-                            dark = dark,
-                            art = null,
-                            height = FEATURED_GENRE_HEIGHT,
-                            cornerRadius = FEATURED_GENRE_CORNER,
-                            topEndLabel = featuredGenre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },
-                            isFeatured = true,
-                            titleStyle = MaterialTheme.typography.headlineMedium,
-                            onClick = { onSelectGenre(featuredGenre) },
+            when {
+                uiState.isLoadingGenres && uiState.genres.isEmpty() -> {
+                    item(key = "genre_skel_featured", contentType = "skeleton_featured") {
+                        SkeletonBox(
+                            shape = FEATURED_SKELETON_SHAPE,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
+                                .padding(horizontal = 16.dp)
+                                .height(FEATURED_GENRE_HEIGHT),
                         )
                     }
-
                     itemsIndexed(
-                        items = remainingRows,
-                        key = { _, pair ->
-                            val first = pair.first()
-                            "row_${uiState.mediaType}_${first.category}_${first.key}"
-                        },
-                        contentType = { _, _ -> "genre_pair" },
-                    ) { rowIndex, pair ->
-                        val baseIndex = 1 + rowIndex * 2
+                        items = List(5) { it },
+                        key = { _, rowIndex -> "genre_skel_row_$rowIndex" },
+                        contentType = { _, _ -> "skeleton_pair" },
+                    ) { rowIndex, _ ->
+                        val leftWeight = if (rowIndex % 2 == 0) 1.25f else 1f
+                        val rightWeight = if (rowIndex % 2 == 0) 1f else 1.25f
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(BENTO_GAP),
                             modifier = Modifier
@@ -461,26 +347,241 @@ private fun GenresDirectoryContent(
                                 .padding(horizontal = 16.dp)
                                 .padding(top = BENTO_GAP),
                         ) {
-                            pair.forEachIndexed { colIndex, genre ->
-                                val isWide = pair.size == 2 && colIndex == rowIndex % 2
-                                GenreBentoTile(
-                                    title = genre.name,
-                                    seedColor = bentoColors[baseIndex + colIndex],
-                                    dark = dark,
-                                    art = null,
-                                    height = PAIR_GENRE_HEIGHT,
-                                    cornerRadius = PAIR_GENRE_CORNER,
-                                    topEndLabel = genre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },
-                                    titleStyle = MaterialTheme.typography.titleLarge,
-                                    onClick = { onSelectGenre(genre) },
-                                    modifier = Modifier.weight(if (isWide) 1.25f else 1f),
+                            SkeletonBox(
+                                shape = PAIR_SKELETON_SHAPE,
+                                modifier = Modifier
+                                    .weight(leftWeight)
+                                    .height(PAIR_GENRE_HEIGHT),
+                            )
+                            SkeletonBox(
+                                shape = PAIR_SKELETON_SHAPE,
+                                modifier = Modifier
+                                    .weight(rightWeight)
+                                    .height(PAIR_GENRE_HEIGHT),
+                            )
+                        }
+                    }
+                }
+
+                uiState.hasGenresError && uiState.genres.isEmpty() -> {
+                    item(key = "genres_error", contentType = "error") {
+                        ExpressiveEmptyState(
+                            icon = Icons.Rounded.ErrorOutline,
+                            title = stringResource(R.string.genres_error_title),
+                            body = uiState.genresError ?: stringResource(R.string.genres_error_body),
+                            action = {
+                                Button(
+                                    onClick = onRetry,
+                                    shapes = ButtonDefaults.shapes(),
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.explore_retry), fontWeight = FontWeight.Bold)
+                                }
+                            },
+                        )
+                    }
+                }
+
+                allGenres.isEmpty() -> {
+                    item(key = "genres_empty", contentType = "empty") {
+                        ExpressiveEmptyState(
+                            icon = Icons.Rounded.Category,
+                            title = stringResource(R.string.genres_empty_title),
+                            body = stringResource(R.string.genres_empty_body),
+                        )
+                    }
+                }
+
+                isTagsCategory -> {
+                    itemsIndexed(
+                        items = tagRows,
+                        key = { _, row ->
+                            when (row) {
+                                is TagDirectoryRow.Header -> "tag_hdr_${uiState.mediaType}_${row.letter}"
+                                is TagDirectoryRow.Pair -> "tag_row_${uiState.mediaType}_${row.letter}_${row.rowIndex}"
+                            }
+                        },
+                        contentType = { _, row ->
+                            when (row) {
+                                is TagDirectoryRow.Header -> "tag_header"
+                                is TagDirectoryRow.Pair -> "tag_bento_row"
+                            }
+                        },
+                    ) { index, row ->
+                        when (row) {
+                            is TagDirectoryRow.Header -> {
+                                Text(
+                                    text = row.letter,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 20.dp, end = itemEndPadding)
+                                        .padding(top = if (index == 0) 0.dp else 18.dp, bottom = 6.dp)
+                                        .semantics { heading() },
                                 )
                             }
-                            if (pair.size == 1) {
-                                Spacer(Modifier.weight(1f))
+
+                            is TagDirectoryRow.Pair -> {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(BENTO_GAP),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = itemEndPadding)
+                                        .padding(top = if (row.rowIndex == 0) 0.dp else BENTO_GAP),
+                                ) {
+                                    val isSingle = row.genres.size == 1
+                                    row.genres.forEachIndexed { colIndex, (genre, seedColor) ->
+                                        val isWide = isSingle || colIndex == row.rowIndex % 2
+                                        TagBentoBox(
+                                            name = genre.name,
+                                            seedColor = seedColor,
+                                            dark = dark,
+                                            onClick = { onSelectGenre(genre) },
+                                            modifier = Modifier.weight(
+                                                when {
+                                                    isSingle -> 1f
+                                                    isWide -> 1.28f
+                                                    else -> 1f
+                                                },
+                                            ),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
+                }
+
+                else -> {
+                    if (featuredGenre != null) {
+                        item(
+                            key = "featured_${uiState.mediaType}_${featuredGenre.category}_${featuredGenre.key}",
+                            contentType = "genre_featured",
+                        ) {
+                            GenreBentoTile(
+                                title = featuredGenre.name,
+                                seedColor = bentoColors[0],
+                                dark = dark,
+                                art = null,
+                                height = FEATURED_GENRE_HEIGHT,
+                                cornerRadius = FEATURED_GENRE_CORNER,
+                                topEndLabel = featuredGenre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },
+                                isFeatured = true,
+                                titleStyle = MaterialTheme.typography.headlineMedium,
+                                onClick = { onSelectGenre(featuredGenre) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                            )
+                        }
+
+                        itemsIndexed(
+                            items = remainingRows,
+                            key = { _, pair ->
+                                val first = pair.first()
+                                "row_${uiState.mediaType}_${first.category}_${first.key}"
+                            },
+                            contentType = { _, _ -> "genre_pair" },
+                        ) { rowIndex, pair ->
+                            val baseIndex = 1 + rowIndex * 2
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(BENTO_GAP),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = BENTO_GAP),
+                            ) {
+                                val isSingle = pair.size == 1
+                                pair.forEachIndexed { colIndex, genre ->
+                                    val isWide = isSingle || colIndex == rowIndex % 2
+                                    GenreBentoTile(
+                                        title = genre.name,
+                                        seedColor = bentoColors[baseIndex + colIndex],
+                                        dark = dark,
+                                        art = null,
+                                        height = if (isSingle) FEATURED_GENRE_HEIGHT else PAIR_GENRE_HEIGHT,
+                                        cornerRadius = if (isSingle) FEATURED_GENRE_CORNER else PAIR_GENRE_CORNER,
+                                        topEndLabel = genre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },
+                                        isFeatured = isSingle,
+                                        titleStyle = if (isSingle) {
+                                            MaterialTheme.typography.headlineMedium
+                                        } else {
+                                            MaterialTheme.typography.titleLarge
+                                        },
+                                        onClick = { onSelectGenre(genre) },
+                                        modifier = Modifier.weight(
+                                            when {
+                                                isSingle -> 1f
+                                                isWide -> 1.25f
+                                                else -> 1f
+                                            },
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showAlphaRail) {
+            AlphabetJumpRail(
+                letters = letterIndices,
+                activeLetter = activeLetter,
+                onJump = { targetIndex ->
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    coroutineScope.launch { listState.scrollToItem(targetIndex) }
+                },
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .statusBarsPadding()
+                    .padding(top = 72.dp, bottom = navBottomInset + 16.dp, end = 3.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AlphabetJumpRail(
+    letters: List<Pair<String, Int>>,
+    activeLetter: String?,
+    onJump: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = ALPHA_RAIL_SHAPE,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+        modifier = modifier.width(ALPHA_RAIL_WIDTH),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(vertical = 4.dp),
+        ) {
+            letters.forEach { (letter, targetIndex) ->
+                val isActive = letter == activeLetter
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onJump(targetIndex) }
+                        .padding(vertical = 1.dp),
+                ) {
+                    Text(
+                        text = letter,
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        color = if (isActive) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -511,16 +612,16 @@ private fun TagBentoBox(name: String, seedColor: Color, dark: Boolean, onClick: 
         modifier = modifier.height(TAG_BOX_HEIGHT),
     ) {
         Box(
-            contentAlignment = Alignment.BottomStart,
+            contentAlignment = Alignment.CenterStart,
             modifier = Modifier
                 .fillMaxSize()
                 .background(gradient)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
         ) {
             Text(
                 text = name,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

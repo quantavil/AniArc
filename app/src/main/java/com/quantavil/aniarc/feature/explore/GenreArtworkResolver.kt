@@ -509,10 +509,16 @@ internal fun GenreBentoTile(
                     .align(Alignment.BottomStart)
                     .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
+                val resolvedTitleStyle = rememberGenreTitleStyle(title, titleStyle)
+                val usesExpressiveFont = resolvedTitleStyle !== titleStyle
                 Text(
                     text = title,
-                    style = titleStyle,
-                    fontWeight = if (isFeatured) FontWeight.Black else FontWeight.ExtraBold,
+                    style = resolvedTitleStyle,
+                    fontWeight = when {
+                        usesExpressiveFont -> FontWeight.Normal
+                        isFeatured -> FontWeight.Black
+                        else -> FontWeight.ExtraBold
+                    },
                     color = content,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

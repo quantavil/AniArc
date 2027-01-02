@@ -199,6 +199,7 @@ internal fun WideDetailLayout(
                         onToggleSynopsis = onToggleSynopsis,
                         onOpenDetail = onOpenDetail,
                         onOpenGenre = onGenreClick,
+                        mediaTags = state.mediaTags,
                         showMetadata = false,
                         videos = state.videos,
                         videosError = state.videosError,

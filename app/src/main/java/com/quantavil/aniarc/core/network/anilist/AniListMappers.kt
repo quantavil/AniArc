@@ -11,6 +11,7 @@ import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
+import com.quantavil.aniarc.core.domain.model.MediaTag
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
 import com.quantavil.aniarc.core.domain.model.ScoreDistributionBucket
@@ -297,11 +298,25 @@ object AniListMappers {
         val characters = dto.characters?.edges.orEmpty().mapNotNull(::mapCharacter)
         val scoreStats = mapScoreStats(dto.stats)
         val videos = mapTrailerVideos(dto.trailer)
+        val tags = dto.tags
+            .filter { it.name.isNotBlank() }
+            .distinctBy { it.name.lowercase(Locale.ROOT) }
+            .sortedByDescending { it.rank ?: 0 }
+            .map { tag ->
+                MediaTag(
+                    id = tag.id,
+                    name = tag.name.trim(),
+                    rank = (tag.rank ?: 0).coerceIn(0, 100),
+                    isAdult = tag.isAdult,
+                    isSpoiler = tag.isMediaSpoiler == true,
+                )
+            }
         return DetailExtrasBundle(
             reviews = reviews,
             characters = characters,
             scoreStats = scoreStats,
             videos = videos,
+            tags = tags,
         )
     }
 

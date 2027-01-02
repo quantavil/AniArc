@@ -14,6 +14,7 @@ import com.quantavil.aniarc.core.domain.model.MediaGenre
 import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
+import com.quantavil.aniarc.core.domain.model.MediaTag
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
@@ -56,6 +57,13 @@ interface DetailExtrasRepository {
         mediaType: MediaType = MediaType.ANIME,
         forceRefresh: Boolean = false,
     ): Result<MediaThemeSongs>
+
+    suspend fun fetchTags(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        type: MediaType,
+        forceRefresh: Boolean = false,
+    ): Result<List<MediaTag>> = Result.success(emptyList())
 
     suspend fun fetchGenres(
         type: MediaType,

@@ -16,6 +16,7 @@ import com.quantavil.aniarc.core.domain.model.MediaGenre
 import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
+import com.quantavil.aniarc.core.domain.model.MediaTag
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
@@ -223,6 +224,27 @@ class ProviderRoutedDetailExtrasRepository @Inject constructor(
                     primary
                 }
             }
+        }
+    }
+
+    override suspend fun fetchTags(
+        mediaKey: MediaKey,
+        externalIds: ExternalIds,
+        type: MediaType,
+        forceRefresh: Boolean,
+    ): Result<List<MediaTag>> {
+        val provider = activeTracker()
+        val malId = resolveMalId(mediaKey, externalIds)
+        val anilistId = resolveAniListId(mediaKey, externalIds)
+        return when (provider) {
+            TrackerProvider.MAL -> Result.success(emptyList())
+
+            TrackerProvider.ANILIST -> fetchAniListDetailExtras(
+                anilistId = anilistId,
+                malId = malId,
+                type = type,
+                forceRefresh = forceRefresh,
+            ).map { it.tags }
         }
     }
 

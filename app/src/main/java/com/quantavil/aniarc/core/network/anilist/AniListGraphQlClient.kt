@@ -778,7 +778,6 @@ private fun decodeAniListHomeBatchGroup(
 }
 
 private val ANILIST_EXPLICIT_GENRE_NAMES: Set<String> = setOf("hentai", "ecchi")
-private val ANILIST_EXPLICIT_TAG_NAMES: Set<String> = setOf("nudity", "ero guro", "gore")
 private val ANILIST_MANGA_ONLY_TAGS: Set<String> = setOf("4-koma", "long strip", "full color", "short-form chapter")
 private val ANILIST_ANIME_ONLY_TAGS: Set<String> = setOf("vertical video", "rotoscoping", "stop motion", "flash")
 
@@ -792,16 +791,13 @@ private fun buildAniListExplicitGenres(allowNsfw: Boolean): List<MediaGenre> = i
     listOf(
         MediaGenre(id = 12, name = "Hentai", count = 0, category = GenreCategory.EXPLICIT, key = "Hentai"),
         MediaGenre(id = 9, name = "Ecchi", count = 0, category = GenreCategory.EXPLICIT, key = "Ecchi"),
-        MediaGenre(id = 1001, name = "Nudity", count = 0, category = GenreCategory.EXPLICIT, key = "tag:Nudity"),
-        MediaGenre(id = 1002, name = "Ero Guro", count = 0, category = GenreCategory.EXPLICIT, key = "tag:Ero Guro"),
-        MediaGenre(id = 1003, name = "Gore", count = 0, category = GenreCategory.EXPLICIT, key = "tag:Gore"),
     )
 } else {
     emptyList()
 }
 
 private fun mapAniListTags(tags: List<AniListMediaTagDto>, allowNsfw: Boolean, keyPrefix: String): List<MediaGenre> = tags
-    .filter { it.name.isNotBlank() && (allowNsfw || !it.isAdult) && it.name.lowercase(Locale.ROOT) !in ANILIST_EXPLICIT_TAG_NAMES }
+    .filter { it.name.isNotBlank() && (allowNsfw || !it.isAdult) }
     .distinctBy { it.name.lowercase(Locale.ROOT) }
     .sortedBy { it.name.lowercase(Locale.ROOT) }
     .map { tag ->

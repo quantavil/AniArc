@@ -21,6 +21,9 @@
     <string name="detail_facts_ep_suffix">eps</string>
     <string name="detail_facts_ch_suffix">ch</string>
     <string name="detail_by_creator">By %1$s</string>
+    <string name="detail_tags_heading">Tags</string>
+    <string name="detail_tags_show_spoilers">Show %1$d spoiler tags</string>
+    <string name="detail_tags_hide_spoilers">Hide spoiler tags</string>
 
     <!-- Tabs -->
     <string name="detail_tab_overview">Overview</string>

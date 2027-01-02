@@ -255,11 +255,12 @@ class GenresViewModel @Inject constructor(
             if (activeTracker == TrackerProvider.ANILIST) {
                 // AniList keys genres directly by name — skip sequential fetchGenres roundtrips.
                 val resolvedName = resolveAniListDirectGenreName(trimmedName)
+                val displayName = resolvedName.removePrefix("tag:").trim().ifEmpty { resolvedName }
                 _localState.update {
                     it.copy(
                         mediaType = mediaType,
                         selectedGenreKey = resolvedName,
-                        selectedGenreName = resolvedName,
+                        selectedGenreName = displayName,
                         selectedCategory = GenreCategory.GENRES,
                         isResolvingGenre = false,
                         isLoadingItems = true,

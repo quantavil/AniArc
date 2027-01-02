@@ -173,6 +173,7 @@ internal fun CompactDetailLayout(
                 onToggleSynopsis = onToggleSynopsis,
                 onOpenDetail = onOpenDetail,
                 onOpenGenre = onGenreClick,
+                mediaTags = state.mediaTags,
                 showMetadata = true,
                 videos = state.videos,
                 videosError = state.videosError,

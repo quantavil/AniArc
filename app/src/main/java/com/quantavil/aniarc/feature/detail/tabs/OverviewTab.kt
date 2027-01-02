@@ -81,6 +81,7 @@ import com.quantavil.aniarc.core.domain.model.AiringEnrichment
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
+import com.quantavil.aniarc.core.domain.model.MediaTag
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
@@ -110,6 +111,7 @@ internal fun OverviewTabContent(
     onOpenDetail: OpenDetailCallback,
     modifier: Modifier = Modifier,
     onOpenGenre: (String) -> Unit = {},
+    mediaTags: List<MediaTag> = emptyList(),
     showMetadata: Boolean = true,
     startDate: String? = null,
     endDate: String? = null,
@@ -206,6 +208,16 @@ internal fun OverviewTabContent(
                     }
                 }
             }
+        }
+
+        if (mediaTags.isNotEmpty()) {
+            MediaTagsSection(
+                tags = mediaTags,
+                onOpenTag = { tagName -> onOpenGenre("tag:$tagName") },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp),
+            )
         }
 
         val validThemes = themes?.takeIf {
@@ -1029,6 +1041,91 @@ private fun DetailGallerySection(pictures: List<String>, onPictureClick: (Int) -
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MediaTagsSection(tags: List<MediaTag>, onOpenTag: (String) -> Unit, modifier: Modifier = Modifier) {
+    val nonSpoilers = remember(tags) { tags.filterNot { it.isSpoiler } }
+    val spoilers = remember(tags) { tags.filter { it.isSpoiler } }
+    var showSpoilers by remember(tags) { mutableStateOf(false) }
+    val visibleTags = if (showSpoilers) tags else nonSpoilers
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier,
+    ) {
+        SectionHeader(title = stringResource(R.string.detail_tags_heading))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+        ) {
+            visibleTags.forEach { tag ->
+                Surface(
+                    onClick = { onOpenTag(tag.name) },
+                    shape = AniArcShapeTokens.Pill,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(
+                        1.dp,
+                        if (tag.isSpoiler) {
+                            MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                        },
+                    ),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = tag.name,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                        if (tag.rank > 0) {
+                            Text(
+                                text = "${tag.rank}%",
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+            if (spoilers.isNotEmpty()) {
+                Surface(
+                    onClick = { showSpoilers = !showSpoilers },
+                    shape = AniArcShapeTokens.Pill,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    ),
+                    contentColor = MaterialTheme.colorScheme.primary,
+                ) {
+                    Text(
+                        text = if (showSpoilers) {
+                            stringResource(R.string.detail_tags_hide_spoilers)
+                        } else {
+                            stringResource(R.string.detail_tags_show_spoilers, spoilers.size)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
             }

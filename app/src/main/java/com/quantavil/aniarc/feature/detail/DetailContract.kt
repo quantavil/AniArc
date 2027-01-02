@@ -11,6 +11,7 @@ import com.quantavil.aniarc.core.domain.model.MediaKey
 import com.quantavil.aniarc.core.domain.model.MediaRelation
 import com.quantavil.aniarc.core.domain.model.MediaReview
 import com.quantavil.aniarc.core.domain.model.MediaScoreStats
+import com.quantavil.aniarc.core.domain.model.MediaTag
 import com.quantavil.aniarc.core.domain.model.MediaThemeSongs
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.MediaVideo
@@ -125,6 +126,9 @@ data class DetailUiState(
     val isThemesLoading: Boolean = false,
     @StringRes val themesError: Int? = null,
     val themesLoaded: Boolean = false,
+    // Community tags (AniList)
+    val mediaTags: ImmutableList<MediaTag> = persistentListOf(),
+    val mediaTagsLoaded: Boolean = false,
     // Local UI state
     val isEditorOpen: Boolean = false,
     val isDeleteDialogOpen: Boolean = false,

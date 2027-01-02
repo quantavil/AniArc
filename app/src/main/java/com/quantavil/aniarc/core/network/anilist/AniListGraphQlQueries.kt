@@ -404,6 +404,13 @@ internal object AniListGraphQlQueries {
               site
               thumbnail
             }
+            tags {
+              id
+              name
+              rank
+              isAdult
+              isMediaSpoiler
+            }
           }
         }
     """.trimIndent()
