@@ -92,8 +92,8 @@ fun FilterBottomSheet(
     onResetAll: () -> Unit,
     onApply: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
     providerLabel: String,
+    modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,

@@ -42,8 +42,8 @@ internal fun StatsKpiGrid(
     scope: MediaType?,
     stats: StatsSnapshot,
     totalTitles: Int,
-    modifier: Modifier = Modifier,
     providerLabel: String,
+    modifier: Modifier = Modifier,
 ) {
     val completed = stats.statusCounts[ListStatus.COMPLETED] ?: 0
     val completedPct = if (totalTitles > 0) ((completed * 100f) / totalTitles).roundToInt() else 0
