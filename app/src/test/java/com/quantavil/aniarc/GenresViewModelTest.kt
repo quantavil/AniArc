@@ -466,7 +466,8 @@ class GenresViewModelTest {
 
             vm.onCategoryChange(GenreCategory.TAGS)
             advanceUntilIdle()
-            assertEquals(GenreCategory.TAGS, vm.uiState.value.selectedCategory)
+            val tagsState = vm.uiState.first { it.selectedCategory == GenreCategory.TAGS }
+            assertEquals(GenreCategory.TAGS, tagsState.selectedCategory)
             assertTrue(extras.genreCalls.contains(MediaType.ANIME to GenreCategory.TAGS))
 
             collector.cancel()

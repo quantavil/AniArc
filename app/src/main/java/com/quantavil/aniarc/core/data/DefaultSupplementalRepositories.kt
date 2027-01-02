@@ -247,6 +247,7 @@ class ProviderRoutedDetailExtrasRepository @Inject constructor(
             TrackerProvider.ANILIST -> aniListGraphQlClient.fetchGenres(
                 category = category,
                 forceRefresh = forceRefresh,
+                type = type,
             )
         }
 

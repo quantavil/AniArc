@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -88,8 +89,8 @@ private val FEATURED_GENRE_HEIGHT = 128.dp
 private val FEATURED_GENRE_CORNER = 30.dp
 private val PAIR_GENRE_HEIGHT = 108.dp
 private val PAIR_GENRE_CORNER = 24.dp
-private val TAG_BOX_HEIGHT = 60.dp
-private val TAG_BOX_CORNER = 18.dp
+private val TAG_BOX_HEIGHT = 72.dp
+private val TAG_BOX_CORNER = 22.dp
 private val BENTO_GAP = 8.dp
 private val GENRE_HERO_HEIGHT = 310.dp
 private val FEATURED_SKELETON_SHAPE = RoundedCornerShape(FEATURED_GENRE_CORNER)
@@ -220,6 +221,8 @@ private fun GenresDirectoryContent(
         if (!isTagsCategory) {
             emptyList()
         } else {
+            val colors = resolveGenreDirectoryColors(allGenres)
+            val colorByKey = allGenres.indices.associate { allGenres[it].key to colors[it] }
             buildList {
                 allGenres
                     .groupBy { genre ->
@@ -231,7 +234,10 @@ private fun GenresDirectoryContent(
                     .forEach { (letter, items) ->
                         add(TagDirectoryRow.Header(letter))
                         items.chunked(2).forEachIndexed { rowIndex, pair ->
-                            add(TagDirectoryRow.Pair(letter = letter, rowIndex = rowIndex, genres = pair))
+                            val seededPair = pair.map { genre ->
+                                genre to (colorByKey[genre.key] ?: resolveGenreSeedColor(genre.name))
+                            }
+                            add(TagDirectoryRow.Pair(letter = letter, rowIndex = rowIndex, genres = seededPair))
                         }
                     }
             }
@@ -391,7 +397,6 @@ private fun GenresDirectoryContent(
                         }
 
                         is TagDirectoryRow.Pair -> {
-                            val isWideLeft = row.rowIndex % 2 == 0
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(BENTO_GAP),
                                 modifier = Modifier
@@ -399,12 +404,13 @@ private fun GenresDirectoryContent(
                                     .padding(horizontal = 16.dp)
                                     .padding(top = if (row.rowIndex == 0) 0.dp else BENTO_GAP),
                             ) {
-                                row.genres.forEachIndexed { colIndex, genre ->
-                                    val isWide = row.genres.size == 2 && colIndex == if (isWideLeft) 0 else 1
+                                row.genres.forEach { (genre, seedColor) ->
                                     TagBentoBox(
                                         name = genre.name,
+                                        seedColor = seedColor,
+                                        dark = dark,
                                         onClick = { onSelectGenre(genre) },
-                                        modifier = Modifier.weight(if (isWide) 1.2f else 1f),
+                                        modifier = Modifier.weight(1f),
                                     )
                                 }
                                 if (row.genres.size == 1) {
@@ -483,23 +489,33 @@ private fun GenresDirectoryContent(
 
 private sealed interface TagDirectoryRow {
     data class Header(val letter: String) : TagDirectoryRow
-    data class Pair(val letter: String, val rowIndex: Int, val genres: List<MediaGenre>) : TagDirectoryRow
+    data class Pair(val letter: String, val rowIndex: Int, val genres: List<kotlin.Pair<MediaGenre, Color>>) : TagDirectoryRow
 }
 
 @Composable
-private fun TagBentoBox(name: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun TagBentoBox(name: String, seedColor: Color, dark: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = remember(seedColor, dark) { genreTileColorScheme(seedColor, dark) }
+    val container = scheme.primaryContainer
+    val content = scheme.onPrimaryContainer
+    val secondaryBlend = remember(container, scheme.secondaryContainer) {
+        lerp(container, scheme.secondaryContainer, 0.48f)
+    }
+    val gradient = remember(container, secondaryBlend) {
+        Brush.linearGradient(colors = listOf(container, secondaryBlend))
+    }
     Surface(
         onClick = onClick,
         shape = TAG_BOX_SHAPE,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        color = container,
+        contentColor = content,
         modifier = modifier.height(TAG_BOX_HEIGHT),
     ) {
         Box(
-            contentAlignment = Alignment.CenterStart,
+            contentAlignment = Alignment.BottomStart,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .background(gradient)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             Text(
                 text = name,
