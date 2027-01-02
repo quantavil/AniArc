@@ -65,8 +65,8 @@ android {
         applicationId = "com.quantavil.aniarc"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.3.0-beta.4"
+        versionCode = 9
+        versionName = "1.3.0"
 
         buildConfigField("String", "MAL_CLIENT_ID", "\"$malClientId\"")
         buildConfigField("String", "MAL_REDIRECT_URI", "\"aniarc://auth/callback\"")

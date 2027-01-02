@@ -11,6 +11,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -207,13 +208,24 @@ fun MediaArtwork(
     imageUrl: String?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
+    fallbackImageUrls: List<String> = emptyList(),
     coverAccentHex: Int? = null,
     isHero: Boolean = false,
     contentScale: ContentScale = ContentScale.Crop,
     crossfadeMs: Int = 0,
 ) {
-    val hasUrl = !imageUrl.isNullOrBlank()
-    var isLoaded by remember(imageUrl) { mutableStateOf(false) }
+    val candidates = remember(imageUrl, fallbackImageUrls) {
+        buildList {
+            imageUrl?.takeIf { it.isNotBlank() }?.let(::add)
+            fallbackImageUrls.forEach { url ->
+                if (url.isNotBlank() && url !in this) add(url)
+            }
+        }
+    }
+    var activeIndex by remember(candidates) { mutableIntStateOf(0) }
+    val activeUrl = candidates.getOrNull(activeIndex)
+    val hasUrl = activeUrl != null
+    var isLoaded by remember(activeUrl) { mutableStateOf(false) }
 
     Box(modifier = modifier) {
         if (!hasUrl || !isLoaded) {
@@ -224,11 +236,11 @@ fun MediaArtwork(
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        if (hasUrl) {
+        if (activeUrl != null) {
             val context = LocalContext.current
-            val request = remember(context, imageUrl, crossfadeMs) {
+            val request = remember(context, activeUrl, crossfadeMs) {
                 ImageRequest.Builder(context)
-                    .data(imageUrl)
+                    .data(activeUrl)
                     .apply {
                         if (crossfadeMs > 0) {
                             crossfade(crossfadeMs)
@@ -243,7 +255,12 @@ fun MediaArtwork(
                 contentDescription = contentDescription,
                 contentScale = contentScale,
                 onSuccess = { isLoaded = true },
-                onError = { isLoaded = false },
+                onError = {
+                    isLoaded = false
+                    if (activeIndex < candidates.lastIndex) {
+                        activeIndex += 1
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }

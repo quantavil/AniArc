@@ -621,12 +621,17 @@ internal fun HomeScreenContent(
                                                     contentType = { "airing_card" },
                                                 ) { media ->
                                                     val enrichment = enrichmentLookup[media.mediaKey, media.mediaType]
+                                                    val fallbackUrls = remember(enrichment?.hdCoverUrl, media.posterUrl) {
+                                                        listOfNotNull(enrichment?.hdCoverUrl, media.posterUrl)
+                                                            .filter { it.isNotBlank() }
+                                                    }
                                                     LandscapeBannerCard(
                                                         malId = media.malId,
                                                         title = media.displayTitle(uiState.titleLanguage),
                                                         imageUrl = enrichment?.bannerUrl
                                                             ?: enrichment?.hdCoverUrl
                                                             ?: media.posterUrl,
+                                                        fallbackImageUrls = fallbackUrls,
                                                         coverAccentHex = enrichment?.coverAccentHex,
                                                         meanScore = media.meanScore,
                                                         nextEpisodeNumber = enrichment?.nextEpisodeNumber,
@@ -852,7 +857,7 @@ private class StatusScrimBrushCache {
         }
         return Brush.verticalGradient(
             0f to color,
-            0.72f to color.copy(alpha = color.alpha * 0.65f),
+            0.78f to color.copy(alpha = color.alpha * 0.92f),
             1f to Color.Transparent,
             startY = 0f,
             endY = height,
@@ -873,7 +878,7 @@ private fun HomeStatusScrim(listState: LazyListState, modifier: Modifier = Modif
     }
     val statusScrimColor = animateColorAsState(
         targetValue = if (isScrolledPastHero) {
-            MaterialTheme.colorScheme.background.copy(alpha = 0.88f)
+            MaterialTheme.colorScheme.background.copy(alpha = 0.98f)
         } else {
             Color.Transparent
         },

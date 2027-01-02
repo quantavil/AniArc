@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.FilledTonalButton
@@ -32,6 +35,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +64,7 @@ import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.ScoreDistributionBucket
 import com.quantavil.aniarc.feature.detail.components.StatsMediaSkeleton
 import com.quantavil.aniarc.feature.detail.components.formatCompactCount
+import kotlin.math.roundToInt
 
 @Composable
 internal fun StatsMediaTabContent(
@@ -199,6 +205,10 @@ private fun ScoreHistogramCard(stats: MediaScoreStats, modifier: Modifier = Modi
     val maxVotes = remember(bucketsByScore) {
         bucketsByScore.maxOfOrNull { it.votes }?.coerceAtLeast(1) ?: 1
     }
+    val totalScoreVotes = remember(bucketsByScore, stats.total) {
+        val sum = bucketsByScore.sumOf { it.votes }
+        if (sum > 0) sum else stats.total
+    }
     var selectedScore by remember(bucketsByScore) {
         mutableStateOf(bucketsByScore.maxByOrNull { it.votes }?.score ?: 10)
     }
@@ -225,7 +235,7 @@ private fun ScoreHistogramCard(stats: MediaScoreStats, modifier: Modifier = Modi
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Text(
-                text = stringResource(R.string.detail_stats_total_votes, formatCompactCount(stats.total)),
+                text = stringResource(R.string.detail_stats_total_votes, formatCompactCount(totalScoreVotes)),
                 style = MaterialTheme.typography.labelMedium.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -288,7 +298,7 @@ private fun ScoreHistogramCard(stats: MediaScoreStats, modifier: Modifier = Modi
                         }
                         val pctLabel = remember(bucket.percentage) {
                             if (bucket.percentage >= 1f) {
-                                "${bucket.percentage.toInt()}%"
+                                "${bucket.percentage.roundToInt()}%"
                             } else if (bucket.percentage > 0f) {
                                 "<1%"
                             } else {
@@ -478,23 +488,46 @@ private fun StatusBreakdownCard(stats: MediaScoreStats, mediaType: MediaType, mo
     }
 }
 
+private const val INITIAL_SONGS_PREVIEW = 4
+private val LEADING_SONG_NUMBER_REGEX = Regex("""^\s*#?\d+\s*[:.)]\s*""")
+
+private fun stripLeadingSongNumber(song: String): String = song.replaceFirst(LEADING_SONG_NUMBER_REGEX, "").ifBlank { song }
+
 @Composable
 internal fun ThemeSongsSection(
     themes: MediaThemeSongs,
     onSearchYouTube: (String) -> Unit,
     onCopyTitle: (String) -> Unit,
     modifier: Modifier = Modifier,
+    showTitle: Boolean = true,
 ) {
+    val totalSongs = themes.openings.size + themes.endings.size
+    var expanded by rememberSaveable(themes) { mutableStateOf(false) }
+    val showToggle = totalSongs > INITIAL_SONGS_PREVIEW
+    val visibleOpenings = if (expanded || !showToggle) {
+        themes.openings
+    } else {
+        themes.openings.take(INITIAL_SONGS_PREVIEW)
+    }
+    val remainingPreview = (INITIAL_SONGS_PREVIEW - visibleOpenings.size).coerceAtLeast(0)
+    val visibleEndings = if (expanded || !showToggle) {
+        themes.endings
+    } else {
+        themes.endings.take(remainingPreview)
+    }
+
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier,
     ) {
-        Text(
-            text = stringResource(R.string.detail_media_themes),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.ExtraBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (showTitle) {
+            Text(
+                text = stringResource(R.string.detail_media_themes),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Surface(
             shape = AniArcShapeTokens.PosterCard,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -505,24 +538,49 @@ internal fun ThemeSongsSection(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(16.dp),
             ) {
-                if (themes.openings.isNotEmpty()) {
+                if (visibleOpenings.isNotEmpty()) {
                     ThemeSongGroup(
                         header = stringResource(R.string.detail_media_openings),
-                        songs = themes.openings,
+                        songs = visibleOpenings,
                         onSearchYouTube = onSearchYouTube,
                         onCopyTitle = onCopyTitle,
                     )
                 }
-                if (themes.openings.isNotEmpty() && themes.endings.isNotEmpty()) {
+                if (visibleOpenings.isNotEmpty() && visibleEndings.isNotEmpty()) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
                 }
-                if (themes.endings.isNotEmpty()) {
+                if (visibleEndings.isNotEmpty()) {
                     ThemeSongGroup(
                         header = stringResource(R.string.detail_media_endings),
-                        songs = themes.endings,
+                        songs = visibleEndings,
                         onSearchYouTube = onSearchYouTube,
                         onCopyTitle = onCopyTitle,
                     )
+                }
+                if (showToggle) {
+                    OutlinedButton(
+                        onClick = { expanded = !expanded },
+                        shape = AniArcShapeTokens.Pill,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 44.dp),
+                    ) {
+                        Text(
+                            text = if (expanded) {
+                                stringResource(R.string.detail_media_themes_show_fewer)
+                            } else {
+                                stringResource(R.string.detail_media_themes_show_all, totalSongs)
+                            },
+                            style = MaterialTheme.typography.labelLarge.tabular(),
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }
@@ -549,7 +607,8 @@ private fun ThemeSongGroup(header: String, songs: List<String>, onSearchYouTube:
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        songs.forEachIndexed { index, song ->
+        songs.forEachIndexed { index, rawSong ->
+            val song = remember(rawSong) { stripLeadingSongNumber(rawSong) }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,

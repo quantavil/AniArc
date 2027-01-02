@@ -165,6 +165,8 @@
     <string name="detail_media_openings">Openings</string>
     <string name="detail_media_endings">Endings</string>
     <string name="detail_media_theme_copy">Copy song title</string>
+    <string name="detail_media_themes_show_all">Show all %1$d songs</string>
+    <string name="detail_media_themes_show_fewer">Show fewer songs</string>
 
     <!-- Errors & loading -->
     <string name="detail_error_title">Unable to load details</string>

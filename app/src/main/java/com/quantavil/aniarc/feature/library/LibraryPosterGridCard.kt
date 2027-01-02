@@ -371,7 +371,7 @@ internal fun LibraryPosterGridCard(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .width(40.dp)
+                                    .width(28.dp)
                                     .fillMaxHeight()
                                     .clickable(enabled = canDecrement, onClick = onDecrement)
                                     .testTag("library_grid_minus_one_${item.media.malId}")
@@ -385,7 +385,7 @@ internal fun LibraryPosterGridCard(
                                     } else {
                                         scheme.onSurface.copy(alpha = 0.30f)
                                     },
-                                    modifier = Modifier.size(15.dp),
+                                    modifier = Modifier.size(14.dp),
                                 )
                             }
 
@@ -399,7 +399,7 @@ internal fun LibraryPosterGridCard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
-                                    .padding(horizontal = 2.dp),
+                                    .padding(horizontal = 1.dp),
                             ) {
                                 Text(
                                     text = countAnnotated,
@@ -418,7 +418,7 @@ internal fun LibraryPosterGridCard(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .width(40.dp)
+                                    .width(28.dp)
                                     .fillMaxHeight()
                                     .clickable(enabled = canIncrement, onClick = onPlusOne)
                                     .testTag("library_grid_plus_one_${item.media.malId}")
@@ -428,7 +428,7 @@ internal fun LibraryPosterGridCard(
                                     imageVector = if (isCompleted) Icons.Rounded.Check else Icons.Rounded.Add,
                                     contentDescription = null,
                                     tint = statusTone,
-                                    modifier = Modifier.size(15.dp),
+                                    modifier = Modifier.size(14.dp),
                                 )
                             }
                         }

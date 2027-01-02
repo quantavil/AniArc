@@ -36,7 +36,7 @@ and sync your list live with dynamic artwork, countdowns, and personal stats.
 - A Home screen with a full-bleed hero carousel blending **Top Airing** and **Top Upcoming** anime, airing countdowns, news, recommendations, and 17+ Anime & Manga ranking rails
 - Toggle and drag-reorder all 24 Home sections in **Settings > Home Feed**
 - "Can't decide?" and "Short on time?" pickers that shuffle a card deck or match what fits the minutes you have
-- Browse **Home**, **Explore**, **Rankings**, **Seasonal Charts**, **Genres**, **Detail pages**, and **News** right away in **Guest mode** (with the build's `MAL_CLIENT_ID` configured) — tap **Skip for now** on launch
+- Browse **Home**, **Explore**, **Rankings**, **Seasonal Charts**, **Genres**, **Detail pages**, and **News** right away in **Guest mode** (with the build's `MAL_CLIENT_ID` configured); tap **Skip for now** on launch
 
 **Track**
 - Dual tracker support for **MyAnimeList** (OAuth2 PKCE) and **AniList** (Implicit Grant OAuth) with encrypted on-device tokens via Android Keystore-backed Tink
@@ -50,7 +50,7 @@ and sync your list live with dynamic artwork, countdowns, and personal stats.
 **Explore**
 - Instant Anime & Manga search, seasonal charts, and 20 ranking categories (including Top ONAs via Tenrai / Jikan)
 - Expressive color-coded Genre walls covering **Genres**, **Themes**, **Demographics**, and **Explicit** categories, with automatic artwork prefetching and **Popular / Top Rated / Newest** sorting
-- Rich title pages with per-title accent colors, clickable studio profiles, zoomable gallery viewer, **Trailers & Songs** (OP/ED themes + YouTube handoff), **Reviews** (including preliminary/ongoing reviews), **Characters & Voice Cast**, and **Score Stats**
+- Rich title pages with per-title accent colors, clickable studio profiles, zoomable gallery viewer, **Trailers & Songs** (collapsible OP/ED themes with YouTube handoff), **Reviews** (collapsible, including preliminary/ongoing reviews and inline AniList images), **Characters & Voice Cast**, and **Score Stats**
 - Distraction-free native MAL News reader with in-app entity pages for anime, manga, characters, people, and studios
 
 **Stats & Feel**
@@ -65,13 +65,13 @@ AniArc connects directly to public and authenticated APIs with no ads, AniArc ac
 
 - **MyAnimeList API v2** for live list sync, mutations, suggestions, search, rankings, and seasonal charts (public catalog calls use `X-MAL-CLIENT-ID` in Guest mode)
 - **AniList GraphQL** for optional live list tracking, plus batched 16:9 banners, high-res covers, accent colors, and next airing episode countdowns
-- **Tenrai / Jikan API v4** for reviews, characters and voice cast, score stats, trailers, theme songs, Top ONAs, genres, and entity profiles
+- **Tenrai / Jikan API v4** for reviews, characters and voice cast, score stats, trailers, theme songs, Top ONAs, genres, and entity profiles (with automatic failover from Tenrai to Jikan)
 - **MyAnimeList News RSS** for native news reading
 - **MyDubList** for English/multi-language dub availability badges
 
 ## Build from source
 
-You need Android Studio (or JDK 17 and the Android SDK) and a free [MyAnimeList API Client ID](https://myanimelist.net/apiconfig) with redirect URI `aniarc://auth/callback`. Optionally, create an [AniList API client](https://anilist.co/settings/developer) with redirect URI `aniarc://auth/anilist` to enable AniList tracking (Implicit Grant — no client secret is needed or should be placed in the app).
+You need Android Studio (or JDK 17 and the Android SDK) and a free [MyAnimeList API Client ID](https://myanimelist.net/apiconfig) with redirect URI `aniarc://auth/callback`. Optionally, create an [AniList API client](https://anilist.co/settings/developer) with redirect URI `aniarc://auth/anilist` to enable AniList tracking (Implicit Grant: no client secret is needed or should be placed in the app).
 
 ```bash
 git clone https://github.com/quantavil/AniArc.git

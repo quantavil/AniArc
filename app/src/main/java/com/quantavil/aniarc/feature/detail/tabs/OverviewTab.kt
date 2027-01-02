@@ -662,12 +662,15 @@ private fun TrailerAndSongsSection(
         VideoTab.EPISODES -> episodes
     }
 
+    val hasVideos = videos.isNotEmpty() || videosError != null
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier,
     ) {
         Text(
-            text = stringResource(R.string.detail_overview_trailer),
+            text = stringResource(
+                if (hasVideos) R.string.detail_overview_trailer else R.string.detail_media_themes,
+            ),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onBackground,
@@ -741,6 +744,7 @@ private fun TrailerAndSongsSection(
                     themes = themes,
                     onSearchYouTube = onSearchYouTube,
                     onCopyTitle = onCopyText,
+                    showTitle = hasVideos,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp),

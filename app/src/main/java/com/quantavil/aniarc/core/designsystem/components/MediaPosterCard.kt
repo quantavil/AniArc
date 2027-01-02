@@ -218,6 +218,7 @@ fun LandscapeBannerCard(
     coverAccentHex: Int?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    fallbackImageUrls: List<String> = emptyList(),
     meanScore: Float? = null,
     nextEpisodeNumber: Int? = null,
     nextAiringAtEpochSec: Long? = null,
@@ -255,6 +256,7 @@ fun LandscapeBannerCard(
         MediaArtwork(
             malId = malId,
             imageUrl = imageUrl,
+            fallbackImageUrls = fallbackImageUrls,
             contentDescription = null,
             coverAccentHex = coverAccentHex,
             isHero = true,
