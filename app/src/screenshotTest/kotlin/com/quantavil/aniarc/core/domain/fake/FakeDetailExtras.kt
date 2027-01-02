@@ -593,6 +593,8 @@ object FakeDetailExtras {
                 MediaGenre(25, "Shoujo", 679 + countOffset, category),
                 MediaGenre(27, "Shounen", 2045 + countOffset, category),
             )
+
+            GenreCategory.TAGS -> emptyList()
         }
         return items.sortedBy { it.name.lowercase(Locale.ROOT) }
     }
