@@ -181,6 +181,7 @@ jobs:
           BETA_TAG: ${{ needs.build-beta.outputs.beta_tag }}
           BETA_VERSION: ${{ needs.build-beta.outputs.beta_version_name }}
           HEAD_SHA: ${{ needs.build-beta.outputs.head_sha }}
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
