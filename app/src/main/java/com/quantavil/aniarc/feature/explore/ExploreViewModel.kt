@@ -60,6 +60,7 @@ data class ExploreUiState(
     val libraryEntriesMap: ImmutableMap<String, UserEntry> = persistentMapOf(),
     val enrichmentsMap: ImmutableMap<Pair<String, MediaType>, AiringEnrichment> = persistentMapOf(),
     val cachedArtworkItems: ImmutableList<MediaItem> = persistentListOf(),
+    val cachedTileArtwork: ImmutableMap<Pair<MediaType, TrackerProvider>, ExploreTileArtwork> = persistentMapOf(),
 ) {
     fun enrichmentFor(item: MediaItem): AiringEnrichment? = enrichmentsMap[item.mediaKey to item.mediaType]
 }
@@ -70,15 +71,19 @@ class ExploreViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
     private val preferencesRepository: PreferencesRepository,
     private val syncCoordinator: SyncCoordinator,
+    private val artworkCache: ExploreTileArtworkCache,
 ) : ViewModel() {
 
     private val initialPrefs = preferencesRepository.currentPreferences
+    private val initialSeason = AnimeSeason.current()
+    private val initialSeasonKey = "${initialSeason.year}_${initialSeason.season}"
     private val _localState = MutableStateFlow(
         ExploreUiState(
             allowNsfw = initialPrefs?.allowNsfw ?: true,
             titleLanguage = initialPrefs?.titleLanguage ?: TitleLanguage.ENGLISH,
             activeTracker = initialPrefs?.activeTracker ?: TrackerProvider.MAL,
             recentSearches = (initialPrefs?.recentSearches?.take(MAX_RECENT_SEARCHES) ?: emptyList()).toImmutableList(),
+            cachedTileArtwork = artworkCache.loadAll(initialSeasonKey).toImmutableMap(),
         ),
     )
 
@@ -140,7 +145,7 @@ class ExploreViewModel @Inject constructor(
     }.flowOn(Dispatchers.Default)
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000L),
+            started = SharingStarted.Lazily,
             initialValue = _localState.value,
         )
 
@@ -408,6 +413,17 @@ class ExploreViewModel @Inject constructor(
 
     fun quickAdd(media: MediaItem) {
         itemActions.quickAdd(media, uiState.value.titleLanguage)
+    }
+
+    internal fun persistTileArtwork(mediaType: MediaType, tracker: TrackerProvider, seasonKey: String, artwork: ExploreTileArtwork) {
+        val key = mediaType to tracker
+        if (_localState.value.cachedTileArtwork[key] == artwork) return
+        _localState.update { state ->
+            val updated = LinkedHashMap(state.cachedTileArtwork)
+            updated[key] = artwork
+            state.copy(cachedTileArtwork = updated.toImmutableMap())
+        }
+        artworkCache.save(mediaType, tracker, seasonKey, artwork)
     }
 
     private suspend fun executeSearch(trimmedQuery: String, mediaType: MediaType) {

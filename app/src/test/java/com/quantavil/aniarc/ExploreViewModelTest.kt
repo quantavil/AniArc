@@ -19,6 +19,7 @@ import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
 import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
 import com.quantavil.aniarc.core.network.anilist.AniListEnrichmentClient
 import com.quantavil.aniarc.core.sync.SyncCoordinator
+import com.quantavil.aniarc.feature.explore.ExploreTileArtworkCache
 import com.quantavil.aniarc.feature.explore.ExploreViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -175,7 +176,7 @@ class ExploreViewModelTest {
                     json = testJson,
                 ),
             )
-            val vm = ExploreViewModel(repo, prefs, coordinator)
+            val vm = ExploreViewModel(repo, prefs, coordinator, ExploreTileArtworkCache.inMemory())
             val collector = backgroundScope.launch { vm.uiState.collect {} }
 
             advanceUntilIdle()
@@ -236,7 +237,7 @@ class ExploreViewModelTest {
                     json = testJson,
                 ),
             )
-            val vm = ExploreViewModel(repo, prefs, coordinator)
+            val vm = ExploreViewModel(repo, prefs, coordinator, ExploreTileArtworkCache.inMemory())
             val collector = backgroundScope.launch { vm.uiState.collect {} }
 
             val currentSeason = AnimeSeason.current()
@@ -276,7 +277,7 @@ class ExploreViewModelTest {
                     json = testJson,
                 ),
             )
-            val vm = ExploreViewModel(repo, prefs, coordinator)
+            val vm = ExploreViewModel(repo, prefs, coordinator, ExploreTileArtworkCache.inMemory())
             val collector = backgroundScope.launch { vm.uiState.collect {} }
 
             val currentSeason = AnimeSeason.current()

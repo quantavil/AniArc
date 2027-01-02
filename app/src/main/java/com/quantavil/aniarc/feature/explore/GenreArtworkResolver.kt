@@ -71,19 +71,14 @@ import kotlinx.collections.immutable.toImmutableMap
 import kotlin.math.abs
 
 @Immutable
-internal data class GenreTileArt(val imageUrl: String, val accentHex: Int? = null)
+data class GenreTileArt(val imageUrl: String)
 
 @Immutable
-internal data class ExploreTileArtwork(
-    val seasonal: GenreTileArt?,
-    val rankings: GenreTileArt?,
-    val genreArts: ImmutableMap<String, GenreTileArt>,
-)
+data class ExploreTileArtwork(val seasonal: GenreTileArt?, val rankings: GenreTileArt?, val genreArts: ImmutableMap<String, GenreTileArt>)
 
 private data class ArtworkCandidate(
     val item: MediaItem,
     val url: String,
-    val accentHex: Int?,
     val qualityTier: Int, // 0 = banner, 1 = standard poster, 2 = hdCover fallback
     val sourceOrder: Int,
     val franchiseKeys: Set<String>,
@@ -269,7 +264,7 @@ private class GenreArtworkPool(private val candidates: List<ArtworkCandidate>) {
         usedMediaKeys.add(chosen.item.mediaKey)
         usedUrls.add(chosen.url)
         usedFranchiseKeys.addAll(chosen.franchiseKeys)
-        return GenreTileArt(imageUrl = chosen.url, accentHex = chosen.accentHex)
+        return GenreTileArt(imageUrl = chosen.url)
     }
 
     companion object {
@@ -300,7 +295,6 @@ private class GenreArtworkPool(private val candidates: List<ArtworkCandidate>) {
                                 ArtworkCandidate(
                                     item = item,
                                     url = urlAndTier.first,
-                                    accentHex = enrich?.coverAccentHex,
                                     qualityTier = urlAndTier.second,
                                     sourceOrder = order++,
                                     franchiseKeys = buildFranchiseKeys(item),
@@ -380,6 +374,32 @@ internal fun resolveExploreTileArtwork(
     )
 }
 
+internal fun mergeStableExploreTileArtwork(previous: ExploreTileArtwork?, fresh: ExploreTileArtwork): ExploreTileArtwork {
+    if (previous == null) return fresh
+    val mergedSeasonal = previous.seasonal ?: fresh.seasonal
+    val mergedRankings = previous.rankings ?: fresh.rankings
+    val mergedGenres = LinkedHashMap<String, GenreTileArt>(previous.genreArts.size + fresh.genreArts.size)
+    mergedGenres.putAll(previous.genreArts)
+    for ((key, value) in fresh.genreArts) {
+        mergedGenres.putIfAbsent(key, value)
+    }
+    if (mergedSeasonal == previous.seasonal &&
+        mergedRankings == previous.rankings &&
+        mergedGenres.size == previous.genreArts.size
+    ) {
+        return previous
+    }
+    return ExploreTileArtwork(
+        seasonal = mergedSeasonal,
+        rankings = mergedRankings,
+        genreArts = mergedGenres.toImmutableMap(),
+    )
+}
+
+internal fun ExploreTileArtwork.isCompleteFor(genreMatchNames: List<String>): Boolean = seasonal != null &&
+    rankings != null &&
+    genreMatchNames.all { it in genreArts }
+
 @Composable
 internal fun GenreBentoTile(
     title: String,
@@ -398,10 +418,7 @@ internal fun GenreBentoTile(
 ) {
     val context = LocalContext.current
     val interaction = remember { MutableInteractionSource() }
-    val resolvedSeed = remember(art?.accentHex, seedColor) {
-        art?.accentHex?.let { Color(it) } ?: seedColor
-    }
-    val scheme = remember(resolvedSeed, dark) { genreTileColorScheme(resolvedSeed, dark) }
+    val scheme = remember(seedColor, dark) { genreTileColorScheme(seedColor, dark) }
     val container = scheme.primaryContainer
     val content = scheme.onPrimaryContainer
     val secondaryBlend = remember(container, scheme.secondaryContainer) {

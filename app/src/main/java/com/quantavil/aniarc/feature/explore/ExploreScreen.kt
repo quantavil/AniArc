@@ -390,20 +390,42 @@ fun ExploreScreen(
                     val isAniList = uiState.activeTracker == TrackerProvider.ANILIST
                     val genreMatchNames = if (isAniList) EXPLORE_GENRE_MATCH_NAMES_ANILIST else EXPLORE_GENRE_MATCH_NAMES_MAL
                     val genreTileRows = if (isAniList) EXPLORE_GENRE_TILE_ROWS_ANILIST else EXPLORE_GENRE_TILE_ROWS_MAL
+                    val artworkKey = uiState.mediaType to uiState.activeTracker
+                    val seasonKey = "${uiState.seasonalYear}_${uiState.seasonalSeason}"
+                    val previousArtwork = uiState.cachedTileArtwork[artworkKey]
                     val tileArtwork = remember(
-                        uiState.mediaType,
-                        uiState.activeTracker,
+                        artworkKey,
+                        previousArtwork,
                         uiState.seasonalItems,
                         uiState.cachedArtworkItems,
                         uiState.enrichmentsMap,
                     ) {
-                        resolveExploreTileArtwork(
-                            mediaType = uiState.mediaType,
-                            seasonalItems = uiState.seasonalItems,
-                            cachedArtworkItems = uiState.cachedArtworkItems,
-                            enrichmentsMap = uiState.enrichmentsMap,
-                            genreMatchNames = genreMatchNames,
-                        )
+                        if (previousArtwork != null && previousArtwork.isCompleteFor(genreMatchNames)) {
+                            previousArtwork
+                        } else {
+                            val fresh = resolveExploreTileArtwork(
+                                mediaType = uiState.mediaType,
+                                seasonalItems = uiState.seasonalItems,
+                                cachedArtworkItems = uiState.cachedArtworkItems,
+                                enrichmentsMap = uiState.enrichmentsMap,
+                                genreMatchNames = genreMatchNames,
+                            )
+                            mergeStableExploreTileArtwork(previousArtwork, fresh)
+                        }
+                    }
+
+                    LaunchedEffect(artworkKey, seasonKey, tileArtwork) {
+                        val hasAnyArt = tileArtwork.seasonal != null ||
+                            tileArtwork.rankings != null ||
+                            tileArtwork.genreArts.isNotEmpty()
+                        if (hasAnyArt && tileArtwork != previousArtwork) {
+                            viewModel.persistTileArtwork(
+                                mediaType = uiState.mediaType,
+                                tracker = uiState.activeTracker,
+                                seasonKey = seasonKey,
+                                artwork = tileArtwork,
+                            )
+                        }
                     }
 
                     val dividerStart = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)

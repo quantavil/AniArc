@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
 
-internal const val EXPLORE_ARTWORK_POOL_LIMIT = 800
+internal const val EXPLORE_ARTWORK_POOL_LIMIT = 200
 
 internal fun MediaRepository.observeEntriesByType(): Flow<Pair<Map<String, UserEntry>, Map<String, UserEntry>>> = combine(
     observeAllEntriesMap(MediaType.ANIME),
