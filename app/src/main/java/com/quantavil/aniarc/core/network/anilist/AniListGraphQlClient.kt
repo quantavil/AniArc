@@ -32,6 +32,8 @@ import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.RANKING_F
 import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.SAVE_MEDIA_LIST_ENTRY_MUTATION
 import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.SEARCH_MEDIA_QUERY
 import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.SEASONAL_ANIME_QUERY
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.TAG_COLLECTION_QUERY
+import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.TAG_MEDIA_QUERY
 import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.VALID_SEASONS
 import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.VIEWER_QUERY
 import com.quantavil.aniarc.core.network.anilist.AniListGraphQlQueries.buildHomeCatalogBatchQuery
@@ -440,54 +442,42 @@ class AniListGraphQlClient internal constructor(
 
     suspend fun fetchGenres(category: GenreCategory = GenreCategory.GENRES, forceRefresh: Boolean = false): Result<List<MediaGenre>> {
         val allowNsfw = allowNsfwProvider()
-        if (category == GenreCategory.THEMES || category == GenreCategory.DEMOGRAPHICS) {
-            return Result.success(emptyList())
-        }
-        if (category == GenreCategory.EXPLICIT) {
-            return if (allowNsfw) {
-                Result.success(
-                    listOf(
-                        MediaGenre(
-                            id = EXPLICIT_HENTAI_ID,
-                            name = "Hentai",
-                            count = 0,
-                            category = GenreCategory.EXPLICIT,
-                            key = "Hentai",
-                        ),
-                    ),
+        return when (category) {
+            GenreCategory.THEMES, GenreCategory.DEMOGRAPHICS -> Result.success(emptyList())
+
+            GenreCategory.EXPLICIT -> Result.success(buildAniListExplicitGenres(allowNsfw))
+
+            GenreCategory.TAGS -> cachedCall(
+                key = "tags:${if (allowNsfw) "nsfw" else "sfw"}",
+                forceRefresh = forceRefresh,
+                extract = { (it as? AniListCacheValue.Genres)?.items },
+                wrap = AniListCacheValue::Genres,
+                shouldCache = { it.isNotEmpty() },
+            ) {
+                val data = execute<AniListTagCollectionData>(
+                    query = TAG_COLLECTION_QUERY,
+                    variables = JsonObject(emptyMap()),
+                    requireAuth = false,
+                    isMutation = false,
                 )
-            } else {
-                Result.success(emptyList())
+                mapAniListTags(data.tagCollection, allowNsfw, TAG_KEY_PREFIX)
             }
-        }
-        val cacheKey = "genres:${category.name}:${if (allowNsfw) "nsfw" else "sfw"}"
-        return cachedCall(
-            key = cacheKey,
-            forceRefresh = forceRefresh,
-            extract = { (it as? AniListCacheValue.Genres)?.items },
-            wrap = AniListCacheValue::Genres,
-            shouldCache = { it.isNotEmpty() },
-        ) {
-            val data = execute<AniListGenreCollectionData>(
-                query = GENRE_COLLECTION_QUERY,
-                variables = JsonObject(emptyMap()),
-                requireAuth = false,
-                isMutation = false,
-            )
-            data.genreCollection
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .filter { allowNsfw || !it.equals("Hentai", ignoreCase = true) }
-                .sortedBy { it.lowercase(Locale.ROOT) }
-                .mapIndexed { index, name ->
-                    MediaGenre(
-                        id = index + 1,
-                        name = name,
-                        count = 0,
-                        category = GenreCategory.GENRES,
-                        key = name,
-                    )
-                }
+
+            GenreCategory.GENRES -> cachedCall(
+                key = "genres:${category.name}:${if (allowNsfw) "nsfw" else "sfw"}",
+                forceRefresh = forceRefresh,
+                extract = { (it as? AniListCacheValue.Genres)?.items },
+                wrap = AniListCacheValue::Genres,
+                shouldCache = { it.isNotEmpty() },
+            ) {
+                val data = execute<AniListGenreCollectionData>(
+                    query = GENRE_COLLECTION_QUERY,
+                    variables = JsonObject(emptyMap()),
+                    requireAuth = false,
+                    isMutation = false,
+                )
+                mapAniListGenres(data.genreCollection, allowNsfw)
+            }
         }
     }
 
@@ -501,15 +491,13 @@ class AniListGraphQlClient internal constructor(
     ): Result<GenreMediaPage> {
         val trimmed = genreKey.trim()
         val safePage = page.coerceAtLeast(1)
-        if (trimmed.isEmpty()) {
+        val isTag = trimmed.startsWith(TAG_KEY_PREFIX)
+        val queryValue = if (isTag) trimmed.removePrefix(TAG_KEY_PREFIX).trim() else trimmed
+        if (queryValue.isEmpty()) {
             return Result.success(GenreMediaPage(items = emptyList(), hasNextPage = false, currentPage = safePage))
         }
         val resolvedAllowNsfw = allowNsfw ?: allowNsfwProvider()
-        val sortKey = when (orderBy) {
-            "score" -> "SCORE_DESC"
-            "start_date" -> "START_DATE_DESC"
-            else -> "POPULARITY_DESC"
-        }
+        val sortKey = aniListGenreSortKey(orderBy)
         val cacheKey = "genre_media:${type.name}:$trimmed:$sortKey:$safePage:${if (resolvedAllowNsfw) "nsfw" else "sfw"}"
         return cachedCall(
             key = cacheKey,
@@ -517,25 +505,15 @@ class AniListGraphQlClient internal constructor(
             extract = { (it as? AniListCacheValue.GenreMedia)?.page },
             wrap = AniListCacheValue::GenreMedia,
         ) {
-            val variables = buildJsonObject {
-                put("type", type.name)
-                putJsonArray("genreIn") { add(JsonPrimitive(trimmed)) }
-                putJsonArray("sort") { add(JsonPrimitive(sortKey)) }
-                if (!resolvedAllowNsfw) put("isAdult", false)
-                put("page", safePage)
-                put("perPage", GENRE_PAGE_LIMIT)
-            }
+            val variables = buildAniListGenreMediaVariables(type, isTag, queryValue, sortKey, resolvedAllowNsfw, safePage, GENRE_PAGE_LIMIT)
             val data = execute<AniListTrackerPageData>(
-                query = GENRE_MEDIA_QUERY,
+                query = if (isTag) TAG_MEDIA_QUERY else GENRE_MEDIA_QUERY,
                 variables = variables,
                 requireAuth = false,
                 isMutation = false,
             )
-            val items = data.page?.media.orEmpty().map { dto ->
-                AniListMappers.mapMediaItem(dto, fallbackType = type)
-            }
             GenreMediaPage(
-                items = items,
+                items = data.page?.media.orEmpty().map { AniListMappers.mapMediaItem(it, fallbackType = type) },
                 hasNextPage = data.page?.pageInfo?.hasNextPage == true,
                 currentPage = data.page?.pageInfo?.currentPage?.takeIf { it > 0 } ?: safePage,
             )
@@ -688,7 +666,7 @@ class AniListGraphQlClient internal constructor(
         private const val GENRE_PAGE_LIMIT = 25
         private const val CACHE_TTL_MS = 15L * 60L * 1_000L
         private const val MAX_CACHE_ENTRIES = 120L
-        private const val EXPLICIT_HENTAI_ID = 12
+        private const val TAG_KEY_PREFIX = "tag:"
         private const val MAX_ERROR_BODY_CHARS = 240
 
         private const val HEADER_RATE_LIMIT_LIMIT = "X-RateLimit-Limit"
@@ -793,6 +771,59 @@ private fun decodeAniListHomeBatchGroup(
         item
     }
     return Result.success(items)
+}
+
+private fun buildAniListExplicitGenres(allowNsfw: Boolean): List<MediaGenre> = if (allowNsfw) {
+    listOf(
+        MediaGenre(id = 12, name = "Hentai", count = 0, category = GenreCategory.EXPLICIT, key = "Hentai"),
+        MediaGenre(id = 9, name = "Ecchi", count = 0, category = GenreCategory.EXPLICIT, key = "Ecchi"),
+    )
+} else {
+    emptyList()
+}
+
+private fun mapAniListTags(tags: List<AniListMediaTagDto>, allowNsfw: Boolean, keyPrefix: String): List<MediaGenre> = tags
+    .filter { it.name.isNotBlank() && (allowNsfw || !it.isAdult) }
+    .distinctBy { it.name.lowercase(Locale.ROOT) }
+    .sortedBy { it.name.lowercase(Locale.ROOT) }
+    .map { tag ->
+        val trimmedName = tag.name.trim()
+        MediaGenre(id = tag.id, name = trimmedName, count = 0, category = GenreCategory.TAGS, key = "$keyPrefix$trimmedName")
+    }
+
+private fun mapAniListGenres(genres: List<String>, allowNsfw: Boolean): List<MediaGenre> = genres
+    .map { it.trim() }
+    .filter { it.isNotEmpty() && (allowNsfw || !it.equals("Hentai", ignoreCase = true)) }
+    .sortedBy { it.lowercase(Locale.ROOT) }
+    .mapIndexed { index, name ->
+        MediaGenre(id = index + 1, name = name, count = 0, category = GenreCategory.GENRES, key = name)
+    }
+
+private fun aniListGenreSortKey(orderBy: String): String = when (orderBy) {
+    "score" -> "SCORE_DESC"
+    "start_date" -> "START_DATE_DESC"
+    else -> "POPULARITY_DESC"
+}
+
+private fun buildAniListGenreMediaVariables(
+    type: MediaType,
+    isTag: Boolean,
+    queryValue: String,
+    sortKey: String,
+    allowNsfw: Boolean,
+    page: Int,
+    perPage: Int,
+): JsonObject = buildJsonObject {
+    put("type", type.name)
+    if (isTag) {
+        putJsonArray("tagIn") { add(JsonPrimitive(queryValue)) }
+    } else {
+        putJsonArray("genreIn") { add(JsonPrimitive(queryValue)) }
+    }
+    putJsonArray("sort") { add(JsonPrimitive(sortKey)) }
+    if (!allowNsfw) put("isAdult", false)
+    put("page", page)
+    put("perPage", perPage)
 }
 
 private fun buildAniListSaveVariables(anilistMediaId: Int, entry: UserEntry, isRepeating: Boolean, isPrivate: Boolean): JsonObject =

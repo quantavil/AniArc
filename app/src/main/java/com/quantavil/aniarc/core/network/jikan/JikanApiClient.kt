@@ -229,29 +229,32 @@ class JikanApiClient internal constructor(
         type: MediaType,
         category: GenreCategory = GenreCategory.GENRES,
         forceRefresh: Boolean = false,
-    ): Result<List<MediaGenre>> = cachedCall(
-        key = CacheKey("genres_${category.apiFilter}", type, 0),
-        forceRefresh = forceRefresh,
-        extract = { (it as? JikanCacheValue.GenreList)?.items },
-        wrap = JikanCacheValue::GenreList,
-        shouldCache = { it.isNotEmpty() },
-    ) {
-        val dto = getWithRetry<JikanGenresResponseDto>(
-            path = "genres/${typeSegment(type)}",
-            queryParams = mapOf("filter" to category.apiFilter),
-        )
-        dto.data
-            .mapNotNull { genre ->
-                val name = genre.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-                if (genre.malId <= 0) return@mapNotNull null
-                MediaGenre(
-                    id = genre.malId,
-                    name = name,
-                    count = (genre.count ?: 0).coerceAtLeast(0),
-                    category = category,
-                )
-            }
-            .sortedBy { it.name.lowercase(Locale.ROOT) }
+    ): Result<List<MediaGenre>> {
+        if (category == GenreCategory.TAGS) return Result.success(emptyList())
+        return cachedCall(
+            key = CacheKey("genres_${category.apiFilter}", type, 0),
+            forceRefresh = forceRefresh,
+            extract = { (it as? JikanCacheValue.GenreList)?.items },
+            wrap = JikanCacheValue::GenreList,
+            shouldCache = { it.isNotEmpty() },
+        ) {
+            val dto = getWithRetry<JikanGenresResponseDto>(
+                path = "genres/${typeSegment(type)}",
+                queryParams = mapOf("filter" to category.apiFilter),
+            )
+            dto.data
+                .mapNotNull { genre ->
+                    val name = genre.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    if (genre.malId <= 0) return@mapNotNull null
+                    MediaGenre(
+                        id = genre.malId,
+                        name = name,
+                        count = (genre.count ?: 0).coerceAtLeast(0),
+                        category = category,
+                    )
+                }
+                .sortedBy { it.name.lowercase(Locale.ROOT) }
+        }
     }
 
     suspend fun fetchMediaByGenre(

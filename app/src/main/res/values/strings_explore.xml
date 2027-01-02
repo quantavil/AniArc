@@ -70,6 +70,7 @@
     <string name="explore_category_comedy">Comedy</string>
     <string name="explore_category_drama">Drama</string>
     <string name="explore_category_suspense">Suspense</string>
+    <string name="explore_category_thriller">Thriller</string>
 
     <string name="explore_add_btn">Add</string>
     <plurals name="explore_results_count">
@@ -107,6 +108,7 @@
     <string name="genres_cat_themes">Themes</string>
     <string name="genres_cat_demographics">Demo</string>
     <string name="genres_cat_explicit">Explicit</string>
+    <string name="genres_cat_tags">Tags</string>
     <string name="genres_sort_popular">Popular</string>
     <string name="genres_sort_score">Top Rated</string>
     <string name="genres_sort_newest">Newest</string>

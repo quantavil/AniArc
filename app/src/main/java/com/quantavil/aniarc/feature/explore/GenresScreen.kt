@@ -2,11 +2,9 @@ package com.quantavil.aniarc.feature.explore
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Category
@@ -77,7 +74,6 @@ import com.quantavil.aniarc.core.designsystem.components.ExpressiveBackButton
 import com.quantavil.aniarc.core.designsystem.components.ExpressiveEmptyState
 import com.quantavil.aniarc.core.designsystem.components.ExpressivePageHeader
 import com.quantavil.aniarc.core.designsystem.components.SkeletonBox
-import com.quantavil.aniarc.core.designsystem.components.expressiveSquish
 import com.quantavil.aniarc.core.designsystem.components.isDarkPage
 import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.GenreCategory
@@ -88,14 +84,17 @@ import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 
-private val FEATURED_GENRE_HEIGHT = 140.dp
-private val FEATURED_GENRE_CORNER = 34.dp
-private val PAIR_GENRE_HEIGHT = 118.dp
-private val PAIR_GENRE_CORNER = 28.dp
+private val FEATURED_GENRE_HEIGHT = 128.dp
+private val FEATURED_GENRE_CORNER = 30.dp
+private val PAIR_GENRE_HEIGHT = 108.dp
+private val PAIR_GENRE_CORNER = 24.dp
+private val TAG_BOX_HEIGHT = 60.dp
+private val TAG_BOX_CORNER = 18.dp
 private val BENTO_GAP = 8.dp
 private val GENRE_HERO_HEIGHT = 310.dp
 private val FEATURED_SKELETON_SHAPE = RoundedCornerShape(FEATURED_GENRE_CORNER)
 private val PAIR_SKELETON_SHAPE = RoundedCornerShape(PAIR_GENRE_CORNER)
+private val TAG_BOX_SHAPE = RoundedCornerShape(TAG_BOX_CORNER)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -199,14 +198,7 @@ private fun GenresDirectoryContent(
             R.string.explore_scope_manga
         },
     )
-    val categories = remember(uiState.allowNsfw) {
-        buildList {
-            add(GenreCategory.GENRES)
-            add(GenreCategory.THEMES)
-            add(GenreCategory.DEMOGRAPHICS)
-            if (uiState.allowNsfw) add(GenreCategory.EXPLICIT)
-        }
-    }
+    val categories = uiState.availableCategories
     val allGenres = uiState.genres
     val subtitle = if (uiState.isLoadingGenres && allGenres.isEmpty()) {
         stringResource(R.string.genres_subtitle_loading)
@@ -220,29 +212,34 @@ private fun GenresDirectoryContent(
     }
 
     val dark = isDarkPage
-    val genreArtwork = remember(allGenres, uiState.cachedArtworkItems, uiState.enrichmentsMap) {
-        resolveGenreDirectoryArtwork(
-            genres = allGenres,
-            cachedArtworkItems = uiState.cachedArtworkItems,
-            enrichmentsMap = uiState.enrichmentsMap,
-        )
+    val isTagsCategory = uiState.selectedCategory == GenreCategory.TAGS
+    val bentoColors = remember(allGenres, isTagsCategory) {
+        if (isTagsCategory) emptyList() else resolveGenreDirectoryColors(allGenres)
     }
-    val (artGenres, chipGenres) = remember(allGenres, genreArtwork, uiState.selectedCategory) {
-        if (uiState.selectedCategory == GenreCategory.EXPLICIT) {
-            allGenres to emptyList()
+    val tagRows = remember(allGenres, isTagsCategory) {
+        if (!isTagsCategory) {
+            emptyList()
         } else {
-            allGenres.partition { genreArtwork.containsKey(it.key) }
+            buildList {
+                allGenres
+                    .groupBy { genre ->
+                        val first = genre.name.firstOrNull()?.uppercaseChar()
+                        if (first != null && first in 'A'..'Z') first.toString() else "#"
+                    }
+                    .entries
+                    .sortedBy { (letter, _) -> if (letter == "#") "\u0000" else letter }
+                    .forEach { (letter, items) ->
+                        add(TagDirectoryRow.Header(letter))
+                        items.chunked(2).forEachIndexed { rowIndex, pair ->
+                            add(TagDirectoryRow.Pair(letter = letter, rowIndex = rowIndex, genres = pair))
+                        }
+                    }
+            }
         }
     }
-    val artColors = remember(artGenres) {
-        resolveGenreDirectoryColors(artGenres)
-    }
-    val chipColors = remember(chipGenres) {
-        resolveGenreDirectoryColors(chipGenres)
-    }
-    val featuredGenre = artGenres.firstOrNull()
-    val remainingRows = remember(artGenres) {
-        if (artGenres.size > 1) artGenres.drop(1).chunked(2) else emptyList()
+    val featuredGenre = if (isTagsCategory) null else allGenres.firstOrNull()
+    val remainingRows = remember(allGenres, isTagsCategory) {
+        if (isTagsCategory || allGenres.size <= 1) emptyList() else allGenres.drop(1).chunked(2)
     }
 
     LazyColumn(
@@ -362,6 +359,63 @@ private fun GenresDirectoryContent(
                 }
             }
 
+            isTagsCategory -> {
+                itemsIndexed(
+                    items = tagRows,
+                    key = { _, row ->
+                        when (row) {
+                            is TagDirectoryRow.Header -> "tag_hdr_${uiState.mediaType}_${row.letter}"
+                            is TagDirectoryRow.Pair -> "tag_row_${uiState.mediaType}_${row.letter}_${row.rowIndex}"
+                        }
+                    },
+                    contentType = { _, row ->
+                        when (row) {
+                            is TagDirectoryRow.Header -> "tag_header"
+                            is TagDirectoryRow.Pair -> "tag_bento_row"
+                        }
+                    },
+                ) { index, row ->
+                    when (row) {
+                        is TagDirectoryRow.Header -> {
+                            Text(
+                                text = row.letter,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp)
+                                    .padding(top = if (index == 0) 0.dp else 18.dp, bottom = 6.dp)
+                                    .semantics { heading() },
+                            )
+                        }
+
+                        is TagDirectoryRow.Pair -> {
+                            val isWideLeft = row.rowIndex % 2 == 0
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(BENTO_GAP),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = if (row.rowIndex == 0) 0.dp else BENTO_GAP),
+                            ) {
+                                row.genres.forEachIndexed { colIndex, genre ->
+                                    val isWide = row.genres.size == 2 && colIndex == if (isWideLeft) 0 else 1
+                                    TagBentoBox(
+                                        name = genre.name,
+                                        onClick = { onSelectGenre(genre) },
+                                        modifier = Modifier.weight(if (isWide) 1.2f else 1f),
+                                    )
+                                }
+                                if (row.genres.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             else -> {
                 if (featuredGenre != null) {
                     item(
@@ -370,9 +424,9 @@ private fun GenresDirectoryContent(
                     ) {
                         GenreBentoTile(
                             title = featuredGenre.name,
-                            seedColor = artColors[0],
+                            seedColor = bentoColors[0],
                             dark = dark,
-                            art = genreArtwork[featuredGenre.key],
+                            art = null,
                             height = FEATURED_GENRE_HEIGHT,
                             cornerRadius = FEATURED_GENRE_CORNER,
                             topEndLabel = featuredGenre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },
@@ -389,7 +443,7 @@ private fun GenresDirectoryContent(
                         items = remainingRows,
                         key = { _, pair ->
                             val first = pair.first()
-                            "row_${uiState.mediaType}_${first.category}_${first.id}"
+                            "row_${uiState.mediaType}_${first.category}_${first.key}"
                         },
                         contentType = { _, _ -> "genre_pair" },
                     ) { rowIndex, pair ->
@@ -405,9 +459,9 @@ private fun GenresDirectoryContent(
                                 val isWide = pair.size == 2 && colIndex == rowIndex % 2
                                 GenreBentoTile(
                                     title = genre.name,
-                                    seedColor = artColors[baseIndex + colIndex],
+                                    seedColor = bentoColors[baseIndex + colIndex],
                                     dark = dark,
-                                    art = genreArtwork[genre.key],
+                                    art = null,
                                     height = PAIR_GENRE_HEIGHT,
                                     cornerRadius = PAIR_GENRE_CORNER,
                                     topEndLabel = genre.count.takeIf { it > 0 }?.let { formatCompactCount(it) },
@@ -416,30 +470,8 @@ private fun GenresDirectoryContent(
                                     modifier = Modifier.weight(if (isWide) 1.25f else 1f),
                                 )
                             }
-                        }
-                    }
-                }
-
-                if (chipGenres.isNotEmpty()) {
-                    item(
-                        key = "chips_${uiState.mediaType}_${uiState.selectedCategory}",
-                        contentType = "genre_chips",
-                    ) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .padding(top = if (artGenres.isNotEmpty()) 16.dp else 0.dp),
-                        ) {
-                            chipGenres.forEachIndexed { index, genre ->
-                                GenreTonalChip(
-                                    genre = genre,
-                                    seedColor = chipColors[index],
-                                    dark = dark,
-                                    onClick = { onSelectGenre(genre) },
-                                )
+                            if (pair.size == 1) {
+                                Spacer(Modifier.weight(1f))
                             }
                         }
                     }
@@ -449,41 +481,33 @@ private fun GenresDirectoryContent(
     }
 }
 
+private sealed interface TagDirectoryRow {
+    data class Header(val letter: String) : TagDirectoryRow
+    data class Pair(val letter: String, val rowIndex: Int, val genres: List<MediaGenre>) : TagDirectoryRow
+}
+
 @Composable
-private fun GenreTonalChip(genre: MediaGenre, seedColor: Color, dark: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val interaction = remember { MutableInteractionSource() }
-    val scheme = remember(seedColor, dark) { genreTileColorScheme(seedColor, dark) }
-    val countLabel = remember(genre.count) {
-        genre.count.takeIf { it > 0 }?.let { formatCompactCount(it) }
-    }
+private fun TagBentoBox(name: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         onClick = onClick,
-        interactionSource = interaction,
-        shape = CircleShape,
-        color = scheme.primaryContainer,
-        contentColor = scheme.onPrimaryContainer,
-        modifier = modifier.expressiveSquish(interaction, 0.95f),
+        shape = TAG_BOX_SHAPE,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.height(TAG_BOX_HEIGHT),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             Text(
-                text = genre.name,
-                style = MaterialTheme.typography.labelLarge,
+                text = name,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-            if (countLabel != null) {
-                Text(
-                    text = countLabel,
-                    style = MaterialTheme.typography.labelSmall.tabular(),
-                    fontWeight = FontWeight.SemiBold,
-                    color = scheme.onPrimaryContainer.copy(alpha = 0.72f),
-                    maxLines = 1,
-                )
-            }
         }
     }
 }
@@ -823,4 +847,5 @@ private fun categoryLabel(category: GenreCategory): String = when (category) {
     GenreCategory.THEMES -> stringResource(R.string.genres_cat_themes)
     GenreCategory.DEMOGRAPHICS -> stringResource(R.string.genres_cat_demographics)
     GenreCategory.EXPLICIT -> stringResource(R.string.genres_cat_explicit)
+    GenreCategory.TAGS -> stringResource(R.string.genres_cat_tags)
 }

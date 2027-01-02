@@ -114,11 +114,12 @@ import com.quantavil.aniarc.core.designsystem.theme.tabular
 import com.quantavil.aniarc.core.domain.model.AnimeSeason
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.OpenDetailCallback
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 
 @Immutable
 private data class ExploreGenreTileData(val matchName: String, val labelRes: Int, val icon: ImageVector, val seedColor: Color)
 
-private val EXPLORE_GENRE_TILES: List<ExploreGenreTileData> = listOf(
+private val EXPLORE_GENRE_TILES_MAL: List<ExploreGenreTileData> = listOf(
     ExploreGenreTileData("Action", R.string.explore_category_action, Icons.Rounded.LocalFireDepartment, GenreSeedAction),
     ExploreGenreTileData("Fantasy", R.string.explore_category_fantasy, Icons.Rounded.AutoAwesome, GenreSeedFantasy),
     ExploreGenreTileData("Sci-Fi", R.string.explore_category_scifi, Icons.Rounded.RocketLaunch, GenreSeedSciFi),
@@ -131,10 +132,21 @@ private val EXPLORE_GENRE_TILES: List<ExploreGenreTileData> = listOf(
     ExploreGenreTileData("Suspense", R.string.explore_category_suspense, Icons.Rounded.Visibility, GenreSeedSuspense),
 )
 
-private val EXPLORE_GENRE_MATCH_NAMES: List<String> = EXPLORE_GENRE_TILES.map { it.matchName }
+private val EXPLORE_GENRE_TILES_ANILIST: List<ExploreGenreTileData> = EXPLORE_GENRE_TILES_MAL.map { tile ->
+    if (tile.matchName == "Suspense") {
+        tile.copy(matchName = "Thriller", labelRes = R.string.explore_category_thriller)
+    } else {
+        tile
+    }
+}
 
-private val EXPLORE_GENRE_TILE_ROWS: List<List<ExploreGenreTileData>> =
-    EXPLORE_GENRE_TILES.chunked(2)
+private val EXPLORE_GENRE_MATCH_NAMES_MAL: List<String> = EXPLORE_GENRE_TILES_MAL.map { it.matchName }
+private val EXPLORE_GENRE_MATCH_NAMES_ANILIST: List<String> = EXPLORE_GENRE_TILES_ANILIST.map { it.matchName }
+
+private val EXPLORE_GENRE_TILE_ROWS_MAL: List<List<ExploreGenreTileData>> =
+    EXPLORE_GENRE_TILES_MAL.chunked(2)
+private val EXPLORE_GENRE_TILE_ROWS_ANILIST: List<List<ExploreGenreTileData>> =
+    EXPLORE_GENRE_TILES_ANILIST.chunked(2)
 
 private val DOCK_CLEARANCE = 112.dp
 
@@ -375,8 +387,12 @@ fun ExploreScreen(
                 // Recent searches only appear in the Google/Chrome-style dropdown when the search bar is focused.
                 item(key = "genre_wall", contentType = "genre_wall") {
                     val seasonalLabel = seasonLabel(uiState.seasonalSeason, uiState.seasonalYear)
+                    val isAniList = uiState.activeTracker == TrackerProvider.ANILIST
+                    val genreMatchNames = if (isAniList) EXPLORE_GENRE_MATCH_NAMES_ANILIST else EXPLORE_GENRE_MATCH_NAMES_MAL
+                    val genreTileRows = if (isAniList) EXPLORE_GENRE_TILE_ROWS_ANILIST else EXPLORE_GENRE_TILE_ROWS_MAL
                     val tileArtwork = remember(
                         uiState.mediaType,
+                        uiState.activeTracker,
                         uiState.seasonalItems,
                         uiState.cachedArtworkItems,
                         uiState.enrichmentsMap,
@@ -386,7 +402,7 @@ fun ExploreScreen(
                             seasonalItems = uiState.seasonalItems,
                             cachedArtworkItems = uiState.cachedArtworkItems,
                             enrichmentsMap = uiState.enrichmentsMap,
-                            genreMatchNames = EXPLORE_GENRE_MATCH_NAMES,
+                            genreMatchNames = genreMatchNames,
                         )
                     }
 
@@ -487,7 +503,7 @@ fun ExploreScreen(
                         }
 
                         // Asymmetric alternating pairs (OpenStream GenreWall rhythm: 1.25f : 1f)
-                        EXPLORE_GENRE_TILE_ROWS.forEachIndexed { rowIndex, pair ->
+                        genreTileRows.forEachIndexed { rowIndex, pair ->
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth(),

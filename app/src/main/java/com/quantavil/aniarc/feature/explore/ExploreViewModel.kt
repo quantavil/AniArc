@@ -45,6 +45,7 @@ data class ExploreUiState(
     val mediaType: MediaType = MediaType.ANIME,
     val allowNsfw: Boolean = true,
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
+    val activeTracker: TrackerProvider = TrackerProvider.MAL,
     val isSearching: Boolean = false,
     val searchResults: ImmutableList<MediaItem> = persistentListOf(),
     val hasSearchError: Boolean = false,
@@ -76,6 +77,7 @@ class ExploreViewModel @Inject constructor(
         ExploreUiState(
             allowNsfw = initialPrefs?.allowNsfw ?: true,
             titleLanguage = initialPrefs?.titleLanguage ?: TitleLanguage.ENGLISH,
+            activeTracker = initialPrefs?.activeTracker ?: TrackerProvider.MAL,
             recentSearches = (initialPrefs?.recentSearches?.take(MAX_RECENT_SEARCHES) ?: emptyList()).toImmutableList(),
         ),
     )
@@ -95,8 +97,22 @@ class ExploreViewModel @Inject constructor(
 
     private val entriesByTypeFlow = mediaRepository.observeEntriesByType()
 
+    private data class ExplorePrefsSlice(
+        val titleLanguage: TitleLanguage,
+        val recentSearches: List<String>,
+        val allowNsfw: Boolean,
+        val activeTracker: TrackerProvider,
+    )
+
     private val prefsSliceFlow = preferencesRepository.preferences
-        .map { prefs -> Triple(prefs.titleLanguage, prefs.recentSearches.take(MAX_RECENT_SEARCHES), prefs.allowNsfw) }
+        .map { prefs ->
+            ExplorePrefsSlice(
+                titleLanguage = prefs.titleLanguage,
+                recentSearches = prefs.recentSearches.take(MAX_RECENT_SEARCHES),
+                allowNsfw = prefs.allowNsfw,
+                activeTracker = prefs.activeTracker,
+            )
+        }
         .distinctUntilChanged()
 
     private val enrichmentsFlow = mediaRepository.observeAllEnrichmentsMap()
@@ -109,13 +125,14 @@ class ExploreViewModel @Inject constructor(
         entriesByTypeFlow,
         enrichmentsFlow,
         artworkPoolsByTypeFlow,
-    ) { local, (titleLang, recentSearches, allowNsfw), (animeMap, mangaMap), enrichments, (animePool, mangaPool) ->
+    ) { local, prefsSlice, (animeMap, mangaMap), enrichments, (animePool, mangaPool) ->
         val activeMap = if (local.mediaType == MediaType.ANIME) animeMap else mangaMap
         val activePool = if (local.mediaType == MediaType.ANIME) animePool else mangaPool
         local.copy(
-            allowNsfw = allowNsfw,
-            titleLanguage = titleLang,
-            recentSearches = recentSearches.toImmutableList(),
+            allowNsfw = prefsSlice.allowNsfw,
+            titleLanguage = prefsSlice.titleLanguage,
+            activeTracker = prefsSlice.activeTracker,
+            recentSearches = prefsSlice.recentSearches.toImmutableList(),
             libraryEntriesMap = activeMap.toImmutableMap(),
             enrichmentsMap = enrichments.toImmutableMap(),
             cachedArtworkItems = activePool.toImmutableList(),

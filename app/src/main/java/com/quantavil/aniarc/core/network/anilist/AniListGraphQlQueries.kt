@@ -426,6 +426,17 @@ internal object AniListGraphQlQueries {
         }
     """.trimIndent()
 
+    val TAG_COLLECTION_QUERY = """
+        query {
+          MediaTagCollection {
+            id
+            name
+            category
+            isAdult
+          }
+        }
+    """.trimIndent()
+
     val GENRE_MEDIA_QUERY = """
         query (
           ${'$'}type: MediaType,
@@ -443,6 +454,32 @@ internal object AniListGraphQlQueries {
             media(
               type: ${'$'}type,
               genre_in: ${'$'}genreIn,
+              sort: ${'$'}sort,
+              isAdult: ${'$'}isAdult
+            ) {
+              $MEDIA_FIELDS
+            }
+          }
+        }
+    """.trimIndent()
+
+    val TAG_MEDIA_QUERY = """
+        query (
+          ${'$'}type: MediaType,
+          ${'$'}tagIn: [String],
+          ${'$'}sort: [MediaSort],
+          ${'$'}isAdult: Boolean,
+          ${'$'}page: Int,
+          ${'$'}perPage: Int
+        ) {
+          Page(page: ${'$'}page, perPage: ${'$'}perPage) {
+            pageInfo {
+              currentPage
+              hasNextPage
+            }
+            media(
+              type: ${'$'}type,
+              tag_in: ${'$'}tagIn,
               sort: ${'$'}sort,
               isAdult: ${'$'}isAdult
             ) {

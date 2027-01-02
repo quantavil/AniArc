@@ -10,7 +10,9 @@ import com.quantavil.aniarc.core.domain.model.MediaGenre
 import com.quantavil.aniarc.core.domain.model.MediaItem
 import com.quantavil.aniarc.core.domain.model.MediaType
 import com.quantavil.aniarc.core.domain.model.TitleLanguage
+import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
+import com.quantavil.aniarc.core.domain.model.availableGenreCategories
 import com.quantavil.aniarc.core.domain.repository.DetailExtrasRepository
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.domain.repository.PreferencesRepository
@@ -42,15 +44,16 @@ import javax.inject.Inject
 @Immutable
 data class GenresUiState(
     val mediaType: MediaType = MediaType.ANIME,
+    val activeTracker: TrackerProvider = TrackerProvider.MAL,
     val allowNsfw: Boolean = true,
     val titleLanguage: TitleLanguage = TitleLanguage.ENGLISH,
     val selectedCategory: GenreCategory = GenreCategory.GENRES,
+    val availableCategories: ImmutableList<GenreCategory> = availableGenreCategories(TrackerProvider.MAL, true).toImmutableList(),
     val selectedGenreKey: String? = null,
     val selectedGenreName: String? = null,
     val isResolvingGenre: Boolean = false,
     val genres: ImmutableList<MediaGenre> = persistentListOf(),
     val isLoadingGenres: Boolean = false,
-    val isLoadingExplicitArtwork: Boolean = false,
     val hasGenresError: Boolean = false,
     val genresError: String? = null,
     val orderBy: String = GenresViewModel.ORDER_MEMBERS,
@@ -63,7 +66,6 @@ data class GenresUiState(
     val itemsError: String? = null,
     val libraryEntriesMap: ImmutableMap<String, UserEntry> = persistentMapOf(),
     val enrichmentsMap: ImmutableMap<Pair<String, MediaType>, AiringEnrichment> = persistentMapOf(),
-    val cachedArtworkItems: ImmutableList<MediaItem> = persistentListOf(),
 ) {
     fun enrichmentFor(item: MediaItem): AiringEnrichment? = enrichmentsMap[item.mediaKey to item.mediaType]
 }
@@ -77,10 +79,14 @@ class GenresViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val initialPrefs = preferencesRepository.currentPreferences
+    private val initialTracker = initialPrefs?.activeTracker ?: TrackerProvider.MAL
+    private val initialAllowNsfw = initialPrefs?.allowNsfw ?: true
     private val _localState = MutableStateFlow(
         GenresUiState(
-            allowNsfw = initialPrefs?.allowNsfw ?: true,
+            activeTracker = initialTracker,
+            allowNsfw = initialAllowNsfw,
             titleLanguage = initialPrefs?.titleLanguage ?: TitleLanguage.ENGLISH,
+            availableCategories = availableGenreCategories(initialTracker, initialAllowNsfw).toImmutableList(),
         ),
     )
 
@@ -95,42 +101,28 @@ class GenresViewModel @Inject constructor(
     private val entriesByTypeFlow = mediaRepository.observeEntriesByType()
 
     private val prefsSliceFlow = preferencesRepository.preferences
-        .map { prefs -> prefs.titleLanguage to prefs.allowNsfw }
+        .map { prefs -> Triple(prefs.titleLanguage, prefs.allowNsfw, prefs.activeTracker) }
         .distinctUntilChanged()
 
     private val enrichmentsFlow = mediaRepository.observeAllEnrichmentsMap()
-
-    private val artworkPoolsByTypeFlow = mediaRepository.observeArtworkPoolsByType(ARTWORK_POOL_LIMIT)
-
-    // Keeps prefetched genre items (e.g. Manga Kids/Shoujo/Explicit that fall outside the top-800 Room cutoff) in the resolver pool.
-    private val artworkPrefetcher = GenreArtworkPrefetcher(
-        scope = viewModelScope,
-        detailExtrasRepository = detailExtrasRepository,
-        onItemsFetched = ::upsertAndEnrich,
-    )
-
-    private val combinedArtworkFlow = combine(
-        artworkPoolsByTypeFlow,
-        artworkPrefetcher.prefetchedArtworkByKey,
-        artworkPrefetcher.prefetchingArtworkKeys,
-    ) { pools, prefetchedMap, prefetching -> Triple(pools, prefetchedMap, prefetching) }
 
     val uiState: StateFlow<GenresUiState> = combine(
         _localState,
         prefsSliceFlow,
         entriesByTypeFlow,
         enrichmentsFlow,
-        combinedArtworkFlow,
-    ) { local, (titleLang, allowNsfw), (animeMap, mangaMap), enrichments, (pools, prefetchedMap, prefetching) ->
+    ) { local, (titleLang, allowNsfw, activeTracker), (animeMap, mangaMap), enrichments ->
         val activeMap = if (local.mediaType == MediaType.ANIME) animeMap else mangaMap
-        val basePool = if (local.mediaType == MediaType.ANIME) pools.first else pools.second
+        val categories = availableGenreCategories(activeTracker, allowNsfw)
+        val effectiveCategory = if (local.selectedCategory in categories) local.selectedCategory else GenreCategory.GENRES
         local.copy(
+            activeTracker = activeTracker,
             allowNsfw = allowNsfw,
             titleLanguage = titleLang,
-            isLoadingExplicitArtwork = prefetching.any { it.first == local.mediaType },
+            selectedCategory = effectiveCategory,
+            availableCategories = categories.toImmutableList(),
             libraryEntriesMap = activeMap.toImmutableMap(),
             enrichmentsMap = enrichments.toImmutableMap(),
-            cachedArtworkItems = mergeGenreArtworkPool(basePool, prefetchedMap, local.mediaType, allowNsfw),
         )
     }.flowOn(Dispatchers.Default)
         .stateIn(
@@ -162,7 +154,7 @@ class GenresViewModel @Inject constructor(
                     }
                     if (lastObservedTracker == tracker) return@collect
                     lastObservedTracker = tracker
-                    handleProviderSwitch()
+                    handleProviderSwitch(tracker)
                 }
         }
 
@@ -198,7 +190,7 @@ class GenresViewModel @Inject constructor(
         }
     }
 
-    private fun handleProviderSwitch() {
+    private fun handleProviderSwitch(newTracker: TrackerProvider) {
         genresJob?.cancel()
         itemsJob?.cancel()
         loadMoreJob?.cancel()
@@ -206,17 +198,30 @@ class GenresViewModel @Inject constructor(
         itemsRequestSeq.incrementAndGet()
         loadMoreRequestSeq.incrementAndGet()
         genreCache.clear()
-        artworkPrefetcher.clear()
 
         val current = _localState.value
+        val nextCategories = availableGenreCategories(newTracker, current.allowNsfw)
+        val nextCategory = if (current.selectedCategory in nextCategories) current.selectedCategory else GenreCategory.GENRES
         val activeName = current.selectedGenreName?.takeIf { it.isNotBlank() }
         if (current.selectedGenreKey != null && activeName != null) {
-            _localState.update { it.withResolvingState() }
-            resolveGenreByName(current.mediaType, activeName, current.allowNsfw)
+            _localState.update {
+                it.withResolvingState().copy(
+                    activeTracker = newTracker,
+                    selectedCategory = nextCategory,
+                    availableCategories = nextCategories.toImmutableList(),
+                )
+            }
+            resolveGenreByName(current.mediaType, activeName, current.allowNsfw, newTracker)
         } else {
-            _localState.update { it.withClearedProviderState() }
+            _localState.update {
+                it.withClearedProviderState().copy(
+                    activeTracker = newTracker,
+                    selectedCategory = nextCategory,
+                    availableCategories = nextCategories.toImmutableList(),
+                )
+            }
             if (initializedKey != null) {
-                loadGenres(current.mediaType, current.selectedCategory, forceRefresh = true)
+                loadGenres(current.mediaType, nextCategory, forceRefresh = true)
             }
         }
     }
@@ -227,6 +232,7 @@ class GenresViewModel @Inject constructor(
         initializedKey = key
 
         val allowNsfw = _localState.value.allowNsfw
+        val activeTracker = _localState.value.activeTracker
         val trimmedName = initialGenreName?.trim().orEmpty()
         if (initialGenreId != null) {
             val initialKey = initialGenreId.toString()
@@ -246,18 +252,42 @@ class GenresViewModel @Inject constructor(
                 forceRefresh = false,
             )
         } else if (trimmedName.isNotEmpty()) {
-            _localState.update {
-                it.copy(
-                    mediaType = mediaType,
-                    selectedGenreKey = null,
-                    selectedGenreName = trimmedName,
-                    isResolvingGenre = true,
-                    isLoadingItems = true,
-                    hasItemsError = false,
-                    itemsError = null,
+            if (activeTracker == TrackerProvider.ANILIST) {
+                // AniList keys genres directly by name — skip sequential fetchGenres roundtrips.
+                val resolvedName = resolveAniListDirectGenreName(trimmedName)
+                _localState.update {
+                    it.copy(
+                        mediaType = mediaType,
+                        selectedGenreKey = resolvedName,
+                        selectedGenreName = resolvedName,
+                        selectedCategory = GenreCategory.GENRES,
+                        isResolvingGenre = false,
+                        isLoadingItems = true,
+                        hasItemsError = false,
+                        itemsError = null,
+                    )
+                }
+                loadGenreItems(
+                    type = mediaType,
+                    genreKey = resolvedName,
+                    orderBy = _localState.value.orderBy,
+                    allowNsfw = allowNsfw,
+                    forceRefresh = false,
                 )
+            } else {
+                _localState.update {
+                    it.copy(
+                        mediaType = mediaType,
+                        selectedGenreKey = null,
+                        selectedGenreName = trimmedName,
+                        isResolvingGenre = true,
+                        isLoadingItems = true,
+                        hasItemsError = false,
+                        itemsError = null,
+                    )
+                }
+                resolveGenreByName(mediaType, trimmedName, allowNsfw, activeTracker)
             }
-            resolveGenreByName(mediaType, trimmedName, allowNsfw)
         } else {
             _localState.update {
                 it.copy(
@@ -295,7 +325,8 @@ class GenresViewModel @Inject constructor(
 
     fun onCategoryChange(category: GenreCategory) {
         val current = _localState.value
-        if (category == GenreCategory.EXPLICIT && !current.allowNsfw) return
+        val allowed = availableGenreCategories(current.activeTracker, current.allowNsfw)
+        if (category !in allowed) return
         if (current.selectedCategory == category && current.genres.isNotEmpty() && !current.hasGenresError) return
         _localState.update { it.copy(selectedCategory = category) }
         loadGenres(current.mediaType, category, forceRefresh = false)
@@ -430,7 +461,7 @@ class GenresViewModel @Inject constructor(
         itemActions.quickAdd(media, uiState.value.titleLanguage)
     }
 
-    private fun resolveGenreByName(type: MediaType, genreName: String, allowNsfw: Boolean) {
+    private fun resolveGenreByName(type: MediaType, genreName: String, allowNsfw: Boolean, activeTracker: TrackerProvider) {
         genresJob?.cancel()
         val requestId = genresRequestSeq.incrementAndGet()
         genresJob = viewModelScope.launch {
@@ -438,6 +469,7 @@ class GenresViewModel @Inject constructor(
                 type = type,
                 genreName = genreName,
                 allowNsfw = allowNsfw,
+                activeTracker = activeTracker,
                 genreCache = genreCache,
                 detailExtrasRepository = detailExtrasRepository,
             )
@@ -506,7 +538,6 @@ class GenresViewModel @Inject constructor(
                     genresError = null,
                 )
             }
-            prefetchMissingGenreArtwork(type, category, cached, forceRefresh = false)
             return
         }
 
@@ -540,7 +571,6 @@ class GenresViewModel @Inject constructor(
                                 genresError = null,
                             )
                         }
-                        prefetchMissingGenreArtwork(type, category, list, forceRefresh = forceRefresh)
                     }
                     .onFailure { err ->
                         Timber.w(err, "Failed to fetch genres for %s %s", type, category)
@@ -631,17 +661,6 @@ class GenresViewModel @Inject constructor(
         }
     }
 
-    private fun prefetchMissingGenreArtwork(type: MediaType, category: GenreCategory, genres: List<MediaGenre>, forceRefresh: Boolean) {
-        artworkPrefetcher.prefetchMissing(
-            type = type,
-            category = category,
-            genres = genres,
-            pool = uiState.value.cachedArtworkItems,
-            allowNsfwPreference = _localState.value.allowNsfw,
-            forceRefresh = forceRefresh,
-        )
-    }
-
     private suspend fun upsertAndEnrich(items: List<MediaItem>, type: MediaType) {
         if (items.isEmpty()) return
         runCatchingNonCancel {
@@ -656,7 +675,6 @@ class GenresViewModel @Inject constructor(
         const val ORDER_MEMBERS = "members"
         const val ORDER_SCORE = "score"
         const val ORDER_NEWEST = "start_date"
-        const val ARTWORK_POOL_LIMIT = EXPLORE_ARTWORK_POOL_LIMIT
     }
 }
 
@@ -707,19 +725,27 @@ private val GENRE_NAME_ALIASES: Map<String, List<String>> = mapOf(
     "thriller" to listOf("suspense"),
 )
 
+private fun resolveAniListDirectGenreName(genreName: String): String {
+    val trimmed = genreName.trim()
+    val alias = GENRE_NAME_ALIASES[trimmed.lowercase()]?.firstOrNull()
+    return when {
+        trimmed.equals("suspense", ignoreCase = true) && alias != null ->
+            alias.replaceFirstChar { it.uppercaseChar() }
+
+        else -> trimmed
+    }
+}
+
 private suspend fun findGenreByName(
     type: MediaType,
     genreName: String,
     allowNsfw: Boolean,
+    activeTracker: TrackerProvider,
     genreCache: MutableMap<Pair<MediaType, GenreCategory>, List<MediaGenre>>,
     detailExtrasRepository: DetailExtrasRepository,
 ): MediaGenre? {
-    val categories = buildList {
-        add(GenreCategory.GENRES)
-        add(GenreCategory.THEMES)
-        add(GenreCategory.DEMOGRAPHICS)
-        if (allowNsfw) add(GenreCategory.EXPLICIT)
-    }
+    val categories = availableGenreCategories(activeTracker, allowNsfw)
+        .filter { it != GenreCategory.TAGS }
     val candidateNames = buildList {
         add(genreName)
         GENRE_NAME_ALIASES[genreName.trim().lowercase()]?.let(::addAll)
@@ -735,6 +761,13 @@ private suspend fun findGenreByName(
         loadedLists.add(list)
         val exactMatch = list.firstOrNull { it.name.equals(genreName, ignoreCase = true) }
         if (exactMatch != null) return exactMatch
+        // Check aliases within the primary GENRES category before incurring extra category calls.
+        if (category == GenreCategory.GENRES) {
+            for (alias in candidateNames.drop(1)) {
+                val aliasMatch = list.firstOrNull { it.name.equals(alias, ignoreCase = true) }
+                if (aliasMatch != null) return aliasMatch
+            }
+        }
     }
     for (alias in candidateNames.drop(1)) {
         for (list in loadedLists) {

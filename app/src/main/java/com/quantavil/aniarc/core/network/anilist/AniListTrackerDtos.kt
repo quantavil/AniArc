@@ -161,6 +161,15 @@ data class AniListGenreCollectionData(
 )
 
 @Serializable
+data class AniListMediaTagDto(val id: Int, val name: String, val category: String? = null, val isAdult: Boolean = false)
+
+@Serializable
+data class AniListTagCollectionData(
+    @SerialName("MediaTagCollection")
+    val tagCollection: List<AniListMediaTagDto> = emptyList(),
+)
+
+@Serializable
 data class AniListReviewUserDto(val name: String? = null, val avatar: AniListImageDto? = null)
 
 @Serializable

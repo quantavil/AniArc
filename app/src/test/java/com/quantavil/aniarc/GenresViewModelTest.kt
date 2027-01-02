@@ -1,6 +1,7 @@
 package com.quantavil.aniarc
 
 import com.quantavil.aniarc.core.domain.model.AiringEnrichment
+import com.quantavil.aniarc.core.domain.model.AppPreferences
 import com.quantavil.aniarc.core.domain.model.BackupRestoreSummary
 import com.quantavil.aniarc.core.domain.model.ExternalIds
 import com.quantavil.aniarc.core.domain.model.GenreCategory
@@ -24,6 +25,7 @@ import com.quantavil.aniarc.core.domain.model.ProgressUpdateResult
 import com.quantavil.aniarc.core.domain.model.StatsSnapshot
 import com.quantavil.aniarc.core.domain.model.TrackerProvider
 import com.quantavil.aniarc.core.domain.model.UserEntry
+import com.quantavil.aniarc.core.domain.model.availableGenreCategories
 import com.quantavil.aniarc.core.domain.repository.DetailExtrasRepository
 import com.quantavil.aniarc.core.domain.repository.MediaRepository
 import com.quantavil.aniarc.core.network.TokenBucketRateLimiter
@@ -373,6 +375,99 @@ class GenresViewModelTest {
             assertEquals("Thriller", resolved.selectedGenreKey)
             assertEquals("Thriller", resolved.selectedGenreName)
             assertEquals(listOf(MediaType.MANGA to "Thriller"), anilistLikeExtras.itemCalls)
+
+            collector.cancel()
+            advanceTimeBy(5_100L)
+            advanceUntilIdle()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun availableGenreCategories_respectsProviderAndNsfw() {
+        assertEquals(
+            listOf(GenreCategory.GENRES, GenreCategory.THEMES, GenreCategory.DEMOGRAPHICS, GenreCategory.EXPLICIT),
+            availableGenreCategories(TrackerProvider.MAL, allowNsfw = true),
+        )
+        assertEquals(
+            listOf(GenreCategory.GENRES, GenreCategory.THEMES, GenreCategory.DEMOGRAPHICS),
+            availableGenreCategories(TrackerProvider.MAL, allowNsfw = false),
+        )
+        assertEquals(
+            listOf(GenreCategory.GENRES, GenreCategory.TAGS, GenreCategory.EXPLICIT),
+            availableGenreCategories(TrackerProvider.ANILIST, allowNsfw = true),
+        )
+        assertEquals(
+            listOf(GenreCategory.GENRES, GenreCategory.TAGS),
+            availableGenreCategories(TrackerProvider.ANILIST, allowNsfw = false),
+        )
+    }
+
+    @Test
+    fun aniListMode_resolvesSuspenseDirectlyWithoutFetchingGenres() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val extras = StubGenreExtrasRepository()
+            val mediaRepo = StubGenreMediaRepository()
+            val prefs = FakePreferencesRepository(AppPreferences(activeTracker = TrackerProvider.ANILIST, allowNsfw = true))
+            val vm = GenresViewModel(
+                detailExtrasRepository = extras,
+                mediaRepository = mediaRepo,
+                preferencesRepository = prefs,
+                syncCoordinator = createSyncCoordinator(mediaRepo),
+            )
+            val collector = backgroundScope.launch { vm.uiState.collect {} }
+
+            vm.initialize(MediaType.MANGA, initialGenreId = null, initialGenreName = "Suspense")
+            advanceUntilIdle()
+            val resolved = vm.uiState.first { !it.isResolvingGenre && it.selectedGenreKey != null }
+            assertEquals("Thriller", resolved.selectedGenreKey)
+            assertEquals("Thriller", resolved.selectedGenreName)
+            assertTrue(extras.genreCalls.isEmpty())
+            assertEquals(listOf(MediaType.MANGA to "Thriller"), extras.itemCalls)
+
+            collector.cancel()
+            advanceTimeBy(5_100L)
+            advanceUntilIdle()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun aniListMode_exposesTagsAndIgnoresThemesCategory() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val extras = StubGenreExtrasRepository()
+            val mediaRepo = StubGenreMediaRepository()
+            val prefs = FakePreferencesRepository(AppPreferences(activeTracker = TrackerProvider.ANILIST, allowNsfw = true))
+            val vm = GenresViewModel(
+                detailExtrasRepository = extras,
+                mediaRepository = mediaRepo,
+                preferencesRepository = prefs,
+                syncCoordinator = createSyncCoordinator(mediaRepo),
+            )
+            val collector = backgroundScope.launch { vm.uiState.collect {} }
+
+            vm.initialize(MediaType.ANIME, initialGenreId = null, initialGenreName = null)
+            advanceUntilIdle()
+            val initial = vm.uiState.first { it.activeTracker == TrackerProvider.ANILIST }
+            assertEquals(
+                listOf(GenreCategory.GENRES, GenreCategory.TAGS, GenreCategory.EXPLICIT),
+                initial.availableCategories,
+            )
+
+            vm.onCategoryChange(GenreCategory.THEMES)
+            advanceUntilIdle()
+            assertEquals(GenreCategory.GENRES, vm.uiState.value.selectedCategory)
+
+            vm.onCategoryChange(GenreCategory.TAGS)
+            advanceUntilIdle()
+            assertEquals(GenreCategory.TAGS, vm.uiState.value.selectedCategory)
+            assertTrue(extras.genreCalls.contains(MediaType.ANIME to GenreCategory.TAGS))
 
             collector.cancel()
             advanceTimeBy(5_100L)
